@@ -1,0 +1,39 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 624 >>
+stream
+BT /F1 20 Tf 56 761 Td (Sky Airways) Tj ET
+BT /F1 13 Tf 56 739 Td (Booking confirmation) Tj ET
+BT /F1 11 Tf 56 699 Td (Booking reference: KX7Q2P          Issued: 6 September 2026) Tj ET
+BT /F1 11 Tf 56 679 Td (Passengers: 2 adults) Tj ET
+BT /F1 11 Tf 56 639 Td (Outbound   SA 214   arrives Tokyo Haneda     Saturday 3 April 2027, 18:40) Tj ET
+BT /F1 11 Tf 56 619 Td (Return     SA 215   departs Tokyo Haneda     Saturday 17 April 2027, 11:20) Tj ET
+BT /F1 11 Tf 56 579 Td (Total paid: GBP 1,900.00) Tj ET
+BT /F1 9 Tf 56 543 Td (Sky Airways is fictional: this document is part of the Hive example \(examples/trip.sh\).) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000916 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+986
+%%EOF

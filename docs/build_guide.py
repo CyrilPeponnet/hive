@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Fill in the output shown in docs/GUIDE.md from a fresh run of the example, and check the guide.
+
+    python3 docs/build_guide.py                  # rebuild the example, rewrite the output blocks
+    python3 docs/build_guide.py --check          # then type every command of the guide into an
+                                                 # empty home, and compare them with the example
+    python3 docs/build_guide.py --screenshots ~/hive-trip   # retake docs/img/*.png from that hive
+
+The commands in the guide are written by hand; what they print is not. A marker
+right before a fenced block says what goes in it:
+
+    <!-- out: LABEL[:head=N][:tail=N][:from=TEXT] ... -->   what those steps printed
+    <!-- agent: LABEL ... -->       the assistant's calls, each with its answer
+    <!-- typealong: LABEL ... -->   the same calls, as commands to type
+    <!-- run: LABEL -->             (before a bash block) run it on the finished example,
+                                    after everything else; its output becomes LABEL
+
+Labels are the step names in examples/trip.sh. With --check, the commands of a
+bash block followed by an `out:` block must be, one for one, the steps it shows.
+"""
+
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GUIDE = ROOT / "docs" / "GUIDE.md"
+IMAGES = ROOT / "docs" / "img"
+# As long as "/Users/you", which the guide shows instead: lines then wrap where they will for a reader
+WORK = Path("/tmp/hvgde")
+SHOWN_HOME = "/Users/you"
+FINAL = "None of the 5 dependencies changed since they were reviewed"
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+MARKER = re.compile(r"<!-- (out|agent|typealong|run): ([^>]*?) -->\n(```[a-z]*\n)(.*?)```", re.S)
+BASH_BLOCK = re.compile(r"```bash\n(.*?)```", re.S)
+FENCED = re.compile(r"```([a-z]*)\n(.*?)```", re.S)
+
+
+# ── the example ──────────────────────────────────────────────────────────────
+
+
+def build() -> dict[str, dict]:
+    """Run examples/trip.sh with recording on; every step's record, by label."""
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir()
+    env = {**os.environ, "HIVE_CACHE": str(WORK / "cache"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl")}
+    subprocess.run([str(ROOT / "examples" / "trip.sh"), str(WORK / "hive-trip")], env=env, check=True,
+                   stdout=subprocess.DEVNULL)
+    records: dict[str, dict] = {}
+    for line in (WORK / "steps.jsonl").read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        assert record["label"] not in records, f"two steps are called {record['label']!r}"
+        records[record["label"]] = record
+    return records
+
+
+def run_block(label: str, block: str) -> dict:
+    """A bash block of the guide, run on the finished example as you, today."""
+    hive = WORK / "hive-trip"
+    env = {
+        **os.environ,
+        "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_TRIGGER": "you",
+        "HIVE_PLAIN": "0", "HIVE_WIDTH": "96",
+        "HIVE_NOW": "2026-11-20T10:00:00",
+        "GIT_AUTHOR_DATE": "2026-11-20T10:00:00", "GIT_COMMITTER_DATE": "2026-11-20T10:00:00",
+    }
+    script = block.replace("~/.hive", str(hive))
+    result = subprocess.run(["bash", "-c", script], env=env, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return {"label": label, "kind": "do", "args": [], "output": result.stdout.rstrip("\n")}
+
+
+def tidy(text: str) -> str:
+    """The example's paths as a reader's would be, and no trailing spaces."""
+    text = text.replace(f"git+file://{WORK}", f"git+file://{SHOWN_HOME}")
+    text = text.replace(f"/private{WORK}", "~").replace(str(WORK), "~")
+    return "\n".join(line.rstrip() for line in text.splitlines())
+
+
+# ── what goes in each block ──────────────────────────────────────────────────
+
+
+def options(token: str) -> tuple[str, dict[str, str]]:
+    label, *rest = token.split(":", 1)
+    opts: dict[str, str] = {}
+    if rest:
+        for part in re.split(r":(?=[a-z]+=)", rest[0]):
+            key, _, value = part.partition("=")
+            opts[key] = value
+    return label, opts
+
+
+def shown_output(record: dict, opts: dict[str, str]) -> list[str]:
+    lines = record["output"].splitlines()
+    if "from" in opts:
+        lines = lines[next(i for i, line in enumerate(lines) if line.startswith(opts["from"])):]
+    head, tail = int(opts.get("head", 0)), int(opts.get("tail", 0))
+    if (head or tail) and len(lines) > head + tail:
+        lines = lines[:head] + ["…"] + (lines[-tail:] if tail else [])
+    return lines
+
+
+def out_text(records: dict[str, dict], spec: str) -> str:
+    parts = [options(token) for token in spec.split()]
+    shown = [(records[label], opts) for label, opts in parts if "hide" not in opts]
+    joiner = "\n" if all(record["kind"] == "do" for record, _ in shown) else "\n\n"
+    return tidy(joiner.join("\n".join(shown_output(record, opts)) for record, opts in shown))
+
+
+def call_text(args: list[str]) -> str:
+    """An agent's call as it would read in code: hive_note(under="…", text="…")."""
+    tool, *pairs = args
+    shown = []
+    for pair in pairs:
+        key, _, value = pair.partition("=")
+        first = value.splitlines()[0] if value else ""
+        if len(first) > 78:
+            first = first[:77].rstrip() + "…"
+        elif first != value:
+            first += " …"
+        shown.append(f'{key}="{first}"')
+    lines, indent = [f"{tool}("], " " * (len(tool) + 1)
+    for i, arg in enumerate(shown):
+        piece = arg + ("," if i < len(shown) - 1 else ")")
+        if lines[-1].endswith("("):
+            lines[-1] += piece
+        elif len(lines[-1]) + 1 + len(piece) <= 100:
+            lines[-1] += " " + piece
+        else:
+            lines.append(indent + piece)
+    return "\n".join(lines) + ("" if shown else ")")
+
+
+def agent_text(records: dict[str, dict], spec: str) -> str:
+    calls = []
+    for token in spec.split():
+        label, opts = options(token)
+        record = records[label]
+        answer = shown_output(record, opts)
+        reply = "→ " + answer[0] + "".join("\n  " + line for line in answer[1:])
+        calls.append(call_text(record["args"]) + "\n" + reply)
+    return tidy("\n\n".join(calls))
+
+
+def quote(value: str) -> str:
+    if re.fullmatch(r"[\w@%+=:,./-]+", value):
+        return value
+    if not re.search(r'["$`\\!]', value):
+        return f'"{value}"'
+    if "'" not in value:
+        return f"'{value}'"
+    return shlex.quote(value)
+
+
+def typed_text(records: dict[str, dict], spec: str) -> str:
+    """The agent's calls as `hive mcp --call` commands, each line under 100 columns where it can be."""
+    commands = []
+    for token in spec.split():
+        tool, *pairs = records[options(token)[0]]["args"]
+        words = ["hive", "mcp", "--call", tool]
+        for pair in pairs:
+            key, _, value = pair.partition("=")
+            words.append(f"{key}={quote(value)}")
+        lines = [words[0]]
+        for word in words[1:]:
+            if len(lines[-1].rsplit("\n", 1)[-1]) + 1 + len(word.split("\n", 1)[0]) > 100:
+                lines[-1] += " \\"
+                lines.append("  " + word)
+            else:
+                lines[-1] += " " + word
+        commands.append("\n".join(lines))
+    return tidy("\n".join(commands))
+
+
+def fill(guide: str, records: dict[str, dict]) -> tuple[str, dict[int, list[str]]]:
+    """The guide with every marked block filled in, and which bash block shows which steps."""
+    shows: dict[int, list[str]] = {}  # index of a bash block → the labels shown after it
+
+    def replace(match: re.Match[str]) -> str:
+        kind, spec, fence, _ = match.groups()
+        if kind == "run":
+            return match.group(0)
+        text = {"out": out_text, "agent": agent_text, "typealong": typed_text}[kind](records, spec)
+        if kind == "out":
+            before = guide[: match.start()]
+            fences = list(FENCED.finditer(before))
+            run_here = fences and re.search(r"<!-- run: [^>]*-->\s*$", before[: fences[-1].start()])
+            if fences and fences[-1].group(1) == "bash" and not before[fences[-1].end():].strip() and not run_here:
+                shows[len(BASH_BLOCK.findall(before)) - 1] = [options(t)[0] for t in spec.split()]
+        return f"<!-- {kind}: {spec} -->\n{fence}{text}\n```"
+
+    for match in MARKER.finditer(guide):
+        if match.group(1) == "run":
+            records[match.group(2).strip()] = run_block(match.group(2).strip(), match.group(4))
+    return MARKER.sub(replace, guide), shows
+
+
+# ── checking the guide ───────────────────────────────────────────────────────
+
+# Lines that set up the reader's machine rather than use Hive
+SETUP = re.compile(r"^(uv tool install|claude mcp add|examples/trip\.sh|export HIVE_HOME|eval )")
+
+# Every `hive` the guide types goes through this, which notes what it was given
+SHIM = r'''
+hive() {
+  local body="" args=("$@") a
+  for a in "$@"; do [[ "$a" == "-" ]] && body=$(cat); done
+  python3 -c 'import json, os, sys; print(json.dumps({"block": int(os.environ["BLOCK"]), "home": os.environ.get("HIVE_HOME", ""), "args": sys.argv[2:], "stdin": sys.argv[1]}))' "$body" "${args[@]}" >> "$HIVE_TYPED"
+  if [[ -n "$body" ]]; then printf '%s\n' "$body" | command hive "${args[@]}"; else command hive "${args[@]}"; fi
+}
+'''
+
+
+def check(guide: str, shows: dict[int, list[str]], records: dict[str, dict]) -> list[str]:
+    """Type every bash block of the guide into an empty home; what went wrong."""
+    home = Path(tempfile.mkdtemp(prefix="hive-guide-"))
+    shutil.copytree(ROOT / "examples" / "files", home, dirs_exist_ok=True)   # what the guide attaches
+    typed = home / "typed.jsonl"
+    script = [SHIM]
+    for i, block in enumerate(BASH_BLOCK.findall(guide)):
+        lines = [line for line in block.splitlines() if not SETUP.match(line)]
+        body = "\n".join(lines).replace("hive graph", 'hive graph --no-open --out "$HOME/graph.html"')
+        script.append(f'export BLOCK={i}; echo "@@{i}@@"; echo "@@{i}@@" >&2\n{body}')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HIVE_", "GIT_"))}
+    env.update(HOME=str(home), HIVE_TYPED=str(typed), HIVE_PLAIN="0", HIVE_WIDTH="96")
+    result = subprocess.run(["bash", "-c", "\n".join(script)], env=env, cwd=home, text=True, capture_output=True)
+    problems = []
+    for line in result.stderr.splitlines():
+        if line.startswith("✗") or "Traceback" in line or "command not found" in line or "syntax error" in line:
+            problems.append(f"error while typing the guide: {line}")
+    problems += [f"an agent call failed: {line}" for line in result.stdout.splitlines() if line.startswith("error:")]
+    if FINAL not in result.stdout:
+        problems.append(f"typing the guide never reached {FINAL!r}; the last output was:\n{result.stdout[-600:]}")
+
+    # The commands a block shows output for are the example's steps, one for one
+    def same(args: list[str], stdin: str | None, where: Path) -> tuple:
+        text = json.dumps(args).replace(str(where), "<home>")
+        return text, (stdin or "").rstrip("\n").replace(str(where), "<home>")
+
+    by_block: dict[int, list[dict]] = {}
+    for line in typed.read_text(encoding="utf-8").splitlines():
+        entry = json.loads(line)
+        by_block.setdefault(entry["block"], []).append(entry)
+    for block, labels in shows.items():
+        entries = by_block.get(block, [])
+        steps = [records[label] for label in labels if records[label]["kind"] != "sh"]   # only `hive` is noted
+        if len(entries) != len(steps):
+            problems.append(f"bash block {block}: {len(entries)} commands, but output shown for {labels}")
+            continue
+        for entry, step in zip(entries, steps, strict=True):
+            typed_args = entry["args"][2:] if entry["args"][:2] == ["mcp", "--call"] else entry["args"]
+            if same(typed_args, entry["stdin"], home) != same(step["args"], step.get("stdin"), WORK):
+                problems.append(f"bash block {block}: the guide types\n  hive {shlex.join(entry['args'])}\n"
+                                f"but step {step['label']!r} of the example is\n  hive {shlex.join(step['args'])}")
+    shutil.rmtree(home, ignore_errors=True)
+    return problems
+
+
+# ── pictures ─────────────────────────────────────────────────────────────────
+
+
+def screenshots(hive: Path) -> None:
+    """The map on one subject, what needs review, and the whole hive in both layouts, as the guide shows them."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, extra, fragment in (("notebook", ["--about", "getting-around"], ""),
+                                      ("needs-review", [], "#tab=changes"),
+                                      ("whole-hive", [], "#view=hive&layout=live"),
+                                      ("whole-hive-mindmap", [], "#view=hive&layout=mindmap")):
+            page = Path(tmp) / f"{name}.html"
+            subprocess.run(["hive", "--hive", str(hive), "graph", *extra, "--no-open", "--out", str(page)],
+                           check=True, stdout=subprocess.DEVNULL)
+            subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--window-size=1440,980",
+                            "--virtual-time-budget=4000", f"--screenshot={IMAGES / (name + '.png')}",
+                            page.as_uri() + fragment], check=True, capture_output=True)
+            print(f"retook {IMAGES / (name + '.png')}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--check", action="store_true", help="type the guide's commands and compare")
+    parser.add_argument("--screenshots", metavar="HIVE", type=Path, help="retake the pictures from this hive")
+    args = parser.parse_args()
+
+    records = build()
+    guide, shows = fill(GUIDE.read_text(encoding="utf-8"), records)
+    GUIDE.write_text(guide, encoding="utf-8")
+    print(f"wrote {GUIDE.relative_to(ROOT)}: {len(MARKER.findall(guide))} blocks from {len(records)} steps")
+    shown = {options(token)[0] for _, spec, _, _ in MARKER.findall(guide) for token in spec.split()}
+    unused = [label for label, record in records.items() if record["kind"] in ("do", "agent") and label not in shown]
+    if unused:
+        print(f"steps the guide does not show: {', '.join(unused)}")
+    if args.screenshots:
+        screenshots(args.screenshots.expanduser())
+    if args.check:
+        problems = check(guide, shows, records)
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        if problems:
+            return 1
+        print(f"checked: the guide's commands run from an empty home, match the example, and reach {FINAL!r}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

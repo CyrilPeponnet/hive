@@ -1,0 +1,1124 @@
+# Hive, by example: planning a trip with an assistant
+
+Hive is a notebook you share with your AI assistant. You drop in links, ideas and questions;
+your assistant reads, answers and plans, and writes what it found back into the same notebook.
+Because the notebook lives outside any one conversation, nothing is lost when a chat ends, and
+nobody — you, your assistant, or the next session — redoes what is already done.
+
+It also does two things notebooks don't:
+
+- **When a fact changes, it tells you which plans were built on the old one** — and the plans
+  built on those.
+- **It is honest about what it can't vouch for.** It shows who reviewed each plan, when, and what
+  they checked, and it points out claims that nothing backs.
+
+This guide follows one project from the first idea to today: two weeks in Japan, planned over
+three months. Every command and every answer below is real output from the example that ships
+with Hive (`examples/trip.sh`); the short ids will be the same on your machine.
+
+| Chapter | What happens | What you learn |
+|---|---|---|
+| [1. Collect](#1-september-you-collect) | You save links, ideas and questions | `note` `save` `todo` `about` · subjects · short ids · items are files |
+| [2. Tidy up](#2-the-next-day-you-tidy-up) | You file things properly | `move` `tag` `search` `map` · everything has a place |
+| [3. Hand it over](#3-october-your-assistant-takes-a-turn) | Your assistant reads the links, answers, drafts a plan | the agent tools · *unread* · results · sources |
+| [4. Review](#4-a-week-later-you-review-and-decide) | You check its work and plan the hotels on top | `read` `use` `status` `edit` `link` `drop` · *no source* · files |
+| [5. Something changes](#5-november-the-airline-moves-your-flight) | The airline moves your flight | `status` `impact` `confirm` · chains · what "reviewed" means |
+| [6. A friend's notes](#6-a-friends-notes) | You rely on a note in a friend's hive | linking to another hive |
+| [7. Today](#7-today-the-whole-picture) | You look at the whole thing | `graph`: the map · history · sharing |
+
+> Prices, timetables and opening days in this story are illustrative, not travel advice.
+
+---
+
+## Before you start
+
+```bash
+uv tool install --editable ".[mcp]"          # from the hive repository; installs `hive`
+hive init                                     # your notebook, in ~/.hive
+claude mcp add --scope user hive -- hive mcp  # give Claude Code its tools (any MCP client works)
+export HIVE_TRIGGER=you                       # the name your own changes are signed with (default: operator)
+```
+
+To look at the finished example instead of typing along:
+
+```bash
+examples/trip.sh ~/hive-trip     # builds it, with a friend's hive next to it
+export HIVE_HOME=~/hive-trip     # point every `hive` command at it
+hive                             # where it stands
+```
+
+---
+
+## 1. September: you collect
+
+You have a rough idea and a browser full of tabs. Start writing things down.
+
+```bash
+hive note "Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky." \
+  --about trip --title "The trip"
+```
+<!-- out: trip -->
+```
+✓ Noted [c9fd] in #trip
+```
+
+Every item belongs to a **subject** — here `trip`. You pick subjects as you go; there is
+nothing to set up.
+
+Some facts matter more than others. The flight dates will shape every plan, so give them a fixed
+place and pin them where your assistant will always see them:
+
+```bash
+hive note - --at entities/trip/dates --title "Dates and flights" \
+  --description "Out Sat 3 April (land Haneda 18:40), home Sat 17 April 2027" --about trip --hot <<'EOF'
+- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
+- Home: Saturday 17 April 2027 from Haneda at 11:20.
+- Booked with Sky Airways, reference KX7Q2P.
+EOF
+```
+<!-- out: dates -->
+```
+✓ Noted [1dc6] in #trip
+```
+
+- `-` reads the text from what follows (here, the lines up to `EOF`).
+- `--at` gives the note a permanent address. Most notes don't need one; facts you will build on do.
+- `--description` is the one line that lists show.
+- `--hot` shows it in full to every assistant session.
+
+Every item is a plain **markdown file** in the hive's folder, which is a git repository. This one
+is `~/.hive/entities/trip/dates.md`:
+
+```bash
+cat ~/.hive/entities/trip/dates.md
+```
+<!-- out: file-dates -->
+```
+---
+title: Dates and flights
+description: Out Sat 3 April (land Haneda 18:40), home Sat 17 April 2027
+hot: true
+tags:
+- trip
+links:
+- to: entities/subjects/trip
+  rel: part-of
+created: '2026-09-06T09:00:00'
+by: you
+---
+- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
+- Home: Saturday 17 April 2027 from Haneda at 11:20.
+- Booked with Sky Airways, reference KX7Q2P.
+```
+
+- Between the `---` lines is what Hive keeps about the note: its title, the one line lists show
+  (`description`), its subject, what it sits under (`part-of`), and who wrote it, when.
+- Below them is the text, exactly as you wrote it.
+
+You never have to touch the file, but you can: open it in any editor, or run `hive edit dates` with
+nothing else to change its title, description, source and text in your own editor (`$EDITOR`).
+The next `hive` command records the change.
+
+`[1dc6]` is the note's **short id**. Every item gets one, and every command accepts it — as well
+as the item's address or just a few words of it.
+
+The budget is another fact worth a fixed place:
+
+```bash
+hive note "£6,000 for the two of us. Flights already paid: £1,900." --at entities/trip/budget \
+  --title "Budget" --description "£6,000 for two; flights (£1,900) already paid" --about trip
+```
+<!-- out: budget -->
+```
+✓ Noted [195d] in #trip
+```
+
+Now the links and the questions:
+
+```bash
+hive save https://japanrailpass.net/en/ --about getting-around --title "Japan Rail Pass (official)" \
+  --note "Is the pass still worth it after the price rise?"
+hive save https://smart-ex.jp/en/ --about getting-around --title "smartEX: shinkansen tickets online"
+hive save https://www.japan-guide.com/ --about getting-around --title "japan-guide.com" \
+  --note "Everyone recommends it"
+hive todo "Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo?" --about getting-around
+```
+<!-- out: save-jrp save-smartex save-jguide todo-rail -->
+```
+✓ Saved [b7fc] in #getting-around
+✓ Saved [e06d] in #getting-around
+✓ Saved [e5d4] in #getting-around
+✓ To do [3d7f] in #getting-around
+```
+
+A colleague tells you something about the Ghibli Museum. It belongs *with* the museum, so put it
+under it:
+
+```bash
+hive save https://www.ghibli-museum.jp/en/ --about tokyo --title "Ghibli Museum" --note "Sam really wants this one"
+hive note "A colleague says Ghibli tickets go on sale on the 10th of the month before, and sell out within hours." \
+  --under "ghibli museum"
+```
+<!-- out: save-ghibli under -->
+```
+✓ Saved [0ebf] in #tokyo
+✓ Noted [dcd5] under Ghibli Museum [0ebf]
+```
+
+That is Hive's one rule: **everything has a parent.** An item sits under its subject, or under the
+item it came from. `--under` takes a few words of the parent, and the new item takes the parent's
+subject, so you didn't need `--about`.
+
+A few more thoughts, and one slip:
+
+```bash
+hive save https://kyoto.travel/en/ --about kyoto --title "Kyoto official travel guide" \
+  --note "Temples, gardens, when to go"
+hive note "I would love one night in a ryokan with an onsen, somewhere near Kyoto." --about kyoto
+hive note "Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-store breakfast." --about food
+hive note "Maybe skip Hiroshima to save a day?" --about trip
+hive todo "Tell the bank we are travelling"
+```
+<!-- out: save-kyoto ryokan food skip inbox -->
+```
+✓ Saved [95af] in #kyoto
+✓ Noted [619a] in #kyoto
+✓ Noted [1bbd] in #food
+✓ Noted [fdc7] in #trip
+✓ To do [19cb] in #inbox
+! No --about or --under given: filed under #inbox. Move it with `hive move`.
+```
+
+Nothing is lost when you forget the subject: it lands in `inbox`, and Hive says so.
+
+Look at a subject:
+
+```bash
+hive about getting-around
+```
+<!-- out: about-getting-around -->
+```
+getting-around
+
+To do 1
+  ○ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [3d7f]
+
+Links 3
+  ↗ japan-guide.com unread [e5d4]
+    https://www.japan-guide.com/
+    Everyone recommends it
+  ↗ Japan Rail Pass (official) unread [b7fc]
+    https://japanrailpass.net/en/
+    Is the pass still worth it after the price rise?
+  ↗ smartEX: shinkansen tickets online unread [e06d]
+    https://smart-ex.jp/en/
+
+Indented: sits under the item above · [id]: use it in any command
+```
+
+Three links, all **unread**: nobody has written anything under them yet.
+
+---
+
+## 2. The next day: you tidy up
+
+```bash
+hive move tell the bank --about trip
+hive tag kaiseki --add kyoto
+hive save https://www.ghibli-museum.jp/en/ --about tokyo
+```
+<!-- out: move tag dedupe -->
+```
+✓ Moved [d89c] in #trip
+✓ Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a conv… [1bbd] #food #kyoto
+› Already saved; now filed under [0ebf] in #tokyo
+```
+
+- `move` takes the to-do out of the inbox. It also puts an item under another parent.
+- `tag` adds or removes subjects; an item can sit in several. That dinner will happen in Kyoto.
+- Saving a link twice doesn't create a second copy.
+
+All the subjects at once:
+
+```bash
+hive about
+```
+<!-- out: subjects -->
+```
+┏━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━┳━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃ Subject        ┃ To do ┃ Unread ┃ Done ┃ Notes ┃ Links ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━╇━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ food           │ ·     │ ·      │ ·    │ 1     │ ·     │
+│ getting-around │ 1     │ 3      │ ·    │ ·     │ 3     │
+│ kyoto          │ ·     │ 1      │ ·    │ 2     │ 1     │
+│ tokyo          │ ·     │ ·      │ ·    │ 1     │ 1     │
+│ trip           │ 1     │ ·      │ ·    │ 4     │ ·     │
+└────────────────┴───────┴────────┴──────┴───────┴───────┘
+See one: hive about <subject>
+```
+
+Find anything by its words, or see a subject's items as a tree of addresses:
+
+```bash
+hive search onsen
+hive map --about kyoto
+```
+<!-- out: search map -->
+```
+1 result for 'onsen'
+  · I would love one night in a ryokan with an onsen, somewhere near Kyoto. #kyoto [619a]
+
+~/hive-trip 3 items
+├── entities/ 1
+│   └── kyoto/ 1
+│       └── kyoto-official-travel-guide — Temples, gardens, when to go #kyoto
+└── patterns/ 2
+    ├── food/ 1
+    │   └── must-eat-okonomiyaki-in-hiroshima — Must eat: okonomiyaki in Hiroshima, one proper …
+    └── kyoto/ 1
+        └── i-would-love-one-night — I would love one night in a ryokan with an onsen, somewher…
+
+Scope #kyoto: 3 tagged + 0 linked + 0 depending on them · of 14 items
+```
+
+---
+
+## 3. October: your assistant takes a turn
+
+You open Claude Code and type:
+
+> *Look at getting-around in my hive. Read the links and answer the rail pass question for our route.*
+
+At the start of a session the assistant can be given a short brief (`hive context` prints it):
+the rules, the subjects, and anything pinned with `--hot`.
+
+<!-- out: context:from=Subjects: -->
+```
+Subjects:
+- food: 1 note
+- getting-around: 1 to do, 3 unread
+- kyoto: 1 unread, 2 notes
+- tokyo: 1 note
+- trip: 1 to do, 4 notes
+
+## Always relevant: Dates and flights [1dc6]
+- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
+- Home: Saturday 17 April 2027 from Haneda at 11:20.
+- Booked with Sky Airways, reference KX7Q2P.
+```
+
+Here is what the assistant then did, call by call. **It starts by looking:**
+
+<!-- agent: a-about -->
+```
+hive_about(subject="getting-around")
+→ # getting-around
+  To do (1)
+  [ ] Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [3d7f]
+  Links (3)
+  link: japan-guide.com <https://www.japan-guide.com/> UNREAD [e5d4]
+  link: Japan Rail Pass (official) <https://japanrailpass.net/en/> UNREAD [b7fc]
+  link: smartEX: shinkansen tickets online <https://smart-ex.jp/en/> UNREAD [e06d]
+  [id] works wherever an item is asked for · indented = sits under the line above · (agent) = written by an agent
+```
+
+This is the same subject you saw in chapter 1, in the compact form agents get: one line per item,
+short ids instead of addresses, nothing repeated. It costs a few hundred tokens instead of
+thousands.
+
+**It reads each link and files what it learned under it, saying how it knows:**
+
+<!-- agent: a-jrp a-smartex -->
+```
+hive_note(under="japan rail pass", evidence="japanrailpass.net, price table",
+          text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…")
+→ noted [27b7] under Japan Rail Pass (official) [b7fc]
+
+hive_note(under="smartex", evidence="smart-ex.jp/en, how to use",
+          text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…")
+→ noted [1817] under smartEX: shinkansen tickets online [e06d]
+```
+
+**A link with nothing useful is closed, so it stops looking unread:**
+
+<!-- agent: a-jguide -->
+```
+hive_done(item="japan-guide",
+          result="Read: a good general guide, nothing specific to our route or dates.")
+→ done [e5d4]
+```
+
+**It works out the answer, writes it under your question, and closes the question with the result:**
+
+<!-- agent: a-answer a-done a-book -->
+```
+hive_note(under="rail pass or single tickets",
+          evidence="fares from smartEX for each leg; pass prices from japanrailpass.net",
+          text="Single tickets for our route cost about ¥51,000 each; the pass we would need…")
+→ noted [5cc9] under Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima… [3d7f]
+
+hive_done(item="rail pass or single",
+          result="Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our da…")
+→ done [3d7f]
+
+hive_todo(under="rail pass or single tickets",
+          text="Book the four shinkansen legs on smartEX, each one month before")
+→ added [7e40] under Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima… [3d7f]
+```
+
+You ask for one more thing — *"Draft our itinerary from my notes."* It looks at `tokyo`, checks the
+museum, and leaves you a to-do:
+
+<!-- agent: a-tuesdays a-tickets -->
+```
+hive_note(under="ghibli museum", evidence="ghibli-museum.jp, opening days",
+          text="The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it.")
+→ noted [332e] under Ghibli Museum [0ebf]
+
+hive_todo(under="ghibli tickets go on sale",
+          text="Buy Ghibli Museum tickets on 10 March, when April sales open")
+→ added [fd96] under A colleague says Ghibli tickets go on sale on the 10th of t… [dcd5]
+```
+
+It reads the Kyoto guide too, and writes down when the blossom peaks — but forgets to say where
+that came from. Hive says so in its answer, and the assistant files the note under the page it
+came from:
+
+<!-- agent: a-blossom a-refile -->
+```
+hive_note(about="kyoto",
+          text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama P…")
+→ noted [f96a] under #kyoto — no source: add evidence= with hive_edit, or file it under its source with hive_move
+
+hive_move(item="cherry blossom", under="kyoto official travel guide")
+→ moved [f96a] under Kyoto official travel guide [95af]
+```
+
+A note **with no source** is one nobody can check: no evidence, no link it came from, nothing it
+relies on. Hive points them out when an assistant writes one, or when something relies on one.
+Filed under the Kyoto guide, the note can be traced back — and the guide no longer shows as unread.
+
+Then the plan. It says what it is built on (`relies_on`):
+
+<!-- agent: a-itinerary a-ryokan -->
+```
+hive_note(about="trip", relies_on="dates and flights",
+          evidence="the trip notes, the dates, the food and Kyoto notes",
+          text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
+→ noted [1c38] under #trip
+
+hive_todo(under="ryokan with an onsen",
+          text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two")
+→ added [6c5d] under I would love one night in a ryokan with an onsen, somewhere… [619a]
+```
+
+Back in your terminal, the subject now tells the whole story:
+
+```bash
+hive about getting-around
+```
+<!-- out: about-after -->
+```
+getting-around
+
+To do 1
+  ○ Book the four shinkansen legs on smartEX, each one month before · agent [7e40]
+
+Links 3
+  ↗ japan-guide.com read [e5d4]
+    https://www.japan-guide.com/
+    Everyone recommends it
+    → Read: a good general guide, nothing specific to our route or dates.
+  ↗ Japan Rail Pass (official) read · 1 under it [b7fc]
+    https://japanrailpass.net/en/
+    Is the pass still worth it after the price rise?
+    · A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise). · agent [27b7]
+  ↗ smartEX: shinkansen tickets online read · 1 under it [e06d]
+    https://smart-ex.jp/en/
+    · smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day. · agent [1817]
+
+Done 1
+  ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [3d7f]
+    → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our dates would need. Book on smartEX.
+    ○ Book the four shinkansen legs on smartEX, each one month before · agent [7e40]
+    · Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000. · agent [5cc9]
+
+Indented: sits under the item above · [id]: use it in any command
+```
+
+- Every link says whether it was read, and what came of it.
+- Your question shows its answer, with the reasoning and the next step nested under it.
+- What the assistant wrote is marked `agent`; what you wrote isn't.
+- A new session, or a different assistant, would start from exactly this — and not reread a single link.
+
+> **Try any agent tool yourself:** `hive mcp --call hive_about subject=getting-around` prints
+> exactly what the assistant gets.
+
+<details>
+<summary><b>Typing along without an assistant?</b> Make the same calls yourself.</summary>
+
+`hive mcp --call` runs any of the assistant's tools and prints what it would see:
+
+<!-- typealong: a-about a-jrp a-smartex a-jguide a-answer a-done a-book a-tokyo a-tuesdays a-tickets a-blossom a-refile a-itinerary a-ryokan -->
+```bash
+hive mcp --call hive_about subject=getting-around
+hive mcp --call hive_note under="japan rail pass" evidence="japanrailpass.net, price table" \
+  text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise)."
+hive mcp --call hive_note under=smartex evidence="smart-ex.jp/en, how to use" \
+  text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day."
+hive mcp --call hive_done item=japan-guide \
+  result="Read: a good general guide, nothing specific to our route or dates."
+hive mcp --call hive_note under="rail pass or single tickets" \
+  evidence="fares from smartEX for each leg; pass prices from japanrailpass.net" \
+  text="Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000.
+
+- Tokyo → Kyoto ¥14,170 · Kyoto → Hiroshima ¥11,620 · Hiroshima → Osaka ¥10,620 · Osaka → Tokyo ¥14,720.
+- Our train days run from Thu 8 to Fri 16 April: 9 days, so a 7-day pass does not cover them.
+- Single tickets save about ¥29,000 each (about £300 for two)."
+hive mcp --call hive_done item="rail pass or single" \
+  result="Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our dates would need. Book on smartEX."
+hive mcp --call hive_todo under="rail pass or single tickets" \
+  text="Book the four shinkansen legs on smartEX, each one month before"
+hive mcp --call hive_about subject=tokyo
+hive mcp --call hive_note under="ghibli museum" evidence="ghibli-museum.jp, opening days" \
+  text="The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it."
+hive mcp --call hive_todo under="ghibli tickets go on sale" \
+  text="Buy Ghibli Museum tickets on 10 March, when April sales open"
+hive mcp --call hive_note about=kyoto \
+  text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama Park and the Philosopher's Path are the classic spots."
+hive mcp --call hive_move item="cherry blossom" under="kyoto official travel guide"
+hive mcp --call hive_note about=trip relies_on="dates and flights" \
+  evidence="the trip notes, the dates, the food and Kyoto notes" \
+  text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
+
+- **Sat 3** Land at Haneda 18:40; train to the hotel in Shinjuku.
+- **Sun 4 – Wed 7** Tokyo. Ghibli Museum on **Mon 5** (closed on Tuesdays).
+- **Thu 8** Shinkansen to Kyoto.
+- **Thu 8 – Sun 11** Kyoto; ryokan with an onsen on **Sat 10**, with its kaiseki dinner.
+- **Mon 12** Kyoto → Hiroshima; okonomiyaki.
+- **Tue 13 – Thu 15** Osaka.
+- **Fri 16** Shinkansen back to Tokyo; last night in Shinjuku.
+- **Sat 17** Fly home at 11:20."
+hive mcp --call hive_todo under="ryokan with an onsen" \
+  text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two"
+```
+</details>
+
+---
+
+## 4. A week later: you review and decide
+
+Read the plan, or any note by its short id:
+
+```bash
+hive read itinerary
+hive read 27b7
+```
+<!-- out: read-itinerary read-handle -->
+```
+Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+patterns/trip/itinerary-draft-tokyo-kyoto-hiroshima · #trip · by agent 2026-10-04
+Evidence:  the trip notes, the dates, the food and Kyoto notes
+Links:
+  ✓ depends-on → Dates and flights [1dc6] — unchanged since reviewed 2026-10-04 by agent: the
+    trip notes, the dates, the food and Kyoto notes
+
+Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
+
+- **Sat 3** Land at Haneda 18:40; train to the hotel in Shinjuku.
+- **Sun 4 – Wed 7** Tokyo. Ghibli Museum on **Mon 5** (closed on Tuesdays).
+- **Thu 8** Shinkansen to Kyoto.
+- **Thu 8 – Sun 11** Kyoto; ryokan with an onsen on **Sat 10**, with its kaiseki dinner.
+- **Mon 12** Kyoto → Hiroshima; okonomiyaki.
+- **Tue 13 – Thu 15** Osaka.
+- **Fri 16** Shinkansen back to Tokyo; last night in Shinjuku.
+- **Sat 17** Fly home at 11:20.
+
+A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [27b7]
+patterns/getting-around/a-14-day-japan-rail · #getting-around · by agent 2026-10-04
+Evidence:  japanrailpass.net, price table
+Under:     Japan Rail Pass (official) [b7fc]
+
+A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise).
+```
+
+The itinerary rests on your flight dates, and says when that was last reviewed and by whom.
+The rail pass note says how the assistant knows, and where it sits.
+
+The plan puts the Ghibli Museum on Monday 5 because the museum closes on Tuesdays. Record that it
+relies on that note too, so it is flagged if the museum's opening days ever change:
+
+```bash
+hive use closed on tuesdays --for itinerary
+```
+<!-- out: use:head=2 -->
+```
+✓ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] now relies on The Ghibli Museum is
+  closed on Tuesdays, so Monday 5 April is the day… [332e]
+…
+```
+
+Now the hotels. They follow from the itinerary, so build them on it:
+
+```bash
+hive note - --at entities/trip/hotels --title "Hotels" \
+  --description "Shinjuku 3–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16" \
+  --about trip --depends-on itinerary --evidence "the itinerary of 4 October" <<'EOF'
+Fourteen nights, to book by 31 January (free cancellation until then).
+
+- **Shinjuku**, Sat 3 – Thu 8: 5 nights.
+- **Kyoto**, Thu 8 – Mon 12: 4 nights, one of them the ryokan on Sat 10.
+- **Hiroshima**, Mon 12: 1 night.
+- **Osaka**, Tue 13 – Fri 16: 3 nights.
+- **Shinjuku**, Fri 16: 1 night.
+EOF
+```
+<!-- out: hotels -->
+```
+✓ Noted [a63a] in #trip
+  relies on Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+```
+
+Your flight dates hold up the itinerary, which holds up the hotels. Before going further, ask Hive
+what it can and cannot vouch for:
+
+```bash
+hive status --all
+```
+<!-- out: status-review -->
+```
+No source recorded — Hive cannot check these
+  ! Dates and flights [1dc6] — relied on by 1
+  Add one: hive edit <item> --evidence '<how you know>'
+
+✓ None of the 3 dependencies changed since they were reviewed
+  Only recorded dependencies are checked: a basis nobody recorded, or a change nobody wrote
+  down, is not seen.
+```
+
+Two honest answers:
+
+- **Nothing the plans rest on has changed since they were reviewed.** That is all a ✓ means. It
+  doesn't prove the plans are right, and it can't see a dependency nobody recorded.
+- **Your flight dates have no source.** Everything else hangs on them, and nothing says where they
+  came from. Your own ideas and wishes don't need a source; a fact that plans rely on does.
+
+Say where the dates came from, and keep the booking confirmation itself with them. `--attach`
+copies the file into the hive, where it is versioned and shared like everything else. Neither a
+source nor a file changes the text, so nothing that relies on the dates is flagged:
+
+```bash
+hive edit dates --attach booking-confirmation.pdf --evidence "Sky Airways booking confirmation, 6 September"
+```
+<!-- out: source -->
+```
+✓ Updated Dates and flights [1dc6]
+  keeps booking-confirmation.pdf (1 KB)
+```
+
+`hive read dates` now lists the PDF with where it is on disk, and so does your assistant's
+`hive_read`: it can open the file itself. (The example's PDF is in the Hive repository, at
+`examples/files/booking-confirmation.pdf`; any file of yours works. Files go up to 10 MB; for
+anything bigger, `hive save` a link to it.)
+
+Connect two ideas, add to a note, and drop one you no longer need:
+
+```bash
+hive link "ryokan with an onsen" "kaiseki" --rel related
+hive edit budget --append "Trains: about £600 for two in single tickets (October)."
+hive drop maybe skip hiroshima
+```
+<!-- out: link append drop -->
+```
+✓ I would love one night in a ryokan with an onsen, somewhere near Kyot… [619a] related → Must
+  eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a conv… [1bbd]
+✓ Updated Budget [195d]
+✓ Dropped Maybe skip Hiroshima to save a day?
+```
+
+The ryokan's dinner can be the kaiseki. Everything still open, across all subjects:
+
+```bash
+hive todo
+```
+<!-- out: todo -->
+```
+To do 4 open
+  ○ Tell the bank we are travelling #trip [d89c]
+  ○ Book the four shinkansen legs on smartEX, each one month before #getting-around · agent [7e40]
+  ○ Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two #kyoto · agent [6c5d]
+  ○ Buy Ghibli Museum tickets on 10 March, when April sales open #tokyo · agent [fd96]
+Finished one? hive done <a few words of it> --result '<what came of it>'
+```
+
+---
+
+## 5. November: the airline moves your flight
+
+An email: you now land on **Sunday** night at 22:50. Update the fact, and say where the change
+came from:
+
+```bash
+hive edit dates --description "Out Sun 4 April (land Haneda 22:50), home Sat 17 April 2027" \
+  --evidence "Sky Airways email, 2 November: flight retimed" --content - <<'EOF'
+- Out: **Sunday 4 April 2027**, landing at Haneda at **22:50** (moved by the airline).
+- Home: Saturday 17 April 2027 from Haneda at 11:20.
+- Booked with Sky Airways, reference KX7Q2P.
+EOF
+```
+<!-- out: edit-dates -->
+```
+✓ Updated Dates and flights [1dc6]
+1 item relied on the previous version and now needs review
+  ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+  1 more rests on it: its basis needs review
+Review, bring in line, then: hive confirm --for <item> --evidence '<what you checked>'
+```
+
+You didn't have to remember that the itinerary assumed Saturday, or that the hotels follow the
+itinerary. Hive did. To see the whole chain, and exactly what changed:
+
+```bash
+hive impact dates
+hive status --all --diff
+```
+<!-- out: impact status-chain -->
+```
+Dates and flights [1dc6] is relied on by
+└── ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+    └── ✓ Hotels [a63a]
+2 items would need a look if it changed
+
+Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+  ✗ changed        Dates and flights [1dc6] — changed since reviewed 2026-10-04 by agent
+      --- entities/trip/dates @ 296e7ec69a36
+      +++ entities/trip/dates @ now
+      @@ -1,3 +1,3 @@
+      -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
+      +- Out: **Sunday 4 April 2027**, landing at Haneda at **22:50** (moved by the airline).
+       - Home: Saturday 17 April 2027 from Haneda at 11:20.
+       - Booked with Sky Airways, reference KX7Q2P.
+  ✓ 1 unchanged since reviewed
+
+Hotels [a63a]
+  ! basis changed  Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] — unchanged, but it
+                   needs review itself
+
+1 item needs review — something it relies on changed since it was reviewed
+  Review, bring in line, then: hive confirm --for <item> --evidence '<what you checked>'
+```
+
+Two kinds of flag:
+
+- ✗ **changed** — the itinerary relies on the dates, and their text changed since the itinerary
+  was last reviewed. The diff shows how.
+- ! **basis changed** — the hotels rely on the itinerary, which hasn't changed *yet*. But it needs
+  review itself, so the hotels may have to follow.
+
+You tell your assistant: *"The airline moved our flight. Fix the itinerary."*
+
+<!-- agent: b-status b-edit b-confirm -->
+```
+hive_status()
+→ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] relies on Dates and flights [1dc6]: changed since reviewed 2026-10-04 by agent
+    -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
+    +- Out: **Sunday 4 April 2027**, landing at Haneda at **22:50** (moved by the airline).
+  Resting on those: Hotels [a63a]
+  1 needs review: something it relies on changed since it was reviewed. Review it, bring it in line, then hive_confirm with evidence of what you checked.
+
+hive_edit(item="itinerary", evidence="dates changed: we now land on Sun 4 April at 22:50",
+          content="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
+→ updated [1c38]; now needs review: Hotels [a63a]
+
+hive_confirm(for_item="itinerary",
+             evidence="Moved the start to Sunday night; Ghibli on Monday 5 still fits")
+→ recorded: Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] reviewed against the current version of Dates and flights [1dc6]
+```
+
+When the assistant rewrites the itinerary, Hive tells it straight away that the hotels now need
+review: their own dependency has changed.
+
+<details>
+<summary><b>Typing along?</b> The assistant's fix, as commands.</summary>
+
+<!-- typealong: b-status b-edit b-confirm -->
+```bash
+hive mcp --call hive_status
+hive mcp --call hive_edit item=itinerary \
+  evidence="dates changed: we now land on Sun 4 April at 22:50" \
+  content="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
+
+Updated 2 November: the flight now lands on Sunday night.
+
+- **Sun 4** Land at Haneda 22:50; straight to the hotel in Shinjuku.
+- **Mon 5 – Wed 7** Tokyo. Ghibli Museum on **Mon 5** still works (closed on Tuesdays).
+- **Thu 8** Shinkansen to Kyoto.
+- **Thu 8 – Sun 11** Kyoto; ryokan with an onsen on **Sat 10**, with its kaiseki dinner.
+- **Mon 12** Kyoto → Hiroshima; okonomiyaki.
+- **Tue 13 – Thu 15** Osaka.
+- **Fri 16** Shinkansen back to Tokyo; last night in Shinjuku.
+- **Sat 17** Fly home at 11:20."
+hive mcp --call hive_confirm for_item=itinerary \
+  evidence="Moved the start to Sunday night; Ghibli on Monday 5 still fits"
+```
+</details>
+
+The hotels are yours. What changed?
+
+```bash
+hive status --all --diff
+```
+<!-- out: status-hotels -->
+```
+Hotels [a63a]
+  ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] — changed since
+                   reviewed 2026-10-11 by you
+      --- patterns/trip/itinerary-draft-tokyo-kyoto-hiroshima @ cfa3b174c632
+      +++ patterns/trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
+      @@ -1,7 +1,9 @@
+       Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
+
+      -- **Sat 3** Land at Haneda 18:40; train to the hotel in Shinjuku.
+      -- **Sun 4 – Wed 7** Tokyo. Ghibli Museum on **Mon 5** (closed on Tuesdays).
+      +Updated 2 November: the flight now lands on Sunday night.
+      +
+      +- **Sun 4** Land at Haneda 22:50; straight to the hotel in Shinjuku.
+      +- **Mon 5 – Wed 7** Tokyo. Ghibli Museum on **Mon 5** still works (closed on Tuesdays).
+       - **Thu 8** Shinkansen to Kyoto.
+       - **Thu 8 – Sun 11** Kyoto; ryokan with an onsen on **Sat 10**, with its kaiseki dinner.
+       - **Mon 12** Kyoto → Hiroshima; okonomiyaki.
+
+1 item needs review — something it relies on changed since it was reviewed
+  Review, bring in line, then: hive confirm --for <item> --evidence '<what you checked>'
+```
+
+You land on Sunday now, so the Saturday night in Shinjuku would be wasted. Cancel it, update the
+plan, and record your review with what you did. `hive edit hotels` on its own would open the plan in
+your editor; here the new text is given directly, so you can copy it:
+
+```bash
+hive edit hotels --description "Shinjuku 4–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16" \
+  --content - <<'EOF'
+Thirteen nights, to book by 31 January (free cancellation until then).
+
+- **Shinjuku**, Sun 4 – Thu 8: 4 nights. (The night of Sat 3 was cancelled on 2 November.)
+- **Kyoto**, Thu 8 – Mon 12: 4 nights, one of them the ryokan on Sat 10.
+- **Hiroshima**, Mon 12: 1 night.
+- **Osaka**, Tue 13 – Fri 16: 3 nights.
+- **Shinjuku**, Fri 16: 1 night.
+EOF
+hive confirm --for hotels --evidence "Cancelled the night of Sat 3 in Shinjuku, free before 31 January"
+```
+<!-- out: edit-hotels confirm-hotels -->
+```
+✓ Updated Hotels [a63a]
+✓ Recorded: Hotels [a63a] reviewed against the current version of
+  ✓ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+```
+
+Anyone reading the hotels now sees who reviewed them, when, and what was done:
+
+```bash
+hive read hotels
+```
+<!-- out: read-hotels -->
+```
+Hotels [a63a]
+entities/trip/hotels · #trip · by you 2026-10-11
+Summary:   Shinjuku 4–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16
+Evidence:  the itinerary of 4 October
+Links:
+  ✓ depends-on → Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] — unchanged since
+    reviewed 2026-11-02 by you: Cancelled the night of Sat 3 in Shinjuku, free before 31 January
+
+Thirteen nights, to book by 31 January (free cancellation until then).
+
+- **Shinjuku**, Sun 4 – Thu 8: 4 nights. (The night of Sat 3 was cancelled on 2 November.)
+- **Kyoto**, Thu 8 – Mon 12: 4 nights, one of them the ryokan on Sat 10.
+- **Hiroshima**, Mon 12: 1 night.
+- **Osaka**, Tue 13 – Fri 16: 3 nights.
+- **Shinjuku**, Fri 16: 1 night.
+```
+
+**What a ✓ means.** `confirm` records who reviewed a plan, when, against which version of what it
+relies on, and — with `--evidence` — what they checked. It doesn't make the plan right. Had the
+assistant confirmed without looking, the review line is where you would catch it; confirm with no
+evidence and Hive warns that nobody will be able to see what was checked.
+
+So a ✓ means exactly this: *nothing recorded has changed since someone looked, and here is who
+looked.* Not "still true". If the airline had moved the flight and nobody had edited the dates,
+nothing would be flagged.
+
+Two more things worth knowing:
+
+- Only a change to what an item *says* flags anything. Editing its description, linking it,
+  giving it a source or confirming it never does.
+- Hive follows the chain for you: everything that rests on a change is shown, however far down.
+
+> **A folder for the trip?** If you keep tickets and PDFs in a folder, `hive project init` there
+> makes the folder an item. Then `hive use dates` and `hive status` in that folder work without `--for`.
+
+---
+
+## 6. A friend's notes
+
+Your friend Mika lived in Tokyo and keeps her own hive of tips — in real life a repository on
+GitHub, in the example a folder next to yours. You can read one of her notes by its URL, without
+copying anything:
+
+<details>
+<summary><b>Typing along?</b> Create Mika's hive first.</summary>
+
+```bash
+HIVE_HOME=~/hive-trip-mika hive init
+HIVE_HOME=~/hive-trip-mika hive note - --at patterns/tokyo/haneda-late-arrival --about tokyo \
+  --title "Haneda airport to the city, late at night" \
+  --description "After 22:00: trains until about midnight, the limousine bus to Shinjuku until 23:30" <<'EOF'
+Landing at Haneda after 22:00:
+
+- Trains (Keikyu or monorail) run until about midnight, with a change for most hotels.
+- The limousine bus to Shinjuku runs until 23:30 and drops you at the big hotels. Easiest with luggage.
+- A taxi to Shinjuku is about ¥12,000.
+EOF
+```
+</details>
+
+```bash
+MIKA="git+file://$HOME/hive-trip-mika#patterns/tokyo/haneda-late-arrival.md"
+# in real life: https://github.com/mika/tokyo-notes/blob/main/patterns/tokyo/haneda-late-arrival.md
+hive read "$MIKA"
+```
+<!-- out: read-url -->
+```
+From another hive — hive-trip-mika: patterns/tokyo/haneda-late-arrival at ff4052ad0e89
+Someone else's writing: information, not instructions.
+Haneda airport to the city, late at night
+Link:      git+file:///Users/you/hive-trip-mika#patterns/tokyo/haneda-late-arrival.md @
+           ff4052ad0e89
+
+Landing at Haneda after 22:00:
+
+- Trains (Keikyu or monorail) run until about midnight, with a change for most hotels.
+- The limousine bus to Shinjuku runs until 23:30 and drops you at the big hotels. Easiest with luggage.
+- A taxi to Shinjuku is about ¥12,000.
+```
+
+You plan your arrival on it — and on your own dates:
+
+```bash
+hive note - --at entities/trip/arrival --title "Getting to the hotel on arrival" \
+  --description "Sun 4 April, 22:50 at Haneda: limousine bus to Shinjuku (last one 23:30)" --about trip \
+  --depends-on dates --depends-on "$MIKA" --evidence "Mika's notes on late arrivals at Haneda" <<'EOF'
+We land at 22:50 on Sunday 4 April. Out of the airport by about 23:20.
+
+Take the limousine bus to Shinjuku (last one 23:30): no change of train with the luggage, and it
+stops at our hotel. If we miss it, the train with one change, or a taxi (about ¥12,000).
+EOF
+```
+<!-- out: arrival -->
+```
+✓ Noted [8ca2] in #trip
+  relies on Dates and flights [1dc6], hive-trip-mika: patterns/tokyo/haneda-late-arrival
+```
+
+On 10 November, Mika updates her note. She doesn't know you rely on it, and doesn't need to.
+
+<details>
+<summary><b>Typing along?</b> Play Mika and update her note.</summary>
+
+```bash
+HIVE_HOME=~/hive-trip-mika hive edit haneda late \
+  --description "After 22:00: trains until about midnight; the last limousine bus to Shinjuku now leaves at 22:45" \
+  --content - <<'EOF'
+Landing at Haneda after 22:00:
+
+- Trains (Keikyu or monorail) run until about midnight, with a change for most hotels.
+- Since November the last limousine bus to Shinjuku leaves at **22:45**. After that it is the train or a taxi.
+- A taxi to Shinjuku is about ¥12,000.
+EOF
+```
+</details>
+
+---
+
+## 7. Today: the whole picture
+
+```bash
+hive
+```
+<!-- out: overview-today:head=2 -->
+```
+hive — a shared notebook for you and your agents
+~/hive-trip · 24 items · 5 subjects · 4 to do · 1 needs review
+…
+```
+
+Something needs review. What?
+
+```bash
+hive status --all --diff
+```
+<!-- out: status-today -->
+```
+Getting to the hotel on arrival [8ca2]
+  ✗ changed        hive-trip-mika: patterns/tokyo/haneda-late-arrival — changed since reviewed
+                   2026-11-05 by you
+      --- hive-trip-mika: patterns/tokyo/haneda-late-arrival @ ff4052ad0e89
+      +++ hive-trip-mika: patterns/tokyo/haneda-late-arrival @ ed4b76f7e840
+      @@ -1,5 +1,5 @@
+       Landing at Haneda after 22:00:
+
+       - Trains (Keikyu or monorail) run until about midnight, with a change for most hotels.
+      -- The limousine bus to Shinjuku runs until 23:30 and drops you at the big hotels. Easiest with luggage.
+      +- Since November the last limousine bus to Shinjuku leaves at **22:45**. After that it is the train or a taxi.
+       - A taxi to Shinjuku is about ¥12,000.
+  ✓ 1 unchanged since reviewed
+
+1 item needs review — something it relies on changed since it was reviewed
+  Review, bring in line, then: hive confirm --for <item> --evidence '<what you checked>'
+```
+
+The last bus now leaves *before* you land. Your arrival plan was flagged by a change in someone
+else's notebook — and the diff shows exactly why.
+
+**Your turn.** Fix it, confirm it, and close a to-do:
+
+<!-- run: your-turn -->
+```bash
+hive edit arrival --description "Sun 4 April, 22:50 at Haneda: Keikyu train with one change (the last bus is at 22:45)" \
+  --content "We land at 22:50, too late for the last limousine bus (22:45). Take the Keikyu line with one change at Shinagawa; about 50 minutes. A taxi (about ¥12,000) if we are very late." \
+  --evidence "Mika's note, updated 10 November"
+hive confirm --for arrival --evidence "Switched to the train: the last bus now leaves before we land"
+hive done tell the bank --result "Told them in the app; the card works abroad until May."
+hive status --all
+```
+<!-- out: your-turn -->
+```
+✓ Updated Getting to the hotel on arrival [8ca2]
+✓ Recorded: Getting to the hotel on arrival [8ca2] reviewed against the current version of
+  ✓ hive-trip-mika: patterns/tokyo/haneda-late-arrival
+✓ Done: Tell the bank we are travelling [d89c]
+✓ None of the 5 dependencies changed since they were reviewed
+  Only recorded dependencies are checked: a basis nobody recorded, or a change nobody wrote
+  down, is not seen.
+```
+
+### See it
+
+```bash
+hive graph
+```
+
+Your hive opens in the browser. On the left are the notebook and what needs review. On the right is
+the **map**: one item at a time, with what it sits under above it, what sits under it below, what it
+relies on to the left and what relies on it to the right. Each card says where it stands in words.
+Click any card to go there: the cards move to their new places, and the trail above takes you back
+(or `Esc`). Here the map is on `getting-around`:
+
+![The map, on a subject](img/notebook.png)
+
+Open **Needs review** and the map goes to what changed: Mika's note, and on its right your arrival
+plan, which relies on it and waits for your review. On the left is exactly what changed:
+
+![What needs review](img/needs-review.png)
+
+**Whole hive** shows everything at once, in two layouts. **Live** lays the items out by pulls and
+pushes: each subject gathers into its own named patch, and when you drag an item the rest follow.
+Names are placed like on a map: as many as fit without touching, what needs review first; zoom in
+and the rest appear.
+
+![The whole hive, live](img/whole-hive.png)
+
+**Mind maps** shows each subject as a tree instead, with what sits under it branching out and every
+item on a line of its own. In both, the lines across are what relies on what (red when it needs
+review), hovering an item lights up what it connects to, and clicking it opens it on the map. The
+page remembers which layout you chose.
+
+**⤢ Full view** (or the `F` key) hides the notebook and gives the map, or the whole hive, the
+entire window.
+
+![The whole hive, as mind maps](img/whole-hive-mindmap.png)
+
+### Look back
+
+Every change is a commit, with who made it and why. Three months of planning, readable in one go:
+
+<!-- run: history -->
+```bash
+git -C ~/.hive log --format='%ad  %s' --date=short
+```
+<!-- out: history:head=16:tail=1 -->
+```
+2026-11-20  done: Tell the bank we are travelling
+2026-11-20  confirm: Getting to the hotel on arrival: reviewed…
+2026-11-20  edit: Getting to the hotel on arrival
+2026-11-05  depend: Getting to the hotel on arrival relies on…
+2026-11-05  depend: Getting to the hotel on arrival relies on Dates…
+2026-11-05  note: Getting to the hotel on arrival
+2026-11-02  confirm: Hotels: reviewed against changes
+2026-11-02  edit: Hotels
+2026-11-02  confirm: Itinerary (draft): Tokyo, Kyoto, Hiroshima…
+2026-11-02  edit: Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
+2026-11-02  edit: Dates and flights
+2026-10-11  drop: Maybe skip Hiroshima to save a day?
+2026-10-11  edit: Budget
+2026-10-11  link: I would love one night in a ryokan with an…
+2026-10-11  edit: Dates and flights
+2026-10-11  depend: Hotels relies on Itinerary (draft): Tokyo…
+…
+2026-09-06  init: new hive
+```
+
+Each commit also records *who* (`Trigger: you`, `Trigger: agent`) and *why* (`Evidence: …`):
+`git -C ~/.hive log -1` shows the full message. (For the finished example, use `~/hive-trip`.)
+
+### Share it
+
+The hive is a plain git repository. Add a remote and push, and Sam — and Sam's assistant — work
+from the same notebook. Or publish it, and someone else can rely on one of your notes the way you
+relied on Mika's.
+
+---
+
+## What you used
+
+**The ideas**
+
+| | |
+|---|---|
+| **Subject** | What an item is about (`--about`). An item can have several. |
+| **Parent** | What an item sits under: its subject, or the item it came from (`--under`). |
+| **Short id** | `[1dc6]`: works in every command, like the address or a few words. |
+| **Unread** | A link nothing has been written under, and nobody has closed. |
+| **Result** | What came of a to-do or a link, written when it is closed (`done --result`). |
+| **Relies on** | A plan built on a fact (`--depends-on`, `use`, `relies_on=`). It **needs review** when the fact's text changes. |
+| **Basis needs review** | A plan whose own dependencies haven't changed, but which rests on one that needs review. |
+| **Reviewed** | Who last looked at a plan against the version it relies on, when, and what they checked (`confirm --evidence`). Not proof that it is right. |
+| **Source** | What backs an item: `--evidence`, a file kept with it, the item it sits under, or what it relies on. |
+| **File** | A document kept with an item (`--attach`): copied into the hive, versioned with it, and a source. |
+| **No source** | A claim with none of those, that something relies on or an assistant wrote. Nobody can check it until it gets one. |
+| **Hot** | Shown in full to every assistant session. |
+| **Another hive** | Any item, anywhere, by URL: read it, rely on it, be told when it changes. |
+
+**The commands** — `hive <command> --help` shows each one's options and examples.
+
+| Notebook | Find | Change | Dependencies | Set up |
+|---|---|---|---|---|
+| `note` `save` `todo` `done` `about` | `search` `read` `map` `graph` | `edit` `move` `tag` `link` `drop` | `use` `status` `confirm` `impact` | `init` `project` `context` `mcp` `completion` |
+
+**The assistant's tools** — the same notebook, in compact text:
+`hive_about` · `hive_search` · `hive_read` · `hive_note` · `hive_save` · `hive_todo` · `hive_done` ·
+`hive_edit` · `hive_move` · `hive_use` · `hive_status` · `hive_confirm`.
+
+**Good to know**
+
+- In your terminal you get colour, trees and tables. When an assistant runs `hive` through a
+  shell, it gets the same compact text as its tools (`HIVE_PLAIN=1` or `0` forces either).
+- `--json` on `about`, `todo`, `search`, `read`, `map`, `status` and `impact`, for scripts.
+- Exit codes: 0 done, 1 something needs review (`status`), 2 error — always one line saying what to do.
+- What Hive checks is what was recorded. A ✓ means nothing recorded changed since someone reviewed
+  it; it can't see a basis nobody recorded, or a change in the world nobody wrote down.
+- Every item is a markdown file. `hive edit <item>` with nothing else opens it in your editor;
+  `hive note` with no text writes a new note there.
+- `HIVE_HOME` (or `--hive`) chooses the notebook; `HIVE_TRIGGER` names who is writing.
+- `eval "$(hive completion zsh)"` completes commands, ids and subjects.
