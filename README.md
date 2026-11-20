@@ -1,0 +1,268 @@
+# Hive
+
+> **New here? Read [the guide](docs/GUIDE.md)** — one trip, planned with an assistant over three
+> months, showing every feature with real output.
+
+A notebook you share with your agents. It lives outside any one conversation, so an agent
+with an empty context — or you, three weeks later — can see what is known about a subject,
+what is left to do, and what was already done.
+
+```bash
+hive save https://example.com/sliding-window --about rate-limiting --note "read before the redesign"
+hive note "Token bucket per tenant tested: fine up to 2k req/s" --about rate-limiting
+hive todo "Benchmark sliding window as an alternative" --about rate-limiting
+hive done benchmark sliding --result "20% slower at p99; staying with token bucket"
+
+hive about rate-limiting      # the subject as a map: to do, links, notes, done
+hive about                    # every subject
+hive todo                     # everything open, and every link still unread
+```
+
+**Everything has a parent.** An item sits under its subject, or under the item it came
+from, with `--under`:
+
+```bash
+hive note "Needs two Redis keys per tenant per window" --under "sliding window"   # under the link
+hive todo "Check Redis memory at 10k tenants" --under "needs two redis keys"      # under the finding
+```
+
+That is what makes it a map, and it answers "was this picked up?" with no extra flag: a
+link is **unread** until something sits under it or it is marked done ("read; nothing new").
+`hive move` puts an item somewhere else; `hive drop` removes it.
+
+**Every item is a markdown file**, and can keep files of its own:
+
+```bash
+hive note "Out on Sat 3 April" --about trip --attach booking-confirmation.pdf   # copied into the hive
+hive edit dates                # in a terminal, with nothing else: change it in $EDITOR
+hive note --about trip         # with no text: write it in $EDITOR
+```
+
+A kept file is versioned and shared with the item, counts as its source, and is listed by
+`hive read` with where it is on disk (agents get the path too). Files go up to 10 MB
+(`$HIVE_MAX_FILE_MB`); `hive edit <item> --detach <name>` lets one go.
+
+Agents get the same five verbs as tools (`hive_about`, `hive_note`, `hive_save`,
+`hive_todo`, `hive_done`) with one rule: look at `about` before starting, and record the
+result when finishing.
+
+Underneath, the hive is a git repository of markdown files. A note, a link and a to-do are
+ordinary *nodes* — a pattern, an entity carrying `url`, and an event carrying `status`, each
+with a `part-of` link to its parent — in
+the format [LRD](https://github.com/cyril/lrd) uses for its memory, which LRD now imports
+from here (`hive.store`, `hive.map`, `hive.graph`). So an LRD instance reads a notebook as
+it reads any memory.
+
+For knowledge that several projects depend on, there is a second, optional layer: record
+that a project relies on a node, and be told when that node changes (see *Dependencies*).
+
+## Install
+
+```bash
+uv pip install -e ".[mcp]"     # or: pip install -e ".[mcp]"
+hive init                      # creates ~/.hive (override with $HIVE_HOME or --hive)
+```
+
+## Dependencies
+
+When a piece of knowledge changes, whatever relies on it **needs review** until someone looks
+at it against the new version and records that they did.
+
+```bash
+# 1. Write something down once
+hive note "Retry 3 times, exponential backoff, no jitter." \
+  --at patterns/api/retry-policy --title "Retry policy" \
+  --description "How every client retries failed calls" --about api
+
+# 2. In a project that relies on it
+cd ~/Dev/billing-service
+hive project init              # creates entities/projects/billing-service + .hive.yaml
+hive use retry-policy          # prints the node and records the dependency, pinned to now
+
+# 3. Later, anywhere: the knowledge changes
+hive edit retry-policy --content "Retry 5 times, exponential backoff, full jitter." \
+  --evidence "incident 2026-11: synchronized retries overloaded the gateway"
+#   ✓ Updated Retry policy [6dae]
+#   1 item relied on the previous version and now needs review
+#     ✗ billing-service [3a1f]
+
+# 4. Back in the project
+hive status --diff             # exit code 1, shows exactly what changed since it was reviewed
+#   ...bring the code in line...
+hive confirm --evidence "client now uses 5 retries with jitter"   # who reviewed it, when, and why
+```
+
+What this can and cannot tell you:
+
+- **Needs review** compares the target's *text* at the version last reviewed with its text now.
+  Editing a description, adding a link, giving a source or confirming never flags anything.
+- **Unchanged since reviewed** (✓) means nothing recorded changed since someone looked, and says
+  who and when. It does not mean still true: Hive cannot see a dependency nobody recorded, or a
+  change in the world nobody wrote down.
+- **Basis needs review**: an item whose own dependencies are unchanged, but which rests on one that
+  needs review.
+- **No source**: a claim with nothing behind it — no `--evidence`, no item it came from, nothing
+  it relies on — when something relies on it or an agent wrote it. `hive status` lists these;
+  `hive edit <item> --evidence '…'` gives one without changing the text.
+
+## Commands
+
+Run `hive` on its own for where the hive stands and the list below; `hive <command> --help`
+shows each command's options and examples. Wherever a command takes an item, give its
+address, its name, or a few words of it.
+
+| Notebook | |
+|---|---|
+| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--at <address>` puts it at an address you choose, for knowledge meant to last (with `--description`, `--depends-on`, `--link`, `--hot`) |
+| `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
+| `hive todo [<text>] [--about S] [--under ITEM]` | Add a to-do; with no text, list what is open and unread |
+| `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
+| `hive about [<subject>]` | A subject as a map; with no subject, the subjects and their counts |
+
+| Find | |
+|---|---|
+| `hive search <words>` | Items containing the words |
+| `hive read <item>` | One item in full; also a URL into another hive |
+| `hive map [--about S] [--links]` | Every item as a tree by address, plus what needs tidying |
+| `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
+
+| Change | |
+|---|---|
+| `hive edit <item> --content …\|--append …\|--evidence …\|--attach FILE\|--detach NAME` | Change an item, give its source, keep a file with it; on its own, in a terminal: in your editor. Lists what now needs review |
+| `hive move <item> [--about S] [--under ITEM]` | Put it under another subject or parent |
+| `hive tag <item> --add S --remove S` | Change an item's subjects |
+| `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `evidence`, `supersedes`, `contradicts`, `depends-on`) |
+| `hive drop <item> [--force]` | Remove an item |
+
+| Dependencies | |
+|---|---|
+| `hive use <item> [--for ITEM]` | Record that a plan or project relies on it, as it is now |
+| `hive status [--for ITEM] [--all] [--diff]` | What needs review, and what has no source; exits 1 if anything needs review |
+| `hive confirm [<item>] [--for ITEM] --evidence …` | Record that you reviewed it against what changed, and why |
+| `hive impact <item>` | Everything that relies on it, directly or not |
+
+| Set up | |
+|---|---|
+| `hive init` | Create the hive (`~/.hive`, or `$HIVE_HOME`, or `--hive PATH`) |
+| `hive project init [name]` | Tie this directory to an item, so `use` and `status` know which project they are for |
+| `hive context` | The text an agent is given at the start of a session |
+| `hive mcp` | The MCP server agents connect to |
+| `hive completion [bash\|zsh\|fish]` | Shell completion, including addresses and subjects |
+
+Output is coloured in a terminal and plain when piped. `--json` (on `about`, `todo`, `search`,
+`read`, `map`, `status`, `impact`) and `--raw` (on `map`, `read`) are for scripts. Exit codes:
+0 done, 1 something needs attention (`status`), 2 error — always one line saying what to do.
+
+Addresses are paths without the extension: `entities/…` (things), `patterns/…` (reusable
+knowledge), `events/…` (what happened). Subdirectories are fine. A bare name works wherever
+it is unique.
+
+You can also edit the files directly in any editor. Uncommitted edits are seen by
+`hive status` and committed by the next write.
+
+## Subjects and scopes
+
+A subject is a label on an item (`--about api` when writing, `hive tag <item> --add api` later).
+Scoping by a subject gives three groups:
+
+- the **tagged** nodes;
+- what they **link to**, transitively — the knowledge they rely on and the parents they are
+  part of — so the sub-graph stays connected even where the connecting nodes are not tagged;
+- what **depends on** them, transitively — what has to follow when something in the scope
+  changes. A dependent's other dependencies are not pulled in.
+
+```bash
+hive map --about inference     # tagged, "(linked)" and "(depends on scope)" items
+hive graph --about inference   # or pick the subject in the graph
+```
+
+Three example hives:
+
+- `examples/trip.sh ~/hive-trip` — planning two weeks in Japan with an assistant, and a friend's
+  hive to rely on. The one [the guide](docs/GUIDE.md) walks through.
+- `examples/house.sh ~/hive-house` — a household renovating an old house over twenty months,
+  with two people and a research agent. Nothing to do with software.
+- `examples/demo.sh ~/hive-demo` — an invoicing product with four repositories, after three
+  agent tasks changed shared knowledge.
+
+Open either with `hive --hive <dir>`, `hive --hive <dir> about` or `hive --hive <dir> graph`.
+
+## An item in another hive
+
+A hive is a git repository, so an item in someone else's hive has a URL: the one you would
+copy from GitHub or GitLab, or `git+<repository>#<path>` for any other git remote. Link to it
+like to any item:
+
+```bash
+hive read https://github.com/someone/heat-hive/blob/main/patterns/sizing.md
+hive link "heating plan" https://github.com/someone/heat-hive/blob/main/patterns/sizing.md --rel depends-on
+hive use  https://github.com/someone/heat-hive/blob/main/patterns/sizing.md   # from a project
+hive status --diff    # needs review when it changes over there, with the difference
+hive confirm --for "heating plan"
+```
+
+Only that one file is fetched (a shallow, blob-less fetch into `~/.cache/hive`, or
+`$HIVE_CACHE`), and the link is pinned to the commit it was read at. Nothing is merged and
+nothing is written back: to change their item, open a pull request on their repository.
+What comes from another hive is shown as such and never loaded into an agent's context on
+its own. If the other hive cannot be reached, `status` says *unreachable* instead of failing.
+
+## Agents
+
+Register the MCP server once (Claude Code shown; any MCP client works):
+
+```bash
+claude mcp add --scope user hive -- hive mcp
+```
+
+Twelve tools, in the order an agent needs them:
+
+| Tool | |
+|---|---|
+| `hive_about(subject)` | Start here: to do, unread links, notes, done. Empty: the subjects |
+| `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
+| `hive_note(text, under, about, evidence, relies_on, attach)` | A finding, a decision, a dead end; `attach` keeps files with it |
+| `hive_save(url, note, under, about)` | A source worth keeping |
+| `hive_todo(text, under, about)` | Something left to do; empty text lists what is open |
+| `hive_done(item, result)` | Close a to-do or a link, with what came of it |
+| `hive_edit(item, content, append, evidence, attach)` · `hive_move(item, under, about)` | Fix the text or the source, fix the place |
+| `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |
+
+Everything an agent reads is kept short. Each item is shown with a handle such as `[a3f2]`,
+four characters derived from its address, which every tool and command accepts in place of
+the address (or its name, or a few words of it). Lists give one line per item, cut at 160
+characters, and each section is capped with a count of what was left out; the full text is
+one `hive_read` away. Every tool returns plain text; a failure is a line starting `error:`
+that says what to do instead.
+
+An agent using the CLI instead gets the same compact text: when the output is not a terminal,
+`about`, `todo`, `search`, `read` and `status` print what the MCP tools would return
+(`HIVE_PLAIN=1` or `0` forces it either way). Reading tools are marked read-only,
+so clients can allow them without asking. The server's instructions tell the agent the
+rules: look before starting, put everything under a parent, close with a result. "This
+project" is the directory the server is started in, as for the CLI.
+
+To put the map in front of an agent at the start of every session, run `hive context` from
+a session-start hook, or paste its output into the project's instructions.
+
+Every write is one commit with `Trigger:` (who or what caused it) and `Evidence:` (why it is
+believed), so `git log --grep` over the hive is the history of why things changed.
+
+## Sharing with a team
+
+The hive is a plain git repository: add a remote, and `git pull --rebase` / `git push`.
+Nothing in a node or a pointer file is machine-specific. Pins are commit hashes, so they
+survive as long as history is not rewritten.
+
+## Development
+
+```bash
+uv pip install -e ".[dev,mcp]"
+pytest
+ruff check .
+python3 docs/build_guide.py --check   # rewrite the guide's output from examples/trip.sh, then type
+                                      # every command of the guide into an empty home to check it
+```
+
+The commands in `docs/GUIDE.md` are written by hand; everything they print is generated. Change
+the story in `examples/trip.sh` and the guide together, and `--check` tells you if they disagree.
