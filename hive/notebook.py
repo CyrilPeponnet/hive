@@ -1,0 +1,612 @@
+"""The notebook: notes, saved links and to-dos, as a map under each subject.
+
+This is the everyday way in. A person drops a link to read later; an agent
+writes down what it found, what is left to do, and what it finished — and
+either of them asks `about <subject>` before starting, to see what is already
+known and already done.
+
+**Everything has a parent.** A subject is the root. A link, a question or a
+note sits under the subject, or under the item it came from: a finding under
+the link it was read in, a follow-up under the question that raised it. That
+is what makes it a map, and it answers "has this been picked up?" without a
+separate flag: an item is picked up when something sits under it, or when it
+was marked done with a result ("read it; nothing new").
+
+Nothing here is a new kind of file. Every item is an ordinary node, so LRD and
+every other reader of the format sees it as it sees any node:
+
+- a **note** is a pattern (something learned),
+- a **link** is an entity (a thing out there) carrying `url`,
+- a **to-do** is an event (something to happen) carrying `status: open`, which
+  becomes `done` with a result when it has happened,
+- a **subject** is an entity carrying `subject: true`,
+- "sits under" is a `part-of` link from the child to its parent.
+
+The subject is also a tag, and the directory the node is filed in, so LRD's
+map groups a subject's nodes together without anyone choosing an address.
+"""
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from hive import git, project
+from hive.remote import is_external
+from hive.store import (
+    DEPENDS_ON,
+    HiveError,
+    Link,
+    Node,
+    clean_tag,
+    find,
+    format_commit,
+    iter_nodes,
+    load,
+    node_path,
+    now,
+    save,
+    valid_address,
+    who,
+    writer,
+)
+
+INBOX = "inbox"
+OPEN, DONE = "open", "done"
+PARENT = "part-of"
+SUBJECTS = "entities/subjects"
+
+
+# ── small helpers ────────────────────────────────────────────────────────────
+
+
+def default_subject() -> str:
+    """The subject to file under when none is given: this project, else the inbox."""
+    node = project.current_node()
+    return clean_tag(node.rsplit("/", 1)[-1]) if node else INBOX
+
+
+def _slug(text: str, words: int = 5) -> str:
+    parts = re.findall(r"[a-z0-9]+", text.lower())[:words]
+    return "-".join(parts)[:40].strip("-") or "untitled"
+
+
+def _first_line(text: str) -> str:
+    stripped = text.strip()
+    return stripped.splitlines()[0].strip() if stripped else ""
+
+
+def _short(text: str, limit: int) -> str:
+    """Cut to `limit` characters, saying so with an ellipsis."""
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _free_address(root: Path, kind_dir: str, subject: str, slug: str) -> str:
+    base = f"{kind_dir}/{subject}/{slug}"
+    address, n = base, 2
+    while load(root, address) is not None:
+        address, n = f"{base}-{n}", n + 1
+    return address
+
+
+def _now() -> str:
+    return now()
+
+
+def _by(trigger: str) -> str:
+    return who(trigger)
+
+
+def _check_text(text: str) -> None:
+    """Refuse text that has swallowed an option.
+
+    `hive note "$TEXT --about x"` with the quotes in the wrong place files the
+    note in the inbox with the option in its body, and says so only in a
+    success line. Stopping is kinder than filing it wrong.
+    """
+    found = re.search(r"(?:^|\s)(--(?:about|under|result|note|title)\b)", text)
+    if found:
+        raise HiveError(
+            f"the text contains `{found.group(1)}` — an option was probably swallowed by "
+            "quoting. Pass it as a separate argument."
+        )
+
+
+def is_link(node: Node) -> bool:
+    return bool(node.metadata.get("url"))
+
+
+def is_subject(node: Node) -> bool:
+    return bool(node.metadata.get("subject"))
+
+
+def is_todo(node: Node) -> bool:
+    return not is_link(node) and node.metadata.get("status") in (OPEN, DONE)
+
+
+def by_agent(node: Node) -> bool:
+    return str(node.metadata.get("by", "")).startswith("agent")
+
+
+def section(node: Node) -> str:
+    """Where a node shows on a subject page: todo, done, links, notes, subject or other."""
+    if is_subject(node):
+        return "subject"
+    if is_link(node):
+        return "links"
+    status = node.metadata.get("status")
+    if status == OPEN:
+        return "todo"
+    if status == DONE:
+        return "done"
+    # Things and knowledge are notes; an event with no status (a record of a run) is not
+    return "other" if node.kind == "event" else "notes"
+
+
+def parents_of(node: Node) -> list[str]:
+    return [link.to for link in node.links if link.rel == PARENT]
+
+
+def children_by_parent(nodes: list[Node]) -> dict[str, list[Node]]:
+    """For every address, the nodes that sit under it."""
+    under: dict[str, list[Node]] = {}
+    for node in nodes:
+        for parent in parents_of(node):
+            under.setdefault(parent, []).append(node)
+    return under
+
+
+def picked_up(node: Node, under: dict[str, list[Node]]) -> bool:
+    """True when something sits under the item, or it was marked done."""
+    return bool(under.get(node.address)) or node.metadata.get("status") == DONE
+
+
+# ── placing an item on the map ───────────────────────────────────────────────
+
+
+def find_item(root: Path, ref: str, pool: list[Node] | None = None) -> Node:
+    """A notebook item by address, by name, or by a few words of it.
+
+    Args:
+        root: The hive.
+        ref: An address, a unique bare name, or words to look for.
+        pool: The nodes the words may match (default: every notebook item).
+    """
+    if pool is None:
+        pool = [n for n in iter_nodes(root) if section(n) != "subject"]
+    return find(root, ref, pool)
+
+
+def subject_address(name: str) -> str:
+    return f"{SUBJECTS}/{name}"
+
+
+def _ensure_subject(root: Path, name: str) -> str:
+    """The subject's own node, created on first use (written, committed with the item)."""
+    address = subject_address(name)
+    if load(root, address) is None:
+        save(
+            root,
+            Node(
+                address=address,
+                title=name,
+                description=f"Subject: {name}",
+                content=f"Everything filed under `{name}` sits under this node.",
+                tags={name},
+                metadata={"subject": True, "created": _now()},
+            ),
+        )
+    return address
+
+
+def _place(
+    root: Path, about: list[str] | None, under: list[str] | None
+) -> tuple[list[str], list[Link]]:
+    """Work out an item's subjects and its parent links.
+
+    Given a parent, the item sits under it and — unless told otherwise —
+    takes its subjects. Without one, it sits directly under its subjects.
+    """
+    parents = [find_item(root, ref) for ref in under or []]
+    subjects = list(dict.fromkeys(tag for tag in map(clean_tag, about or []) if tag))
+    if not subjects and parents:
+        subjects = sorted(parents[0].tags)
+    if not subjects:
+        subjects = [default_subject()]
+    if parents:
+        targets = [parent.address for parent in parents]
+        for name in subjects:  # the subject exists even when nothing sits directly under it
+            _ensure_subject(root, name)
+    else:
+        targets = [_ensure_subject(root, name) for name in subjects]
+    return subjects, [Link(to=target, rel=PARENT) for target in dict.fromkeys(targets)]
+
+
+# ── writing ──────────────────────────────────────────────────────────────────
+
+
+def parse_link(raw: str) -> tuple[str, str]:
+    """`<item>[:<rel>]` → (item, rel). The item may be a URL, which has colons of its own."""
+    target, sep, rel = raw.rpartition(":")
+    if sep and target and re.fullmatch(r"[a-z][a-z-]*", rel):
+        return target, rel
+    return raw, "related"
+
+
+def note(
+    root: Path,
+    text: str,
+    about: list[str] | None = None,
+    title: str = "",
+    trigger: str = "",
+    evidence: str = "",
+    under: list[str] | None = None,
+    *,
+    at: str = "",
+    description: str = "",
+    hot: bool = False,
+    links: list[str] | None = None,
+    depends_on: list[str] | None = None,
+    files: list[str] | None = None,
+) -> Node:
+    """Write something down, under a subject or under the item it came from.
+
+    Args:
+        root: The hive.
+        text: The body; its first line is what lists show unless a description is given.
+        about: Subjects to file it under (default: the parent's, else this project, else inbox).
+        title: Default: the first line.
+        trigger: Who or what is writing (default: $HIVE_TRIGGER, else operator).
+        evidence: How this is known.
+        under: The item(s) it came from.
+        at: An address to put it at, for knowledge meant to last (`entities/house/budget`).
+            Default: a pattern filed under its first subject.
+        description: The one line lists show. Default: the first line.
+        hot: Show it in full to every agent session (`hive context`).
+        links: More links, as `<item>[:<rel>]`.
+        depends_on: Items, here or in another hive, this relies on as they are now.
+        files: Files to keep with it (a PDF, a photo), copied into the hive.
+    """
+    from hive import deps
+    from hive import files as kept
+
+    if not text.strip():
+        raise HiveError("nothing to note: the text is empty")
+    _check_text(text)
+    kept.check(files or [])
+    head = title or _first_line(text)
+    if at and not valid_address(at):
+        raise HiveError(
+            f"bad address {at!r} — use entities/…, patterns/… or events/…, "
+            "lowercase letters, digits, '.', '_' and '-'"
+        )
+    extra: list[Link] = []
+    for raw in links or []:
+        target, rel = parse_link(raw)
+        extra.append(
+            deps.external_link(target, rel) if is_external(target) else Link(to=find(root, target).address, rel=rel)
+        )
+    with writer(root):
+        if at and load(root, at) is not None:
+            raise HiveError(f"{at} already exists — change it with `hive edit`")
+        subjects, parents = _place(root, about, under)
+        metadata = {"created": _now(), "by": _by(trigger)}
+        if evidence:
+            metadata["evidence"] = evidence
+        node = Node(
+            address=at or _free_address(root, "patterns", subjects[0], _slug(head)),
+            title=_short(head, 80),
+            description=_short(description.strip() or _first_line(text), 200),
+            content=text.strip(),
+            hot=hot,
+            tags=set(subjects),
+            links=parents + [link for link in extra if (link.to, link.rel) not in {(p.to, p.rel) for p in parents}],
+            metadata=metadata,
+        )
+        if files:
+            kept.attach(root, node, files)
+        save(root, node, format_commit("note", node.title, [node.address], trigger, evidence))
+    for ref in depends_on or []:
+        target = ref if is_external(ref) else find(root, ref).address
+        deps.depend(root, node.address, target, trigger, evidence)
+    return load(root, node.address) or node
+
+
+def save_link(
+    root: Path,
+    url: str,
+    about: list[str] | None = None,
+    note_text: str = "",
+    title: str = "",
+    trigger: str = "",
+    under: list[str] | None = None,
+) -> tuple[Node, bool]:
+    """Keep a link for later.
+
+    A link that is already saved is not saved twice: the subjects are added
+    to the existing node instead.
+
+    Returns:
+        (node, created) — created is False when the link was already there.
+    """
+    url = url.strip()
+    if not re.match(r"^https?://\S+$", url):
+        raise HiveError(f"not a link: {url!r} (expected http:// or https://)")
+    _check_text(note_text)
+    with writer(root):
+        subjects, links = _place(root, about, under)
+        existing = next((n for n in iter_nodes(root) if n.metadata.get("url") == url), None)
+        if existing is not None:
+            existing.tags |= set(subjects)
+            have = {(link.to, link.rel) for link in existing.links}
+            existing.links += [link for link in links if (link.to, link.rel) not in have]
+            if note_text.strip():
+                existing.content = existing.content.rstrip() + "\n\n" + note_text.strip()
+            save(root, existing, format_commit("save", existing.title, [existing.address], trigger))
+            return existing, False
+        shown = re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
+        node = Node(
+            address=_free_address(root, "entities", subjects[0], _slug(title or shown)),
+            title=_short(title or shown, 80),
+            description=_short(_first_line(note_text) or shown, 200),
+            content=(url + ("\n\n" + note_text.strip() if note_text.strip() else "")),
+            tags=set(subjects),
+            links=links,
+            metadata={"url": url, "created": _now(), "by": _by(trigger)},
+        )
+        save(root, node, format_commit("save", node.title, [node.address], trigger))
+    return node, True
+
+
+def todo(
+    root: Path,
+    text: str,
+    about: list[str] | None = None,
+    trigger: str = "",
+    under: list[str] | None = None,
+) -> tuple[Node, bool]:
+    """Add something to do.
+
+    Returns:
+        (node, created) — created is False when the same open to-do already exists.
+    """
+    head = _first_line(text)
+    if not head:
+        raise HiveError("nothing to do: the text is empty")
+    _check_text(text)
+    with writer(root):
+        subjects, links = _place(root, about, under)
+        for existing in todos(root, subjects[0]):
+            if existing.title.lower() == _short(head, 200).lower():
+                return existing, False
+        node = Node(
+            address=_free_address(root, "events", subjects[0], _slug(head)),
+            title=_short(head, 200),
+            description=_short(head, 200),
+            content=text.strip(),
+            tags=set(subjects),
+            links=links,
+            metadata={"status": OPEN, "created": _now(), "by": _by(trigger)},
+        )
+        save(root, node, format_commit("todo", node.title, [node.address], trigger))
+    return node, True
+
+
+def todos(root: Path, subject: str | None = None, status: str = OPEN) -> list[Node]:
+    """To-dos with the given status, oldest first; one subject or all."""
+    found = [
+        node
+        for node in iter_nodes(root)
+        if is_todo(node)
+        and node.metadata.get("status") == status
+        and (subject is None or subject in node.tags)
+    ]
+    key = "done" if status == DONE else "created"
+    return sorted(
+        found, key=lambda n: (str(n.metadata.get(key, "")), n.address), reverse=status == DONE
+    )
+
+
+def unread_links(root: Path, subject: str | None = None) -> list[Node]:
+    """Saved links nothing sits under yet and nobody has marked done."""
+    nodes = iter_nodes(root)
+    under = children_by_parent(nodes)
+    return [
+        node
+        for node in nodes
+        if is_link(node) and not picked_up(node, under) and (subject is None or subject in node.tags)
+    ]
+
+
+def done(root: Path, ref: str, result: str = "", trigger: str = "") -> Node:
+    """Mark a to-do done, or a link dealt with, saying what came of it.
+
+    The result is the point: "done" tells the next reader not to do it again,
+    the result tells them what was found. For a link with nothing worth a
+    note, the result is how it stops looking unread.
+    """
+    _check_text(result)
+    with writer(root):
+        node = find_item(root, ref, todos(root) + unread_links(root))
+        if not (is_todo(node) or is_link(node)):
+            raise HiveError(f"{node.address} is a note, not a to-do or a link")
+        if node.metadata.get("status") == DONE:
+            raise HiveError(f"{node.address} is already done")
+        node.metadata.update({"status": DONE, "done": _now(), "done_by": _by(trigger)})
+        if is_todo(node):
+            node.metadata["outcome"] = "success"
+        if result.strip():
+            node.metadata["result"] = result.strip()
+            node.content = node.content.rstrip() + "\n\n**Result.** " + result.strip()
+        save(root, node, format_commit("done", node.title, [node.address], trigger, result))
+    return node
+
+
+def move(
+    root: Path,
+    ref: str,
+    about: list[str] | None = None,
+    under: list[str] | None = None,
+    trigger: str = "",
+) -> tuple[Node, bool]:
+    """Put an item somewhere else on the map: other subjects, another parent.
+
+    The file moves to the new subject's directory and every link pointing at
+    it is rewritten in the same commit — unless something records a dependency
+    on it, in which case the address is kept, because that pin names the path.
+
+    Returns:
+        (node, renamed)
+    """
+    if not about and not under:
+        raise HiveError("move it where? Give --about <subject> and/or --under <item>")
+    with writer(root):
+        node = find_item(root, ref)
+        if is_subject(node):
+            raise HiveError("a subject cannot be moved; move the items under it")
+        old = node.address
+        subjects, links = _place(root, about, under)
+        if any(link.to == old for link in links):
+            raise HiveError("an item cannot sit under itself")
+        node.tags = set(subjects)
+        node.links = [link for link in node.links if link.rel != PARENT] + links
+        nodes = iter_nodes(root)
+        pinned = any(link.to == old and link.rel == DEPENDS_ON for n in nodes for link in n.links)
+        parts = old.split("/")
+        old_subject = parts[1] if len(parts) > 2 else ""
+        renamed = not pinned and old_subject != subjects[0]
+        if renamed:
+            node.address = _free_address(root, parts[0], subjects[0], parts[-1])
+            for other in nodes:
+                if other.address != old and any(link.to == old for link in other.links):
+                    for link in other.links:
+                        if link.to == old:
+                            link.to = node.address
+                    save(root, other)
+            node_path(root, old).unlink()
+        save(root, node)
+        _prune_subjects(root)
+        git.commit(format_commit("move", node.title, [old, node.address], trigger), cwd=root)
+    return node, renamed
+
+
+def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:
+    """Remove an item for good.
+
+    Refused while anything sits under it or links to it, unless forced — in
+    which case those links are removed with it.
+    """
+    with writer(root):
+        node = find_item(root, ref)
+        inbound = [n for n in iter_nodes(root) if any(link.to == node.address for link in n.links)]
+        if inbound and not force:
+            listed = ", ".join(n.address for n in inbound[:5])
+            raise HiveError(
+                f"{len(inbound)} item(s) sit under or link to {node.address} ({listed}). "
+                "Move them first, or pass --force to cut those links."
+            )
+        for other in inbound:
+            other.links = [link for link in other.links if link.to != node.address]
+            save(root, other)
+        node_path(root, node.address).unlink()
+        _prune_subjects(root)
+        from hive import files
+
+        files.prune(root)
+        git.commit(format_commit("drop", node.title, [node.address], trigger), cwd=root)
+    return node
+
+
+def _prune_subjects(root: Path) -> None:
+    """Remove a subject's node once nothing is filed under it any more."""
+    nodes = iter_nodes(root)
+    for node in nodes:
+        if is_subject(node) and not any(
+            other is not node and (node.title in other.tags or node.address in parents_of(other))
+            for other in nodes
+        ):
+            node_path(root, node.address).unlink()
+
+
+# ── reading ──────────────────────────────────────────────────────────────────
+
+
+def subjects(root: Path) -> dict[str, dict[str, int]]:
+    """Every subject, with how much is filed under it."""
+    nodes = iter_nodes(root)
+    under = children_by_parent(nodes)
+    found: dict[str, dict[str, int]] = {}
+    for node in nodes:
+        where = section(node)
+        for tag in node.tags:
+            counts = found.setdefault(
+                tag, {"todo": 0, "done": 0, "notes": 0, "links": 0, "unread": 0, "other": 0}
+            )
+            if where == "subject":
+                continue
+            counts[where] += 1
+            if where == "links" and not picked_up(node, under):
+                counts["unread"] += 1
+    return dict(sorted(found.items()))
+
+
+@dataclass
+class Page:
+    """A subject as a map: its top-level items by section, and what sits under each."""
+
+    subject: str
+    sections: dict[str, list[Node]] = field(default_factory=dict)
+    under: dict[str, list[Node]] = field(default_factory=dict)
+
+    def __bool__(self) -> bool:
+        return any(self.sections.values())
+
+    def unread(self, node: Node) -> bool:
+        return is_link(node) and not picked_up(node, self.under)
+
+    @staticmethod
+    def listed_at_top(node: Node) -> bool:
+        """True for what has its own entry at the top even when it sits under something."""
+        return section(node) in ("todo", "links")
+
+
+def about(root: Path, subject: str) -> Page:
+    """Everything filed under a subject, as someone starting work wants it.
+
+    Top-level items are grouped as `todo` (oldest first), `links` (unread
+    first), `notes` (newest first), `done` (most recent first) and `other`.
+    An item that sits under another one is in `under`, keyed by its parent's
+    address, and is not listed again at the top — except open to-dos and
+    links, which always are (`listed_at_top`).
+    """
+    subject = clean_tag(subject)
+    nodes = iter_nodes(root)
+    mine = [n for n in nodes if subject in n.tags and not is_subject(n)]
+    inside = {n.address for n in mine}
+    page = Page(subject, {key: [] for key in ("todo", "links", "notes", "done", "other")})
+    for node in mine:
+        nested = [parent for parent in parents_of(node) if parent in inside]
+        for parent in nested:
+            page.under.setdefault(parent, []).append(node)
+        # What is left to do, and every source, is listed at the top wherever it
+        # sits on the map: a follow-up or a link filed under a finished task
+        # must not be hidden inside it.
+        if not nested or section(node) in ("todo", "links"):
+            page.sections[section(node)].append(node)
+
+    def made(n: Node) -> tuple[str, str]:
+        return (str(n.metadata.get("created", "")), n.address)
+
+    page.sections["todo"].sort(key=made)
+    page.sections["notes"].sort(key=made, reverse=True)
+    page.sections["links"].sort(key=lambda n: (not page.unread(n), *made(n)))
+    page.sections["done"].sort(key=lambda n: str(n.metadata.get("done", "")), reverse=True)
+    for kids in page.under.values():
+        kids.sort(key=made)
+    return page
+
+
+def about_text(root: Path, subject: str | None = None) -> str:
+    """`about`, as compact text for an agent (see `hive.brief`)."""
+    from hive import brief
+
+    return brief.about_text(root, subject)
