@@ -49,7 +49,7 @@ result when finishing.
 Underneath, the hive is a git repository of markdown files. A note, a link and a to-do are
 ordinary *nodes* — a pattern, an entity carrying `url`, and an event carrying `status`, each
 with a `part-of` link to its parent — in
-the format [LRD](https://github.com/cyril/lrd) uses for its memory, which LRD now imports
+the format [LRD](https://github.com/CyrilPeponnet/lrd-spec) uses for its memory, which LRD now imports
 from here (`hive.store`, `hive.map`, `hive.graph`). So an LRD instance reads a notebook as
 it reads any memory.
 
