@@ -1,0 +1,564 @@
+"""Nodes: markdown files with YAML frontmatter in a git repository.
+
+Adapted from LRD's `capabilities/memory.py`. The format is the same — three
+kinds (entities, patterns, events), a required one-line description, a `hot`
+flag, typed links — with two differences:
+
+- A node is identified by its **address** (the repo-relative path without the
+  extension, `patterns/api/retry-policy`) everywhere, so topic subdirectories
+  work for search and backlinks, not only for direct loads.
+- A link may carry `seen`: the commit at which the linking node last agreed
+  with its target. That pin is what `hive.deps` checks.
+"""
+
+import hashlib
+import os
+import re
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX
+    fcntl = None  # type: ignore[assignment]
+
+from hive import git
+from hive.frontmatter import load_node, parse_node, save_node
+from hive.keywords import extract_keywords
+
+KINDS = {"entities": "entity", "patterns": "pattern", "events": "event"}
+DEPENDS_ON = "depends-on"
+
+_ADDRESS = re.compile(r"^(entities|patterns|events)(/[a-z0-9][a-z0-9._-]*)+$")
+_RESERVED = {"id", "title", "description", "hot", "keywords", "tags", "links"}
+
+
+class HiveError(Exception):
+    """Something the caller asked for cannot be done; the message says why."""
+
+
+def hive_root(explicit: str | Path | None = None) -> Path:
+    """Where the hive lives: explicit path, then $HIVE_HOME, then ~/.hive."""
+    return Path(explicit or os.environ.get("HIVE_HOME") or Path.home() / ".hive").expanduser()
+
+
+def require_hive(root: Path) -> Path:
+    """Return `root`, or fail with what to do about it."""
+    if not git.is_repo(root):
+        raise HiveError(f"no hive at {root} — run `hive init`, or set HIVE_HOME")
+    return root
+
+
+def init_hive(root: Path) -> None:
+    """Create the repository and the three kind directories."""
+    if git.is_repo(root):
+        raise HiveError(f"a hive already exists at {root}")
+    root.mkdir(parents=True, exist_ok=True)
+    git.init(root)
+    for kind_dir in KINDS:
+        (root / kind_dir).mkdir(exist_ok=True)
+        (root / kind_dir / ".gitkeep").touch()
+    git.commit(format_commit("init", "new hive", trigger="operator"), cwd=root)
+
+
+def valid_address(address: str) -> bool:
+    """True for `<kind-dir>/<lowercase-slug>[/...]`."""
+    return bool(_ADDRESS.match(address))
+
+
+def now() -> str:
+    """The time to stamp on a change: $HIVE_NOW when set (imports, examples), else now."""
+    return os.environ.get("HIVE_NOW") or datetime.now().isoformat(timespec="seconds")
+
+
+def who(trigger: str = "") -> str:
+    """Who is acting: the trigger given, else $HIVE_TRIGGER, else the operator."""
+    return trigger or os.environ.get("HIVE_TRIGGER") or "operator"
+
+
+@dataclass
+class Link:
+    """A typed link to another node.
+
+    Core rel vocabulary (open): related, part-of, uses, caused-by, evidence,
+    supersedes, contradicts, depends-on. Only `depends-on` is acted on: it is
+    the edge along which a change makes the linking node need review.
+
+    A `depends-on` link also says when it was last reviewed: `seen` is the
+    version of the target it was reviewed against, and `reviewed`, `by` and
+    `evidence` say when, by whom, and on what grounds. Reviewed means someone
+    looked at that version — not that the dependent is still true.
+    """
+
+    to: str
+    rel: str = "related"
+    seen: str = ""  # the target's version (commit) it was last reviewed against
+    reviewed: str = ""  # when
+    by: str = ""  # who
+    evidence: str = ""  # what they checked
+
+    @classmethod
+    def parse(cls, raw: Any) -> "Link":
+        """Parse a frontmatter link: dict {to, rel, seen} or bare string (related)."""
+        if isinstance(raw, Link):
+            return raw
+        if isinstance(raw, dict):
+            return cls(
+                to=str(raw.get("to", "")),
+                rel=str(raw.get("rel", "related")),
+                seen=str(raw.get("seen", "") or ""),
+                reviewed=str(raw.get("reviewed", "") or ""),
+                by=str(raw.get("by", "") or ""),
+                evidence=str(raw.get("evidence", "") or ""),
+            )
+        return cls(to=str(raw))
+
+    def to_dict(self) -> dict[str, str]:
+        data = {"to": self.to, "rel": self.rel}
+        for key in ("seen", "reviewed", "by", "evidence"):
+            if getattr(self, key):
+                data[key] = getattr(self, key)
+        return data
+
+    def mark_reviewed(self, version: str, trigger: str = "", evidence: str = "") -> None:
+        """Record a review against `version`: when, by whom, and on what grounds."""
+        self.seen = version
+        self.reviewed = now()
+        self.by = who(trigger)
+        self.evidence = evidence
+
+
+@dataclass
+class Node:
+    """One piece of knowledge."""
+
+    address: str
+    title: str
+    content: str
+    description: str = ""  # One-line summary; required — it is what the map shows
+    hot: bool = False  # True → loaded in full by `hive context`
+    keywords: set[str] = field(default_factory=set)
+    links: list[Link] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+    described: bool = True  # False → description was derived, not authored
+    tags: set[str] = field(default_factory=set)  # authored labels; what `scope` selects on
+
+    def __post_init__(self) -> None:
+        self.links = [Link.parse(link) for link in self.links]
+        self.tags = {clean for clean in map(clean_tag, self.tags) if clean}
+        if not self.description:
+            # A fallback so no node is invisible on the map; flagged so the
+            # health report can ask for a real one.
+            stripped = self.content.strip()
+            first_line = stripped.splitlines()[0] if stripped else ""
+            self.description = (first_line or self.title)[:120]
+            self.described = False
+
+    @property
+    def kind(self) -> str:
+        return KINDS.get(self.address.split("/")[0], "entity")
+
+    @property
+    def id(self) -> str:
+        """The address without its kind directory: 'k8s/ingress' for 'entities/k8s/ingress'."""
+        return self.address.partition("/")[2] or self.address
+
+    @classmethod
+    def from_text(cls, address: str, text: str) -> "Node":
+        metadata, content = parse_node(text)
+        return cls._build(address, metadata, content)
+
+    @classmethod
+    def from_file(cls, root: Path, path: Path) -> "Node":
+        metadata, content = _parsed(path)
+        return cls._build(path.relative_to(root).with_suffix("").as_posix(), metadata, content)
+
+    @classmethod
+    def _build(cls, address: str, metadata: dict[str, Any], content: str) -> "Node":
+        return cls(
+            address=address,
+            title=str(metadata.get("title") or address.rsplit("/", 1)[-1]),
+            content=content,
+            description=str(metadata.get("description") or ""),
+            hot=bool(metadata.get("hot", False)),
+            keywords=set(metadata.get("keywords") or []),
+            links=metadata.get("links") or [],
+            metadata={k: v for k, v in metadata.items() if k not in _RESERVED},
+            tags=set(metadata.get("tags") or []),
+        )
+
+    def frontmatter(self) -> dict[str, Any]:
+        fields: dict[str, Any] = {"title": self.title}
+        if self.described:
+            # Never persist a derived summary as if it were authored
+            fields["description"] = self.description
+        if self.hot:
+            fields["hot"] = True
+        if self.keywords:
+            fields["keywords"] = sorted(self.keywords)
+        if self.tags:
+            fields["tags"] = sorted(self.tags)
+        if self.links:
+            fields["links"] = [link.to_dict() for link in self.links]
+        return {**fields, **self.metadata}
+
+    def link_to(self, target: str, rel: str) -> Link | None:
+        return next((link for link in self.links if link.to == target and link.rel == rel), None)
+
+
+# Parsed files, keyed on what `stat` says about them. YAML parsing is the cost
+# of every map, search and status (LRD measured it at two thirds of a search),
+# and most files do not change between two reads. Keying on mtime and size
+# rather than on git HEAD keeps this right when a human edits a file by hand.
+_PARSE_CACHE: dict[Path, tuple[int, int, dict[str, Any], str]] = {}
+
+
+def _parsed(path: Path) -> tuple[dict[str, Any], str]:
+    stat = path.stat()
+    hit = _PARSE_CACHE.get(path)
+    if hit and hit[0] == stat.st_mtime_ns and hit[1] == stat.st_size:
+        return hit[2], hit[3]
+    metadata, content = load_node(path)
+    if len(_PARSE_CACHE) > 10_000:
+        _PARSE_CACHE.clear()
+    _PARSE_CACHE[path] = (stat.st_mtime_ns, stat.st_size, metadata, content)
+    return metadata, content
+
+
+def link_resolver(nodes: list["Node"]) -> Callable[[str], str | None]:
+    """A function turning a link target into the address it means.
+
+    Links are normally full addresses. Older nodes link by bare name
+    ('redis-cache'); those resolve when exactly one node has that name.
+    """
+    addresses = {node.address for node in nodes}
+    bare: dict[str, str | None] = {}
+    for node in nodes:
+        name = node.address.rsplit("/", 1)[-1]
+        bare[name] = None if name in bare else node.address
+
+    def resolve_link(target: str) -> str | None:
+        if target in addresses:
+            return target
+        return bare.get(target.rsplit("/", 1)[-1]) if "/" not in target else None
+
+    return resolve_link
+
+
+def clean_tag(raw: object) -> str:
+    """A tag as stored: lowercase, no leading '#', dashes for anything odd."""
+    return re.sub(r"[^a-z0-9._-]+", "-", str(raw).lower().lstrip("#")).strip("-")
+
+
+def scope(nodes: list[Node], tags: set[str]) -> tuple[set[str], set[str], set[str]]:
+    """The sub-graph a set of tags selects.
+
+    - **core**: every node carrying one of the tags.
+    - **linked**: everything the core links to, and what those link to in
+      turn — the knowledge it relies on and the parents it is part of. Kept
+      whether or not tagged, because they connect the tagged nodes together.
+    - **dependents**: everything that depends on a core node, directly or
+      through other dependents — what has to follow when the scope changes.
+
+    A dependent's *other* links are not followed: a project that relies on
+    one tagged node does not bring the rest of what it relies on with it.
+
+    Returns:
+        (core, linked, dependents) as disjoint sets of addresses.
+    """
+    by_address = {node.address: node for node in nodes}
+    resolve_link = link_resolver(nodes)
+    core = {node.address for node in nodes if node.tags & tags}
+
+    linked: set[str] = set()
+    queue = list(core)
+    while queue:
+        for link in by_address[queue.pop()].links:
+            target = resolve_link(link.to)
+            if target and target not in core and target not in linked:
+                linked.add(target)
+                queue.append(target)
+
+    reverse: dict[str, list[str]] = {}
+    for node in nodes:
+        for link in node.links:
+            if link.rel == DEPENDS_ON:
+                reverse.setdefault(link.to, []).append(node.address)
+    dependents: set[str] = set()
+    queue = list(core)
+    while queue:
+        for address in reverse.get(queue.pop(), []):
+            if address not in core and address not in dependents:
+                dependents.add(address)
+                queue.append(address)
+    return core, linked - dependents, dependents
+
+
+def node_path(root: Path, address: str) -> Path:
+    return root / f"{address}.md"
+
+
+def iter_nodes(root: Path) -> list[Node]:
+    """Every node, in address order, subdirectories included."""
+    nodes: list[Node] = []
+    for kind_dir in KINDS:
+        base = root / kind_dir
+        if not base.exists():
+            continue
+        for path in sorted(base.rglob("*.md")):
+            try:
+                nodes.append(Node.from_file(root, path))
+            except Exception:  # noqa: BLE001 - one unreadable file must not hide the rest
+                continue
+    return nodes
+
+
+def resolve(root: Path, ref: str) -> str | None:
+    """Turn what someone typed into an address.
+
+    Accepts a full address, or a bare name when exactly one node has it.
+    """
+    ref = ref.strip().removesuffix(".md")
+    if node_path(root, ref).exists() and valid_address(ref):
+        return ref
+    matches = [n.address for n in iter_nodes(root) if n.address.rsplit("/", 1)[-1] == ref]
+    return matches[0] if len(matches) == 1 else None
+
+
+def load(root: Path, address: str) -> Node | None:
+    path = node_path(root, address)
+    return Node.from_file(root, path) if path.exists() else None
+
+
+def handles(nodes: list[Node]) -> dict[str, str]:
+    """A short handle for every node: address → 4 hex characters (longer on a clash).
+
+    Derived from the address, so it is the same every time and needs no
+    storage. It is what agent-facing text shows instead of the address: a
+    handle costs two tokens where an address costs fifteen.
+    """
+    found: dict[str, str] = {}
+    pending = [node.address for node in nodes]
+    for size in (4, 6, 8, 40):
+        by_handle: dict[str, list[str]] = {}
+        for address in pending:
+            by_handle.setdefault(hashlib.sha1(address.encode()).hexdigest()[:size], []).append(address)  # noqa: S324
+        pending = []
+        for handle, addresses in by_handle.items():
+            if len(addresses) == 1 or size == 40:
+                found[addresses[0]] = handle
+            else:
+                pending += addresses
+        if not pending:
+            break
+    return found
+
+
+_HANDLE = re.compile(r"^\[?#?([0-9a-f]{4,8})\]?$")
+
+
+def find(root: Path, ref: str, pool: list[Node] | None = None) -> Node:
+    """A node by address, by name, or by a few words of it.
+
+    Words are looked for in the title and address first (what lists show),
+    then anywhere in the node. Exactly one node must match.
+
+    Args:
+        root: The hive.
+        ref: An address, a unique bare name, or words to look for.
+        pool: The nodes the words may match (default: all of them).
+    """
+    address = resolve(root, ref)
+    node = load(root, address) if address else None
+    if node is not None:
+        return node
+    everything = iter_nodes(root)
+    short = _HANDLE.match(ref.strip().lower())
+    if short:
+        by_handle = {handle: address for address, handle in handles(everything).items()}
+        if short.group(1) in by_handle:
+            return load(root, by_handle[short.group(1)])  # type: ignore[return-value]
+    if pool is None:
+        pool = everything
+    words = ref.lower().split()
+
+    def text(n: Node) -> str:
+        url = n.metadata.get("url", "")
+        return f"{n.address} {n.title} {n.description} {url} {n.content}".lower()
+
+    for haystack in (lambda n: f"{n.address} {n.title}".lower(), text):
+        matches = [n for n in pool if words and all(w in haystack(n) for w in words)]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            listed = "; ".join(f"{n.title} [{n.address}]" for n in matches[:5])
+            raise HiveError(f"{ref!r} matches {len(matches)} items — be more specific: {listed}")
+    near = sorted(pool, key=lambda n: -sum(w in text(n) for w in words))[:3]
+    hint = "; ".join(f"{n.title} [{n.address}]" for n in near if any(w in text(n) for w in words))
+    raise HiveError(f"nothing matches {ref!r}" + (f" — closest: {hint}" if hint else ""))
+
+
+def must_load(root: Path, ref: str) -> Node:
+    """Load by address, unique bare name, or a few words — or fail saying what was close."""
+    return find(root, ref)
+
+
+_writer_lock = threading.RLock()
+_writer_depth = 0
+
+
+@contextmanager
+def writer(root: Path, timeout: float = 30.0) -> Iterator[None]:
+    """Serialize a write across threads and processes.
+
+    Several sessions share one hive — agents, a daemon, a person at a
+    terminal — and concurrent `git commit` fails on `index.lock`.
+
+    The lock file lives in the system temp directory, named after the hive's
+    path: the working tree stays clean, and it works where `.git` is a file
+    (a worktree) or absent (a directory that is not a repository yet).
+
+    After `timeout` seconds the write proceeds unlocked rather than hanging:
+    a wedged holder must not stop everyone else for good.
+    """
+    global _writer_depth
+    with _writer_lock:
+        handle = None
+        if _writer_depth == 0 and fcntl is not None:
+            digest = hashlib.sha1(str(root.resolve()).encode()).hexdigest()[:16]  # noqa: S324
+            # Held open deliberately: the lock lives until the `finally` below
+            handle = (Path(tempfile.gettempdir()) / f"hive-{digest}.lock").open("w")  # noqa: SIM115
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        handle.close()
+                        handle = None
+                        break
+                    time.sleep(0.05)
+        _writer_depth += 1
+        try:
+            yield
+        finally:
+            _writer_depth -= 1
+            if handle is not None:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+                handle.close()
+
+
+def _shorten(text: str, limit: int) -> str:
+    """`text` in at most `limit` characters, cut between words and marked with '…'."""
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    if " " in cut[limit // 2 :]:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,.:;—-") + "…"
+
+
+def format_commit(
+    commit_type: str,
+    summary: str,
+    entities: list[str] | None = None,
+    trigger: str = "",
+    evidence: str = "",
+    *,
+    goal: str | None = None,
+    outcome: str | None = None,
+    executor: str = "",
+) -> str:
+    """Commit message: the log is the record of why.
+
+    `Trigger:` (what caused the change) and `Evidence:` (why we believe it)
+    are always present, so `git log --grep` over them is an index.
+
+    Args:
+        commit_type: learn, edit, event, reflect, defrag, depend, confirm, tag, ...
+        summary: One line; truncated to 50 characters.
+        entities: Node addresses touched.
+        trigger: What caused this (task:<id>, schedule:<name>, agent, operator).
+            Defaults to $HIVE_TRIGGER, then 'operator'.
+        evidence: Why we believe it; truncated to 200 characters.
+        goal: The goal being served; adds a `Goal:` line when given.
+        outcome: success | partial | failure; adds an `Outcome:` line when given.
+        executor: Who did the work, e.g. 'ClaudeCode(sonnet)'; adds an
+            `Executor:` line so outcomes stay comparable per executor.
+    """
+    lines = [f"{commit_type}: {_shorten(summary, 50)}", ""]
+    if goal is not None:
+        lines.append(f"Goal: {goal[:100]}")
+    if outcome is not None:
+        lines.append(f"Outcome: {outcome}")
+    lines += [
+        f"Entities: {', '.join(entities) if entities else 'none'}",
+        f"Trigger: {trigger or os.environ.get('HIVE_TRIGGER') or 'operator'}",
+        f"Evidence: {(evidence or 'none')[:200]}",
+    ]
+    if executor:
+        lines.append(f"Executor: {executor}")
+    return "\n".join(lines)
+
+
+def settle(root: Path) -> None:
+    """Commit anything a human left uncommitted, so HEAD equals the tree.
+
+    Pins are commits; a pin taken over a dirty tree would point at content
+    that is not what the reader saw.
+    """
+    if git.dirty(root):
+        git.commit(format_commit("edit", "uncommitted changes", trigger="operator"), cwd=root)
+
+
+def save(root: Path, node: Node, message: str | None = None) -> str:
+    """Write a node and, given a message, commit it.
+
+    The commit takes everything pending in the tree with it, so a file a
+    person or an agent edited directly is recorded by the next write.
+    Without a message the file is written and left for a later commit.
+
+    Returns:
+        The commit hash, or '' when nothing was committed.
+    """
+    with writer(root):
+        path = node_path(root, node.address)
+        save_node(path, node.frontmatter(), node.content.rstrip() + "\n")
+        # Two writes of the same size inside one timestamp tick would look unchanged
+        _PARSE_CACHE.pop(path, None)
+        return git.commit(message, cwd=root) if message else ""
+
+
+def search(
+    root: Path, query: str, limit: int = 20, kinds: set[str] | None = None
+) -> list[tuple[Node, float]]:
+    """Nodes ranked by the share of the query's terms they contain.
+
+    Args:
+        root: The hive.
+        query: Free text.
+        limit: Maximum results.
+        kinds: Restrict to these kinds ('entity', 'pattern', 'event'); None for all.
+    """
+    terms = extract_keywords(query)
+    if not terms:
+        return []
+    results: list[tuple[Node, float]] = []
+    for node in iter_nodes(root):
+        if kinds is not None and node.kind not in kinds:
+            continue
+        text = f"{node.address} {node.title} {node.description} {node.content}"
+        have = {k.lower() for k in node.keywords} | extract_keywords(text, max_keywords=100_000)
+        score = len(terms & have) / len(terms)
+        if score > 0:
+            results.append((node, score))
+    results.sort(key=lambda pair: (-pair[1], pair[0].address))
+    return results[:limit]
