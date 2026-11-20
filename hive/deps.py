@@ -1,0 +1,284 @@
+"""Change propagation: which items rely on a version of something that moved.
+
+A `depends-on` link carries `seen`, the version of its target it was last
+reviewed against, and who reviewed it, when, and why. The dependent **needs
+review** when the target's body has changed since that version.
+
+What this can say, and what it cannot: "unchanged" means the target is still
+the version someone reviewed. It does not mean the dependent is still true —
+the world may have moved without anyone editing the target, and a dependency
+nobody recorded is not checked at all.
+
+Only the body is compared, never the frontmatter. Confirming a dependency
+rewrites the dependent's own frontmatter (its pins), and if that counted as a
+change, confirming B against C would mark everything that depends on B stale
+without B's knowledge having moved at all.
+"""
+
+import difflib
+from dataclasses import dataclass
+from pathlib import Path
+
+from hive import git, remote
+from hive.store import (
+    DEPENDS_ON,
+    HiveError,
+    Link,
+    Node,
+    format_commit,
+    iter_nodes,
+    load,
+    save,
+    settle,
+    writer,
+)
+
+FRESH, STALE, UNPINNED, MISSING = "fresh", "stale", "unpinned", "missing"
+UNREACHABLE = "unreachable"  # in another hive that cannot be fetched right now
+# Not a state `check` returns: an unchanged dependency on something that itself
+# needs review, worked out by `hive.review` from the whole graph.
+UPSTREAM = "upstream"
+
+#: What each state is called wherever a person or an agent reads it. Plain
+#: about what is known: "unchanged" since someone reviewed it, not "fresh".
+LABEL = {
+    FRESH: "unchanged",
+    STALE: "changed",
+    UNPINNED: "not reviewed",
+    MISSING: "missing",
+    UNREACHABLE: "unreachable",
+    UPSTREAM: "basis changed",
+}
+
+
+@dataclass
+class Dependency:
+    """One `depends-on` edge and where it stands."""
+
+    dependent: str
+    target: str
+    seen: str
+    state: str  # fresh | stale | unpinned | missing | unreachable (| upstream, from hive.review)
+    diff: str = ""  # what changed in the target since `seen`, when stale
+    reviewed: str = ""  # when it was last reviewed
+    by: str = ""  # by whom
+    evidence: str = ""  # on what grounds
+
+
+def _body(text: str) -> str:
+    return Node.from_text("entities/x", text).content.strip()
+
+
+def _diff(target: str, old: str, new: str, was: str, now: str) -> str:
+    return "\n".join(
+        difflib.unified_diff(
+            old.splitlines(),
+            new.splitlines(),
+            fromfile=f"{target} @ {was}",
+            tofile=f"{target} @ {now}",
+            lineterm="",
+        )
+    )
+
+
+def _check_external(dependent: str, link: Link) -> Dependency:
+    """A dependency on an item in another hive: compare it at the pin and at its branch now."""
+    try:
+        where, _ = remote.parse(link.to)
+        latest = remote.head(where)
+        if not link.seen:
+            return Dependency(dependent, link.to, "", UNPINNED)
+        now = remote.show(where, latest)
+        if now is None:
+            return Dependency(dependent, link.to, link.seen, MISSING)
+        then = remote.show(where, link.seen)
+    except remote.RemoteError as error:
+        return Dependency(dependent, link.to, link.seen, UNREACHABLE, diff=str(error))
+    if then is None:
+        return Dependency(dependent, link.to, link.seen, STALE, diff="(pinned version not found)")
+    old, new = _body(then), _body(now)
+    if old == new:
+        return Dependency(dependent, link.to, link.seen, FRESH)
+    label = where.label()
+    return Dependency(
+        dependent, link.to, link.seen, STALE, diff=_diff(label, old, new, link.seen[:12], latest[:12])
+    )
+
+
+def _check_link(root: Path, dependent: str, link: Link) -> Dependency:
+    if remote.is_external(link.to):
+        return _check_external(dependent, link)
+    target = load(root, link.to)
+    if target is None:
+        return Dependency(dependent, link.to, link.seen, MISSING)
+    if not link.seen:
+        return Dependency(dependent, link.to, "", UNPINNED)
+    then = git.show(link.seen, f"{link.to}.md", cwd=root)
+    if then is None:
+        # The pin points at a commit or a path that is not there (rewritten
+        # history, a moved node). Not knowing is not the same as agreeing.
+        return Dependency(dependent, link.to, link.seen, STALE, diff="(pinned version not found)")
+    old, new = _body(then), target.content.strip()
+    if old == new:
+        return Dependency(dependent, link.to, link.seen, FRESH)
+    return Dependency(dependent, link.to, link.seen, STALE, diff=_diff(link.to, old, new, link.seen, "now"))
+
+
+def check(root: Path, node: Node) -> list[Dependency]:
+    """The state of every dependency one node declares, with who last reviewed it."""
+    found = []
+    for link in node.links:
+        if link.rel != DEPENDS_ON:
+            continue
+        dep = _check_link(root, node.address, link)
+        dep.reviewed, dep.by, dep.evidence = link.reviewed, link.by, link.evidence
+        found.append(dep)
+    return found
+
+
+def check_all(root: Path) -> list[Dependency]:
+    """The state of every dependency in the hive."""
+    return [dep for node in iter_nodes(root) for dep in check(root, node)]
+
+
+def dependents(root: Path, target: str) -> list[Node]:
+    """Nodes that declare a dependency on `target`."""
+    return [
+        node
+        for node in iter_nodes(root)
+        if any(link.rel == DEPENDS_ON and link.to == target for link in node.links)
+    ]
+
+
+def impact(root: Path, target: str) -> list[tuple[str, int]]:
+    """Everything that depends on `target`, directly or through others.
+
+    Returns:
+        (address, depth) pairs, breadth first; depth 1 is a direct dependent.
+    """
+    nodes = iter_nodes(root)
+    reverse: dict[str, list[str]] = {}
+    for node in nodes:
+        for link in node.links:
+            if link.rel == DEPENDS_ON:
+                reverse.setdefault(link.to, []).append(node.address)
+    seen = {target}
+    queue = [(target, 0)]
+    found: list[tuple[str, int]] = []
+    while queue:
+        address, depth = queue.pop(0)
+        for dependent in sorted(reverse.get(address, [])):
+            if dependent not in seen:
+                seen.add(dependent)
+                found.append((dependent, depth + 1))
+                queue.append((dependent, depth + 1))
+    return found
+
+
+def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence: str = "") -> bool:
+    """Record that `dependent` relies on `target` as it is now.
+
+    An existing dependency is left alone, pin included: reading a node again
+    is not the same as having brought the work back in line with it.
+
+    Returns:
+        True if a new dependency was recorded.
+    """
+    if dependent == target:
+        raise HiveError("a node cannot depend on itself")
+    if remote.is_external(target):
+        return _depend_external(root, dependent, target, trigger, evidence)
+    with writer(root):
+        settle(root)
+        node = load(root, dependent)
+        if node is None or load(root, target) is None:
+            raise HiveError(f"both nodes must exist: {dependent}, {target}")
+        if node.link_to(target, DEPENDS_ON):
+            return False
+        if any(address == target for address, _ in impact(root, dependent)):
+            raise HiveError(f"{target} already depends on {dependent} — that would be a cycle")
+        link = Link(to=target, rel=DEPENDS_ON)
+        link.mark_reviewed(git.head(root)[:12], trigger, evidence)
+        node.links.append(link)
+        target_node = load(root, target)
+        title = target_node.title if target_node else target
+        message = format_commit(
+            "depend", f"{node.title} relies on {title}", [dependent, target], trigger, evidence
+        )
+        save(root, node, message)
+        return True
+
+
+def external_link(target: str, rel: str) -> Link:
+    """A link to an item in another hive, pinned to the commit it is read at now.
+
+    Fails, rather than recording a link that leads nowhere, when the item
+    cannot be fetched.
+    """
+    where, sha, _ = remote.fetch(target)
+    return Link(to=where.url(), rel=rel, seen=sha)
+
+
+def _depend_external(root: Path, dependent: str, target: str, trigger: str, evidence: str) -> bool:
+    link = external_link(target, DEPENDS_ON)  # fetch before taking the lock: it can be slow
+    with writer(root):
+        settle(root)
+        node = load(root, dependent)
+        if node is None:
+            raise HiveError(f"no node {dependent}")
+        if node.link_to(link.to, DEPENDS_ON):
+            return False
+        link.mark_reviewed(link.seen, trigger, evidence)
+        node.links.append(link)
+        label = remote.parse(link.to)[0].label()
+        message = format_commit("depend", f"{node.title} relies on {label}", [dependent], trigger, evidence)
+        save(root, node, message)
+        return True
+
+
+def confirm(
+    root: Path, dependent: str, target: str | None = None, trigger: str = "", evidence: str = ""
+) -> list[str]:
+    """Record that `dependent` was reviewed against its targets as they are now.
+
+    This is a record that someone looked, by whom and why — not a proof that
+    the dependent is right.
+
+    Args:
+        root: The hive.
+        dependent: The item that was reviewed.
+        target: One thing it relies on, or None for every one that needs review.
+        trigger: Who reviewed it.
+        evidence: What they checked or changed.
+
+    Returns:
+        The targets it was reviewed against.
+    """
+    with writer(root):
+        settle(root)
+        node = load(root, dependent)
+        if node is None:
+            raise HiveError(f"no node {dependent}")
+        states = {dep.target: dep.state for dep in check(root, node)}
+        if target is not None and target not in states:
+            raise HiveError(f"{dependent} does not depend on {target}")
+        pin = git.head(root)[:12]
+        repinned: list[str] = []
+        for link in node.links:
+            if link.rel != DEPENDS_ON or states.get(link.to) in (FRESH, MISSING):
+                continue
+            if target is None or link.to == target:
+                # An item in another hive is pinned to that hive's commit, not ours
+                version = remote.head(remote.parse(link.to)[0]) if remote.is_external(link.to) else pin
+                link.mark_reviewed(version, trigger, evidence)
+                repinned.append(link.to)
+        if repinned:
+            message = format_commit(
+                "confirm",
+                f"{node.title}: reviewed against changes",
+                [dependent, *repinned],
+                trigger,
+                evidence,
+            )
+            save(root, node, message)
+        return repinned
