@@ -1,0 +1,988 @@
+"""End-to-end behaviour of the hive, through the same functions the CLI calls."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from hive import actions, deps, project
+from hive.cli import main
+from hive.store import HiveError, handles, init_hive, iter_nodes, load, node_path
+
+
+@pytest.fixture
+def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for key, value in {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }.items():
+        monkeypatch.setenv(key, value)
+    path = tmp_path / "hive"
+    init_hive(path)
+    return path
+
+
+def _add(root: Path, address: str, content: str = "body", **kwargs) -> None:
+    actions.add(root, address, address.rsplit("/", 1)[-1], f"about {address}", content, **kwargs)
+
+
+def _states(root: Path, address: str) -> dict[str, str]:
+    return {dep.target: dep.state for dep in deps.check(root, load(root, address))}
+
+
+def test_add_read_and_nested_addresses(root: Path) -> None:
+    _add(root, "patterns/api/retry-policy", "Retry 3 times with backoff.")
+    assert node_path(root, "patterns/api/retry-policy").exists()
+    assert [n.address for n in iter_nodes(root)] == ["patterns/api/retry-policy"]
+    text = actions.read(root, "retry-policy")  # bare name resolves when unique
+    assert "Retry 3 times" in text and text.startswith("retry-policy [")
+
+
+def test_add_rejects_bad_address_duplicate_and_missing_description(root: Path) -> None:
+    with pytest.raises(HiveError):
+        _add(root, "notes/x")
+    with pytest.raises(HiveError):
+        _add(root, "patterns/../x")
+    _add(root, "patterns/x")
+    with pytest.raises(HiveError):
+        _add(root, "patterns/x")
+    with pytest.raises(HiveError):
+        actions.add(root, "patterns/y", "y", "  ", "body")
+
+
+def test_search_finds_nested_nodes_by_content(root: Path) -> None:
+    _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
+    _add(root, "entities/scheduler", "Dispatches inference jobs.")
+    assert "patterns/api/retry-policy" in actions.find(root, "jitter backoff")
+    assert "Nothing matches" in actions.find(root, "kubernetes")
+
+
+def test_dependency_goes_stale_when_target_body_changes(root: Path) -> None:
+    _add(root, "patterns/retry", "Retry 3 times.")
+    _add(root, "entities/client", depends_on=["patterns/retry"])
+    assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
+
+    out = actions.edit(root, "patterns/retry", content="Retry 5 times.")
+    assert "1 item(s) relied on the previous version and now need review" in out and "entities/client" in out
+    assert _states(root, "entities/client") == {"patterns/retry": deps.STALE}
+
+    text, ok = actions.status(root, diff=True)
+    assert not ok
+    assert "-Retry 3 times." in text and "+Retry 5 times." in text
+
+
+def test_frontmatter_only_change_does_not_make_dependents_stale(root: Path) -> None:
+    _add(root, "patterns/retry", "Retry 3 times.")
+    _add(root, "entities/client", depends_on=["patterns/retry"])
+    actions.edit(root, "patterns/retry", description="a better one-liner", hot=True)
+    assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
+
+
+def test_confirm_repins_and_does_not_cascade(root: Path) -> None:
+    _add(root, "patterns/c", "v1")
+    _add(root, "patterns/b", depends_on=["patterns/c"])
+    _add(root, "patterns/a", depends_on=["patterns/b"])
+    actions.edit(root, "patterns/c", content="v2")
+    assert _states(root, "patterns/b") == {"patterns/c": deps.STALE}
+
+    out = actions.confirm(root, "patterns/b", evidence="checked, b unaffected")
+    assert out == "recorded: b [{}] reviewed against the current version of c [{}]".format(*(
+        handles(iter_nodes(root))[a] for a in ("patterns/b", "patterns/c")
+    ))
+    assert _states(root, "patterns/b") == {"patterns/c": deps.FRESH}
+    # b's knowledge did not change — only its pin — so a stays fresh
+    assert _states(root, "patterns/a") == {"patterns/b": deps.FRESH}
+    assert actions.confirm(root, "patterns/b").endswith(": nothing changed since it was last reviewed")
+
+
+def test_use_records_once_and_keeps_the_old_pin(root: Path) -> None:
+    _add(root, "patterns/retry", "v1")
+    _add(root, "entities/projects/alpha")
+    first = actions.use(root, "patterns/retry", "entities/projects/alpha")
+    assert "now relies on retry" in first and first.endswith("v1")
+    actions.edit(root, "patterns/retry", content="v2")
+    again = actions.use(root, "patterns/retry", "entities/projects/alpha")
+    assert "already relies on retry" in again and "(changed)" in again
+    assert _states(root, "entities/projects/alpha") == {"patterns/retry": deps.STALE}
+
+
+def test_manual_uncommitted_edit_is_detected_and_confirm_settles_it(root: Path) -> None:
+    _add(root, "patterns/retry", "v1")
+    _add(root, "entities/client", depends_on=["patterns/retry"])
+    path = node_path(root, "patterns/retry")
+    path.write_text(path.read_text().replace("v1", "v2 by hand"))  # a human in an editor
+    assert _states(root, "entities/client") == {"patterns/retry": deps.STALE}
+    actions.confirm(root, "entities/client")
+    assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
+    porcelain = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True
+    ).stdout
+    assert porcelain == ""
+
+
+def test_missing_target_and_cycle(root: Path) -> None:
+    _add(root, "patterns/a")
+    _add(root, "patterns/b", depends_on=["patterns/a"])
+    with pytest.raises(HiveError, match="cycle"):
+        actions.link(root, "patterns/a", "patterns/b", rel="depends-on")
+    node_path(root, "patterns/a").unlink()
+    assert _states(root, "patterns/b") == {"patterns/a": deps.MISSING}
+    assert actions.status(root)[1] is False
+
+
+def test_impact_is_transitive(root: Path) -> None:
+    _add(root, "patterns/c")
+    _add(root, "patterns/b", depends_on=["patterns/c"])
+    _add(root, "patterns/a", depends_on=["patterns/b"])
+    assert deps.impact(root, "patterns/c") == [("patterns/b", 1), ("patterns/a", 2)]
+    assert actions.impact(root, "patterns/a") == "nothing depends on patterns/a"
+
+
+def test_map_reports_health(root: Path) -> None:
+    _add(root, "patterns/a", links=[])
+    _add(root, "patterns/b", links=["patterns/a:uses"])
+    node_path(root, "patterns/a").unlink()
+    text = actions.show_map(root, links=True)
+    assert "uses → patterns/a" in text
+    assert "! dead link: patterns/b → patterns/a" in text
+
+
+def test_project_flow_through_the_cli(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    work = tmp_path / "My Service"
+    (work / "src").mkdir(parents=True)
+    _add(root, "patterns/retry", "v1")
+
+    monkeypatch.chdir(work)
+    assert main(["project", "init"]) == 0
+    assert project.current_node(work / "src") == "entities/projects/my-service"
+
+    monkeypatch.chdir(work / "src")  # the pointer is found from a subdirectory
+    assert main(["use", "patterns/retry"]) == 0
+    assert main(["status"]) == 0
+
+    assert main(["edit", "patterns/retry", "--content", "v2"]) == 0
+    capsys.readouterr()
+    assert main(["status", "--diff"]) == 1
+    assert "+v2" in capsys.readouterr().out
+    assert "Out of date in this project" in actions.context(root, "entities/projects/my-service")
+
+    assert main(["confirm", "--evidence", "updated the client"]) == 0
+    assert main(["status"]) == 0
+    log = subprocess.run(["git", "log", "-1", "--format=%B"], cwd=root, capture_output=True, text=True)
+    assert "Evidence: updated the client" in log.stdout
+
+
+def test_cli_errors_are_reported_not_raised(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HIVE_HOME", str(tmp_path / "nowhere"))
+    assert main(["map"]) == 2
+    assert "run `hive init`" in capsys.readouterr().err
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    monkeypatch.chdir(tmp_path)
+    assert main(["use", "patterns/none"]) == 2
+
+
+def test_tag_scope_keeps_linked_parents_and_dependents(root: Path) -> None:
+    _add(root, "entities/platform")  # the untagged parent that ties things together
+    _add(root, "patterns/retry", tags=["API"], links=["entities/platform:part-of"])
+    _add(root, "patterns/errors", tags=["api"], depends_on=["patterns/retry"])
+    _add(root, "patterns/gpu", tags=["inference"], links=["entities/platform:part-of"])
+    _add(root, "patterns/other")
+    _add(root, "entities/projects/billing", depends_on=["patterns/retry", "patterns/other"])
+    _add(root, "entities/projects/app", depends_on=["entities/projects/billing"])
+    _add(root, "events/note", links=["patterns/retry:evidence"])  # points in, but does not depend
+
+    text = actions.show_map(root, tags=["#api"])
+    assert "patterns/retry" in text and "patterns/errors" in text
+    assert "entities/platform — about entities/platform  (linked)" in text
+    # dependents come along, transitively — but not the rest of what they rely on
+    assert "entities/projects/billing — about entities/projects/billing  (depends on scope)" in text
+    assert "entities/projects/app — about entities/projects/app  (depends on scope)" in text
+    assert "patterns/other" not in text and "patterns/gpu" not in text and "events/note" not in text
+    assert "scope #api: 2 tagged + 1 linked + 2 depending on them, of 8 nodes" in text
+    assert "no node is tagged #nope" in actions.show_map(root, tags=["nope"])
+
+
+def test_tagging_is_normalised_and_never_makes_dependents_stale(root: Path) -> None:
+    _add(root, "patterns/retry")
+    _add(root, "entities/client", depends_on=["patterns/retry"])
+    assert actions.tag(root, "retry", ["#Reliability", "API v2"]) == "patterns/retry: #api-v2 #reliability"
+    assert actions.tag(root, "retry", remove=["api-v2"]) == "patterns/retry: #reliability"
+    assert "#reliability  1" in actions.list_tags(root)
+    assert "\n#reliability\n" in actions.read(root, "retry")
+    assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
+
+
+def test_library_surface_used_by_lrd(root: Path) -> None:
+    """What LRD builds on: ids, bare-name links, traversal, optional commits, the grammar."""
+    from hive import graph
+    from hive.map import map_health
+    from hive.store import Node, format_commit, save, search
+
+    save(root, Node(address="entities/db", title="DB", content="Store."))  # written, not committed
+    assert load(root, "entities/db").id == "db"
+    _add(root, "entities/api", links=["db"])  # an old-style bare link
+    save(
+        root,
+        Node(
+            address="patterns/k8s/ingress",
+            title="Ingress",
+            content="Quirks.",
+            description="Ingress quirks",
+            links=[{"to": "entities/api", "rel": "uses"}, "entities/gone"],
+        ),
+        "learn: ingress",
+    )
+
+    health = map_health(root)
+    assert health.dead_links == [("patterns/k8s/ingress", "entities/gone")]
+    assert health.areas == {"entities": 2, "patterns/k8s": 1} and health.orphans == []
+
+    found = graph.subgraph(root, "ingress", depth=2)
+    assert ("patterns/k8s/ingress", "entities/api", "uses") in found.edges
+    assert ("entities/api", "entities/db", "related") in found.edges
+    assert [n.address for n in graph.backlinks(root, "db")] == ["entities/api"]
+    assert [n.address for n in graph.backlinks(root, "gone")] == ["patterns/k8s/ingress"]
+
+    assert [n.address for n, _ in search(root, "store", kinds={"entity"})] == ["entities/db"]
+    assert search(root, "store", kinds={"event"}) == []
+
+    message = format_commit("event", "x" * 80, goal="g", outcome="success", executor="Pi(haiku)")
+    assert message.splitlines()[0] == "event: " + "x" * 49 + "…"
+    assert format_commit("note", "Getting to the hotel on arrival relies on hive-trip-mika").startswith(
+        "note: Getting to the hotel on arrival relies on…\n"
+    )
+    assert "Goal: g\nOutcome: success\nEntities: none" in message
+    assert message.splitlines()[-1] == "Executor: Pi(haiku)"
+    assert "Goal:" not in format_commit("edit", "y")
+
+
+@pytest.fixture
+def cli(root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    """Run the CLI against the test hive and return (exit code, stdout, stderr).
+
+    As a person sees it: trees and tables, not the compact agent text.
+    """
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    monkeypatch.setenv("HIVE_PLAIN", "0")
+
+    def run(*argv: str) -> tuple[int, str, str]:
+        capsys.readouterr()
+        code = main(list(argv))
+        captured = capsys.readouterr()
+        return code, captured.out, captured.err
+
+    return run
+
+
+def _seed(root: Path) -> None:
+    _add(root, "patterns/api/retry", "Retry 3 times.", tags=["api"])
+    _add(root, "patterns/api/errors", "Envelope.", tags=["api"])
+    _add(root, "entities/projects/gateway", depends_on=["patterns/api/retry", "patterns/api/errors"])
+    actions.edit(root, "patterns/api/retry", content="Retry 5 times.")
+
+
+def test_cli_overview_says_where_it_stands(cli, root: Path) -> None:
+    _seed(root)
+    code, out, _ = cli()
+    assert code == 0
+    assert "3 items · 1 subject · 0 to do · 1 needs review · 2 without a source" in out
+    assert "Notebook" in out and "about" in out and "Dependencies" in out and "Change" in out
+
+
+def test_cli_map_is_a_tree_and_marks_what_is_stale(cli, root: Path) -> None:
+    _seed(root)
+    _, out, _ = cli("map")
+    assert "patterns/ 2" in out and "api/ 2" in out
+    assert "gateway ✗" in out  # relies on something that changed
+    assert "retry — about patterns/api/retry #api" in out
+    assert "1 out of date" in out
+    _, raw, _ = cli("map", "--raw")
+    assert raw.splitlines()[0] == "- entities/projects/gateway — about entities/projects/gateway"
+
+
+def test_cli_status_shows_only_what_needs_attention(cli, root: Path) -> None:
+    _seed(root)
+    code, out, _ = cli("status", "--all")
+    assert code == 1
+    assert "✗ changed" in out and "retry [" in out and "changed since reviewed" in out
+    assert "errors [" not in out.split("No source")[0] and "1 unchanged since reviewed" in out
+    _, out, _ = cli("status", "--all", "--fresh")
+    assert "✓ unchanged" in out and "errors [" in out
+    actions.confirm(root, "entities/projects/gateway")
+    code, out, _ = cli("status", "--all")
+    assert code == 0 and "None of the 2 dependencies changed since they were reviewed" in out
+
+
+def test_cli_json_is_parseable_and_unstyled(cli, root: Path) -> None:
+    import json
+
+    _seed(root)
+    code, out, _ = cli("status", "--all", "--json")
+    rows = json.loads(out)
+    assert code == 1
+    assert {row["state"] for row in rows} == {"stale", "fresh"} and "diff" not in rows[0]
+    _, out, _ = cli("map", "--json", "--tag", "api")
+    payload = json.loads(out)
+    assert {n["address"]: n["in_scope"] for n in payload["nodes"]} == {
+        "patterns/api/retry": "tagged",
+        "patterns/api/errors": "tagged",
+        "entities/projects/gateway": "depends",
+    }
+    _, out, _ = cli("search", "retry", "--json")
+    assert json.loads(out)[0]["address"] == "patterns/api/retry"
+
+
+def test_cli_read_shows_who_has_not_caught_up(cli, root: Path) -> None:
+    _seed(root)
+    _, out, _ = cli("read", "retry")
+    assert "✗ gateway [" in out and "— needs review against this version" in out
+    assert out.rstrip().endswith("Retry 5 times.")
+    _, out, _ = cli("read", "retry", "--raw")
+    assert out == "Retry 5 times.\n"
+
+
+def test_cli_empty_states_and_errors(cli, root: Path) -> None:
+    code, out, _ = cli("map")
+    assert code == 0 and "The hive is empty." in out
+    code, out, _ = cli("status", "--all")
+    assert code == 0 and "No dependencies recorded for this hive: nothing here can be checked." in out
+    code, _, error = cli("read", "nope")
+    assert code == 2 and error.startswith("✗ nothing matches 'nope'")
+    code, out, _ = cli("completion", "zsh")
+    assert code == 0 and "hive" in out
+
+
+def test_web_page_carries_what_changed_and_cannot_be_broken_by_content(root: Path) -> None:
+    from hive.web import graph_data, render
+
+    _seed(root)
+    _add(root, "patterns/nasty", "</script><script>alert(1)</script>", links=["retry"])
+    data = graph_data(root)
+    stale = [e for e in data["edges"] if e["state"] == "stale"]
+    assert [(e["s"], e["t"]) for e in stale] == [("entities/projects/gateway", "patterns/api/retry")]
+    assert "-Retry 3 times." in stale[0]["diff"] and stale[0]["seen"]
+    # a bare-name link is drawn to the node it means
+    assert {"s": "patterns/nasty", "t": "patterns/api/retry"}.items() <= next(
+        e for e in data["edges"] if e["s"] == "patterns/nasty"
+    ).items()
+    kinds = {n["id"]: n["kind"] for n in data["nodes"]}
+    assert kinds["entities/projects/gateway"] == "project" and kinds["patterns/nasty"] == "note"
+
+    from hive import notebook
+
+    task, _ = notebook.todo(root, "Try cursors", ["api"])
+    link, _ = notebook.save_link(root, "https://example.com/x", ["api"])
+    sections = {n["id"]: (n["section"], n["url"]) for n in graph_data(root)["nodes"]}
+    assert sections[task.address] == ("todo", "")
+    assert sections[link.address] == ("links", "https://example.com/x")
+    assert sections["patterns/api/retry"][0] == "notes"
+
+    page = render(root, tag="#API")
+    assert page.count("</script>") == 1  # node content cannot close the script block
+    assert '"scope": "api"' in page
+
+
+def test_notebook_note_save_todo_done_about(cli, root: Path) -> None:
+    from hive import notebook
+
+    code, out, _ = cli("note", "Token bucket per tenant tested: fine up to 2k req/s.", "--about", "Rate Limiting")
+    assert code == 0 and "#rate-limiting" in out
+    cli("save", "https://example.com/sliding-window", "--about", "rate-limiting", "--note", "Read before the redesign")
+    cli("todo", "Benchmark sliding window as an alternative", "--about", "rate-limiting")
+    cli("todo", "Write the ADR", "--about", "rate-limiting")
+
+    # nothing is saved twice
+    _, out, _ = cli("save", "https://example.com/sliding-window", "--about", "reading")
+    assert "Already saved" in out
+    _, out, _ = cli("todo", "Write the ADR", "--about", "rate-limiting")
+    assert "Already on the list" in out
+    assert len(notebook.todos(root)) == 2
+
+    # done by a few words, with the result kept in full
+    result = "20% slower at p99 on the 180k-row account, and it needs two Redis keys per tenant; staying with token bucket"
+    code, out, _ = cli("done", "benchmark", "sliding", "--result", result)
+    assert code == 0 and "Done: Benchmark sliding window" in out
+
+    _, out, _ = cli("about", "rate-limiting")
+    assert out.index("To do") < out.index("Links") < out.index("Notes") < out.index("Done")
+    assert "○ Write the ADR" in out and "✓ Benchmark sliding window as an alternative" in out
+    assert f"→ {result}" in out  # not cut short
+    assert "https://example.com/sliding-window" in out and "Read before the redesign" in out
+
+    _, out, _ = cli("about")
+    assert "rate-limiting" in out and "reading" in out
+    _, out, _ = cli("todo")
+    assert "Write the ADR" in out and "Benchmark" not in out
+    code, _, error = cli("done", "nothing like this")
+    assert code == 2 and "nothing matches" in error
+    code, _, error = cli("save", "not-a-url")
+    assert code == 2 and "not a link" in error
+
+
+def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypatch) -> None:
+    """A note, a link, a to-do and a subject are a pattern, two entities and an event."""
+    from hive import notebook
+    from hive.map import map_health
+
+    monkeypatch.chdir(tmp_path)  # no project here: things go to the inbox
+    assert notebook.default_subject() == "inbox"
+    n = notebook.note(root, "First line.\nMore detail.", evidence="ran it")
+    link, _ = notebook.save_link(root, "https://example.com/a/", ["reading"])
+    task, _ = notebook.todo(root, "Try it", ["reading", "later"])
+    assert (n.address, n.kind) == ("patterns/inbox/first-line", "pattern")
+    assert (link.address, link.kind) == ("entities/reading/example-com-a", "entity")
+    assert (task.address, task.kind, task.tags) == ("events/reading/try-it", "event", {"reading", "later"})
+    stored = load(root, n.address)
+    assert stored.description == "First line." and stored.metadata["evidence"] == "ran it"
+    assert stored.metadata["by"] == "operator"
+
+    # every item has a parent: here, the subject it was filed under
+    assert notebook.parents_of(stored) == ["entities/subjects/inbox"]
+    assert sorted(notebook.parents_of(task)) == ["entities/subjects/later", "entities/subjects/reading"]
+    assert load(root, "entities/subjects/reading").metadata["subject"] is True
+
+    health = map_health(root)
+    assert health.undescribed == [] and health.dead_links == [] and health.orphans == []
+    finished = notebook.done(root, "try it", "worked")
+    assert finished.metadata["status"] == "done" and finished.metadata["outcome"] == "success"
+    assert finished.metadata["result"] == "worked"
+    assert "**Result.** worked" in load(root, task.address).content
+
+
+def test_notebook_everything_has_a_parent_and_unread_follows_from_it(cli, root: Path, monkeypatch) -> None:
+    from hive import notebook
+
+    question, _ = notebook.todo(root, "Which tools let an agent claim a task?", ["tools"])
+    beads, _ = notebook.save_link(root, "https://example.com/beads", ["tools"], "Task graph?")
+    other, _ = notebook.save_link(root, "https://example.com/other", ["tools"])
+    assert [n.address for n in notebook.unread_links(root)] == [beads.address, other.address]
+
+    # an agent reads one link and files what it found under it, by a few words of the parent
+    monkeypatch.setenv("HIVE_TRIGGER", "agent:test")
+    finding = notebook.note(root, "beads claims a task atomically.", under=["example com beads"])
+    assert finding.tags == {"tools"}  # the parent's subject, with no --about: nothing misfiled
+    assert notebook.parents_of(finding) == [beads.address]
+    assert finding.address == "patterns/tools/beads-claims-a-task-atomically"
+    follow_up, _ = notebook.todo(root, "What happens to a stale claim?", under=[finding.address])
+    notebook.done(root, "other", "Read it; nothing about claiming.")
+    monkeypatch.delenv("HIVE_TRIGGER")
+
+    # picked up = something sits under it, or it was marked done
+    assert notebook.unread_links(root) == []
+    page = notebook.about(root, "tools")
+    assert [n.address for n in page.sections["notes"]] == []  # the finding is under its link
+    assert [n.address for n in page.under[beads.address]] == [finding.address]
+    assert [n.address for n in page.under[finding.address]] == [follow_up.address]
+    # what is left to do is listed at the top wherever it sits on the map
+    assert {n.address for n in page.sections["todo"]} == {question.address, follow_up.address}
+
+    text = notebook.about_text(root, "tools")
+    lines = text.splitlines()
+    at = next(i for i, line in enumerate(lines) if "example.com/beads" in line)
+    assert "(1 under it)" in lines[at] and "(agent)" not in lines[at]
+    assert lines[at + 1].startswith("  - beads claims a task atomically.") and "(agent)" in lines[at + 1]
+    assert lines[at + 2].startswith("    [ ] What happens to a stale claim?")
+    assert "(read) → Read it; nothing about claiming." in text
+    # every line names its item by a handle, and the handle works as a reference
+    handle = lines[at + 1].rsplit("[", 1)[1].rstrip("]")
+    assert notebook.find_item(root, handle).address == finding.address
+    assert notebook.find_item(root, f"[{handle}]").address == finding.address
+
+    _, out, _ = cli("about", "tools")
+    assert "· agent" in out and "→ Read it; nothing about claiming." in out
+    _, out, _ = cli("read", beads.address)
+    assert "Under it:" in out and "beads claims a task atomically." in out
+    _, out, _ = cli("read", finding.address)
+    assert "by agent:test" in out
+    _, out, _ = cli("about")
+    assert "tools" in out
+
+
+def test_notebook_refuses_swallowed_options_and_can_move_and_drop(cli, root: Path) -> None:
+    from hive import notebook
+
+    code, _, error = cli("note", "A finding --about tools")
+    assert code == 2 and "`--about`" in error and iter_nodes(root) == []
+
+    stray = notebook.note(root, "Filed in the wrong place.", ["inbox"])
+    link, _ = notebook.save_link(root, "https://example.com/x", ["tools"])
+    child = notebook.note(root, "A detail.", under=[stray.address])
+
+    code, out, _ = cli("move", "filed in the wrong", "--under", link.address)
+    assert code == 0
+    moved = load(root, "patterns/tools/filed-in-the-wrong-place")
+    assert moved is not None and load(root, stray.address) is None
+    assert moved.tags == {"tools"} and notebook.parents_of(moved) == [link.address]
+    # what sat under it followed it
+    assert notebook.parents_of(load(root, child.address)) == [moved.address]
+
+    code, _, error = cli("drop", moved.address)
+    assert code == 2 and "sit under or link to" in error
+    assert cli("drop", child.address)[0] == 0
+    assert cli("drop", moved.address)[0] == 0
+    assert load(root, moved.address) is None and notebook.unread_links(root) == [load(root, link.address)]
+    # a subject goes when its last item goes; one that still holds something stays
+    assert load(root, "entities/subjects/inbox") is None and load(root, "entities/subjects/tools") is not None
+    # any command that takes a node takes a few words of it
+    assert cli("read", "example x")[0] == 0
+
+
+def test_under_matches_words_anywhere_and_suggests_near_misses(root: Path) -> None:
+    from hive import notebook
+
+    ref, _ = notebook.save_link(
+        root, "https://example.com/docs/CLI_REFERENCE.md", ["tools"], "Generated CLI reference: claim leases"
+    )
+    question, _ = notebook.todo(root, "How are stale claims handled?", ["tools"])
+    source, _ = notebook.save_link(root, "https://example.com/coordination", under=[question.address])
+
+    # words from the description, not only the title or address
+    assert notebook.find_item(root, "generated reference leases").address == ref.address
+    with pytest.raises(HiveError, match="closest: .*CLI_REFERENCE"):
+        notebook.find_item(root, "reference nonexistentword")
+    with pytest.raises(HiveError, match="matches 2 items"):
+        notebook.find_item(root, "example com")
+
+    # a link saved under a to-do is still listed under Links once the to-do is done
+    notebook.done(root, "stale claims", "Leases with a TTL.")
+    page = notebook.about(root, "tools")
+    assert {n.address for n in page.sections["links"]} == {ref.address, source.address}
+    text = notebook.about_text(root, "tools")
+    assert text.count("<https://example.com/coordination>") == 2  # under Links, and under its to-do
+
+
+def test_remote_urls_are_parsed_without_the_network() -> None:
+    from hive import remote
+
+    where, pinned = remote.parse("https://github.com/someone/heat-hive/blob/main/patterns/sizing.md")
+    assert (where.repo, where.ref, where.path, pinned) == (
+        "https://github.com/someone/heat-hive.git", "main", "patterns/sizing.md", ""
+    )
+    assert where.url() == "https://github.com/someone/heat-hive/blob/main/patterns/sizing.md"
+    assert where.label() == "github.com/someone/heat-hive: patterns/sizing"
+
+    sha = "4f3e58548bff4f3e58548bff4f3e58548bff4f3e"
+    where, pinned = remote.parse(f"https://gitlab.com/team/hive/-/blob/{sha}/events/x.md")
+    assert (where.ref, pinned, where.url()) == ("HEAD", sha, "https://gitlab.com/team/hive/blob/HEAD/events/x.md")
+
+    where, _ = remote.parse("git+file:///tmp/other#patterns/a.md")
+    assert (where.repo, where.ref, where.path) == ("file:///tmp/other", "HEAD", "patterns/a.md")
+    assert remote.is_external("git+ssh://host/x#a.md") and not remote.is_external("patterns/a")
+    with pytest.raises(HiveError, match="not a link to an item in another hive"):
+        remote.parse("https://example.com/just-a-page")
+
+
+def test_an_item_in_another_hive_can_be_read_relied_on_and_goes_stale(
+    cli, root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hive import deps, remote
+    from hive.map import map_health
+    from hive.store import Node, save
+
+    monkeypatch.setenv("HIVE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(remote, "_FRESH_FOR", 0.0)  # always look again, so edits show at once
+    other = tmp_path / "other"
+    init_hive(other)
+    save(other, Node(address="patterns/sizing", title="Sizing rule", description="How to size it",
+                     content="Size for -2°C."), "learn: sizing")
+    url = f"git+file://{other}#patterns/sizing.md"
+
+    _add(root, "patterns/plan", "Our plan.")
+    code, out, _ = cli("read", url)
+    assert code == 0 and "From another hive" in out and "Size for -2°C." in out
+
+    code, out, _ = cli("link", "patterns/plan", url, "--rel", "depends-on")
+    assert code == 0 and "depends-on" in out
+    (dep,) = deps.check(root, load(root, "patterns/plan"))
+    assert (dep.state, len(dep.seen)) == ("fresh", 40) and dep.target == url
+    assert map_health(root).dead_links == []  # an item elsewhere is not a dead link
+
+    # it changes over there: here it is out of date, with the difference
+    node = load(other, "patterns/sizing")
+    node.content = "Size for -5°C."
+    save(other, node, "edit: sizing")
+    code, out, _ = cli("status", "--all", "--diff")
+    assert code == 1 and "other: patterns/sizing" in out and "-Size for -2°C." in out and "+Size for -5°C." in out
+    code, out, _ = cli("confirm", "--for", "patterns/plan", "--evidence", "re-checked")
+    assert code == 0
+    assert deps.check(root, load(root, "patterns/plan"))[0].state == "fresh"
+
+    # the other hive disappears: reported, not a crash
+    import shutil
+
+    shutil.rmtree(other)
+    shutil.rmtree(tmp_path / "cache")
+    code, out, _ = cli("status", "--all")
+    assert code == 1 and "~ unreachable" in out
+
+    # a link that leads nowhere is refused rather than recorded
+    code, _, error = cli("link", "patterns/plan", "git+file:///nonexistent/hive#patterns/x.md")
+    assert code == 2 and "cannot reach" in error
+
+
+def test_cli_note_at_an_address_replaces_add(cli, root: Path) -> None:
+    from hive import notebook
+
+    _add(root, "entities/survey", "Surveyed.")
+    code, _, _ = cli(
+        "note", "Budget: 45k over two years.", "--at", "entities/house/budget", "--title", "Budget",
+        "--description", "45k over two years", "--about", "money", "--hot",
+        "--depends-on", "survey", "--link", "entities/survey:evidence",
+    )
+    node = load(root, "entities/house/budget")
+    assert code == 0 and node is not None
+    assert (node.title, node.description, node.hot, node.tags) == ("Budget", "45k over two years", True, {"money"})
+    rels = {(link.to, link.rel) for link in node.links}
+    assert {("entities/survey", "depends-on"), ("entities/survey", "evidence"),
+            ("entities/subjects/money", "part-of")} <= rels
+    assert notebook.parents_of(node) == ["entities/subjects/money"]
+
+    code, _, error = cli("note", "again", "--at", "entities/house/budget")
+    assert code == 2 and "already exists" in error
+    code, _, error = cli("note", "x", "--at", "notes/bad")
+    assert code == 2 and "bad address" in error
+
+
+def test_cli_items_take_words_and_commands_fail_clearly(cli, root: Path) -> None:
+    import json
+
+    _add(root, "patterns/retry-policy", "Retry 3 times.")
+    # several words, unquoted, are one reference
+    code, out, _ = cli("read", "retry", "policy", "--json")
+    assert code == 0 and json.loads(out)["address"] == "patterns/retry-policy"
+    code, out, _ = cli("tag", "retry", "policy", "--add", "api", "--add", "Reliability")
+    assert code == 0 and "#api #reliability" in out
+    code, out, _ = cli("tag", "retry", "policy", "--remove", "api")
+    assert "#reliability" in out and "#api" not in out
+    code, _, error = cli("edit", "retry", "policy")
+    assert code == 2 and "nothing to change" in error
+    # a note's summary follows its first line when edited
+    from hive import notebook
+
+    n = notebook.note(root, "First version.\nDetail.", ["x"])
+    cli("edit", n.address, "--content", "Second version.\nDetail.")
+    assert load(root, n.address).description == "Second version."
+
+
+def test_mcp_server_offers_twelve_simple_tools_that_work(root: Path, tmp_path: Path) -> None:
+    import asyncio
+    import os
+    import sys
+
+    pytest.importorskip("mcp")
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    from hive.mcp_server import TOOLS
+
+    work = tmp_path / "work"
+    work.mkdir()
+    env = {**os.environ, "HIVE_HOME": str(root)}
+    params = StdioServerParameters(command=sys.executable, args=["-m", "hive", "mcp"], env=env, cwd=str(work))
+
+    async def session() -> dict[str, str]:
+        out: dict[str, str] = {}
+        async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
+            init = await s.initialize()
+            out["instructions"] = init.instructions or ""
+            tools = (await s.list_tools()).tools
+            out["tools"] = ",".join(t.name for t in tools)
+            out["readonly"] = ",".join(t.name for t in tools if t.annotations and t.annotations.read_only_hint)
+
+            async def call(name: str, **kwargs: str) -> str:
+                result = await s.call_tool(name, kwargs)
+                return result.content[0].text
+
+            out["empty"] = await call("hive_about")
+            out["save"] = await call("hive_save", url="https://example.com/a", about="research", note="read this")
+            out["note"] = await call("hive_note", text="It says X.", under="example com a", evidence="the page")
+            out["todo"] = await call("hive_todo", text="Check Y", under="it says x")
+            out["list"] = await call("hive_todo")
+            out["done"] = await call("hive_done", item="check y", result="Y holds.")
+            out["about"] = await call("hive_about", subject="research")
+            out["read"] = await call("hive_read", item="it says x")
+            out["edit"] = await call("hive_edit", item="it says x", append="Also Z.")
+            out["move_bad"] = await call("hive_move", item="nothing like this", about="x")
+            out["use_bad"] = await call("hive_use", item="it says x")
+            out["status"] = await call("hive_status")
+        return out
+
+    out = asyncio.run(session())
+    assert out["tools"] == ",".join(TOOLS)
+    assert set(out["readonly"].split(",")) == {"hive_about", "hive_search", "hive_read", "hive_status"}
+    assert "Start: hive_about(subject)" in out["instructions"] and len(out["instructions"]) < 1100
+    assert out["empty"].startswith("Nothing is filed yet")
+    assert out["save"].startswith("saved [") and out["save"].endswith("under #research")
+    assert out["note"].startswith("noted [") and "under example.com/a [" in out["note"]
+    assert "[ ] Check Y" in out["list"]
+    assert out["done"].startswith("done [")
+    about = out["about"]
+    assert "(1 under it)" in about and "(agent)" in about and "→ Y holds." in about
+    assert "by agent" in out["read"] and "evidence: the page" in out["read"]
+    assert out["edit"].startswith("updated ")
+    assert out["move_bad"].startswith("error: nothing matches")
+    assert out["use_bad"].startswith("error: what relies on it?")
+    assert "No dependencies recorded" in out["status"]
+
+
+def test_agent_text_is_compact(root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """What an agent reads: handles not addresses, one line per item, nothing repeated."""
+    from hive import brief, notebook
+
+    link, _ = notebook.save_link(root, "https://example.com/guide", ["heating"], "Plain guide")
+    note = notebook.note(root, "Radiators may need upsizing. " + "Detail. " * 60, under=[link.address], evidence="guide")
+    notebook.todo(root, "Get a survey", under=[note.address])
+    text = brief.about_text(root, "heating")
+    assert "patterns/" not in text and "entities/" not in text  # addresses replaced by handles
+    longest = max(len(line) for line in text.splitlines())
+    assert longest < 260
+    assert len(text) < 900
+
+    read = brief.read_text(root, note.address)
+    assert read.count("Radiators may need upsizing.") == 1  # the summary is not repeated
+    assert "under: example.com/guide [" in read and "evidence: guide" in read
+
+    # the CLI gives the same text when its reader is a program
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    monkeypatch.setenv("HIVE_PLAIN", "1")
+    capsys.readouterr()
+    main(["about", "heating"])
+    assert capsys.readouterr().out.strip() == text
+    main(["note", "Second finding.", "--under", "radiators"])
+    out = capsys.readouterr().out
+    assert "patterns/" not in out and "under Radiators may need upsizing" in out
+
+
+def test_any_agent_tool_can_be_run_from_the_terminal(root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    from hive import deps, mcp_server
+
+    _add(root, "entities/dates", "Out on the 3rd.")
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    capsys.readouterr()
+    assert main(["mcp", "--call", "hive_note", "text=Plan: day 1 Tokyo.", "about=trip", "relies_on=dates"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("noted [") and out.strip().endswith("under #trip")
+    plan = next(n for n in iter_nodes(root) if n.title.startswith("Plan:"))
+    assert [d.target for d in deps.check(root, plan)] == ["entities/dates"]
+    assert plan.metadata["by"] == "agent"
+    assert mcp_server.call(root, "hive_about", {"subject": "trip"}).startswith("# trip")
+    assert main(["mcp", "--call", "hive_nope"]) == 2
+    assert main(["mcp", "--call", "hive_about", "oops"]) == 2
+
+
+def test_a_review_records_who_when_and_why(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import deps
+
+    monkeypatch.setenv("HIVE_NOW", "2026-10-04T09:00:00")
+    _add(root, "entities/dates", "Out on the 3rd.")
+    _add(root, "patterns/plan", "Day 1 Tokyo.")
+    deps.depend(root, "patterns/plan", "entities/dates", trigger="agent", evidence="the booking")
+    (dep,) = deps.check(root, load(root, "patterns/plan"))
+    assert (dep.state, dep.reviewed, dep.by, dep.evidence) == ("fresh", "2026-10-04T09:00:00", "agent", "the booking")
+
+    actions.edit(root, "entities/dates", content="Out on the 4th.")
+    monkeypatch.setenv("HIVE_NOW", "2026-11-02T09:00:00")
+    out = actions.confirm(root, "patterns/plan", trigger="you", evidence="moved day 1")
+    assert out.startswith("recorded: plan [") and "no evidence given" not in out
+    link = load(root, "patterns/plan").link_to("entities/dates", "depends-on")
+    assert (link.reviewed, link.by, link.evidence) == ("2026-11-02T09:00:00", "you", "moved day 1")
+    from hive import brief
+
+    read = brief.read_text(root, "patterns/plan")
+    assert "depends-on → dates [" in read and "(unchanged since reviewed 2026-11-02 by you)" in read
+
+
+def test_what_rests_on_something_that_needs_review_says_so(root: Path) -> None:
+    """A plan whose own dependency is unchanged, but whose basis changed upstream, is not shown as fine."""
+    from hive import deps, review
+
+    _add(root, "entities/dates", "Out on the 3rd.")
+    _add(root, "patterns/itinerary", "Day 1 Tokyo.", depends_on=["entities/dates"])
+    _add(root, "patterns/arrival", "Bus at 23:00.", depends_on=["patterns/itinerary"])
+    actions.edit(root, "entities/dates", content="Out on the 4th.")
+
+    state = review.review(root)
+    assert state.needs == {"patterns/itinerary"} and state.upstream == {"patterns/arrival"}
+    (dep,) = state.for_item("patterns/arrival")
+    assert dep.state == deps.FRESH and state.state(dep) == deps.UPSTREAM
+
+    text, ok = actions.status(root, "patterns/arrival", diff=True)
+    assert not ok
+    assert "itinerary [" in text and "changed since reviewed" in text
+    assert "Resting on those: arrival [" in text
+
+    actions.confirm(root, "patterns/itinerary", evidence="checked")
+    assert review.review(root).upstream == set()
+
+
+def test_claims_with_nothing_behind_them_are_shown(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import brief, notebook, review
+
+    _add(root, "entities/dates", "Out on the 3rd.")  # a person's fact, relied on, no source
+    _add(root, "patterns/plan", "Day 1.", depends_on=["entities/dates"], evidence="the dates")
+    monkeypatch.setenv("HIVE_TRIGGER", "agent")
+    guess = notebook.note(root, "Tickets sell out in hours.", ["tokyo"])  # agent, nothing behind it
+    cited = notebook.note(root, "Closed on Tuesdays.", ["tokyo"], evidence="museum site")
+    link, _ = notebook.save_link(root, "https://example.com/museum", ["tokyo"])
+    under = notebook.note(root, "Opens at 10.", under=[link.address])  # its parent is its source
+    monkeypatch.delenv("HIVE_TRIGGER")
+    notebook.note(root, "I would love a ryokan.", ["kyoto"])  # a person's wish: not a gap
+
+    state = review.review(root)
+    assert state.unsourced == {"entities/dates": "relied on by 1", guess.address: "written by an agent"}
+    assert cited.address not in state.unsourced and under.address not in state.unsourced
+
+    text = brief.about_text(root, "tokyo")
+    assert "Tickets sell out in hours. (agent) (no source) [" in text
+    assert "Closed on Tuesdays. (agent) [" in text
+    status, ok = actions.status(root, diff=False)
+    assert ok and "No source (cannot be checked): " in status and "dates [" in status
+
+    # giving a fact its source, without changing its text, clears it — and flags nothing
+    assert actions.edit(root, "entities/dates", evidence="booking confirmation").startswith("updated")
+    state = review.review(root)
+    assert "entities/dates" not in state.unsourced and state.needs == set()
+    assert load(root, "entities/dates").metadata["evidence"] == "booking confirmation"
+
+
+def test_status_says_what_it_cannot_check(cli, root: Path) -> None:
+    code, out, _ = cli("status", "--all")
+    assert code == 0 and "nothing here can be checked" in out
+    _add(root, "entities/dates", "Out on the 3rd.", evidence="booking")
+    _add(root, "patterns/plan", "Day 1.", depends_on=["entities/dates"], evidence="dates")
+    code, out, _ = cli("status", "--all")
+    assert code == 0
+    assert "None of the 1 dependency changed since it was reviewed" in out
+    assert "Only recorded dependencies are checked" in out
+    code, out, _ = cli("status", "--all", "--fresh")
+    assert "✓ unchanged" in out and "unchanged since reviewed" in out and ": dates" in out
+
+
+def test_an_agent_is_told_when_its_note_has_no_source(root: Path) -> None:
+    from hive import mcp_server
+
+    bare = mcp_server.call(root, "hive_note", {"text": "Trains stop at midnight.", "about": "tokyo"})
+    assert bare.startswith("noted [") and "no source" in bare
+    cited = mcp_server.call(root, "hive_note", {"text": "Bus until 23:30.", "about": "tokyo", "evidence": "timetable"})
+    assert "no source" not in cited
+    handle = bare.split("[", 1)[1].split("]", 1)[0]
+    fixed = mcp_server.call(root, "hive_edit", {"item": handle, "evidence": "station board"})
+    assert fixed.startswith("updated [")
+    assert "no source" not in mcp_server.call(root, "hive_about", {"subject": "tokyo"})
+
+
+def test_a_file_is_kept_with_its_item(cli, root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import brief, files, mcp_server, review
+
+    pdf = tmp_path / "booking.pdf"
+    pdf.write_bytes(b"%PDF-1.4 booking KX7Q2P")
+    photo = tmp_path / "view.jpg"
+    photo.write_bytes(b"\xff\xd8" + b"x" * 3000)
+
+    code, out, _ = cli("note", "Out on Sat 3 April", "--about", "trip", "--title", "Dates", "--attach", str(pdf))
+    assert code == 0 and "keeps booking.pdf (23 B)" in out
+    dates = load(root, "patterns/trip/dates")
+    stored = files.attached(dates)
+    assert len(stored) == 1 and stored[0].startswith("files/") and stored[0].endswith("/booking.pdf")
+    assert (root / stored[0]).read_bytes() == pdf.read_bytes()
+    assert not subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout
+    # a file is a source; it never makes anything need review
+    assert "patterns/trip/dates" not in review.review(root).unsourced
+    _add(root, "patterns/plan", "Day 1.", depends_on=["patterns/trip/dates"], evidence="dates")
+    cli("edit", "dates", "--attach", str(photo))
+    assert review.review(root).needs == set()
+
+    # shown to a person, and to an agent with where to open it
+    code, out, _ = cli("read", "dates")
+    assert "Files:" in out and "booking.pdf · 23 B" in out and "view.jpg · 3 KB" in out
+    assert "files: booking.pdf (23 B) " + str(root / stored[0]) in brief.read_text(root, "dates")
+    assert "(2 files)" in brief.about_text(root, "trip")
+
+    # the same file twice is stored once; removing it from the last item removes it from the hive
+    cli("note", "Seat map", "--about", "trip", "--attach", str(pdf))
+    assert len(list((root / "files").rglob("booking.pdf"))) == 1
+    code, out, _ = cli("edit", "dates", "--detach", "booking.pdf")
+    assert "no longer keeps booking.pdf" in out and (root / stored[0]).exists()  # the seat map keeps it
+    cli("drop", "seat map")
+    assert not (root / stored[0]).exists()
+
+    # too big, or not there: refused before anything is written
+    monkeypatch.setenv("HIVE_MAX_FILE_MB", "0.001")
+    code, _, err = cli("note", "Big", "--about", "trip", "--attach", str(photo))
+    assert code == 2 and "the hive keeps files up to 1 KB" in err and "save` its link" in err
+    code, _, err = cli("note", "Gone", "--about", "trip", "--attach", str(tmp_path / "nope.pdf"))
+    assert code == 2 and "no such file" in err
+    assert load(root, "patterns/trip/big") is None
+
+    # the browser view lists them, with a link that opens them
+    from hive.web import graph_data
+
+    page = {n["id"]: n for n in graph_data(root)["nodes"]}
+    assert [f["name"] for f in page["patterns/trip/dates"]["files"]] == ["view.jpg"]
+    assert page["patterns/trip/dates"]["files"][0]["href"].startswith("file://")
+
+    # an agent attaches by path
+    monkeypatch.delenv("HIVE_MAX_FILE_MB")
+    answer = mcp_server.call(root, "hive_note", {"text": "Ticket", "about": "trip", "attach": str(pdf)})
+    assert answer.startswith("noted [") and "no source" not in answer
+
+
+def test_an_item_can_be_written_and_changed_in_an_editor(cli, root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import editor
+
+    script = tmp_path / "person.py"
+    script.write_text(
+        "import pathlib, sys\n"
+        "p = pathlib.Path(sys.argv[1]); text = p.read_text()\n"
+        "pathlib.Path(sys.argv[1] + '.seen').write_text(text)\n"
+        "for old, new in [('Day 1: Tokyo.', 'Day 1: Tokyo, then Kyoto.'), ('evidence: dates', 'evidence: the new dates'),"
+        " ('title: Plan', 'title: Plan: two cities')]:\n"
+        "    text = text.replace(old, new)\n"
+        "p.write_text(text)\n"
+    )
+    monkeypatch.setenv("EDITOR", f"python3 {script}")
+    _add(root, "entities/dates", "Out on the 3rd.", evidence="booking")
+    actions.add(root, "patterns/plan", "Plan", "the plan", "Day 1: Tokyo.", depends_on=["entities/dates"])
+    actions.edit(root, "patterns/plan", evidence="dates")
+    _add(root, "patterns/hotels", "Shinjuku.", depends_on=["patterns/plan"], evidence="plan")
+
+    code, out, _ = cli("edit", "plan", "--editor")
+    assert code == 0 and "Updated Plan: two cities" in out and "now needs review" in out and "hotels" in out
+    plan = load(root, "patterns/plan")
+    assert plan.title == "Plan: two cities" and plan.content.strip() == "Day 1: Tokyo, then Kyoto."
+    assert plan.metadata["evidence"] == "the new dates"
+    assert [link.to for link in plan.links if link.rel == "depends-on"] == ["entities/dates"]  # links kept
+
+    # untouched: nothing saved; without a terminal and without --editor: a clear refusal
+    monkeypatch.setenv("EDITOR", "true")
+    code, out, _ = cli("edit", "plan", "-e")
+    assert code == 0 and "is unchanged" in out
+    code, _, err = cli("edit", "plan")
+    assert code == 2 and "run it in a terminal to change it in your editor" in err
+
+    # the header is plain `name: value`: colons and quotes are fine, mistakes are explained
+    fields = editor.parse("---\n# help\ntitle: Seat map: 14A\ndescription: 'quoted'\nevidence:\n---\nText\n")
+    assert (fields.title, fields.description, fields.evidence, fields.text) == ("Seat map: 14A", "quoted", "", "Text")
+    with pytest.raises(ValueError, match="not 'tags'"):
+        editor.parse("---\ntags: x\n---\nText\n")
+    with pytest.raises(ValueError, match="--- lines"):
+        editor.parse("title: x\nText\n")
+
+    # a new note, written in the editor
+    writer = tmp_path / "writer.py"
+    writer.write_text(
+        "import pathlib, sys\np = pathlib.Path(sys.argv[1])\n"
+        "p.write_text(p.read_text().replace('evidence: \\n', 'evidence: the hotel site\\n') + 'Check-in from 15:00.\\n')\n"
+    )
+    monkeypatch.setenv("EDITOR", f"python3 {writer}")
+    code, out, _ = cli("note", "--about", "trip", "-e")
+    assert code == 0 and "Noted" in out
+    note = load(root, "patterns/trip/check-in-from-15-00")
+    assert note is not None and note.metadata["evidence"] == "the hotel site"
