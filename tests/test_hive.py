@@ -42,9 +42,11 @@ def test_add_read_and_nested_addresses(root: Path) -> None:
 
 def test_add_rejects_bad_address_duplicate_and_missing_description(root: Path) -> None:
     with pytest.raises(HiveError):
-        _add(root, "notes/x")
+        _add(root, "Notes/X")
     with pytest.raises(HiveError):
         _add(root, "patterns/../x")
+    with pytest.raises(HiveError):
+        _add(root, "_files/x")
     _add(root, "patterns/x")
     with pytest.raises(HiveError):
         _add(root, "patterns/x")
@@ -646,7 +648,7 @@ def test_cli_note_at_an_address_replaces_add(cli, root: Path) -> None:
 
     code, _, error = cli("note", "again", "--at", "entities/house/budget")
     assert code == 2 and "already exists" in error
-    code, _, error = cli("note", "x", "--at", "notes/bad")
+    code, _, error = cli("note", "x", "--at", "Notes/Bad")
     assert code == 2 and "bad address" in error
 
 

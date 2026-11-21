@@ -1,14 +1,22 @@
 """Nodes: markdown files with YAML frontmatter in a git repository.
 
-Adapted from LRD's `capabilities/memory.py`. The format is the same — three
-kinds (entities, patterns, events), a required one-line description, a `hot`
-flag, typed links — with two differences:
+Adapted from LRD's `capabilities/memory.py`: a node has a title, a one-line
+description, a `hot` flag, typed links, and a kind — entity (a thing), pattern
+(something learned) or event (something that happens).
 
-- A node is identified by its **address** (the repo-relative path without the
-  extension, `patterns/api/retry-policy`) everywhere, so topic subdirectories
-  work for search and backlinks, not only for direct loads.
-- A link may carry `seen`: the commit at which the linking node last agreed
-  with its target. That pin is what `hive.deps` checks.
+- A node's **address** is its path in the repository without the extension:
+  `trip/dates`, or `entities/k8s/ingress` in a hive laid out by kind. Folders
+  carry no meaning here: every markdown file with frontmatter is a node,
+  wherever it sits, so a hive can be arranged by subject (as the notebook
+  does) or by kind (as LRD does), or both.
+- Its **kind** is written in the file (`kind:`), else given by a kind folder
+  (`entities/`, `patterns/`, `events/`), else follows from what it is: a link
+  or a subject is an entity, a to-do an event, anything else a pattern.
+- Its **handle**, the short id people and agents use (`[1dc6]`), is stored in
+  the file when Hive creates it, so it stays the same when the file moves.
+  A node with none (one written by LRD, say) gets one derived from its address.
+- A link may carry `seen`: the commit at which the linking node was last
+  reviewed against its target. That pin is what `hive.deps` checks.
 """
 
 import hashlib
@@ -34,9 +42,17 @@ from hive.frontmatter import load_node, parse_node, save_node
 from hive.keywords import extract_keywords
 
 KINDS = {"entities": "entity", "patterns": "pattern", "events": "event"}
+KIND_NAMES = frozenset(KINDS.values())
 DEPENDS_ON = "depends-on"
 
-_ADDRESS = re.compile(r"^(entities|patterns|events)(/[a-z0-9][a-z0-9._-]*)+$")
+# Folders Hive keeps for itself. A subject can never be called this: subjects
+# are cleaned to start with a letter or a digit.
+SUBJECTS = "_subjects"  # one node per subject
+PROJECTS = "_projects"  # one node per project directory
+FILES = "_files"  # files kept with items
+
+_ADDRESS = re.compile(r"^(?!_files(/|$))[a-z0-9_][a-z0-9._-]*(/[a-z0-9_][a-z0-9._-]*)*$")
+_SKIP_DIRS = {FILES}
 _RESERVED = {"id", "title", "description", "hot", "keywords", "tags", "links"}
 
 
@@ -56,20 +72,31 @@ def require_hive(root: Path) -> Path:
     return root
 
 
+_README = """# A hive
+
+A notebook shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive).
+
+- Each folder is a subject; each markdown file in it is an item: a note, a link or a to-do.
+- `_subjects/` holds one file per subject, `_projects/` one per project, `_files/` the files
+  kept with items.
+- Every change is a commit saying who made it and why: `git log` is the history of why.
+
+Read it with `hive about`, or open it in the browser with `hive graph`.
+"""
+
+
 def init_hive(root: Path) -> None:
-    """Create the repository and the three kind directories."""
+    """Create the repository, with a README for whoever browses it."""
     if git.is_repo(root):
         raise HiveError(f"a hive already exists at {root}")
     root.mkdir(parents=True, exist_ok=True)
     git.init(root)
-    for kind_dir in KINDS:
-        (root / kind_dir).mkdir(exist_ok=True)
-        (root / kind_dir / ".gitkeep").touch()
+    (root / "README.md").write_text(_README)
     git.commit(format_commit("init", "new hive", trigger="operator"), cwd=root)
 
 
 def valid_address(address: str) -> bool:
-    """True for `<kind-dir>/<lowercase-slug>[/...]`."""
+    """True for a lowercase relative path: `trip/dates`, `entities/k8s/ingress`."""
     return bool(_ADDRESS.match(address))
 
 
@@ -163,12 +190,24 @@ class Node:
 
     @property
     def kind(self) -> str:
-        return KINDS.get(self.address.split("/")[0], "entity")
+        """entity, pattern or event: as the file says, else its kind folder, else what it is."""
+        written = str(self.metadata.get("kind") or "")
+        if written in KIND_NAMES:
+            return written
+        folder = KINDS.get(self.address.split("/")[0])
+        if folder:
+            return folder
+        if self.metadata.get("url") or self.metadata.get("subject") or self.address.startswith(PROJECTS + "/"):  # things
+            return "entity"
+        if self.metadata.get("status") in ("open", "done"):
+            return "event"
+        return "pattern"
 
     @property
     def id(self) -> str:
-        """The address without its kind directory: 'k8s/ingress' for 'entities/k8s/ingress'."""
-        return self.address.partition("/")[2] or self.address
+        """The address without a kind folder: 'k8s/ingress' for 'entities/k8s/ingress'."""
+        first, _, rest = self.address.partition("/")
+        return rest if first in KINDS and rest else self.address
 
     @classmethod
     def from_text(cls, address: str, text: str) -> "Node":
@@ -236,7 +275,7 @@ def link_resolver(nodes: list["Node"]) -> Callable[[str], str | None]:
     """A function turning a link target into the address it means.
 
     Links are normally full addresses. Older nodes link by bare name
-    ('redis-cache'); those resolve when exactly one node has that name.
+    ('redis-cache'), which resolves when exactly one node has that name.
     """
     addresses = {node.address for node in nodes}
     bare: dict[str, str | None] = {}
@@ -306,17 +345,28 @@ def node_path(root: Path, address: str) -> Path:
 
 
 def iter_nodes(root: Path) -> list[Node]:
-    """Every node, in address order, subdirectories included."""
+    """Every node, in address order, wherever it sits.
+
+    A node is a markdown file with frontmatter. Hidden folders (`.git`) and
+    the folder of kept files are not looked in; a markdown file with no
+    frontmatter (a README) is not a node, except in a kind folder, where every
+    file always was.
+    """
+    paths: list[Path] = []
+    for here, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (Path(here) == root and d in _SKIP_DIRS)]
+        paths += [Path(here) / name for name in names if name.endswith(".md")]
     nodes: list[Node] = []
-    for kind_dir in KINDS:
-        base = root / kind_dir
-        if not base.exists():
-            continue
-        for path in sorted(base.rglob("*.md")):
-            try:
-                nodes.append(Node.from_file(root, path))
-            except Exception:  # noqa: BLE001 - one unreadable file must not hide the rest
+    for path in sorted(paths):
+        try:
+            metadata, _ = _parsed(path)
+            relative = path.relative_to(root)
+            if not metadata and relative.parts[0] not in KINDS:
                 continue
+            nodes.append(Node.from_file(root, path))
+        except Exception:  # noqa: BLE001 - one unreadable file must not hide the rest
+            continue
+    nodes.sort(key=lambda node: node.address)
     return nodes
 
 
@@ -340,25 +390,34 @@ def load(root: Path, address: str) -> Node | None:
 def handles(nodes: list[Node]) -> dict[str, str]:
     """A short handle for every node: address → 4 hex characters (longer on a clash).
 
-    Derived from the address, so it is the same every time and needs no
-    storage. It is what agent-facing text shows instead of the address: a
-    handle costs two tokens where an address costs fifteen.
+    The handle stored in the file when there is one, so it survives a move;
+    otherwise derived from the address, the same every time. It is what
+    agent-facing text shows instead of the address: a handle costs two tokens
+    where an address costs fifteen.
     """
-    found: dict[str, str] = {}
-    pending = [node.address for node in nodes]
+    found = {node.address: str(node.metadata["handle"]) for node in nodes if node.metadata.get("handle")}
+    taken = set(found.values())
+    pending = [node.address for node in nodes if node.address not in found]
     for size in (4, 6, 8, 40):
         by_handle: dict[str, list[str]] = {}
         for address in pending:
             by_handle.setdefault(hashlib.sha1(address.encode()).hexdigest()[:size], []).append(address)  # noqa: S324
         pending = []
         for handle, addresses in by_handle.items():
-            if len(addresses) == 1 or size == 40:
+            if (len(addresses) == 1 and handle not in taken) or size == 40:
                 found[addresses[0]] = handle
             else:
                 pending += addresses
         if not pending:
             break
     return found
+
+
+def new_handle(root: Path, address: str) -> str:
+    """The handle to store in a node Hive is creating at `address`: the derived one, unless taken."""
+    taken = set(handles(iter_nodes(root)).values())
+    digest = hashlib.sha1(address.encode()).hexdigest()  # noqa: S324
+    return next(digest[:size] for size in (4, 6, 8, 40) if digest[:size] not in taken or size == 40)
 
 
 _HANDLE = re.compile(r"^\[?#?([0-9a-f]{4,8})\]?$")

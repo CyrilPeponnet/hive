@@ -51,7 +51,7 @@ class MapHealth:
     def problems(self) -> list[str]:
         """One line per thing worth tidying."""
         lines = [
-            f"{area}/ holds {n} nodes — split it (target {AREA_TARGET[0]}–{AREA_TARGET[1]})"
+            f"{area + '/' if area else 'the top level'} holds {n} nodes — split it (target {AREA_TARGET[0]}–{AREA_TARGET[1]})"
             for area, n in self.crowded
         ]
         lines += [f"dead link: {source} → {target}" for source, target in self.dead_links]
@@ -70,8 +70,8 @@ def map_health(root: Path, nodes: list[Node] | None = None) -> MapHealth:
     linked: set[str] = set()
     health = MapHealth(nodes=len(nodes))
     for node in nodes:
-        # An area is the directory a node sits in — kind directory or topic subdirectory
-        area = node.address.rsplit("/", 1)[0]
+        # An area is the folder a node sits in: a subject, a topic, or a kind folder
+        area = node.address.rpartition("/")[0]  # "" for a node at the top level
         areas[area] = areas.get(area, 0) + 1
         for link in node.links:
             target = resolve_link(link.to)
