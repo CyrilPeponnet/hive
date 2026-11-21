@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Fill in the output shown in docs/GUIDE.md from a fresh run of the example, and check the guide.
+"""Fill in the output shown in the guides from a fresh run of their examples, and check them.
 
-    python3 docs/build_guide.py                  # rebuild the example, rewrite the output blocks
-    python3 docs/build_guide.py --check          # then type every command of the guide into an
-                                                 # empty home, and compare them with the example
-    python3 docs/build_guide.py --screenshots ~/hive-trip   # retake docs/img/*.png from that hive
+    python3 docs/build_guide.py                  # every guide: rebuild its example, rewrite its output
+    python3 docs/build_guide.py dev --check      # one guide, then type every command of it into an
+                                                 # empty home and compare them with the example
+    python3 docs/build_guide.py --screenshots    # also retake its pictures, from the example built
+                                                 # in your home (examples/trip.sh ~/hive-trip, …)
+
+Two guides, each with its example (see GUIDES): docs/GUIDE.md from
+examples/trip.sh, and docs/DEVELOPERS.md from examples/dev.sh.
 
 The commands in the guide are written by hand; what they print is not. A marker
 right before a fenced block says what goes in it:
@@ -15,8 +19,9 @@ right before a fenced block says what goes in it:
     <!-- run: LABEL -->             (before a bash block) run it on the finished example,
                                     after everything else; its output becomes LABEL
 
-Labels are the step names in examples/trip.sh. With --check, the commands of a
-bash block followed by an `out:` block must be, one for one, the steps it shows.
+Labels are the step names in the guide's example. With --check, the commands of
+a bash block followed by an `out:` block must be, one for one, the steps it shows.
+An agent's calls are typed in the folder the example made them in (`cd ~/acme/api`).
 """
 
 import argparse
@@ -28,16 +33,38 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GUIDE = ROOT / "docs" / "GUIDE.md"
 IMAGES = ROOT / "docs" / "img"
 # As long as "/Users/you", which the guide shows instead: lines then wrap where they will for a reader
 WORK = Path("/tmp/hvgde")
 SHOWN_HOME = "/Users/you"
-FINAL = "None of the 5 dependencies changed since they were reviewed"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+
+@dataclass
+class Guide:
+    doc: str  # the guide, under docs/
+    script: str  # its example, under examples/
+    dest: str  # where the example is built: under WORK, and under your home for pictures
+    hive: str  # the example's hive, inside dest ("" when dest is the hive)
+    final: str  # what typing the whole guide must end up printing
+    # pictures: (file name, `hive graph` options, what the page opens on); `{item:WORDS}`
+    # in the last is replaced by the address of the item those words find
+    shots: tuple[tuple[str, tuple[str, ...], str], ...] = ()
+
+
+GUIDES = {
+    "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "None of the 5 dependencies changed since they were reviewed",
+                  (("notebook", ("--about", "getting-around"), ""),
+                   ("needs-review", (), "#tab=changes"),
+                   ("whole-hive", (), "#view=hive&layout=live"),
+                   ("whole-hive-mindmap", (), "#view=hive&layout=mindmap"))),
+    "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "None of the 3 dependencies changed since they were reviewed",
+                 (("dev-map", (), "#node={item:rate limits}"),)),
+}
 
 MARKER = re.compile(r"<!-- (out|agent|typealong|run): ([^>]*?) -->\n(```[a-z]*\n)(.*?)```", re.S)
 BASH_BLOCK = re.compile(r"```bash\n(.*?)```", re.S)
@@ -47,13 +74,15 @@ FENCED = re.compile(r"```([a-z]*)\n(.*?)```", re.S)
 # ── the example ──────────────────────────────────────────────────────────────
 
 
-def build() -> dict[str, dict]:
-    """Run examples/trip.sh with recording on; every step's record, by label."""
+
+def build(guide: Guide) -> dict[str, dict]:
+    """Run the guide's example with recording on; every step's record, by label."""
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir()
     env = {**os.environ, "HIVE_CACHE": str(WORK / "cache"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl")}
-    subprocess.run([str(ROOT / "examples" / "trip.sh"), str(WORK / "hive-trip")], env=env, check=True,
-                   stdout=subprocess.DEVNULL)
+    env.pop("HIVE_HOME", None)
+    subprocess.run([str(ROOT / "examples" / guide.script), str(WORK / guide.dest)], env=env, check=True,
+                   stdout=subprocess.DEVNULL, cwd=WORK)
     records: dict[str, dict] = {}
     for line in (WORK / "steps.jsonl").read_text(encoding="utf-8").splitlines():
         record = json.loads(line)
@@ -62,9 +91,9 @@ def build() -> dict[str, dict]:
     return records
 
 
-def run_block(label: str, block: str) -> dict:
+def run_block(guide: Guide, label: str, block: str) -> dict:
     """A bash block of the guide, run on the finished example as you, today."""
-    hive = WORK / "hive-trip"
+    hive = WORK / guide.dest / guide.hive
     env = {
         **os.environ,
         "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_TRIGGER": "you",
@@ -161,10 +190,19 @@ def quote(value: str) -> str:
 
 
 def typed_text(records: dict[str, dict], spec: str) -> str:
-    """The agent's calls as `hive mcp --call` commands, each line under 100 columns where it can be."""
-    commands = []
+    """The agent's calls as `hive mcp --call` commands, each line under 100 columns where it can be.
+
+    A call the example made inside a folder of its own (a repository) is typed there.
+    """
+    commands, here = [], None
     for token in spec.split():
-        tool, *pairs = records[options(token)[0]]["args"]
+        record = records[options(token)[0]]
+        cwd = record.get("cwd", "")
+        # /tmp is /private/tmp on macOS: a folder the example made is under either
+        if cwd.startswith((str(WORK), str(WORK.resolve()))) and cwd != here:
+            commands.append(f"cd {cwd}")
+            here = cwd
+        tool, *pairs = record["args"]
         words = ["hive", "mcp", "--call", tool]
         for pair in pairs:
             key, _, value = pair.partition("=")
@@ -180,7 +218,7 @@ def typed_text(records: dict[str, dict], spec: str) -> str:
     return tidy("\n".join(commands))
 
 
-def fill(guide: str, records: dict[str, dict]) -> tuple[str, dict[int, list[str]]]:
+def fill(spec_guide: Guide, guide: str, records: dict[str, dict]) -> tuple[str, dict[int, list[str]]]:
     """The guide with every marked block filled in, and which bash block shows which steps."""
     shows: dict[int, list[str]] = {}  # index of a bash block → the labels shown after it
 
@@ -199,14 +237,14 @@ def fill(guide: str, records: dict[str, dict]) -> tuple[str, dict[int, list[str]
 
     for match in MARKER.finditer(guide):
         if match.group(1) == "run":
-            records[match.group(2).strip()] = run_block(match.group(2).strip(), match.group(4))
+            records[match.group(2).strip()] = run_block(spec_guide, match.group(2).strip(), match.group(4))
     return MARKER.sub(replace, guide), shows
 
 
 # ── checking the guide ───────────────────────────────────────────────────────
 
 # Lines that set up the reader's machine rather than use Hive
-SETUP = re.compile(r"^(uv tool install|claude mcp add|examples/trip\.sh|export HIVE_HOME|eval )")
+SETUP = re.compile(r"^(uv tool install|claude mcp add|examples/\w+\.sh|export HIVE_HOME|eval )")
 
 # Every `hive` the guide types goes through this, which notes what it was given
 SHIM = r'''
@@ -219,7 +257,7 @@ hive() {
 '''
 
 
-def check(guide: str, shows: dict[int, list[str]], records: dict[str, dict]) -> list[str]:
+def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: dict[str, dict]) -> list[str]:
     """Type every bash block of the guide into an empty home; what went wrong."""
     home = Path(tempfile.mkdtemp(prefix="hive-guide-"))
     shutil.copytree(ROOT / "examples" / "files", home, dirs_exist_ok=True)   # what the guide attaches
@@ -237,8 +275,8 @@ def check(guide: str, shows: dict[int, list[str]], records: dict[str, dict]) -> 
         if line.startswith("✗") or "Traceback" in line or "command not found" in line or "syntax error" in line:
             problems.append(f"error while typing the guide: {line}")
     problems += [f"an agent call failed: {line}" for line in result.stdout.splitlines() if line.startswith("error:")]
-    if FINAL not in result.stdout:
-        problems.append(f"typing the guide never reached {FINAL!r}; the last output was:\n{result.stdout[-600:]}")
+    if spec_guide.final not in result.stdout:
+        problems.append(f"typing the guide never reached {spec_guide.final!r}; the last output was:\n{result.stdout[-600:]}")
 
     # The commands a block shows output for are the example's steps, one for one
     def same(args: list[str], stdin: str | None, where: Path) -> tuple:
@@ -267,13 +305,18 @@ def check(guide: str, shows: dict[int, list[str]], records: dict[str, dict]) -> 
 # ── pictures ─────────────────────────────────────────────────────────────────
 
 
-def screenshots(hive: Path) -> None:
-    """The map on one subject, what needs review, and the whole hive in both layouts, as the guide shows them."""
+def screenshots(guide: Guide) -> None:
+    """The guide's pictures, from its example built in your home, as a reader's would be."""
+    built = Path.home() / guide.dest
+    hive = built / guide.hive
+    if not (hive / ".git").exists():
+        raise SystemExit(f"no example at {built}: build it first with examples/{guide.script} ~/{guide.dest}")
     with tempfile.TemporaryDirectory() as tmp:
-        for name, extra, fragment in (("notebook", ["--about", "getting-around"], ""),
-                                      ("needs-review", [], "#tab=changes"),
-                                      ("whole-hive", [], "#view=hive&layout=live"),
-                                      ("whole-hive-mindmap", [], "#view=hive&layout=mindmap")):
+        for name, extra, fragment in guide.shots:
+            for words in re.findall(r"\{item:([^}]*)\}", fragment):
+                found = subprocess.run(["hive", "--hive", str(hive), "read", words, "--json"],
+                                       check=True, capture_output=True, text=True).stdout
+                fragment = fragment.replace(f"{{item:{words}}}", json.loads(found)["address"])
             page = Path(tmp) / f"{name}.html"
             subprocess.run(["hive", "--hive", str(hive), "graph", *extra, "--no-open", "--out", str(page)],
                            check=True, stdout=subprocess.DEVNULL)
@@ -285,28 +328,33 @@ def screenshots(hive: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("guides", nargs="*", choices=[*GUIDES, []], help="which guides (default: all)")
     parser.add_argument("--check", action="store_true", help="type the guide's commands and compare")
-    parser.add_argument("--screenshots", metavar="HIVE", type=Path, help="retake the pictures from this hive")
+    parser.add_argument("--screenshots", action="store_true", help="retake the pictures from the example in your home")
     args = parser.parse_args()
 
-    records = build()
-    guide, shows = fill(GUIDE.read_text(encoding="utf-8"), records)
-    GUIDE.write_text(guide, encoding="utf-8")
-    print(f"wrote {GUIDE.relative_to(ROOT)}: {len(MARKER.findall(guide))} blocks from {len(records)} steps")
-    shown = {options(token)[0] for _, spec, _, _ in MARKER.findall(guide) for token in spec.split()}
-    unused = [label for label, record in records.items() if record["kind"] in ("do", "agent") and label not in shown]
-    if unused:
-        print(f"steps the guide does not show: {', '.join(unused)}")
-    if args.screenshots:
-        screenshots(args.screenshots.expanduser())
-    if args.check:
-        problems = check(guide, shows, records)
-        for problem in problems:
-            print(problem, file=sys.stderr)
-        if problems:
-            return 1
-        print(f"checked: the guide's commands run from an empty home, match the example, and reach {FINAL!r}")
-    return 0
+    failed = False
+    for name in args.guides or list(GUIDES):
+        guide = GUIDES[name]
+        path = ROOT / "docs" / guide.doc
+        records = build(guide)
+        text, shows = fill(guide, path.read_text(encoding="utf-8"), records)
+        path.write_text(text, encoding="utf-8")
+        print(f"wrote docs/{guide.doc}: {len(MARKER.findall(text))} blocks from {len(records)} steps")
+        shown = {options(token)[0] for _, spec, _, _ in MARKER.findall(text) for token in spec.split()}
+        unused = [label for label, record in records.items() if record["kind"] in ("do", "agent") and label not in shown]
+        if unused:
+            print(f"  steps the guide does not show: {', '.join(unused)}")
+        if args.screenshots:
+            screenshots(guide)
+        if args.check:
+            problems = check(guide, text, shows, records)
+            for problem in problems:
+                print(problem, file=sys.stderr)
+            failed = failed or bool(problems)
+            if not problems:
+                print(f"  checked: its commands run from an empty home, match the example, and reach {guide.final!r}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

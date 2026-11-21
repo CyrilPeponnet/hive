@@ -1,7 +1,8 @@
 # Hive
 
 > **New here? Read [the guide](docs/GUIDE.md)** — one trip, planned with an assistant over three
-> months, showing every feature with real output.
+> months, showing every feature with real output. Working with coding agents? [The developer
+> guide](docs/DEVELOPERS.md) follows research, a feature and a bug fix across two repositories.
 
 A notebook you share with your agents. It lives outside any one conversation, so an agent
 with an empty context — or you, three weeks later — can see what is known about a subject,
@@ -191,16 +192,19 @@ hive map --about inference     # tagged, "(linked)" and "(depends on scope)" ite
 hive graph --about inference   # or pick the subject in the graph
 ```
 
-Three example hives:
+Four example hives:
 
 - `examples/trip.sh ~/hive-trip` — planning two weeks in Japan with an assistant, and a friend's
   hive to rely on. The one [the guide](docs/GUIDE.md) walks through.
 - `examples/house.sh ~/hive-house` — a household renovating an old house over twenty months,
   with two people and a research agent. Nothing to do with software.
+- `examples/dev.sh ~/acme` — a team's API gets rate limiting: an agent researches it, builds it in
+  two repositories, then fixes a bug that changes the decision. The one [the developer
+  guide](docs/DEVELOPERS.md) walks through.
 - `examples/demo.sh ~/hive-demo` — an invoicing product with four repositories, after three
   agent tasks changed shared knowledge.
 
-Open either with `hive --hive <dir>`, `hive --hive <dir> about` or `hive --hive <dir> graph`.
+Open any of them with `hive --hive <dir>`, `hive --hive <dir> about` or `hive --hive <dir> graph` (for `dev.sh`, the hive is `~/acme/hive`).
 
 ## An item in another hive
 
@@ -279,5 +283,6 @@ python3 docs/build_guide.py --check   # rewrite the guide's output from examples
                                       # every command of the guide into an empty home to check it
 ```
 
-The commands in `docs/GUIDE.md` are written by hand; everything they print is generated. Change
-the story in `examples/trip.sh` and the guide together, and `--check` tells you if they disagree.
+The commands in the guides (`docs/GUIDE.md`, `docs/DEVELOPERS.md`) are written by hand; everything
+they print is generated from their examples (`examples/trip.sh`, `examples/dev.sh`). Change a story
+and its guide together, and `--check` tells you if they disagree.

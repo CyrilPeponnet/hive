@@ -11,7 +11,7 @@ Kinds:
     sh      a shell command a person types (one argument): runs only when recording
 
 Recording is on when $HIVE_GUIDE_OUT names a file: one JSON object per line,
-{"label", "kind", "args", "output"}, plus "stdin" when a body was read. The
+{"label", "kind", "args", "output", "cwd"}, plus "stdin" when a body was read. The
 body is read from stdin only when "-" is one of the arguments, as `hive note -`
 expects. $HIVE_GUIDE_WIDTH is the width a person's terminal is taken to have (96).
 """
@@ -44,7 +44,7 @@ def main() -> int:
         return 1
     if out_file:
         with Path(out_file).open("a", encoding="utf-8") as handle:
-            record = {"label": label, "kind": kind, "args": args, "output": output}
+            record = {"label": label, "kind": kind, "args": args, "output": output, "cwd": str(Path.cwd())}
             if body is not None:
                 record["stdin"] = body
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
