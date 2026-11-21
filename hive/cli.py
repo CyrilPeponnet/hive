@@ -505,7 +505,9 @@ def cmd_overview(root: Path) -> int:
         console.print(f"[dim]No hive at {escape(_home(root))} yet. Create one:[/dim] hive init")
     else:
         state = reviewing.review(root)
-        items = [n for n in iter_nodes(root) if not notebook.is_subject(n)]
+        nodes = iter_nodes(root)
+        replaced = replacements(nodes)  # history, not current items
+        items = [n for n in nodes if not notebook.is_subject(n) and n.address not in replaced]
         line = f"[dim]{escape(_home(root))} ·[/dim] {plural(len(items), 'item')}"
         line += f" [dim]·[/dim] {plural(len(notebook.subjects(root)), 'subject')}"
         line += f" [dim]·[/dim] {len(notebook.todos(root))} to do"
