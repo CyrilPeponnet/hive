@@ -55,6 +55,14 @@ agent a-save hive_save url="https://en.wikipedia.org/wiki/Token_bucket" about=ra
   title="Token bucket (Wikipedia)" note="Bursts and a steady rate, in one rule"
 agent a-bucket hive_note under="token bucket" evidence="the article, compared with fixed and sliding windows" \
   text="A token bucket allows a burst up to its size, then a steady rate; a fixed window lets a client send twice its limit across a window boundary."
+agent a-stripe hive_save url="https://stripe.com/blog/rate-limiters" about=rate-limiting \
+  title="Scaling your API with rate limiters (Stripe)" note="How a large API does it in production"
+AGAIN="A token bucket lets a client burst up to its size, then a steady rate; a fixed window lets it send twice its limit across a window boundary."
+agent a-again hive_note under="scaling your api" evidence="Stripe's post: a token bucket per user, kept in Redis" text="$AGAIN"
+agent a-corroborate hive_note under="scaling your api" evidence="Stripe's post: a token bucket per user, kept in Redis" \
+  corroborate=true text="$AGAIN"
+agent a-stripe-done hive_done item="scaling your api" \
+  result="Read: Stripe runs a token bucket per user, in Redis, as we would; now a second source on the token bucket note."
 agent a-search hive_search query="redis"
 agent a-decision hive_note about=rate-limiting relies_on="redis" \
   evidence="the token bucket and header notes; Redis is already shared by every pod" text="$(cat <<'MD'
@@ -127,6 +135,7 @@ show impact impact rate limits
 at 2026-11-20 agent
 cd "$DEST/web"
 seen context-web context
+agent e-since hive_about subject="rate-limiting" since="2026-10-14"
 agent e-status hive_status
 agent e-confirm hive_confirm evidence="The API page now says bursts of up to 60; PR #97"
 # Later in the session: "Can the API page show how many requests are left?"

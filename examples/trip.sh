@@ -97,7 +97,10 @@ agent a-jrp hive_note under="japan rail pass" evidence="japanrailpass.net, price
   text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise)."
 agent a-smartex hive_note under="smartex" evidence="smart-ex.jp/en, how to use" \
   text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day."
-agent a-jguide hive_done item="japan-guide" result="Read: a good general guide, nothing specific to our route or dates."
+agent a-jguide hive_note evidence="japan-guide.com, its Japan Rail Pass page" corroborate=true \
+  text="A 14-day Japan Rail Pass costs ¥80,000 per adult and a 7-day one ¥50,000, since the October 2023 price rise."
+agent a-jguide-done hive_done item="japan-guide" \
+  result="Read: the same pass prices (now a second source on the price note); nothing else specific to our route."
 agent a-answer hive_note under="rail pass or single tickets" \
   evidence="fares from smartEX for each leg; pass prices from japanrailpass.net" text="$(cat <<'MD'
 Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000.
@@ -159,7 +162,8 @@ show status-review status --all
   --evidence "Sky Airways booking confirmation, 6 September")
 do_ link link "ryokan with an onsen" "kaiseki" --rel related
 do_ append edit budget --append "Trains: about £600 for two in single tickets (October)."
-do_ drop drop maybe skip hiroshima
+do_ settle note "Keep Hiroshima: one night on Mon 12 April, for the Peace Memorial and the okonomiyaki." \
+  --about trip --name hiroshima --replaces "maybe skip hiroshima"
 show todo todo
 
 # ── 5. November: the airline moves your flight ───────────────────────────────
@@ -236,6 +240,7 @@ MD
 # ── 7. Today ─────────────────────────────────────────────────────────────────
 at 2026-11-20 you
 show overview-today
+show changes-today changes --since 2026-10-12
 show status-today status --all --diff
 
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER

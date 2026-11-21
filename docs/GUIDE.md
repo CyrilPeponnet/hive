@@ -341,12 +341,18 @@ hive_note(under="smartex", evidence="smart-ex.jp/en, how to use",
 → noted [513a] under smartEX: shinkansen tickets online [0d39]
 ```
 
-**A link with nothing useful is closed, so it stops looking unread:**
+**A second source for something already known is added to it, not written twice.** japan-guide.com
+gives the same pass prices, so the note under the official page gets a second source, and the link
+is closed with what came of it, so it stops looking unread:
 
-<!-- agent: a-jguide -->
+<!-- agent: a-jguide a-jguide-done -->
 ```
+hive_note(evidence="japan-guide.com, its Japan Rail Pass page", corroborate=true,
+          text="A 14-day Japan Rail Pass costs ¥80,000 per adult and a 7-day one ¥50,000, sin…")
+→ already known as [96aa]: your source is added to it (2 sources)
+
 hive_done(item="japan-guide",
-          result="Read: a good general guide, nothing specific to our route or dates.")
+          result="Read: the same pass prices (now a second source on the price note); nothing e…")
 → done [d7b4]
 ```
 
@@ -437,11 +443,11 @@ Links 3
   ↗ japan-guide.com read [d7b4]
     https://www.japan-guide.com/
     Everyone recommends it
-    → Read: a good general guide, nothing specific to our route or dates.
+    → Read: the same pass prices (now a second source on the price note); nothing else specific to our route.
   ↗ Japan Rail Pass (official) read · 1 under it [b86c]
     https://japanrailpass.net/en/
     Is the pass still worth it after the price rise?
-    · A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise). · agent [96aa]
+    · A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise). · 2 sources · agent [96aa]
   ↗ smartEX: shinkansen tickets online read · 1 under it [0d39]
     https://smart-ex.jp/en/
     · smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day. · agent [513a]
@@ -468,15 +474,17 @@ Indented: sits under the item above · [id]: use it in any command
 
 `hive mcp --call` runs any of the assistant's tools and prints what it would see:
 
-<!-- typealong: a-about a-jrp a-smartex a-jguide a-answer a-done a-book a-tokyo a-tuesdays a-tickets a-blossom a-refile a-itinerary a-ryokan -->
+<!-- typealong: a-about a-jrp a-smartex a-jguide a-jguide-done a-answer a-done a-book a-tokyo a-tuesdays a-tickets a-blossom a-refile a-itinerary a-ryokan -->
 ```bash
 hive mcp --call hive_about subject=getting-around
 hive mcp --call hive_note under="japan rail pass" evidence="japanrailpass.net, price table" \
   text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise)."
 hive mcp --call hive_note under=smartex evidence="smart-ex.jp/en, how to use" \
   text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day."
+hive mcp --call hive_note evidence="japan-guide.com, its Japan Rail Pass page" corroborate=true \
+  text="A 14-day Japan Rail Pass costs ¥80,000 per adult and a 7-day one ¥50,000, since the October 2023 price rise."
 hive mcp --call hive_done item=japan-guide \
-  result="Read: a good general guide, nothing specific to our route or dates."
+  result="Read: the same pass prices (now a second source on the price note); nothing else specific to our route."
 hive mcp --call hive_note under="rail pass or single tickets" \
   evidence="fares from smartEX for each leg; pass prices from japanrailpass.net" \
   text="Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000.
@@ -546,13 +554,14 @@ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [96aa]
 getting-around/a-14-day-japan-rail · #getting-around · by agent 2026-10-04
 Evidence:  japanrailpass.net, price table
+Also:      japan-guide.com, its Japan Rail Pass page · agent 2026-10-04
 Under:     Japan Rail Pass (official) [b86c]
 
 A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise).
 ```
 
 The itinerary rests on your flight dates, and says when that was last reviewed and by whom.
-The rail pass note says how the assistant knows, and where it sits.
+The rail pass note says how the assistant knows (two sources now), and where it sits.
 
 The plan puts the Ghibli Museum on Monday 5 because the museum closes on Tuesdays. Record that it
 relies on that note too, so it is flagged if the museum's opening days ever change:
@@ -630,22 +639,28 @@ hive edit dates --attach booking-confirmation.pdf --evidence "Sky Airways bookin
 `examples/files/booking-confirmation.pdf`; any file of yours works. Files go up to 10 MB; for
 anything bigger, `hive save` a link to it.)
 
-Connect two ideas, add to a note, and drop one you no longer need:
+Connect two ideas, add to a note, and settle the question you left yourself: the answer replaces it.
 
 ```bash
 hive link "ryokan with an onsen" "kaiseki" --rel related
 hive edit budget --append "Trains: about £600 for two in single tickets (October)."
-hive drop maybe skip hiroshima
+hive note "Keep Hiroshima: one night on Mon 12 April, for the Peace Memorial and the okonomiyaki." \
+  --about trip --name hiroshima --replaces "maybe skip hiroshima"
 ```
-<!-- out: link append drop -->
+<!-- out: link append settle -->
 ```
 ✓ I would love one night in a ryokan with an onsen, somewhere near Kyot… [0410] related → Must
   eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a conv… [5584]
 ✓ Updated Budget [2543]
-✓ Dropped Maybe skip Hiroshima to save a day?
+✓ Noted [1724] in #trip
+  replaces Maybe skip Hiroshima to save a day? [6005]
 ```
 
-The ryokan's dinner can be the kaiseki. Everything still open, across all subjects:
+The ryokan's dinner can be the kaiseki. The Hiroshima question leaves every list and brief, but it
+is not lost: `hive read 6005` still shows it, marked as replaced by the answer, and the answer says
+what it replaced. (`hive drop` is for what is not worth keeping at all.)
+
+Everything still open, across all subjects:
 
 ```bash
 hive todo
@@ -700,7 +715,7 @@ Dates and flights [2ea8] is relied on by
 
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
   ✗ changed        Dates and flights [2ea8] — changed since reviewed 2026-10-04 by agent
-      --- trip/dates @ e2a0146c9701
+      --- trip/dates @ 1f30ed70924c
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -782,7 +797,7 @@ hive status --all --diff
 Hotels [1b58]
   ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — changed since
                    reviewed 2026-10-11 by you
-      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ e6cf0ca96535
+      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ e4ef5804fa3d
       +++ trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -957,9 +972,31 @@ hive
 <!-- out: overview-today:head=2 -->
 ```
 hive — a shared notebook for you and your agents
-~/hive-trip · 24 items · 5 subjects · 4 to do · 1 needs review
+~/hive-trip · 25 items · 5 subjects · 4 to do · 1 needs review
 …
 ```
+
+What happened since you decided, on 11 October?
+
+```bash
+hive changes --since 2026-10-12
+```
+<!-- out: changes-today -->
+```
+Changed since 2026-10-12 4
+
+Added 1
+  · Sun 4 April, 22:50 at Haneda: limousine bus to Shinjuku (last one 23:30) #trip needs review [a176] 2026-11-05
+
+Edited 3
+  · Out Sun 4 April (land Haneda 22:50), home Sat 17 April 2027 hot #trip · 1 file [2ea8] 2026-11-02 (also sourced)
+  · Shinjuku 4–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16 #trip [1b58] 2026-11-02
+  · Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka #trip · agent [077c] 2026-11-02 (also sourced)
+```
+
+A month in a few lines: what you changed, what your assistant changed, what you added from Mika's
+notes. Your assistant asks the same with `hive_about(since="2026-10-12")`, and anything that writes a
+regular report can ask for what changed since the last one.
 
 Something needs review. What?
 
@@ -1068,7 +1105,7 @@ git -C ~/.hive log --format='%ad  %s' --date=short
 2026-11-02  confirm: Itinerary (draft): Tokyo, Kyoto, Hiroshima…
 2026-11-02  edit: Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 2026-11-02  edit: Dates and flights
-2026-10-11  drop: Maybe skip Hiroshima to save a day?
+2026-10-11  replace: Keep Hiroshima: one night on Mon 12 April, for…
 2026-10-11  edit: Budget
 2026-10-11  link: I would love one night in a ryokan with an…
 2026-10-11  edit: Dates and flights
@@ -1107,13 +1144,17 @@ relied on Mika's.
 | **File** | A document kept with an item (`--attach`): copied into the hive, versioned with it, and a source. |
 | **No source** | A claim with none of those, that something relies on or an assistant wrote. Nobody can check it until it gets one. |
 | **Hot** | Shown in full to every assistant session. |
+| **Summary** | Where things stand in a subject (`hive summary`): shown first wherever the subject is. |
+| **Sources** | A note's evidence, and any found since: another source adds to the note it repeats (`corroborate`). |
+| **Replaces** | A note that settles or folds others (`--replaces`): they leave every list and stay readable. |
+| **Changes** | What changed since a date, a span or an item (`hive changes --since`). |
 | **Another hive** | Any item, anywhere, by URL: read it, rely on it, be told when it changes. |
 
 **The commands** — `hive <command> --help` shows each one's options and examples.
 
 | Notebook | Find | Change | Dependencies | Set up |
 |---|---|---|---|---|
-| `note` `save` `todo` `done` `about` | `search` `read` `map` `graph` | `edit` `move` `tag` `link` `drop` | `use` `status` `confirm` `impact` | `init` `project` `context` `mcp` `completion` |
+| `note` `save` `todo` `done` `about` `summary` | `search` `read` `changes` `map` `graph` | `edit` `move` `tag` `link` `drop` | `use` `status` `confirm` `impact` | `init` `project` `context` `mcp` `completion` |
 
 **The assistant's tools** — the same notebook, in compact text:
 `hive_about` · `hive_search` · `hive_read` · `hive_note` · `hive_save` · `hive_todo` · `hive_done` ·

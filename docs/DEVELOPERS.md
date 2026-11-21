@@ -17,10 +17,10 @@ about agents and code.
 
 | Chapter | What happens | The agent's tools |
 |---|---|---|
-| [1. Research](#1-research-leads-to-a-decision) | A question becomes a decision | `hive_about` `hive_note` `hive_save` `hive_search` `hive_done` `hive_todo` |
+| [1. Research](#1-research-leads-to-a-decision) | A question becomes a decision | `hive_about` `hive_note` `hive_save` `hive_search` `hive_done` `hive_todo` · a second source corroborates |
 | [2. Build](#2-the-feature-in-two-repositories) | The decision is built in both repositories | `hive_read` `hive_use` · files kept with a note |
 | [3. A bug](#3-a-bug-changes-the-decision) | A bug changes the decision | `hive_move` `hive_edit` `hive_status` `hive_confirm` |
-| [4. Next session](#4-a-fresh-session-catches-up) | A new session finds out on its own | `hive context` at session start |
+| [4. Next session](#4-a-fresh-session-catches-up) | A new session finds out on its own | `hive context` at session start · `hive_about(since=…)` |
 
 > PR numbers, logs and load-test figures are illustrative.
 
@@ -126,12 +126,41 @@ hive_note(under="token bucket", evidence="the article, compared with fixed and s
 → noted [3936] under Token bucket (Wikipedia) [ee8b]
 ```
 
+**A third source says what it already wrote down.** Hive refuses the note, naming the one it
+repeats. Written as a corroboration, the source is added to that note instead, and the link is closed
+with what came of it:
+
+<!-- agent: a-stripe a-again a-corroborate a-stripe-done -->
+```
+hive_save(url="https://stripe.com/blog/rate-limiters", about="rate-limiting",
+          title="Scaling your API with rate limiters (Stripe)",
+          note="How a large API does it in production")
+→ saved [4015] under #rate-limiting
+
+hive_note(under="scaling your api",
+          evidence="Stripe's post: a token bucket per user, kept in Redis",
+          text="A token bucket lets a client burst up to its size, then a steady rate; a fixe…")
+→ not written: this looks like [3936] "A token bucket allows a burst up to its size, then a steady rate; a fixed windo…", written 2026-10-06. Add to it (hive_edit item=[3936]), or pass new=true if this says something else. If you found it in another source, pass corroborate=true with your evidence to add it there.
+
+hive_note(under="scaling your api",
+          evidence="Stripe's post: a token bucket per user, kept in Redis", corroborate=true,
+          text="A token bucket lets a client burst up to its size, then a steady rate; a fixe…")
+→ already known as [3936]: your source is added to it (2 sources)
+
+hive_done(item="scaling your api",
+          result="Read: Stripe runs a token bucket per user, in Redis, as we would; now a secon…")
+→ done [4015]
+```
+
+Three links read, two findings: the token bucket one now has two sources, and is written once.
+
 **Before deciding, it checks what is already known** about the stack, and finds your Redis note:
 
 <!-- agent: a-search -->
 ```
 hive_search(query="redis")
 → - The API runs one Redis, shared by every pod; it holds sessions today. #infra [90f7]
+  - Scaling your API with rate limiters (Stripe) #rate-limiting [4015]
 ```
 
 **It writes the decision, saying what it rests on**, answers your question with it, and leaves what
@@ -164,7 +193,7 @@ having *no source*: nobody could check it later.
 
 `hive mcp --call` runs any of the agent's tools and prints what it would see:
 
-<!-- typealong: a-about a-draft a-save a-bucket a-search a-decision a-done a-todo-api a-todo-web -->
+<!-- typealong: a-about a-draft a-save a-bucket a-stripe a-again a-corroborate a-stripe-done a-search a-decision a-done a-todo-api a-todo-web -->
 ```bash
 cd ~/acme/api
 hive mcp --call hive_about subject=rate-limiting
@@ -175,6 +204,16 @@ hive mcp --call hive_save url=https://en.wikipedia.org/wiki/Token_bucket about=r
 hive mcp --call hive_note under="token bucket" \
   evidence="the article, compared with fixed and sliding windows" \
   text="A token bucket allows a burst up to its size, then a steady rate; a fixed window lets a client send twice its limit across a window boundary."
+hive mcp --call hive_save url=https://stripe.com/blog/rate-limiters about=rate-limiting \
+  title="Scaling your API with rate limiters (Stripe)" note="How a large API does it in production"
+hive mcp --call hive_note under="scaling your api" \
+  evidence="Stripe's post: a token bucket per user, kept in Redis" \
+  text="A token bucket lets a client burst up to its size, then a steady rate; a fixed window lets it send twice its limit across a window boundary."
+hive mcp --call hive_note under="scaling your api" \
+  evidence="Stripe's post: a token bucket per user, kept in Redis" corroborate=true \
+  text="A token bucket lets a client burst up to its size, then a steady rate; a fixed window lets it send twice its limit across a window boundary."
+hive mcp --call hive_done item="scaling your api" \
+  result="Read: Stripe runs a token bucket per user, in Redis, as we would; now a second source on the token bucket note."
 hive mcp --call hive_search query=redis
 hive mcp --call hive_note about=rate-limiting relies_on=redis \
   evidence="the token bucket and header notes; Redis is already shared by every pod" \
@@ -425,6 +464,22 @@ Subjects:
 Also: 1 needs review (hive_status lists them).
 ```
 
+**It catches up first.** Its last session on rate limiting ended on 13 October, so the agent asks
+what changed in that subject since:
+
+<!-- agent: e-since -->
+```
+hive_about(subject="rate-limiting", since="2026-10-14")
+→ Changed in #rate-limiting since 2026-10-14: 4
+  Added (2)
+    [x] Bug: Northwind's nightly import fails with 429 after 20 requests → Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November. #rate-limiting [7fd9] 2026-11-03
+    - The import sends 60 requests in its first second: a burst of 20 empties the bucket, and a refill of 100 a minute cannot catch up. The rate is right; the burst… (agent) #rate-limiting [1432] 2026-11-03
+  Edited (1)
+    - Rate limits for the public API (agent) #rate-limiting [9914] 2026-11-03 (also sourced)
+  Summaries (1)
+    #rate-limiting 2026-11-03: Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web…
+```
+
 **It does not need to be told.** It looks at the difference, updates the dashboard's copy, and
 records its review:
 
@@ -444,9 +499,10 @@ hive_confirm(evidence="The API page now says bursts of up to 60; PR #97")
 <details>
 <summary><b>Typing along?</b> The agent's calls.</summary>
 
-<!-- typealong: e-status e-confirm -->
+<!-- typealong: e-since e-status e-confirm -->
 ```bash
 cd ~/acme/web
+hive mcp --call hive_about subject=rate-limiting since=2026-10-14
 hive mcp --call hive_status
 hive mcp --call hive_confirm evidence="The API page now says bursts of up to 60; PR #97"
 ```
@@ -487,15 +543,19 @@ rate-limiting
 Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88).
 — 2026-11-03 by agent
 
-Links 2
+Links 3
   ↗ RateLimit header fields (IETF draft) read · 1 under it [0566]
     https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/
     What clients should see
     · Every response should carry RateLimit-Policy (the quota and its window) and RateLimit (what is left, and when it resets); a 429 adds Retry-After. · agent [796a]
+  ↗ Scaling your API with rate limiters (Stripe) read · agent [4015]
+    https://stripe.com/blog/rate-limiters
+    How a large API does it in production
+    → Read: Stripe runs a token bucket per user, in Redis, as we would; now a second source on the token bucket note.
   ↗ Token bucket (Wikipedia) read · 1 under it · agent [ee8b]
     https://en.wikipedia.org/wiki/Token_bucket
     Bursts and a steady rate, in one rule
-    · A token bucket allows a burst up to its size, then a steady rate; a fixed window lets a client send twice its limit across a window boundary. · agent [3936]
+    · A token bucket allows a burst up to its size, then a steady rate; a fixed window lets a client send twice its limit across a window boundary. · 2 sources · agent [3936]
 
 Notes 1
   · Rate limits for the public API · agent [9914]
@@ -536,10 +596,10 @@ last reviewed it, and the work under it:
 
 | Tool | What for |
 |---|---|
-| `hive_about(subject)` | Look before starting: what is open, unread, known and done |
+| `hive_about(subject, since)` | Look before starting: what is open, unread, known and done; or only what changed since a date |
 | `hive_search(query)` · `hive_read(item)` | Find what is already known; read one item in full |
 | `hive_save(url, note, title)` | Keep a source |
-| `hive_note(text, under, evidence, relies_on, attach)` | A finding or a decision: where it came from, how it is known, what it rests on, files kept with it |
+| `hive_note(text, under, evidence, relies_on, attach, corroborate)` | A finding or a decision: where it came from, how it is known, what it rests on, files kept with it |
 | `hive_todo(text, under)` · `hive_done(item, result)` | What is left, and what came of it; a to-do already done is refused, with its result |
 | `hive_move(item, about, under)` · `hive_edit(item, content, evidence)` | Fix where an item sits, or what it says |
 | `hive_use(item)` · `hive_status()` · `hive_confirm(evidence)` | This repository relies on it; what changed since; reviewed, and how |
