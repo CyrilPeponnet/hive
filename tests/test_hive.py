@@ -1034,3 +1034,16 @@ def test_moving_an_item_keeps_its_links_handle_and_reviews(cli, root: Path) -> N
     deps.confirm(root, "trip/plan", None, "you", "moved the plan to Sunday")
     link = next(x for x in load(root, "trip/plan").links if x.rel == "depends-on")  # type: ignore[union-attr]
     assert link.seen_path == "" and _states(root, "trip/plan") == {"flights/dates": deps.FRESH}
+
+
+def test_an_agent_can_name_the_link_it_saves(root: Path) -> None:
+    from hive import mcp_server
+
+    named = mcp_server.call(root, "hive_save", {"url": "https://en.wikipedia.org/wiki/Token_bucket",
+                                                "about": "rate-limiting", "title": "Token bucket (Wikipedia)"})
+    plain = mcp_server.call(root, "hive_save", {"url": "https://example.com/x", "about": "rate-limiting"})
+    assert named.startswith("saved [") and plain.startswith("saved [")
+    titles = {n.metadata.get("url"): n.title for n in iter_nodes(root) if n.metadata.get("url")}
+    assert titles == {"https://en.wikipedia.org/wiki/Token_bucket": "Token bucket (Wikipedia)",
+                      "https://example.com/x": "example.com/x"}
+

@@ -237,7 +237,7 @@ Twelve tools, in the order an agent needs them:
 | `hive_about(subject)` | Start here: to do, unread links, notes, done. Empty: the subjects |
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
 | `hive_note(text, under, about, evidence, relies_on, attach)` | A finding, a decision, a dead end; `attach` keeps files with it |
-| `hive_save(url, note, under, about)` | A source worth keeping |
+| `hive_save(url, note, under, about, title)` | A source worth keeping |
 | `hive_todo(text, under, about)` | Something left to do; empty text lists what is open |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
 | `hive_edit(item, content, append, evidence, attach)` · `hive_move(item, under, about)` | Fix the text or the source, fix the place |

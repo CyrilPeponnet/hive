@@ -150,12 +150,15 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(WRITES)
-    def hive_save(url: str, note: str = "", under: str = "", about: str = "") -> str:
-        """Keep a source and why it matters. Unread until something sits under it or it is done."""
+    def hive_save(url: str, note: str = "", under: str = "", about: str = "", title: str = "") -> str:
+        """Keep a source and why it matters. Unread until something sits under it or it is done.
+
+        title: what lists call it (default: the URL without its scheme).
+        """
 
         def run() -> str:
             node, created = notebook.save_link(
-                root, url, _subjects(about), note, trigger="agent", under=_one(under)
+                root, url, _subjects(about), note, title, trigger="agent", under=_one(under)
             )
             return f"saved {placed(node)}" if created else f"already saved {ref(node.address)}"
 
