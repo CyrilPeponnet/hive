@@ -887,8 +887,7 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
         )
         return 0
     console.print(
-        f"[dim]{plural(health.nodes, 'node')} · map ~{health.map_tokens:,} tokens"
-        f" · {health.hot} hot ~{health.hot_tokens:,} tokens[/dim]"
+        f"[dim]{plural(health.nodes, 'node')} · {health.hot} hot ~{health.hot_tokens:,} tokens[/dim]"
     )
     waiting = len(_attention(all_deps))
     if waiting:

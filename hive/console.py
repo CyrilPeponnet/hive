@@ -1,9 +1,8 @@
 """Terminal output: one console, one look.
 
-The palette and the primitives are the ones LRD's CLI uses, and LRD imports
-`STYLES` and `HELP_STYLES` from here, so the two tools cannot drift apart in
-colour. Rich handles the commodity concerns: colours switch off when piped or
-under NO_COLOR, and markup degrades to plain text.
+The palette and the primitives come from LRD's CLI. Rich handles the commodity
+concerns: colours switch off when piped or under NO_COLOR, and markup degrades
+to plain text.
 
 Two rules, because breaking either is invisible until someone pipes the
 output somewhere:
@@ -26,7 +25,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
 
-#: The semantic styles shared with LRD.
+#: The semantic styles.
 STYLES: dict[str, str] = {
     "ok": "green",
     "warn": "yellow",

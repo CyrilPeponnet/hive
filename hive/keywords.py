@@ -1,10 +1,9 @@
-"""Keyword extraction and similarity matching.
+"""Words that say what a text is about.
 
-Used for memory search and skill matching.
+`hive search` ranks with `extract_keywords`.
 """
 
 import re
-from collections.abc import Callable, Iterable
 
 # Common stopwords to filter out
 STOPWORDS = frozenset(
@@ -163,106 +162,3 @@ def jaccard_similarity(set_a: set[str], set_b: set[str]) -> float:
     union = len(set_a | set_b)
 
     return intersection / union if union > 0 else 0.0
-
-
-def keyword_match_score(
-    query: str,
-    candidates: Iterable[str],
-    min_length: int = 3,
-) -> list[tuple[str, float]]:
-    """Score candidates by keyword similarity to query.
-
-    Args:
-        query: Query text.
-        candidates: Candidate texts to score.
-        min_length: Minimum keyword length.
-
-    Returns:
-        List of (candidate, score) tuples, sorted by score descending.
-    """
-    query_keywords = extract_keywords(query, min_length)
-
-    results = []
-    for candidate in candidates:
-        candidate_keywords = extract_keywords(candidate, min_length)
-        score = jaccard_similarity(query_keywords, candidate_keywords)
-        if score > 0:
-            results.append((candidate, score))
-
-    return sorted(results, key=lambda x: x[1], reverse=True)
-
-
-def contains_keywords(
-    text: str,
-    keywords: Iterable[str],
-    require_all: bool = False,
-) -> bool:
-    """Check if text contains keywords.
-
-    Args:
-        text: Text to search.
-        keywords: Keywords to look for.
-        require_all: If True, all keywords must be present.
-
-    Returns:
-        True if keywords are found.
-    """
-    text_lower = text.lower()
-    keywords_lower = [kw.lower() for kw in keywords]
-
-    if require_all:
-        return all(kw in text_lower for kw in keywords_lower)
-    else:
-        return any(kw in text_lower for kw in keywords_lower)
-
-
-def search_by_keywords[T](
-    query: str,
-    items: list[T],
-    text_extractor: Callable[[T], str],
-    limit: int = 20,
-    min_score: float = 0.0,
-) -> list[T]:
-    """Generic keyword search over any item type.
-
-    This is a DRY helper to replace duplicated search logic in
-    memory.py, skills.py, and index.py.
-
-    Args:
-        query: Search query.
-        items: List of items to search.
-        text_extractor: Function to extract searchable text from an item.
-        limit: Maximum results to return.
-        min_score: Minimum similarity score to include (default 0 = any match).
-
-    Returns:
-        List of matching items, sorted by relevance (highest first).
-
-    Example:
-        # Search memory nodes
-        results = search_by_keywords(
-            query="kubernetes deployment",
-            items=memory_nodes,
-            text_extractor=lambda n: f"{n.title} {n.content}",
-            limit=10,
-        )
-    """
-    query_keywords = extract_keywords(query)
-
-    if not query_keywords:
-        return []
-
-    results: list[tuple[T, float]] = []
-
-    for item in items:
-        item_text = text_extractor(item)
-        item_keywords = extract_keywords(item_text)
-        score = jaccard_similarity(query_keywords, item_keywords)
-
-        if score > min_score:
-            results.append((item, score))
-
-    # Sort by score descending
-    results.sort(key=lambda x: x[1], reverse=True)
-
-    return [item for item, _ in results[:limit]]

@@ -204,7 +204,7 @@ def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence:
         target_node = load(root, target)
         title = target_node.title if target_node else target
         message = format_commit(
-            "depend", f"{node.title} relies on {title}", [dependent, target], trigger, evidence
+            "depend", f"{node.title} relies on {title}", trigger, evidence
         )
         save(root, node, message)
         return True
@@ -232,7 +232,7 @@ def _depend_external(root: Path, dependent: str, target: str, trigger: str, evid
         link.mark_reviewed(link.seen, trigger, evidence)
         node.links.append(link)
         label = remote.parse(link.to)[0].label()
-        message = format_commit("depend", f"{node.title} relies on {label}", [dependent], trigger, evidence)
+        message = format_commit("depend", f"{node.title} relies on {label}", trigger, evidence)
         save(root, node, message)
         return True
 
@@ -277,7 +277,6 @@ def confirm(
             message = format_commit(
                 "confirm",
                 f"{node.title}: reviewed against changes",
-                [dependent, *repinned],
                 trigger,
                 evidence,
             )

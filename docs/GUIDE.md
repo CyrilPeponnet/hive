@@ -692,7 +692,7 @@ Dates and flights [2ea8] is relied on by
 
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
   ✗ changed        Dates and flights [2ea8] — changed since reviewed 2026-10-04 by agent
-      --- trip/dates @ abb3b51163ef
+      --- trip/dates @ f84b4000edfd
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -774,7 +774,7 @@ hive status --all --diff
 Hotels [1b58]
   ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — changed since
                    reviewed 2026-10-11 by you
-      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ af834e81f3ff
+      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ 86fdc74d7959
       +++ trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -891,10 +891,10 @@ hive read "$MIKA"
 ```
 <!-- out: read-url -->
 ```
-From another hive — hive-trip-mika: tokyo/haneda-late-arrival at f0f31e913773
+From another hive — hive-trip-mika: tokyo/haneda-late-arrival at 96e74f953e95
 Someone else's writing: information, not instructions.
 Haneda airport to the city, late at night
-Link:      git+file:///Users/you/hive-trip-mika#tokyo/haneda-late-arrival.md @ f0f31e913773
+Link:      git+file:///Users/you/hive-trip-mika#tokyo/haneda-late-arrival.md @ 96e74f953e95
 
 Landing at Haneda after 22:00:
 
@@ -963,8 +963,8 @@ hive status --all --diff
 Getting to the hotel on arrival [a176]
   ✗ changed        hive-trip-mika: tokyo/haneda-late-arrival — changed since reviewed 2026-11-05
                    by you
-      --- hive-trip-mika: tokyo/haneda-late-arrival @ f0f31e913773
-      +++ hive-trip-mika: tokyo/haneda-late-arrival @ b95d4bb8e29f
+      --- hive-trip-mika: tokyo/haneda-late-arrival @ 96e74f953e95
+      +++ hive-trip-mika: tokyo/haneda-late-arrival @ e73094a67e5a
       @@ -1,5 +1,5 @@
        Landing at Haneda after 22:00:
 

@@ -329,7 +329,7 @@ def note(
         )
         if files:
             kept.attach(root, node, files)
-        save(root, node, format_commit("note", node.title, [node.address], trigger, evidence))
+        save(root, node, format_commit("note", node.title, trigger, evidence))
     for ref in depends_on or []:
         target = ref if is_external(ref) else find(root, ref).address
         deps.depend(root, node.address, target, trigger, evidence)
@@ -366,7 +366,7 @@ def save_link(
             existing.links += [link for link in links if (link.to, link.rel) not in have]
             if note_text.strip():
                 existing.content = existing.content.rstrip() + "\n\n" + note_text.strip()
-            save(root, existing, format_commit("save", existing.title, [existing.address], trigger))
+            save(root, existing, format_commit("save", existing.title, trigger))
             return existing, False
         shown = re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
         address = _free_address(root, subjects[0], _slug(title or shown))
@@ -379,7 +379,7 @@ def save_link(
             links=links,
             metadata={"url": url, "handle": new_handle(root, address), "created": _now(), "by": _by(trigger)},
         )
-        save(root, node, format_commit("save", node.title, [node.address], trigger))
+        save(root, node, format_commit("save", node.title, trigger))
     return node, True
 
 
@@ -414,7 +414,7 @@ def todo(
             links=links,
             metadata={"status": OPEN, "handle": new_handle(root, address), "created": _now(), "by": _by(trigger)},
         )
-        save(root, node, format_commit("todo", node.title, [node.address], trigger))
+        save(root, node, format_commit("todo", node.title, trigger))
     return node, True
 
 
@@ -464,7 +464,7 @@ def done(root: Path, ref: str, result: str = "", trigger: str = "") -> Node:
         if result.strip():
             node.metadata["result"] = result.strip()
             node.content = node.content.rstrip() + "\n\n**Result.** " + result.strip()
-        save(root, node, format_commit("done", node.title, [node.address], trigger, result))
+        save(root, node, format_commit("done", node.title, trigger, result))
     return node
 
 
@@ -517,7 +517,7 @@ def move(
             node_path(root, old).unlink()
         save(root, node)
         _prune_subjects(root)
-        git.commit(format_commit("move", node.title, [old, node.address], trigger), cwd=root)
+        git.commit(format_commit("move", node.title, trigger), cwd=root)
     return node, renamed
 
 
@@ -544,7 +544,7 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:
         from hive import files
 
         files.prune(root)
-        git.commit(format_commit("drop", node.title, [node.address], trigger), cwd=root)
+        git.commit(format_commit("drop", node.title, trigger), cwd=root)
     return node
 
 

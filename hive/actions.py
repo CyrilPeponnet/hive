@@ -8,7 +8,7 @@ human typing a command get the same behaviour and the same words.
 from pathlib import Path
 
 from hive import deps, files, project, remote
-from hive.map import hot_nodes, map_health
+from hive.map import hot_nodes
 from hive.store import (
     DEPENDS_ON,
     HiveError,
@@ -22,17 +22,8 @@ from hive.store import (
     new_handle,
     resolve,
     save,
-    scope,
     valid_address,
 )
-
-_MARK = {
-    deps.FRESH: "ok     ",
-    deps.STALE: "STALE  ",
-    deps.UNPINNED: "unpinned",
-    deps.MISSING: "MISSING",
-    deps.UNREACHABLE: "UNREACHABLE",
-}
 
 
 def _address(root: Path, ref: str) -> str:
@@ -89,7 +80,7 @@ def add(
         tags=set(tags or []),
         metadata={"handle": new_handle(root, address)},
     )
-    save(root, node, format_commit("learn", node.title, [address], trigger, evidence))
+    save(root, node, format_commit("add", node.title, trigger, evidence))
     for target in dict.fromkeys(targets):
         deps.depend(root, address, target, trigger, evidence)
     return f"added {address}" + (f" (depends on {', '.join(targets)})" if targets else "")
@@ -145,7 +136,7 @@ def edit(
     if detach:
         files.detach(node, detach)
         files.prune(root, [n for n in iter_nodes(root) if n.address != node.address] + [node])
-    commit = save(root, node, format_commit("edit", node.title, [node.address], trigger, evidence))
+    commit = save(root, node, format_commit("edit", node.title, trigger, evidence))
     if not commit:
         return f"{node.address}: nothing changed"
     lines = [f"updated {node.address}"]
@@ -225,7 +216,7 @@ def link(root: Path, source: str, target: str, rel: str = "related", trigger: st
             return f"{source_address} {rel} → {target} (already)"
         node.links.append(new)
         label = remote.parse(new.to)[0].label()
-        save(root, node, format_commit("link", f"{rel} → {label}", [source_address], trigger))
+        save(root, node, format_commit("link", f"{rel} → {label}", trigger))
         return f"{source_address} {rel} → {label} (pinned at {new.seen[:12]})"
     source_address, target_address = _address(root, source), _address(root, target)
     if rel == DEPENDS_ON:
@@ -236,7 +227,7 @@ def link(root: Path, source: str, target: str, rel: str = "related", trigger: st
         return f"{source_address} {rel} → {target_address} (already)"
     node.links.append(Link(to=target_address, rel=rel))
     target_title = must_load(root, target_address).title
-    message = format_commit("link", f"{node.title} {rel} → {target_title}", [source_address, target_address], trigger)
+    message = format_commit("link", f"{node.title} {rel} → {target_title}", trigger)
     save(root, node, message)
     return f"{source_address} {rel} → {target_address}"
 
@@ -251,68 +242,9 @@ def tag(
     """Attach or remove tags on a node. Never makes anything stale."""
     node = must_load(root, ref)
     node.tags = (node.tags | _tag_set(add_tags)) - _tag_set(remove)
-    commit = save(root, node, format_commit("tag", node.title, [node.address]))
+    commit = save(root, node, format_commit("tag", node.title))
     shown = " ".join(f"#{name}" for name in sorted(node.tags)) or "(no tags)"
     return f"{node.address}: {shown}" + ("" if commit else " (unchanged)")
-
-
-def list_tags(root: Path) -> str:
-    """Every tag in use, with how many nodes carry it."""
-    counts: dict[str, int] = {}
-    for node in iter_nodes(root):
-        for name in node.tags:
-            counts[name] = counts.get(name, 0) + 1
-    if not counts:
-        return "no tags yet — `hive tag <address> <tag>`"
-    return "\n".join(f"#{name}  {count}" for name, count in sorted(counts.items()))
-
-
-def show_map(root: Path, links: bool = False, tags: list[str] | None = None) -> str:
-    """The map, with a footer saying what needs tidying.
-
-    With tags, only the sub-graph they select (see `store.scope`): tagged
-    nodes, what those link to (`(linked)`), and what depends on them
-    (`(depends on scope)`).
-    """
-    nodes = iter_nodes(root)
-    if not nodes:
-        return "the hive is empty — `hive note` a first item"
-    total = len(nodes)
-    wanted = _tag_set(tags)
-    core: set[str] = set()
-    dependents: set[str] = set()
-    if wanted:
-        core, linked, dependents = scope(nodes, wanted)
-        visible = core | linked | dependents
-        if not core:
-            return f"no node is tagged {' '.join('#' + t for t in sorted(wanted))}\n" + list_tags(root)
-        nodes = [node for node in nodes if node.address in visible]
-    lines: list[str] = []
-    states = {(d.dependent, d.target): d.state for d in deps.check_all(root)} if links else {}
-    for node in nodes:
-        marks = "".join(f" #{name}" for name in sorted(node.tags))
-        if wanted and node.address in dependents:
-            marks += "  (depends on scope)"
-        elif wanted and node.address not in core:
-            marks += "  (linked)"
-        lines.append(f"- {node.address}{' [hot]' if node.hot else ''} — {node.description}{marks}")
-        for item in node.links if links else []:
-            state = states.get((node.address, item.to), "")
-            note = f"  [{state}]" if state and state != deps.FRESH else ""
-            lines.append(f"    {item.rel} → {item.to}{note}")
-    if wanted:
-        names = " ".join("#" + name for name in sorted(wanted))
-        lines.append("")
-        lines.append(
-            f"scope {names}: {len(core)} tagged + {len(nodes) - len(core) - len(dependents)} linked "
-            f"+ {len(dependents)} depending on them, of {total} nodes"
-        )
-        return "\n".join(lines)
-    health = map_health(root, nodes)
-    lines.append("")
-    lines.append(f"{health.nodes} nodes · map ~{health.map_tokens} tokens · hot ~{health.hot_tokens} tokens")
-    lines += [f"! {problem}" for problem in health.problems()]
-    return "\n".join(lines)
 
 
 def find(root: Path, query: str, limit: int = 15) -> str:

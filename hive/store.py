@@ -501,47 +501,26 @@ def _shorten(text: str, limit: int) -> str:
     return cut.rstrip(" ,.:;—-") + "…"
 
 
-def format_commit(
-    commit_type: str,
-    summary: str,
-    entities: list[str] | None = None,
-    trigger: str = "",
-    evidence: str = "",
-    *,
-    goal: str | None = None,
-    outcome: str | None = None,
-    executor: str = "",
-) -> str:
+def format_commit(commit_type: str, summary: str, trigger: str = "", evidence: str = "") -> str:
     """Commit message: the log is the record of why.
 
     `Trigger:` (what caused the change) and `Evidence:` (why we believe it)
-    are always present, so `git log --grep` over them is an index.
+    are always present, so `git log --grep` over them is an index. Which
+    items changed is the commit's own list of files.
 
     Args:
-        commit_type: learn, edit, event, reflect, defrag, depend, confirm, tag, ...
+        commit_type: note, save, todo, done, edit, move, drop, depend, confirm, ...
         summary: One line; truncated to 50 characters.
-        entities: Node addresses touched.
-        trigger: What caused this (task:<id>, schedule:<name>, agent, operator).
+        trigger: Who or what caused this (agent, operator, a person's name).
             Defaults to $HIVE_TRIGGER, then 'operator'.
         evidence: Why we believe it; truncated to 200 characters.
-        goal: The goal being served; adds a `Goal:` line when given.
-        outcome: success | partial | failure; adds an `Outcome:` line when given.
-        executor: Who did the work, e.g. 'ClaudeCode(sonnet)'; adds an
-            `Executor:` line so outcomes stay comparable per executor.
     """
-    lines = [f"{commit_type}: {_shorten(summary, 50)}", ""]
-    if goal is not None:
-        lines.append(f"Goal: {goal[:100]}")
-    if outcome is not None:
-        lines.append(f"Outcome: {outcome}")
-    lines += [
-        f"Entities: {', '.join(entities) if entities else 'none'}",
+    return "\n".join([
+        f"{commit_type}: {_shorten(summary, 50)}",
+        "",
         f"Trigger: {trigger or os.environ.get('HIVE_TRIGGER') or 'operator'}",
         f"Evidence: {(evidence or 'none')[:200]}",
-    ]
-    if executor:
-        lines.append(f"Executor: {executor}")
-    return "\n".join(lines)
+    ])
 
 
 def settle(root: Path) -> None:

@@ -1,8 +1,8 @@
-"""The map: every node's address and one-line description.
+"""The map: every node's address and one-line description, and what needs tidying.
 
-Progressive disclosure, from LRD: the map is what a human or an agent reads
-first to see whether anything is worth opening; hot nodes are loaded in full
-alongside it; the rest is read on demand.
+`hive map` shows it as a tree; `map_health` says what is worth fixing: a
+crowded folder, a dead link, an item with no description, more items marked
+hot than `hive context` shows.
 """
 
 from dataclasses import dataclass, field
@@ -39,8 +39,7 @@ class MapHealth:
 
     nodes: int = 0
     hot: int = 0
-    map_tokens: int = 0  # cost of the always-in-context map
-    hot_tokens: int = 0  # cost of the hot set, loaded in full alongside it
+    hot_tokens: int = 0  # cost of the hot set, which `hive context` shows in full
     hot_dropped: list[str] = field(default_factory=list)  # marked hot past HOT_MAX
     areas: dict[str, int] = field(default_factory=dict)
     crowded: list[tuple[str, int]] = field(default_factory=list)
@@ -70,7 +69,7 @@ def map_health(root: Path, nodes: list[Node] | None = None) -> MapHealth:
     linked: set[str] = set()
     health = MapHealth(nodes=len(nodes))
     for node in nodes:
-        # An area is the folder a node sits in: a subject, a topic, or a kind folder
+        # An area is the folder a node sits in: a subject, or one a person made
         area = node.address.rpartition("/")[0]  # "" for a node at the top level
         areas[area] = areas.get(area, 0) + 1
         for link in node.links:
@@ -85,7 +84,6 @@ def map_health(root: Path, nodes: list[Node] | None = None) -> MapHealth:
     health.hot = len(all_hot)
     health.hot_dropped = all_hot[HOT_MAX:]
     # ~4 chars/token is close enough to size a budget without a tokenizer
-    health.map_tokens = len(build_map(nodes)) // 4
     health.hot_tokens = sum(len(node.content) for node in hot_nodes(nodes)) // 4
     health.areas = dict(sorted(areas.items()))
     health.crowded = [(area, n) for area, n in sorted(areas.items()) if n > AREA_TARGET[1]]

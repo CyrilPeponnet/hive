@@ -146,9 +146,11 @@ def test_map_reports_health(root: Path) -> None:
     _add(root, "patterns/a", links=[])
     _add(root, "patterns/b", links=["patterns/a:uses"])
     node_path(root, "patterns/a").unlink()
-    text = actions.show_map(root, links=True)
-    assert "uses → patterns/a" in text
-    assert "! dead link: patterns/b → patterns/a" in text
+    from hive.map import map_health
+
+    health = map_health(root)
+    assert health.dead_links == [("patterns/b", "patterns/a")]
+    assert "dead link: patterns/b → patterns/a" in health.problems()
 
 
 def test_project_flow_through_the_cli(
@@ -200,15 +202,14 @@ def test_tag_scope_keeps_linked_parents_and_dependents(root: Path) -> None:
     _add(root, "_projects/app", depends_on=["_projects/billing"])
     _add(root, "events/note", links=["patterns/retry:evidence"])  # points in, but does not depend
 
-    text = actions.show_map(root, tags=["#api"])
-    assert "patterns/retry" in text and "patterns/errors" in text
-    assert "entities/platform — about entities/platform  (linked)" in text
+    from hive.store import scope
+
+    core, linked, dependents = scope(iter_nodes(root), {"api"})
+    assert core == {"patterns/retry", "patterns/errors"}
+    assert linked == {"entities/platform"}
     # dependents come along, transitively — but not the rest of what they rely on
-    assert "_projects/billing — about _projects/billing  (depends on scope)" in text
-    assert "_projects/app — about _projects/app  (depends on scope)" in text
-    assert "patterns/other" not in text and "patterns/gpu" not in text and "events/note" not in text
-    assert "scope #api: 2 tagged + 1 linked + 2 depending on them, of 8 nodes" in text
-    assert "no node is tagged #nope" in actions.show_map(root, tags=["nope"])
+    assert dependents == {"_projects/billing", "_projects/app"}
+    assert scope(iter_nodes(root), {"nope"}) == (set(), set(), set())
 
 
 def test_tagging_is_normalised_and_never_makes_dependents_stale(root: Path) -> None:
@@ -216,14 +217,15 @@ def test_tagging_is_normalised_and_never_makes_dependents_stale(root: Path) -> N
     _add(root, "entities/client", depends_on=["patterns/retry"])
     assert actions.tag(root, "retry", ["#Reliability", "API v2"]) == "patterns/retry: #api-v2 #reliability"
     assert actions.tag(root, "retry", remove=["api-v2"]) == "patterns/retry: #reliability"
-    assert "#reliability  1" in actions.list_tags(root)
+    from hive import notebook
+
+    assert notebook.subjects(root)["reliability"]["notes"] == 1
     assert "\n#reliability\n" in actions.read(root, "retry")
     assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
 
 
 def test_library_surface(root: Path) -> None:
-    """Bare-name links, traversal, optional commits, the commit grammar."""
-    from hive import graph
+    """Bare-name links, optional commits, the commit grammar."""
     from hive.map import map_health
     from hive.store import Node, format_commit, save, search
 
@@ -246,23 +248,14 @@ def test_library_surface(root: Path) -> None:
     assert health.dead_links == [("patterns/k8s/ingress", "entities/gone")]
     assert health.areas == {"entities": 2, "patterns/k8s": 1} and health.orphans == []
 
-    found = graph.subgraph(root, "ingress", depth=2)
-    assert ("patterns/k8s/ingress", "entities/api", "uses") in found.edges
-    assert ("entities/api", "entities/db", "related") in found.edges
-    assert [n.address for n in graph.backlinks(root, "db")] == ["entities/api"]
-    assert [n.address for n in graph.backlinks(root, "gone")] == ["patterns/k8s/ingress"]
-
     assert [n.address for n, _ in search(root, "store", keep=lambda n: n.address == "entities/db")] == ["entities/db"]
     assert search(root, "store", keep=lambda n: False) == []
 
-    message = format_commit("event", "x" * 80, goal="g", outcome="success", executor="Pi(haiku)")
-    assert message.splitlines()[0] == "event: " + "x" * 49 + "…"
+    message = format_commit("note", "x" * 80, "agent", "the logs")
+    assert message.splitlines() == ["note: " + "x" * 49 + "…", "", "Trigger: agent", "Evidence: the logs"]
     assert format_commit("note", "Getting to the hotel on arrival relies on hive-trip-mika").startswith(
         "note: Getting to the hotel on arrival relies on…\n"
     )
-    assert "Goal: g\nOutcome: success\nEntities: none" in message
-    assert message.splitlines()[-1] == "Executor: Pi(haiku)"
-    assert "Goal:" not in format_commit("edit", "y")
 
 
 @pytest.fixture

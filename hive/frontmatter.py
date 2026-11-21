@@ -97,30 +97,3 @@ def save_node(
 
     text = f"---\n{frontmatter}---{content}"
     path.write_text(text)
-
-
-def update_node(
-    path: str | Path,
-    metadata_updates: dict[str, Any] | None = None,
-    content: str | None = None,
-) -> tuple[dict[str, Any], str]:
-    """Update an existing node's metadata and/or content.
-
-    Args:
-        path: Path to node.
-        metadata_updates: Dictionary of metadata updates to merge.
-        content: New content (or None to keep existing).
-
-    Returns:
-        Tuple of (updated metadata, content).
-    """
-    existing_meta, existing_content = load_node(path)
-
-    if metadata_updates:
-        existing_meta.update(metadata_updates)
-
-    if content is not None:
-        existing_content = content
-
-    save_node(path, existing_meta, existing_content)
-    return existing_meta, existing_content
