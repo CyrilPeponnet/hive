@@ -70,3 +70,50 @@ def show(rev: str, relpath: str, cwd: str | Path) -> str | None:
     """A file's text as of `rev`, or None if the commit or the file is not there."""
     result = _run("show", f"{rev}:{relpath}", cwd=cwd, check=False)
     return result.stdout if result.returncode == 0 else None
+
+
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # what a repository held before its first commit
+
+
+def last_before(stamp: str, cwd: str | Path) -> str:
+    """The last commit made at or before `stamp` (a date or a time), or the empty tree if none was."""
+    result = _run("rev-list", "-1", f"--before={stamp}", "HEAD", cwd=cwd, check=False)
+    return result.stdout.strip() or EMPTY_TREE
+
+
+def commit_of(ref: str, cwd: str | Path) -> str:
+    """The commit `ref` names (a hash, a tag), or '' if it names none."""
+    result = _run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=cwd, check=False)
+    return result.stdout.strip()
+
+
+def changed(base: str, cwd: str | Path) -> list[tuple[str, str, str]]:
+    """What changed from `base` to HEAD, file by file: (status A/M/D/R, old path, new path)."""
+    out = _run("diff", "--name-status", "-M", "-z", base, "HEAD", cwd=cwd, check=False).stdout
+    fields = out.split("\0")
+    found: list[tuple[str, str, str]] = []
+    i = 0
+    while i < len(fields) - 1:
+        status = fields[i][:1]
+        if status in "RC":
+            found.append((status, fields[i + 1], fields[i + 2]))
+            i += 3
+        else:
+            found.append((status, fields[i + 1], fields[i + 1]))
+            i += 2
+    return found
+
+
+def last_changed(base: str, cwd: str | Path) -> dict[str, str]:
+    """For every file changed since `base`, when it last changed (its newest commit's date)."""
+    rng = "HEAD" if base == EMPTY_TREE else f"{base}..HEAD"
+    out = _run("log", "--format=%x00%cI", "--name-only", rng, cwd=cwd, check=False).stdout
+    found: dict[str, str] = {}
+    for block in out.split("\0")[1:]:
+        lines = block.strip("\n").splitlines()
+        if not lines:
+            continue
+        for path in lines[1:]:
+            if path.strip():
+                found.setdefault(path.strip(), lines[0].strip())
+    return found

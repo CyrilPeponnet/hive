@@ -76,6 +76,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             ("search", "find items by the words they contain"),
             ("read", "show one item in full: here, or a URL into another hive"),
+            ("changes", "what changed since a date, a span or an item (the last report)"),
             ("map", "every item as a tree by address"),
             ("usage", "what was shown and read lately, and what nobody looks at"),
             ("graph", "open the hive in the browser"),
@@ -123,6 +124,7 @@ EXAMPLES = {
     ],
     "summary": ["hive summary heating 'Going with GreenHeat; installed in May; grant approved'", "hive summary heating   # in your editor"],
     "usage": ["hive usage", "hive usage heating --days 30"],
+    "changes": ["hive changes", "hive changes --since 2026-11-14 --about heating", "hive changes --since 'weekly report'"],
     "batch": ["hive batch -m 'tidy heating' < changes.txt   # one hive command per line"],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
@@ -315,6 +317,15 @@ def build_parser() -> argparse.ArgumentParser:
     about(p, "only the sub-graph this subject selects")
     p.add_argument("--links", action="store_true", help="show links under each item")
     p.add_argument("--raw", action="store_true", help="the plain map text an agent is given")
+    as_json(p)
+
+    p = command("changes")
+    p.add_argument(
+        "--since", default="7d", metavar="WHEN",
+        help="a date (2026-11-14), a span (7d, 2w), an item (the last report: [id] or a few words) or a commit "
+        "(default: 7d)",
+    )
+    about(p, "only this subject")
     as_json(p)
 
     p = command("usage")
@@ -930,6 +941,49 @@ def cmd_usage(args: argparse.Namespace, root: Path) -> int:
     for line in lines:
         style = "heading" if line.startswith("#") else "dim" if line.endswith("not looked at") else ""
         console.print(escape(line), style=style or None, soft_wrap=True)
+    return 0
+
+
+def cmd_changes(args: argparse.Namespace, root: Path) -> int:
+    from hive import changes
+
+    subject = clean_tag(args.about[0]) if args.about else None
+    if plain() and not args.json:
+        text = changes.changes_text(root, args.since, subject)
+        usage.shown_in(root, text, "changes")
+        return raw_out(text)
+    found = changes.changes(root, args.since, subject)
+    if args.json:
+        return json_out({
+            "since": found.since,
+            "changes": [
+                {"kind": c.kind, "address": c.address, "title": c.title, "when": c.when, "also": c.also}
+                for c in found.found
+            ],
+        })
+    where = f" in #{escape(subject)}" if subject else ""
+    if not found.found:
+        return nothing(f"Nothing changed{where} since {found.since}.")
+    names = _names(root)
+    console.print(f"[heading]Changed{where} since {escape(found.since)}[/heading] [dim]{len(found.found)}[/dim]")
+    for kind, items in found.by_kind().items():
+        console.print()
+        console.print(f"[accent]{changes.TITLES[kind]}[/accent] [dim]{len(items)}[/dim]")
+        for c in items:
+            also = f" [dim](also {', '.join(c.also)})[/dim]" if c.also else ""
+            when = f" [dim]{c.when}[/dim]" if c.when else ""
+            if c.node is None:
+                console.print(f"  [dim]✗[/dim] {escape(c.title)} [dim]({escape(c.address)})[/dim]{when}", soft_wrap=True)
+            elif kind == "summary":
+                said = notebook.summary(c.node)
+                first = (said.splitlines() or [""])[0]
+                console.print(f"  [accent]#{escape(c.title)}[/accent]{when} {escape(first)}", soft_wrap=True)
+            else:
+                line = _item_lines(c.node, None, 1, True, names)[0]
+                moved = ""
+                if kind == "moved" and c.before is not None and c.before.tags != c.node.tags:
+                    moved = " [dim]— was " + escape(" ".join("#" + t for t in sorted(c.before.tags))) + "[/dim]"
+                console.print(f"{line}{moved}{when}{also}", soft_wrap=True)
     return 0
 
 
@@ -1603,6 +1657,7 @@ HANDLERS = {
     "project": cmd_project,
     "context": cmd_context,
     "summary": cmd_summary,
+    "changes": cmd_changes,
     "usage": cmd_usage,
     "batch": cmd_batch,
 }

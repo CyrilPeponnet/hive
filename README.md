@@ -57,6 +57,16 @@ The same finding from another source is worth more than a second note: `--corrob
 (`corroborate=true` for an agent) adds your evidence to the note it repeats, keeping the first, and
 lists say how many sources an item has.
 
+To catch up, ask what changed since a date, a span or an item, such as the last report:
+
+```bash
+hive changes --since 7d
+hive changes --since 'weekly report' --about engines   # added, done, edited, corroborated, moved, dropped
+```
+
+Agents ask the same with `hive_about(subject, since="…")`. It reads git history, so it sees every
+change, including edits made by hand.
+
 A subject that grew can be brought back to what a reader needs:
 
 ```bash
@@ -159,6 +169,7 @@ address, its name, or a few words of it.
 
 | Find | |
 |---|---|
+| `hive changes [--since WHEN] [--about S]` | What changed since a date, a span (`7d`) or an item (the last report) |
 | `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
 | `hive read <item>` | One item in full; also a URL into another hive |
 | `hive map [--about S] [--links]` | Every item as a tree by address, plus what needs tidying |
@@ -265,7 +276,7 @@ Twelve tools, in the order an agent needs them:
 
 | Tool | |
 |---|---|
-| `hive_about(subject)` | Start here: its summary, to do, unread links, notes, done. Empty: the subjects |
+| `hive_about(subject, since)` | Start here: its summary, to do, unread links, notes, done. Empty: the subjects. `since`: only what changed since |
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
 | `hive_note(text, under, about, evidence, relies_on, attach, new, replaces, corroborate)` | A finding, a decision, a dead end; `attach` keeps files with it; `replaces` folds others into it; `corroborate` adds its source to the note it repeats |
 | `hive_save(url, note, under, about, title)` | A source worth keeping |

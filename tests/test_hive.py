@@ -1259,6 +1259,63 @@ def test_usage_is_kept_outside_the_hive_and_follows_an_item(cli, root: Path) -> 
     assert c.title in out and "--replaces" in out
 
 
+def _on(monkeypatch: pytest.MonkeyPatch, day: str) -> None:
+    """Act on `day` at 09:00: what items record and what git dates its commits."""
+    stamp = f"{day}T09:00:00"
+    for key in ("HIVE_NOW", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(key, stamp)
+
+
+def test_what_changed_since_a_date_a_span_an_item_or_a_commit(cli, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import changes, mcp_server, notebook
+
+    _on(monkeypatch, "2026-11-01")
+    notebook.note(root, "Rate limits: 100 a minute, bursts of 20.", ["limits"], name="plan", evidence="design")
+    task, _ = notebook.todo(root, "Build the middleware", ["limits"])
+    notebook.note(root, "An idea we will not keep.", ["limits"], name="idea", evidence="chat")
+    notebook.note(root, "Stray note about tokens.", ["inbox"], name="stray", evidence="chat")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+
+    _on(monkeypatch, "2026-11-08")
+    report = notebook.note(root, "Weekly report: limits decided.", ["reports"], name="week-45", evidence="the hive")
+
+    _on(monkeypatch, "2026-11-10")
+    actions.edit(root, "limits/plan", content="Rate limits: 100 a minute, bursts of 60.")
+    notebook.done(root, task.address, "PR #214")
+    notebook.drop(root, "limits/idea")
+    notebook.move(root, "inbox/stray", ["limits"])
+    notebook.corroborate(root, "limits/plan", "the Northwind incident")
+    notebook.note(root, "Buckets live in Redis.", ["limits"], name="redis", evidence="helm values")
+    notebook.summarize(root, "limits", "Token bucket, 100 a minute, bursts of 60.")
+
+    _on(monkeypatch, "2026-11-12")
+    found = changes.changes(root, "2026-11-09")
+    kinds = {c.address: (c.kind, c.also) for c in found.found}
+    assert kinds["limits/plan"] == ("edited", ["corroborated"])
+    assert kinds[task.address][0] == "done"  # its result is not an edit
+    assert kinds["limits/idea"][0] == "dropped" and kinds["limits/redis"][0] == "added"
+    assert kinds["limits/stray"][0] == "moved" and kinds["_subjects/limits"][0] == "summary"
+    assert report.address not in kinds  # written before the 9th
+
+    # the same, said four ways: a span, the last report, a commit, and only one subject
+    assert {c.address for c in changes.changes(root, "3d").found} == set(kinds)
+    assert {c.address for c in changes.changes(root, "week-45").found} == set(kinds)
+    assert report.address in {c.address for c in changes.changes(root, head[:10]).found}
+    assert all("limits" in (c.node or c.before).tags or c.kind == "summary"  # type: ignore[union-attr]
+               for c in changes.changes(root, "2026-11-09", "limits").found)
+
+    text = changes.changes_text(root, "week-45")
+    assert text.startswith("Changed since Weekly report: limits decided. (2026-11-08): 6")
+    assert "Dropped (1)\n  - An idea we will not keep. (limits/idea) 2026-11-10" in text
+    assert "(also corroborated)" in text and "— was #inbox" in text and "#limits 2026-11-10: Token bucket" in text
+    assert mcp_server.call(root, "hive_about", {"since": "week-45"}) == text
+    code, out, _ = cli("changes", "--since", "2026-11-09", "--about", "limits")
+    assert code == 0 and "Changed in #limits since 2026-11-09" in out and "Dropped" in out
+    assert "Nothing changed since 2026-11-11." in changes.changes_text(root, "2026-11-11")
+    with pytest.raises(HiveError, match="not a date"):
+        changes.changes(root, "whenever")
+
+
 def test_a_finding_from_another_source_corroborates_the_one_written(cli, root: Path) -> None:
     from hive import brief, mcp_server, notebook
 
