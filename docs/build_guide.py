@@ -163,7 +163,7 @@ def call_text(args: list[str]) -> str:
             first = first[:77].rstrip() + "…"
         elif first != value:
             first += " …"
-        shown.append(f'{key}="{first}"')
+        shown.append(f"{key}={first}" if value in ("true", "false") else f'{key}="{first}"')  # a flag, as code writes it
     lines, indent = [f"{tool}("], " " * (len(tool) + 1)
     for i, arg in enumerate(shown):
         piece = arg + ("," if i < len(shown) - 1 else ")")
