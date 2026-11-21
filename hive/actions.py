@@ -131,6 +131,10 @@ def edit(
         node.description = first if len(first) <= 200 else first[:199].rstrip() + "…"
     if hot is not None:
         node.hot = hot
+    if node.metadata.get("subject") and (content is not None or append):
+        from hive import notebook
+
+        notebook.mark_summarized(node, trigger)  # a subject's text is its summary
     if evidence.strip():
         node.metadata["evidence"] = evidence.strip()
     elif drop_evidence:

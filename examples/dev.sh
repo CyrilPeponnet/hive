@@ -117,6 +117,7 @@ MD
 agent d-status hive_status
 agent d-confirm hive_confirm evidence="Burst set to 60 in config/ratelimit.yaml; the RateLimit-Policy header says so; PR #231"
 agent d-done hive_done item="northwind" result="Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November."
+agent d-summary hive_edit item="#rate-limiting" content="Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88)."
 
 at 2026-11-04 you
 show impact impact rate limits

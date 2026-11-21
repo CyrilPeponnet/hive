@@ -134,6 +134,8 @@ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 MD
 )"
 agent a-ryokan hive_todo under="ryokan with an onsen" text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two"
+at 2026-10-04 you
+do_ summary summary getting-around "No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000 for the pass our dates need. Book each leg a month ahead."
 show about-after about getting-around
 
 # ── 4. A week later: you review and decide ───────────────────────────────────

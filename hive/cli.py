@@ -46,6 +46,7 @@ from hive.store import (
     init_hive,
     iter_nodes,
     link_resolver,
+    load,
     must_load,
     require_hive,
     scope,
@@ -66,6 +67,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
             ("todo", "add something to do; on its own, list what is open and unread"),
             ("done", "close a to-do or a link, saying what came of it"),
             ("about", "a subject as a map; on its own, list the subjects"),
+            ("summary", "say where things stand in a subject; shown first wherever it is"),
         ],
     ),
     (
@@ -117,6 +119,7 @@ EXAMPLES = {
         "hive note - --name budget --description 'Budget' --about money < budget.md",
         "hive note 'Quotes: GreenHeat £13,900, Comfort £12,100' --replaces 'quote from greenheat' --replaces 'quote from comfort'",
     ],
+    "summary": ["hive summary heating 'Going with GreenHeat; installed in May; grant approved'", "hive summary heating   # in your editor"],
     "batch": ["hive batch -m 'tidy heating' < changes.txt   # one hive command per line"],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
@@ -279,6 +282,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("about")
     p.add_argument("subject", nargs="?", help="leave empty to list the subjects").completer = _complete_tag  # type: ignore[attr-defined]
     as_json(p)
+
+    p = command("summary")
+    p.add_argument("subject").completer = _complete_tag  # type: ignore[attr-defined]
+    p.add_argument(
+        "text", nargs="*",
+        help="where things stand ('-' reads stdin; none, in a terminal: write it in your editor; none, piped: print it)",
+    )
+    p.add_argument("-e", "--editor", action="store_true", help="write it in $VISUAL / $EDITOR")
+    provenance(p)
 
     # Find
     p = command("search")
@@ -749,12 +761,16 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
             )
         keys = ["todo", "unread", "done", "notes", "links"]
         headings = {"todo": "To do", "unread": "Unread", "done": "Done", "notes": "Notes", "links": "Links"}
-        t = table("Subject", *(headings[k] for k in keys))
+        said = {name: _summary_of(root, name) for name in found}
+        t = table("Subject", *(headings[k] for k in keys), *(["Where things stand"] if any(said.values()) else []))
         for name, c in found.items():
             cells = [str(c[k]) if c[k] else "[dim]·[/dim]" for k in keys]
             for i, key in enumerate(("todo", "unread")):
                 if c[key]:
                     cells[i] = f"[warn]{c[key]}[/warn]"
+            if any(said.values()):
+                first = (said[name].splitlines() or [""])[0]
+                cells.append(escape(first if len(first) <= 60 else first[:59].rstrip() + "…"))
             t.add_row(f"[accent]{escape(name)}[/accent]", *cells)
         console.print(t)
         console.print("[dim]See one: hive about <subject>[/dim]")
@@ -783,6 +799,7 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
 
     names = _names(root)
     console.print(f"[heading]{escape(page.subject)}[/heading]")
+    _print_summary(root, page.subject, names)
     for key, nodes in page.sections.items():
         if not nodes:
             continue
@@ -792,6 +809,51 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
             _print_item(node, page, names)
     console.print()
     console.print("[dim]Indented: sits under the item above · \\[id]: use it in any command[/dim]")
+    return 0
+
+
+def _summary_of(root: Path, subject: str) -> str:
+    node = load(root, notebook.subject_address(subject))
+    return notebook.summary(node) if node is not None else ""
+
+
+def _print_summary(root: Path, subject: str, names: "brief.Brief") -> None:
+    """Where things stand, under a subject's heading; or, for a big subject, that nobody has said."""
+    node = names.by_address.get(notebook.subject_address(subject))
+    said = notebook.summary(node) if node is not None else ""
+    if node is not None and said:
+        console.print(escape(said), soft_wrap=True)
+        stamp = str(node.metadata.get("summarized") or "")[:10]
+        by = str(node.metadata.get("summarized-by") or "")
+        later = notebook.since_summary(node, names.nodes)
+        meta = " ".join(part for part in (stamp, f"by {by}" if by else "") if part)
+        after = f" · {plural(later, 'item')} added or done since: hive summary {subject}" if later else ""
+        if meta or after:
+            console.print(f"[dim]— {escape(meta)}{escape(after)}[/dim]")
+        return
+    filed = sum(1 for n in names.nodes if subject in n.tags and not notebook.is_subject(n) and n.address not in names.replaced)
+    if filed >= brief.SUMMARY_AFTER:
+        console.print(f"[dim]No summary yet: hive summary {escape(subject)} '<where things stand>'[/dim]")
+
+
+def cmd_summary(args: argparse.Namespace, root: Path) -> int:
+    name = clean_tag(args.subject)
+    node = load(root, notebook.subject_address(name))
+    if node is None:
+        known = ", ".join(notebook.subjects(root)) or "none yet"
+        raise HiveError(f"nothing is filed under {name!r}; subjects: {known}")
+    current = notebook.summary(node)
+    text, evidence = (_text(args.text) if args.text else ""), args.evidence
+    if args.editor or (not args.text and editor.available()):
+        written = editor.run(editor.Fields(f"#{name}", "", evidence, current), editor.SUMMARY, name)
+        if written is None or written.text.strip() == current:
+            info(f"The summary of #{name} is unchanged")
+            return 0
+        text, evidence = written.text, written.evidence
+    elif not args.text:
+        return raw_out(current) if current else nothing(f"No summary of #{name} yet.", f"Write one: hive summary {name} '<where things stand>'")
+    notebook.summarize(root, name, text, args.trigger, evidence)
+    ok(f"Summary of [accent]#{escape(name)}[/accent] written; it comes first wherever #{escape(name)} is shown")
     return 0
 
 
@@ -1456,6 +1518,7 @@ HANDLERS = {
     "impact": cmd_impact,
     "project": cmd_project,
     "context": cmd_context,
+    "summary": cmd_summary,
     "batch": cmd_batch,
 }
 

@@ -110,7 +110,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(READS)
     def hive_about(subject: str = "") -> str:
-        """Start here. A subject's to do, unread links, notes and done items; empty: all subjects."""
+        """Start here. A subject's summary, to do, unread links, notes and done items; empty: all subjects."""
         return guarded(lambda: brief.about_text(root, subject.strip() or None))
 
     @tool(READS)
@@ -120,7 +120,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(READS_OUTSIDE)
     def hive_read(item: str) -> str:
-        """One item in full. item: [id], address, a few words, or a URL into another hive."""
+        """One item in full. item: [id], address, a few words, #subject (its summary), or a URL into another hive."""
         return guarded(lambda: actions.read(root, item))
 
     # ── write ───────────────────────────────────────────────────────────────
@@ -213,7 +213,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         """Replace an item's text (content), add a paragraph (append), or give its source (evidence alone).
 
         evidence is stored as the item's source; attach keeps files with it (paths, comma-separated).
-        Says what now needs review.
+        item=#<subject> writes that subject's summary. Says what now needs review.
         """
 
         def run() -> str:
@@ -226,6 +226,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             )
             if result.endswith("nothing changed"):
                 return f"unchanged {ref(node.address)}"
+            if notebook.is_subject(node):
+                return f"summary of #{node.title} updated: it comes first wherever #{node.title} is shown"
             behind = actions.stale_dependents(root, node.address)
             names = "; ".join(brief.Brief(root).name(a) for a in behind)
             return f"updated {ref(node.address)}" + (f"; now needs review: {names}" if behind else "")

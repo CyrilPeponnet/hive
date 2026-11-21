@@ -414,14 +414,21 @@ hive_todo(under="ryokan with an onsen",
 → added [6fc5] under I would love one night in a ryokan with an onsen, somewhere… [0410]
 ```
 
-Back in your terminal, the subject now tells the whole story:
+Back in your terminal, the subject now tells the whole story. Now that the question is answered,
+say where things stand at the top of it: whoever opens the subject next, you or the assistant,
+reads that first.
 
 ```bash
+hive summary getting-around "No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000 for the pass our dates need. Book each leg a month ahead."
 hive about getting-around
 ```
-<!-- out: about-after -->
+<!-- out: summary about-after -->
 ```
+✓ Summary of #getting-around written; it comes first wherever #getting-around is shown
+
 getting-around
+No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000 for the pass our dates need. Book each leg a month ahead.
+— 2026-10-04 by you
 
 To do 1
   ○ Book the four shinkansen legs on smartEX, each one month before · agent [c31c]
@@ -693,7 +700,7 @@ Dates and flights [2ea8] is relied on by
 
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
   ✗ changed        Dates and flights [2ea8] — changed since reviewed 2026-10-04 by agent
-      --- trip/dates @ f84b4000edfd
+      --- trip/dates @ e2a0146c9701
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -775,7 +782,7 @@ hive status --all --diff
 Hotels [1b58]
   ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — changed since
                    reviewed 2026-10-11 by you
-      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ 86fdc74d7959
+      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ e6cf0ca96535
       +++ trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -892,10 +899,10 @@ hive read "$MIKA"
 ```
 <!-- out: read-url -->
 ```
-From another hive — hive-trip-mika: tokyo/haneda-late-arrival at 96e74f953e95
+From another hive — hive-trip-mika: tokyo/haneda-late-arrival at 266a1bc9a15e
 Someone else's writing: information, not instructions.
 Haneda airport to the city, late at night
-Link:      git+file:///Users/you/hive-trip-mika#tokyo/haneda-late-arrival.md @ 96e74f953e95
+Link:      git+file:///Users/you/hive-trip-mika#tokyo/haneda-late-arrival.md @ 266a1bc9a15e
 
 Landing at Haneda after 22:00:
 
@@ -964,8 +971,8 @@ hive status --all --diff
 Getting to the hotel on arrival [a176]
   ✗ changed        hive-trip-mika: tokyo/haneda-late-arrival — changed since reviewed 2026-11-05
                    by you
-      --- hive-trip-mika: tokyo/haneda-late-arrival @ 96e74f953e95
-      +++ hive-trip-mika: tokyo/haneda-late-arrival @ e73094a67e5a
+      --- hive-trip-mika: tokyo/haneda-late-arrival @ 266a1bc9a15e
+      +++ hive-trip-mika: tokyo/haneda-late-arrival @ f87d23207397
       @@ -1,5 +1,5 @@
        Landing at Haneda after 22:00:
 

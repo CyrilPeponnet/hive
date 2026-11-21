@@ -56,10 +56,13 @@ to-do naming a different thing (*book the hotel in Kyoto*, *in Osaka*), are enou
 A subject that grew can be brought back to what a reader needs:
 
 ```bash
+hive summary heating "Going with GreenHeat: £6,400 after the grant, installed in May."   # where things stand
 hive note "Quotes: GreenHeat £13,900, Comfort Energy £12,100, Ashby £15,800, before the grant" \
   --replaces 'quote from greenheat' --replaces 'quote from comfort' --replaces 'quote from ashby'
 ```
 
+- A subject's **summary** comes first wherever the subject is: on its page, in the list of
+  subjects, and in an agent's brief. Its page says when items were added since it was written.
 - A note that **replaces** others folds them in: they leave every list and brief, and stay
   readable with their history. Whatever relied on them is flagged to review against the new note,
   and `hive confirm` moves it there.
@@ -145,6 +148,7 @@ address, its name, or a few words of it.
 | `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
 | `hive about [<subject>]` | A subject as a map; with no subject, the subjects and their counts |
+| `hive summary <subject> [<text>]` | Say where things stand in a subject (no text: in your editor, or print it when piped) |
 
 | Find | |
 |---|---|
@@ -253,13 +257,13 @@ Twelve tools, in the order an agent needs them:
 
 | Tool | |
 |---|---|
-| `hive_about(subject)` | Start here: to do, unread links, notes, done. Empty: the subjects |
+| `hive_about(subject)` | Start here: its summary, to do, unread links, notes, done. Empty: the subjects |
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
 | `hive_note(text, under, about, evidence, relies_on, attach, new, replaces)` | A finding, a decision, a dead end; `attach` keeps files with it; `replaces` folds others into it |
 | `hive_save(url, note, under, about, title)` | A source worth keeping |
 | `hive_todo(text, under, about, new)` | Something left to do; empty text lists what is open |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
-| `hive_edit(item, content, append, evidence, attach)` · `hive_move(item, under, about)` | Fix the text or the source, fix the place |
+| `hive_edit(item, content, append, evidence, attach)` · `hive_move(item, under, about)` | Fix the text or the source, fix the place; `item="#subject"` writes its summary |
 | `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |
 
 Everything an agent reads is kept short. Each item is shown with a handle such as `[a3f2]`,

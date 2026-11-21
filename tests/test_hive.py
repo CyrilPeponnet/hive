@@ -1167,7 +1167,7 @@ def test_a_note_can_replace_others_and_what_relied_on_them_follows(cli, root: Pa
     with pytest.raises(HiveError, match="still to do"):
         notebook.note(root, "Folded.", replaces=[task.address])
     with pytest.raises(HiveError, match="only notes, links and finished to-dos"):
-        notebook.note(root, "Folded.", replaces=["_subjects/limits"])
+        notebook.note(root, "Folded.", replaces=["#limits"])
 
     c = notebook.note(root, "Token bucket: bursts of 60, refill of 100 a minute.", replaces=["burst", "refill"],
                       evidence="the fix")
@@ -1199,3 +1199,41 @@ def test_a_note_can_replace_others_and_what_relied_on_them_follows(cli, root: Pa
     # dropping the replacement makes the old ones current again
     notebook.drop(root, c.address, force=True)
     assert {n.address for n in notebook.about(root, "limits").sections["notes"]} >= {a.address, b.address}
+
+
+def test_a_subject_says_where_things_stand(cli, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import brief, mcp_server, notebook
+
+    monkeypatch.setenv("HIVE_NOW", "2026-10-01T09:00:00")
+    for i in range(brief.SUMMARY_AFTER):
+        notebook.note(root, f"Finding number {i} about the gateway.", ["gateway"], new=True, evidence="logs")
+    assert "No summary yet: say where things stand with hive_edit item=#gateway" in brief.about_text(root, "gateway")
+    # a subject made before summaries existed carries a sentence that is not one
+    node = load(root, "_subjects/gateway")
+    assert node is not None and notebook.summary(node) == ""
+    node.content = "Everything filed under `gateway` sits under this node."
+    assert notebook.summary(node) == ""
+
+    monkeypatch.setenv("HIVE_NOW", "2026-11-01T09:00:00")
+    notebook.summarize(root, "gateway", "Moving to the new gateway; 3 services left.", "you", "the plan")
+    text = brief.about_text(root, "gateway")
+    assert text.splitlines()[1] == "Summary (2026-11-01, you):"
+    assert text.splitlines()[2] == "Moving to the new gateway; 3 services left."
+    assert "- gateway: 8 notes — Moving to the new gateway; 3 services left." in brief.about_text(root)
+    assert "Moving to the new gateway" in actions.context(root, tags=["gateway"])
+    monkeypatch.setenv("HIVE_NOW", "2026-11-02T09:00:00")
+    notebook.note(root, "Service 4 is moved as well.", ["gateway"], evidence="deploy log")
+    assert "(1 item added or done since; rewrite it with hive_edit item=#gateway)" in brief.about_text(root, "gateway")
+
+    # an agent rewrites it through hive_edit, and anyone reads it as #gateway
+    answer = mcp_server.call(root, "hive_edit", {"item": "#gateway", "content": "On the new gateway: 2 services left."})
+    assert answer == "summary of #gateway updated: it comes first wherever #gateway is shown"
+    node = load(root, "_subjects/gateway")
+    assert node is not None and node.metadata["summarized-by"] == "agent"
+    assert "On the new gateway: 2 services left." in brief.read_text(root, "#gateway")
+    code, out, _ = cli("summary", "gateway")  # not a terminal: it prints it
+    assert code == 0 and out.strip() == "On the new gateway: 2 services left."
+    code, out, _ = cli("summary", "gateway", "All moved.")
+    assert code == 0 and "Summary of #gateway written" in out
+    code, _, error = cli("summary", "nowhere", "x")
+    assert code == 2 and "nothing is filed under 'nowhere'" in error

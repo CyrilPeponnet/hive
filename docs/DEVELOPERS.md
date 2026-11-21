@@ -363,10 +363,20 @@ Rate limits for the public API [9914] is relied on by
 2 items would need a look if it changed
 ```
 
+**Last, it says where things stand**, at the top of the subject, so the next session does not have
+to piece it together from a dozen items:
+
+<!-- agent: d-summary -->
+```
+hive_edit(item="#rate-limiting",
+          content="Live in api since 12 October: a token bucket per API key, 100 requests a minu…")
+→ summary of #rate-limiting updated: it comes first wherever #rate-limiting is shown
+```
+
 <details>
 <summary><b>Typing along?</b> The agent's calls.</summary>
 
-<!-- typealong: d-move d-cause d-edit d-status d-confirm d-done -->
+<!-- typealong: d-move d-cause d-edit d-status d-confirm d-done d-summary -->
 ```bash
 cd ~/acme/api
 hive mcp --call hive_move item=northwind about=rate-limiting
@@ -385,6 +395,8 @@ hive mcp --call hive_confirm \
   evidence="Burst set to 60 in config/ratelimit.yaml; the RateLimit-Policy header says so; PR #231"
 hive mcp --call hive_done item=northwind \
   result="Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November."
+hive mcp --call hive_edit item="#rate-limiting" \
+  content="Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88)."
 ```
 </details>
 
@@ -409,7 +421,7 @@ web [64e4] relies on Rate limits for the public API [9914]: changed since review
 
 Subjects:
 - infra: 1 note
-- rate-limiting: 5 notes, 4 done
+- rate-limiting: 5 notes, 4 done — Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60…
 Also: 1 needs review (hive_status lists them).
 ```
 
@@ -472,6 +484,8 @@ hive status --all
 <!-- out: about status -->
 ```
 rate-limiting
+Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88).
+— 2026-11-03 by agent
 
 Links 2
   ↗ RateLimit header fields (IETF draft) read · 1 under it [0566]

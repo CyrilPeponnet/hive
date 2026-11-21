@@ -125,6 +125,7 @@ def graph_data(root: Path) -> dict[str, object]:
                 "agent": notebook.by_agent(node),
                 # read: something sat under it once, even if that was folded into another note since
                 "read": notebook.is_link(node) and notebook.picked_up(node, under_all),
+                "summary": notebook.summary(node) if notebook.is_subject(node) else "",
                 "replaces": [
                     by_address[link.to].title for link in node.links
                     if link.rel == SUPERSEDES and link.to in by_address
@@ -202,6 +203,8 @@ header .path{color:var(--muted);margin-left:auto}
 .block h3 small{color:var(--muted);font-weight:500}
 .subject{font-size:18px;font-weight:650;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
 .subject a{font-size:12px;font-weight:500;color:var(--ink-2);cursor:pointer;text-decoration:underline dotted}
+.card.summary{white-space:pre-wrap;padding:12px 16px;margin-bottom:12px}
+.card.summary .label{font-size:12px;font-weight:650;color:var(--ink-2);margin-bottom:6px}
 .items{list-style:none;margin:0;padding:0}
 .items li{display:grid;grid-template-columns:18px 1fr;gap:6px;padding:4px 6px;border-radius:6px;cursor:pointer}
 .items li:hover{background:var(--wash)}
@@ -582,6 +585,8 @@ function renderNotebook() {
   const subject = state.scope;
   if (subject) {
     host.append(el('div', {class: 'subject'}, el('span', {text: subject}), el('a', {text: 'all subjects', on: {click: () => setScope('')}})));
+    const own = DATA.nodes.find(n => n.section === 'subject' && n.title === subject);
+    if (own && own.summary) host.append(el('div', {class: 'card summary'}, el('div', {class: 'label', text: 'Where things stand'}), el('div', {text: own.summary})));
     const mine = DATA.nodes.filter(n => n.tags.includes(subject) && n.section !== 'subject');
     const inside = new Set(mine.map(n => n.id));
     // top level: whatever does not sit under another item of this subject
@@ -808,7 +813,8 @@ function fillCard(c, n, role, rel) {
   if (role === 'center') {
     const items = DATA.nodes.filter(x => x.section !== 'subject' && !x.external).length;
     const desc = n.id === '' ? plural(items, 'item') + ' under ' + plural(subjectNodes.length, 'subject')
-      : n.section === 'subject' ? holds(n.title) : (n.description && n.description !== n.title ? n.description : '');
+      : n.section === 'subject' ? (n.summary ? n.summary.split('\n')[0] : holds(n.title))
+      : (n.description && n.description !== n.title ? n.description : '');
     if (desc) parts.push(el('div', {class: 'd', text: desc}));
     if (n.result) parts.push(el('div', {class: 'res', text: '→ ' + n.result}));
     const meta = n.id === '' ? DATA.path

@@ -14,11 +14,12 @@ from pathlib import Path
 
 from hive import deps, files, notebook, remote
 from hive import review as reviewing
-from hive.store import Node, clean_tag, handles, iter_nodes, must_load, replacements, search
+from hive.store import Node, clean_tag, handles, iter_nodes, load, must_load, replacements, search
 
 LINE = 160  # characters of an item's text shown in a list
 CAPS = {"todo": 50, "links": 25, "notes": 25, "done": 15}
 TITLES = {"todo": "To do", "links": "Links", "notes": "Notes", "done": "Done"}
+SUMMARY_AFTER = 8  # items in a subject past which its page asks for a summary
 LEGEND = "[id] works wherever an item is asked for · indented = sits under the line above · (agent) = written by an agent"
 
 
@@ -103,7 +104,9 @@ def subjects_text(root: Path) -> str:
         labels = (("todo", "to do", "to do"), ("unread", "unread", "unread"),
                   ("notes", "note", "notes"), ("done", "done", "done"))
         parts = [f"{c[key]} {one if c[key] == 1 else many}" for key, one, many in labels if c[key]]
-        rows.append(f"- {name}: {', '.join(parts) or 'empty'}")
+        node = load(root, notebook.subject_address(name))
+        said = notebook.summary(node).splitlines()[0] if node is not None and notebook.summary(node) else ""
+        rows.append(f"- {name}: {', '.join(parts) or 'empty'}" + (f" — {_cut(said, 100)}" if said else ""))
     state = reviewing.review(root)
     extra = []
     if state.needs:
@@ -123,7 +126,7 @@ def about_text(root: Path, subject: str | None = None) -> str:
     if not page:
         known = ", ".join(notebook.subjects(root)) or "none yet"
         return f"Nothing is filed under '{clean_tag(subject)}'. Subjects: {known}."
-    lines = [f"# {page.subject}"]
+    lines = [f"# {page.subject}", *_summary_lines(brief, page)]
 
     def emit(node: Node, depth: int, seen: frozenset[str]) -> None:
         lines.append("  " * depth + brief.line(node, page))
@@ -143,6 +146,26 @@ def about_text(root: Path, subject: str | None = None) -> str:
             lines.append(f"  … {len(nodes) - cap} more; hive_search finds them")
     lines.append(LEGEND)
     return "\n".join(lines)
+
+
+def _summary_lines(brief: Brief, page: "notebook.Page") -> list[str]:
+    """Where things stand in the subject, as someone last wrote it; or, for a big one, that nobody has."""
+    node = brief.by_address.get(notebook.subject_address(page.subject))
+    text = notebook.summary(node) if node is not None else ""
+    if node is not None and text:
+        stamp = str(node.metadata.get("summarized") or "")[:10]
+        by = str(node.metadata.get("summarized-by") or "")
+        head = "Summary" + (f" ({stamp}" + (f", {by}" if by else "") + ")" if stamp else "") + ":"
+        later = notebook.since_summary(node, brief.nodes)
+        tail = [f"({later} item{'s' if later > 1 else ''} added or done since; "
+                f"rewrite it with hive_edit item=#{page.subject})"] if later else []
+        return [head, *text.splitlines(), *tail]
+    filed = sum(
+        1 for n in brief.nodes if page.subject in n.tags and not notebook.is_subject(n) and n.address not in brief.replaced
+    )
+    if filed >= SUMMARY_AFTER:
+        return [f"No summary yet: say where things stand with hive_edit item=#{page.subject} content=<summary>"]
+    return []
 
 
 def todo_text(root: Path, subject: str | None = None) -> str:

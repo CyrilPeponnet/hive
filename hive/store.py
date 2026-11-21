@@ -435,9 +435,16 @@ def find(root: Path, ref: str, pool: list[Node] | None = None) -> Node:
 
     Args:
         root: The hive.
-        ref: An address, a unique bare name, or words to look for.
+        ref: An address, a unique bare name, `#subject` for a subject's own
+            item, or words to look for.
         pool: The nodes the words may match (default: all of them).
     """
+    if ref.strip().startswith("#"):  # a subject's own item: its summary
+        name = clean_tag(ref.strip())
+        subject = load(root, f"{SUBJECTS}/{name}")
+        if subject is None:
+            raise HiveError(f"no subject {name!r}: nothing is filed under it")
+        return subject
     address = resolve(root, ref)
     node = load(root, address) if address else None
     if node is not None:

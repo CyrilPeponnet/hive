@@ -35,6 +35,10 @@ EDITING = (
     "evidence: how this is known (its source). Changing the text below flags what relies on it.",
     "Subjects, links and files are kept: hive tag, hive move, hive link, hive edit --attach.",
 )
+SUMMARY = (
+    "Write where things stand in this subject, then save and close. Save it unchanged to cancel.",
+    "It comes first wherever the subject is shown: keep it to what a newcomer needs. evidence: what it rests on.",
+)
 WRITING = (
     "Write the note below the second ---, then save and close. Leave it empty to cancel.",
     "title and description default to the first line; evidence: how you know it.",

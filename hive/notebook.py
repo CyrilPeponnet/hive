@@ -33,8 +33,9 @@ sessions writing the same finding is how a shared notebook fills with noise.
 
 **Staying small.** A note can replace others (`replaces`): it supersedes
 them, and they leave every list and every brief while staying readable, with
-their history. Folding notes is how a subject that grew is brought back to
-what a reader needs.
+their history. A subject's own item holds its summary: where things stand,
+shown first wherever the subject is. Folding notes and rewriting the summary
+is how a subject that grew is brought back to what a reader needs.
 """
 
 import re
@@ -76,6 +77,8 @@ KINDS = ("note", "todo", "link", "subject", "project")
 # none of the distinct notes in the example hives trips it (they reach 0.32)
 # while a finding or a to-do written again in other words does.
 SAME = 0.4
+# What a subject's item said before subjects had summaries: not a summary
+_UNSUMMARIZED = "Everything filed under `{}` sits under this node."
 
 
 # ── small helpers ────────────────────────────────────────────────────────────
@@ -293,7 +296,7 @@ def _ensure_subject(root: Path, name: str) -> str:
                 address=address,
                 title=name,
                 description=f"Subject: {name}",
-                content=f"Everything filed under `{name}` sits under this node.",
+                content="",  # its summary, once someone writes one
                 tags={name},
                 metadata={"subject": True, "handle": new_handle(root, address), "created": _now()},
             ),
@@ -451,6 +454,46 @@ def _replaceable(root: Path, refs: list[str]) -> list[Node]:
         if all(node.address != other.address for other in found):
             found.append(node)
     return found
+
+
+def summary(node: Node) -> str:
+    """A subject's summary: where things stand, as someone last wrote it ('' when nobody has)."""
+    text = node.content.strip()
+    return "" if text == _UNSUMMARIZED.format(node.title) else text
+
+
+def summarize(root: Path, subject: str, text: str, trigger: str = "", evidence: str = "") -> Node:
+    """Write where things stand in a subject; it is shown first wherever the subject is."""
+    name = clean_tag(subject)
+    node = load(root, subject_address(name))
+    if node is None:
+        raise HiveError(f"nothing is filed under {name!r}")
+    node.content = text.strip()
+    mark_summarized(node, trigger)
+    if evidence.strip():
+        node.metadata["evidence"] = evidence.strip()
+    save(root, node, format_commit("summary", f"#{name}", trigger, evidence))
+    return load(root, node.address) or node
+
+
+def mark_summarized(node: Node, trigger: str = "") -> None:
+    """Stamp a subject's item as summarized now, by whoever is writing."""
+    node.metadata["summarized"] = _now()
+    node.metadata["summarized-by"] = _by(trigger)
+
+
+def since_summary(node: Node, nodes: list[Node]) -> int:
+    """How many items of the subject were added or finished after its summary was written."""
+    stamp = str(node.metadata.get("summarized") or "")
+    if not stamp:
+        return 0
+    replaced = replacements(nodes)
+    return sum(
+        1
+        for other in nodes
+        if node.title in other.tags and not is_subject(other) and other.address not in replaced
+        and max(str(other.metadata.get("created") or ""), str(other.metadata.get("done") or "")) > stamp
+    )
 
 
 def save_link(
