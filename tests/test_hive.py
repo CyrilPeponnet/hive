@@ -854,7 +854,7 @@ def test_status_says_what_it_cannot_check(cli, root: Path) -> None:
     _add(root, "patterns/plan", "Day 1.", depends_on=["entities/dates"], evidence="dates")
     code, out, _ = cli("status", "--all")
     assert code == 0
-    assert "None of the 1 dependency changed since it was reviewed" in out
+    assert "The one recorded dependency is unchanged since it was reviewed" in out
     assert "Only recorded dependencies are checked" in out
     code, out, _ = cli("status", "--all", "--fresh")
     assert "✓ unchanged" in out and "unchanged since reviewed" in out and ": dates" in out

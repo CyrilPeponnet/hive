@@ -1271,7 +1271,8 @@ def cmd_status(args: argparse.Namespace, root: Path) -> int:
         hang("  ", f"[dim]Review, bring in line, then:[/dim] hive confirm --for <item> --evidence '<what you checked>'[dim]{more}[/dim]")
         return 1
     if found:
-        ok(f"None of the {_dependencies(len(found))} changed since {'it was' if len(found) == 1 else 'they were'} reviewed")
+        ok("The one recorded dependency is unchanged since it was reviewed" if len(found) == 1
+           else f"None of the {_dependencies(len(found))} changed since they were reviewed")
         hang("  ", "[dim]Only recorded dependencies are checked: a basis nobody recorded, or a change "
                    "nobody wrote down, is not seen.[/dim]")
         return 0

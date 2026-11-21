@@ -288,8 +288,9 @@ def status_text(root: Path, for_node: str | None = None, diff: bool = True) -> t
             f"{'it' if one else 'each'}, bring it in line, then hive_confirm with evidence of what you checked."
         )
     elif found:
-        lines.append(f"None of the {len(found)} recorded dependencies changed since they were reviewed "
-                     "(only recorded dependencies are checked).")
+        lines.append(("The one recorded dependency is unchanged since it was reviewed " if len(found) == 1 else
+                      f"None of the {len(found)} recorded dependencies changed since they were reviewed ")
+                     + "(only recorded dependencies are checked).")
     else:
         lines.append("No dependencies recorded" + (" for this" if for_node else "")
                      + ", so nothing here can be checked.")
