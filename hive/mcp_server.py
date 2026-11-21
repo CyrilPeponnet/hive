@@ -15,7 +15,7 @@ import inspect
 from collections.abc import Callable
 from pathlib import Path
 
-from hive import actions, brief, notebook, project
+from hive import actions, brief, notebook, project, remote, usage
 from hive import review as reviewing
 from hive.store import SUPERSEDES, HiveError, Node, clean_tag, must_load, require_hive
 
@@ -111,17 +111,28 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(READS)
     def hive_about(subject: str = "") -> str:
         """Start here. A subject's summary, to do, unread links, notes and done items; empty: all subjects."""
-        return guarded(lambda: brief.about_text(root, subject.strip() or None))
+        return guarded(lambda: _shown(brief.about_text(root, subject.strip() or None), "about"))
 
     @tool(READS)
     def hive_search(query: str) -> str:
         """Find items by words, across subjects."""
-        return guarded(lambda: brief.search_text(root, query))
+        return guarded(lambda: _shown(brief.search_text(root, query), "search"))
 
     @tool(READS_OUTSIDE)
     def hive_read(item: str) -> str:
         """One item in full. item: [id], address, a few words, #subject (its summary), or a URL into another hive."""
-        return guarded(lambda: actions.read(root, item))
+
+        def run() -> str:
+            text = actions.read(root, item)
+            if not remote.is_external(item):
+                usage.record(root, usage.READ, [must_load(root, item).address], "read")
+            return text
+
+        return guarded(run)
+
+    def _shown(text: str, via: str) -> str:
+        usage.shown_in(root, text, via)
+        return text
 
     # ── write ───────────────────────────────────────────────────────────────
 
@@ -190,7 +201,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                     return "not added: " + same.advice("new=true", f"hive_edit item={same.ref}")
                 return f"added {placed(node)}" if created else f"already listed {ref(node.address)}"
             subject = clean_tag(about.split(",")[0]) if about.strip() else None
-            return brief.todo_text(root, subject)
+            return _shown(brief.todo_text(root, subject), "todo")
 
         return guarded(run)
 
@@ -257,7 +268,10 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                     "what relies on it? Pass for_item, or work in a directory set up with "
                     "`hive project init`"
                 )
-            return actions.use(root, item, dependent, trigger="agent")
+            text = actions.use(root, item, dependent, trigger="agent")
+            if not remote.is_external(item):
+                usage.record(root, usage.READ, [must_load(root, item).address], "use")
+            return text
 
         return guarded(run)
 

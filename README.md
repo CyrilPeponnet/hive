@@ -59,6 +59,7 @@ A subject that grew can be brought back to what a reader needs:
 hive summary heating "Going with GreenHeat: £6,400 after the grant, installed in May."   # where things stand
 hive note "Quotes: GreenHeat £13,900, Comfort Energy £12,100, Ashby £15,800, before the grant" \
   --replaces 'quote from greenheat' --replaces 'quote from comfort' --replaces 'quote from ashby'
+hive usage heating               # what was shown and read lately, and what nobody looks at
 ```
 
 - A subject's **summary** comes first wherever the subject is: on its page, in the list of
@@ -66,6 +67,8 @@ hive note "Quotes: GreenHeat £13,900, Comfort Energy £12,100, Ashby £15,800, 
 - A note that **replaces** others folds them in: they leave every list and brief, and stay
   readable with their history. Whatever relied on them is flagged to review against the new note,
   and `hive confirm` moves it there.
+- **Usage** is kept outside the hive, in Hive's cache, so looking at an item is never a commit. It
+  is a signal, not a rule: nothing goes because nobody read it.
 - `hive batch -m '<why>' < changes.txt` runs several commands (one per line) as one commit, or
   none if any of them fails. Programs get the same with `hive.store.batch`.
 
@@ -155,6 +158,7 @@ address, its name, or a few words of it.
 | `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
 | `hive read <item>` | One item in full; also a URL into another hive |
 | `hive map [--about S] [--links]` | Every item as a tree by address, plus what needs tidying |
+| `hive usage [<subject>] [--days N]` | What was shown and read lately, and what nobody has looked at |
 | `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
 
 | Change | |

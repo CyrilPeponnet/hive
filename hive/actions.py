@@ -358,18 +358,22 @@ def context(
     for subject in pages:
         parts.append((brief.about_text(root, subject).splitlines(), f"hive about {subject}"))
     parts.append((brief.about_text(root).splitlines(), "hive about"))
-    return _fit(head, parts, budget)
+    text = _fit(head, parts, budget)
+    from hive import usage
+
+    usage.shown_in(root, text, "context")
+    return text
 
 
 def _about_goal(root: Path, names: "brief.Brief", goal: str, shown: set[str]) -> list[str]:
     """The items most about the goal, one line each; none from a subject whose page is shown.
 
     Ranked by how many of the goal's terms they share (plurals folded, figures
-    kept: `hive.keywords.terms`), then newest first. One term in common is not
-    being about it, unless the goal has only one. Replaced items are history,
-    not listed.
+    kept: `hive.keywords.terms`), then by how often they were read lately, then
+    newest first. One term in common is not being about it, unless the goal
+    has only one. Replaced items are history, not listed.
     """
-    from hive import notebook
+    from hive import notebook, usage
     from hive.keywords import terms
 
     asked = terms(goal)
@@ -382,7 +386,9 @@ def _about_goal(root: Path, names: "brief.Brief", goal: str, shown: set[str]) ->
         shared = len(asked & terms(f"{node.title}\n{node.description}\n{node.content}"))
         if shared >= min(2, len(asked)):
             ranked.append((shared, node))
+    reads = usage.tally(root, usage.since())
     ranked.sort(key=lambda r: str(r[1].metadata.get("created", "")), reverse=True)  # newest first,
+    ranked.sort(key=lambda r: reads[r[1].address].read if r[1].address in reads else 0, reverse=True)  # most read,
     ranked.sort(key=lambda r: r[0], reverse=True)  # among those sharing as many terms
     return [names.line(node, subjects=True) for _, node in ranked[:GOAL_ITEMS]]
 

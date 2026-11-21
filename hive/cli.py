@@ -14,7 +14,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from hive import __version__, actions, brief, deps, editor, files, notebook, project, remote
+from hive import __version__, actions, brief, deps, editor, files, notebook, project, remote, usage
 from hive import review as reviewing
 from hive.console import (
     HELP_STYLES,
@@ -48,6 +48,7 @@ from hive.store import (
     link_resolver,
     load,
     must_load,
+    replacements,
     require_hive,
     scope,
     search,
@@ -76,6 +77,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
             ("search", "find items by the words they contain"),
             ("read", "show one item in full: here, or a URL into another hive"),
             ("map", "every item as a tree by address"),
+            ("usage", "what was shown and read lately, and what nobody looks at"),
             ("graph", "open the hive in the browser"),
         ],
     ),
@@ -120,6 +122,7 @@ EXAMPLES = {
         "hive note 'Quotes: GreenHeat £13,900, Comfort £12,100' --replaces 'quote from greenheat' --replaces 'quote from comfort'",
     ],
     "summary": ["hive summary heating 'Going with GreenHeat; installed in May; grant approved'", "hive summary heating   # in your editor"],
+    "usage": ["hive usage", "hive usage heating --days 30"],
     "batch": ["hive batch -m 'tidy heating' < changes.txt   # one hive command per line"],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
@@ -308,6 +311,11 @@ def build_parser() -> argparse.ArgumentParser:
     about(p, "only the sub-graph this subject selects")
     p.add_argument("--links", action="store_true", help="show links under each item")
     p.add_argument("--raw", action="store_true", help="the plain map text an agent is given")
+    as_json(p)
+
+    p = command("usage")
+    p.add_argument("subject", nargs="?", help="only this subject").completer = _complete_tag  # type: ignore[attr-defined]
+    p.add_argument("--days", type=int, default=usage.DAYS, help=f"how far back to look (default {usage.DAYS})")
     as_json(p)
 
     p = command("graph")
@@ -683,7 +691,9 @@ def _print_item(
 
 def cmd_todo(args: argparse.Namespace, root: Path) -> int:
     if not args.text and plain() and not args.json:
-        return raw_out(brief.todo_text(root, clean_tag(args.about[0]) if args.about else None))
+        text = brief.todo_text(root, clean_tag(args.about[0]) if args.about else None)
+        usage.shown_in(root, text, "todo")
+        return raw_out(text)
     if args.text:
         node, created = notebook.todo(root, _text(args.text), args.about, args.trigger, args.under, args.new)
         if created:
@@ -749,7 +759,9 @@ def cmd_drop(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_about(args: argparse.Namespace, root: Path) -> int:
     if plain() and not args.json:
-        return raw_out(brief.about_text(root, args.subject))
+        text = brief.about_text(root, args.subject)
+        usage.shown_in(root, text, "about")
+        return raw_out(text)
     if not args.subject:
         found = notebook.subjects(root)
         if args.json:
@@ -800,6 +812,7 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
     names = _names(root)
     console.print(f"[heading]{escape(page.subject)}[/heading]")
     _print_summary(root, page.subject, names)
+    usage.record(root, usage.SHOWN, [n.address for nodes in page.sections.values() for n in nodes], "about")
     for key, nodes in page.sections.items():
         if not nodes:
             continue
@@ -854,6 +867,49 @@ def cmd_summary(args: argparse.Namespace, root: Path) -> int:
         return raw_out(current) if current else nothing(f"No summary of #{name} yet.", f"Write one: hive summary {name} '<where things stand>'")
     notebook.summarize(root, name, text, args.trigger, evidence)
     ok(f"Summary of [accent]#{escape(name)}[/accent] written; it comes first wherever #{escape(name)} is shown")
+    return 0
+
+
+def cmd_usage(args: argparse.Namespace, root: Path) -> int:
+    start = usage.since(args.days)
+    used = usage.tally(root, start)
+    nodes = iter_nodes(root)
+    replaced = replacements(nodes)
+    names = _names(root)
+    subject = clean_tag(args.subject) if args.subject else ""
+    items = [
+        n for n in nodes
+        if notebook.kind(n) in ("note", "todo", "link") and n.address not in replaced
+        and (not subject or subject in n.tags)
+    ]
+    if args.json:
+        return json_out([
+            {"address": n.address, "title": n.title, "subjects": sorted(n.tags), **asdict(used.get(n.address, usage.Use()))}
+            for n in items
+        ])
+    if not items:
+        return nothing("Nothing is filed" + (f" under '{subject}'." if subject else " yet."))
+    groups: dict[str, list[Node]] = {}
+    for n in items:
+        groups.setdefault(subject or (sorted(n.tags) or ["-"])[0], []).append(n)
+    idle = [n for n in items if not used.get(n.address, usage.Use()).seen]
+    lines = [f"Shown and read since {start[:10]} (the last {args.days} days)"]
+    for name, group in sorted(groups.items()):
+        lines += ["", f"#{name}"]
+        group.sort(key=lambda n: (used.get(n.address, usage.Use()).last, n.address))
+        for n in group:
+            use = used.get(n.address)
+            said = (f"shown {use.shown} · read {use.read} · last {use.last[:10]}" if use else "not looked at")
+            title = n.title if len(n.title) <= 70 else n.title[:69].rstrip() + "…"
+            lines.append(f"  {title} {names.ref(n.address)} — {said}")
+    if idle:
+        lines += ["", f"{len(idle)} of {len(items)} not looked at since {start[:10]}: candidates to fold into one note "
+                  "(hive note '…' --replaces <item> …) or into the subject's summary (hive summary <subject>)."]
+    if plain():
+        return raw_out("\n".join(lines))
+    for line in lines:
+        style = "heading" if line.startswith("#") else "dim" if line.endswith("not looked at") else ""
+        console.print(escape(line), style=style or None, soft_wrap=True)
     return 0
 
 
@@ -1021,7 +1077,9 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
 def cmd_search(args: argparse.Namespace, root: Path) -> int:
     query = " ".join(args.query)
     if plain() and not args.json and not args.kind:
-        return raw_out(brief.search_text(root, query, args.limit))
+        text = brief.search_text(root, query, args.limit)
+        usage.shown_in(root, text, "search")
+        return raw_out(text)
     keep = (lambda node: notebook.kind(node) == args.kind) if args.kind else None
     results = search(root, query, args.limit, keep)
     if args.json:
@@ -1133,6 +1191,7 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
         _render_external(args.item)
         return 0
     node = must_load(root, args.item)
+    usage.record(root, usage.READ, [node.address], "read")
     if args.raw:
         return raw_out(node.content.strip())
     if plain() and not args.json:
@@ -1294,6 +1353,7 @@ def cmd_use(args: argparse.Namespace, root: Path) -> int:
         return 0
     target = must_load(root, args.item)
     created = deps.depend(root, dependent, target.address, args.trigger, args.evidence)
+    usage.record(root, usage.READ, [target.address], "use")
     names = _names(root)
     if created:
         ok(f"{_name(names, dependent)} now relies on {_name(names, target.address)}")
@@ -1519,6 +1579,7 @@ HANDLERS = {
     "project": cmd_project,
     "context": cmd_context,
     "summary": cmd_summary,
+    "usage": cmd_usage,
     "batch": cmd_batch,
 }
 

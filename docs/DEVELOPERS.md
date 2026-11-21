@@ -554,6 +554,9 @@ hook, and `hive impact`, `hive about`, `hive status`, `hive graph` to see where 
 - One hive can serve every repository of a team: put it in a git remote and pull and push it like
   any repository.
 - An agent working through a shell gets the same compact text from `hive` as from its tools.
+- A subject that grew can be folded back to what a reader needs: a note that replaces others
+  (`hive_note(replaces=...)`) takes them out of every list and brief, and what relied on them is
+  flagged to review against it. `hive usage` shows which items nobody has looked at lately.
 - Something that starts agents with a task in hand (a script, a CI job) can pass it:
   `hive context --goal "<the task>"` lists first what the hive knows about it, from any subject.
 - `hive status` exits with 1 when something needs review: a CI step or a pre-commit hook can use that.

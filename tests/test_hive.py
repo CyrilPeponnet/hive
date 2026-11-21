@@ -17,6 +17,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "GIT_AUTHOR_EMAIL": "t@example.com",
         "GIT_COMMITTER_NAME": "t",
         "GIT_COMMITTER_EMAIL": "t@example.com",
+        "HIVE_CACHE": str(tmp_path / "cache"),  # usage and other hives' copies stay in the test's folder
     }.items():
         monkeypatch.setenv(key, value)
     path = tmp_path / "hive"
@@ -1237,3 +1238,22 @@ def test_a_subject_says_where_things_stand(cli, root: Path, monkeypatch: pytest.
     assert code == 0 and "Summary of #gateway written" in out
     code, _, error = cli("summary", "nowhere", "x")
     assert code == 2 and "nothing is filed under 'nowhere'" in error
+
+
+def test_usage_is_kept_outside_the_hive_and_follows_an_item(cli, root: Path) -> None:
+    from hive import mcp_server, notebook, usage
+
+    a = notebook.note(root, "Check-in from 15:00.", ["trip"], name="checkin", evidence="hotel")
+    b = notebook.note(root, "Breakfast is included.", ["trip"], name="breakfast", evidence="hotel")
+    mcp_server.call(root, "hive_about", {"subject": "trip"})
+    mcp_server.call(root, "hive_read", {"item": "checkin"})
+    used = usage.tally(root)
+    assert (used[a.address].shown, used[a.address].read) == (1, 1) and used[b.address].read == 0
+    assert subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout == ""
+    # kept by short id: moving the item keeps what was recorded
+    notebook.move(root, "checkin", ["hotel"])
+    assert usage.tally(root)["hotel/checkin"].read == 1
+    c = notebook.note(root, "Late checkout costs extra.", ["trip"], name="checkout", evidence="hotel")
+    code, out, _ = cli("usage", "trip")
+    assert code == 0 and "not looked at" in out and "1 of 2 not looked at" in out
+    assert c.title in out and "--replaces" in out
