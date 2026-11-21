@@ -60,7 +60,7 @@ def graph_data(root: Path) -> dict[str, object]:
                 }
             )
     try:
-        shown = "~/" + root.resolve().relative_to(Path.home()).as_posix()
+        shown = "~/" + root.resolve().relative_to(Path.home().resolve()).as_posix()
     except ValueError:
         shown = str(root)
     refs = handles(nodes)
