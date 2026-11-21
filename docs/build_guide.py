@@ -73,13 +73,20 @@ FENCED = re.compile(r"```([a-z]*)\n(.*?)```", re.S)
 
 # ── the example ──────────────────────────────────────────────────────────────
 
+# Unsigned commits by a fixed author: the same example makes the same commits, so the
+# guide shows the same versions, whoever builds it and however their git is set up.
+GIT = {
+    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "commit.gpgsign", "GIT_CONFIG_VALUE_0": "false",
+    "GIT_AUTHOR_NAME": "you", "GIT_AUTHOR_EMAIL": "you@example.com",
+    "GIT_COMMITTER_NAME": "you", "GIT_COMMITTER_EMAIL": "you@example.com",
+}
 
 
 def build(guide: Guide) -> dict[str, dict]:
     """Run the guide's example with recording on; every step's record, by label."""
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir()
-    env = {**os.environ, "HIVE_CACHE": str(WORK / "cache"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl")}
+    env = {**os.environ, **GIT, "HIVE_CACHE": str(WORK / "cache"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl")}
     env.pop("HIVE_HOME", None)
     subprocess.run([str(ROOT / "examples" / guide.script), str(WORK / guide.dest)], env=env, check=True,
                    stdout=subprocess.DEVNULL, cwd=WORK)
@@ -96,6 +103,7 @@ def run_block(guide: Guide, label: str, block: str) -> dict:
     hive = WORK / guide.dest / guide.hive
     env = {
         **os.environ,
+        **GIT,
         "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_TRIGGER": "you",
         "HIVE_PLAIN": "0", "HIVE_WIDTH": "96",
         "HIVE_NOW": "2026-11-20T10:00:00",
@@ -198,8 +206,9 @@ def typed_text(records: dict[str, dict], spec: str) -> str:
     for token in spec.split():
         record = records[options(token)[0]]
         cwd = record.get("cwd", "")
-        # /tmp is /private/tmp on macOS: a folder the example made is under either
-        if cwd.startswith((str(WORK), str(WORK.resolve()))) and cwd != here:
+        # /tmp is /private/tmp on macOS, hence resolve(); the top folder is where every call starts
+        inside = Path(cwd).resolve() if cwd else WORK.resolve()
+        if inside != WORK.resolve() and inside.is_relative_to(WORK.resolve()) and cwd != here:
             commands.append(f"cd {cwd}")
             here = cwd
         tool, *pairs = record["args"]
