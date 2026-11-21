@@ -241,7 +241,9 @@ h2{font-size:13px;font-weight:650;margin:0 0 10px;color:var(--ink-2);letter-spac
 .seg button.on{background:var(--ink);color:var(--surface)}
 .btn:disabled{opacity:.4;cursor:default}
 .crumbs{display:flex;align-items:center;gap:4px;min-width:0;flex:1;overflow:hidden;white-space:nowrap}
+.crumbs>*{flex-shrink:0}
 .crumb{background:none;border:0;padding:2px 4px;border-radius:5px;cursor:pointer;color:var(--ink-2);max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.crumbs>.crumb.here{flex-shrink:1;min-width:0}
 .crumb:hover{background:var(--wash);color:var(--ink)}
 .crumb.here{color:var(--ink);font-weight:650;cursor:default}
 .crumbs .sep{color:var(--muted)}
@@ -360,7 +362,8 @@ body.full .brain{min-height:calc(100vh - 150px)}
 #detail pre{white-space:pre-wrap;word-break:break-word;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--hairline);
   font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
 #detail .rows{margin-top:8px}
-#detail .row{display:flex;gap:8px;align-items:baseline;padding:2px 0;cursor:pointer}
+#detail .row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:2px 0;cursor:pointer}
+#detail .row .badge{white-space:normal}
 #detail .row:hover{background:var(--wash)}
 #detail .rel{color:var(--muted);min-width:92px}
 #tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;
