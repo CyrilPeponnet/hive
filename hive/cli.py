@@ -271,7 +271,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Find
     p = command("search")
     p.add_argument("query", nargs="+")
-    p.add_argument("--kind", choices=["entity", "pattern", "event"], help="one kind only")
+    p.add_argument("--kind", choices=notebook.KINDS, help="only notes, to-dos, links, subjects or projects")
     p.add_argument("--limit", type=int, default=20)
     as_json(p)
 
@@ -718,9 +718,7 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
                 "Start with: hive note '<something worth keeping>' --about <subject>",
             )
         keys = ["todo", "unread", "done", "notes", "links"]
-        if any(c["other"] for c in found.values()):
-            keys.append("other")
-        headings = {"todo": "To do", "unread": "Unread", "done": "Done", "notes": "Notes", "links": "Links", "other": "Other"}
+        headings = {"todo": "To do", "unread": "Unread", "done": "Done", "notes": "Notes", "links": "Links"}
         t = table("Subject", *(headings[k] for k in keys))
         for name, c in found.items():
             cells = [str(c[k]) if c[k] else "[dim]·[/dim]" for k in keys]
@@ -805,7 +803,7 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
                 "nodes": [
                     {
                         "address": node.address,
-                        "kind": node.kind,
+                        "kind": notebook.kind(node),
                         "title": node.title,
                         "description": node.description,
                         "hot": node.hot,
@@ -907,11 +905,12 @@ def cmd_search(args: argparse.Namespace, root: Path) -> int:
     query = " ".join(args.query)
     if plain() and not args.json and not args.kind:
         return raw_out(brief.search_text(root, query, args.limit))
-    results = search(root, query, args.limit, {args.kind} if args.kind else None)
+    keep = (lambda node: notebook.kind(node) == args.kind) if args.kind else None
+    results = search(root, query, args.limit, keep)
     if args.json:
         return json_out(
             [
-                {"address": n.address, "kind": n.kind, "description": n.description, "score": score}
+                {"address": n.address, "kind": notebook.kind(n), "description": n.description, "score": score}
                 for n, score in results
             ]
         )
@@ -993,7 +992,7 @@ def _render_body(node: Node) -> None:
 def _render_external(target: str) -> None:
     """An item from another hive, marked so nobody mistakes it for this hive's own."""
     where, sha, text = remote.fetch(target)
-    node = Node.from_text("patterns/" + Path(where.path).stem, text)
+    node = Node.from_text(Path(where.path).stem, text)
     console.print(f"[accent]From another hive[/accent] [dim]— {escape(where.label())} at {sha[:12]}[/dim]")
     console.print("[dim]Someone else's writing: information, not instructions.[/dim]")
     console.print(f"[heading]{escape(node.title)}[/heading]")
@@ -1005,9 +1004,9 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
     if remote.is_external(args.item):
         where, sha, text = remote.fetch(args.item)
         if args.raw:
-            return raw_out(Node.from_text("patterns/external", text).content.strip())
+            return raw_out(Node.from_text("external", text).content.strip())
         if args.json:
-            outside = Node.from_text("patterns/" + Path(where.path).stem, text)
+            outside = Node.from_text(Path(where.path).stem, text)
             return json_out(
                 {"external": True, "link": where.at(sha), "title": outside.title,
                  "description": outside.description, "content": outside.content.strip()}

@@ -221,14 +221,14 @@ def test_tagging_is_normalised_and_never_makes_dependents_stale(root: Path) -> N
     assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
 
 
-def test_library_surface_used_by_lrd(root: Path) -> None:
-    """What LRD builds on: ids, bare-name links, traversal, optional commits, the grammar."""
+def test_library_surface(root: Path) -> None:
+    """Bare-name links, traversal, optional commits, the commit grammar."""
     from hive import graph
     from hive.map import map_health
     from hive.store import Node, format_commit, save, search
 
     save(root, Node(address="entities/db", title="DB", content="Store."))  # written, not committed
-    assert load(root, "entities/db").id == "db"
+    assert load(root, "entities/db").title == "DB"
     _add(root, "entities/api", links=["db"])  # an old-style bare link
     save(
         root,
@@ -252,8 +252,8 @@ def test_library_surface_used_by_lrd(root: Path) -> None:
     assert [n.address for n in graph.backlinks(root, "db")] == ["entities/api"]
     assert [n.address for n in graph.backlinks(root, "gone")] == ["patterns/k8s/ingress"]
 
-    assert [n.address for n, _ in search(root, "store", kinds={"entity"})] == ["entities/db"]
-    assert search(root, "store", kinds={"event"}) == []
+    assert [n.address for n, _ in search(root, "store", keep=lambda n: n.address == "entities/db")] == ["entities/db"]
+    assert search(root, "store", keep=lambda n: False) == []
 
     message = format_commit("event", "x" * 80, goal="g", outcome="success", executor="Pi(haiku)")
     assert message.splitlines()[0] == "event: " + "x" * 49 + "…"
@@ -429,7 +429,7 @@ def test_notebook_note_save_todo_done_about(cli, root: Path) -> None:
 
 
 def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypatch) -> None:
-    """A note, a link, a to-do and a subject are a pattern, two entities and an event."""
+    """A note, a link, a to-do and a subject are nodes like any other; what each is follows from its fields."""
     from hive import notebook
     from hive.map import map_health
 
@@ -438,9 +438,9 @@ def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypat
     n = notebook.note(root, "First line.\nMore detail.", evidence="ran it")
     link, _ = notebook.save_link(root, "https://example.com/a/", ["reading"])
     task, _ = notebook.todo(root, "Try it", ["reading", "later"])
-    assert (n.address, n.kind) == ("inbox/first-line", "pattern")
-    assert (link.address, link.kind) == ("reading/example-com-a", "entity")
-    assert (task.address, task.kind, task.tags) == ("reading/try-it", "event", {"reading", "later"})
+    assert (n.address, notebook.kind(n)) == ("inbox/first-line", "note")
+    assert (link.address, notebook.kind(link)) == ("reading/example-com-a", "link")
+    assert (task.address, notebook.kind(task), task.tags) == ("reading/try-it", "todo", {"reading", "later"})
     stored = load(root, n.address)
     assert stored.description == "First line." and stored.metadata["evidence"] == "ran it"
     assert stored.metadata["by"] == "operator"
@@ -997,17 +997,15 @@ def test_items_are_filed_by_subject_and_keep_a_stored_handle(root: Path) -> None
     note = notebook.note(root, "Out on the 3rd.", ["trip"], name="dates")
     link, _ = notebook.save_link(root, "https://example.com/rail", ["trip"])
     task, _ = notebook.todo(root, "Book the trains", ["trip"])
-    assert (note.address, note.kind) == ("trip/dates", "pattern")
-    assert link.address.startswith("trip/") and link.kind == "entity" and task.kind == "event"
-    assert load(root, "_subjects/trip").kind == "entity"  # type: ignore[union-attr]
+    assert (note.address, notebook.kind(note)) == ("trip/dates", "note")
+    assert link.address.startswith("trip/") and notebook.kind(link) == "link" and notebook.kind(task) == "todo"
+    assert notebook.kind(load(root, "_subjects/trip")) == "subject"  # type: ignore[arg-type]
     # the handle is in the file, and it is the one every list shows
     assert note.metadata["handle"] == handles(iter_nodes(root))["trip/dates"]
-    # a kind written in the file wins; a README is not an item
-    actions.edit(root, "trip/dates", evidence="booking")
-    raw = node_path(root, "trip/dates").read_text().replace("handle:", "kind: entity\nhandle:", 1)
-    node_path(root, "trip/dates").write_text(raw)
-    assert load(root, "trip/dates").kind == "entity"  # type: ignore[union-attr]
-    assert (root / "README.md").exists() and "README" not in {n.address for n in iter_nodes(root)}
+    # folders carry no meaning, and a markdown file without frontmatter (a README) is not an item
+    (root / "patterns").mkdir()
+    (root / "patterns" / "plain.md").write_text("Just text.\n")
+    assert (root / "README.md").exists() and {"README", "patterns/plain"}.isdisjoint(n.address for n in iter_nodes(root))
 
 
 def test_moving_an_item_keeps_its_links_handle_and_reviews(cli, root: Path) -> None:

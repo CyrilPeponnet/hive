@@ -66,7 +66,7 @@ class Dependency:
 
 
 def _body(text: str) -> str:
-    return Node.from_text("entities/x", text).content.strip()
+    return Node.from_text("x", text).content.strip()
 
 
 def _diff(target: str, old: str, new: str, was: str, now: str) -> str:

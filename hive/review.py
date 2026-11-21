@@ -41,7 +41,7 @@ def is_claim(node: Node) -> bool:
     """Something that states a fact or a conclusion — not a to-do, a link, a subject or a project."""
     if is_project(node.address):
         return False
-    return notebook.section(node) in ("notes", "other")
+    return notebook.section(node) == "notes"
 
 
 @dataclass

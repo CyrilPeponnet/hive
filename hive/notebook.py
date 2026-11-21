@@ -12,20 +12,20 @@ is what makes it a map, and it answers "has this been picked up?" without a
 separate flag: an item is picked up when something sits under it, or when it
 was marked done with a result ("read it; nothing new").
 
-Nothing here is a new kind of file. Every item is an ordinary node, filed in
-its first subject's folder (`trip/dates.md`) with its short id stored in it, so
-LRD and every other reader of the format sees it as it sees any node. Its kind
-follows from what it is, with nothing to choose:
+Every item is an ordinary node, filed in its first subject's folder
+(`trip/dates.md`) with its short id stored in it. What it is (its `kind`)
+follows from its fields, with nothing to choose:
 
-- a **note** is a pattern (something learned),
-- a **link** is an entity (a thing out there) carrying `url`,
-- a **to-do** is an event (something to happen) carrying `status: open`, which
-  becomes `done` with a result when it has happened,
-- a **subject** is an entity carrying `subject: true`, kept in `_subjects/`,
+- a **note** is text: a finding, a decision, a dead end, a plan;
+- a **link** carries `url`;
+- a **to-do** carries `status: open`, which becomes `done` with a result when
+  it has happened;
+- a **subject** carries `subject: true` and is kept in `_subjects/`; a
+  **project** (a directory tied to the hive) is kept in `_projects/`;
 - "sits under" is a `part-of` link from the child to its parent.
 
 The subject is also a tag, and the folder the item is filed in, so browsing the
-hive's folders, or LRD's map of it, groups a subject's items together.
+hive's folders groups a subject's items together.
 """
 
 import re
@@ -58,6 +58,7 @@ from hive.store import (
 INBOX = "inbox"
 OPEN, DONE = "open", "done"
 PARENT = "part-of"
+KINDS = ("note", "todo", "link", "subject", "project")
 
 
 # ── small helpers ────────────────────────────────────────────────────────────
@@ -137,8 +138,19 @@ def by_agent(node: Node) -> bool:
     return str(node.metadata.get("by", "")).startswith("agent")
 
 
+def kind(node: Node) -> str:
+    """What an item is: a note, a to-do (open or done), a link, a subject or a project."""
+    if is_subject(node):
+        return "subject"
+    if project.is_project(node.address):
+        return "project"
+    if is_link(node):
+        return "link"
+    return "todo" if is_todo(node) else "note"
+
+
 def section(node: Node) -> str:
-    """Where a node shows on a subject page: todo, done, links, notes, subject or other."""
+    """Where a node shows on a subject page: todo, done, links, notes or subject."""
     if is_subject(node):
         return "subject"
     if is_link(node):
@@ -148,8 +160,7 @@ def section(node: Node) -> str:
         return "todo"
     if status == DONE:
         return "done"
-    # Things and knowledge are notes; an event with no status (a record of a run) is not
-    return "other" if node.kind == "event" else "notes"
+    return "notes"
 
 
 def parents_of(node: Node) -> list[str]:
@@ -559,9 +570,7 @@ def subjects(root: Path) -> dict[str, dict[str, int]]:
     for node in nodes:
         where = section(node)
         for tag in node.tags:
-            counts = found.setdefault(
-                tag, {"todo": 0, "done": 0, "notes": 0, "links": 0, "unread": 0, "other": 0}
-            )
+            counts = found.setdefault(tag, {"todo": 0, "done": 0, "notes": 0, "links": 0, "unread": 0})
             if where == "subject":
                 continue
             counts[where] += 1
@@ -594,7 +603,7 @@ def about(root: Path, subject: str) -> Page:
     """Everything filed under a subject, as someone starting work wants it.
 
     Top-level items are grouped as `todo` (oldest first), `links` (unread
-    first), `notes` (newest first), `done` (most recent first) and `other`.
+    first), `notes` (newest first) and `done` (most recent first).
     An item that sits under another one is in `under`, keyed by its parent's
     address, and is not listed again at the top — except open to-dos and
     links, which always are (`listed_at_top`).
@@ -603,7 +612,7 @@ def about(root: Path, subject: str) -> Page:
     nodes = iter_nodes(root)
     mine = [n for n in nodes if subject in n.tags and not is_subject(n)]
     inside = {n.address for n in mine}
-    page = Page(subject, {key: [] for key in ("todo", "links", "notes", "done", "other")})
+    page = Page(subject, {key: [] for key in ("todo", "links", "notes", "done")})
     for node in mine:
         nested = [parent for parent in parents_of(node) if parent in inside]
         for parent in nested:

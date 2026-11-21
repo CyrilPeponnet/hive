@@ -59,9 +59,7 @@ Underneath, the hive is a git repository of markdown files, one folder per subje
 
 Each file says what it is in its frontmatter, including its short id (`handle`), which never
 changes, so moving an item to another subject moves its file and everything that links to it
-follows. The same files are what [LRD](https://github.com/CyrilPeponnet/lrd-spec) uses as its
-agents' memory: it imports the storage from here (`hive.store`, `hive.map`, `hive.graph`), so an
-LRD instance reads a notebook as it reads any memory.
+follows.
 
 For knowledge that several projects depend on, there is a second, optional layer: record
 that a project relies on a node, and be told when that node changes (see *Dependencies*).
@@ -131,7 +129,7 @@ address, its name, or a few words of it.
 
 | Find | |
 |---|---|
-| `hive search <words>` | Items containing the words |
+| `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
 | `hive read <item>` | One item in full; also a URL into another hive |
 | `hive map [--about S] [--links]` | Every item as a tree by address, plus what needs tidying |
 | `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
@@ -166,12 +164,9 @@ Output is coloured in a terminal and plain when piped. `--json` (on `about`, `to
 An item's address is its path without the extension (`trip/dates`); a bare name works
 wherever it is unique, and so does its short id.
 
-Every item also has a kind, which only matters to programs that read the hive by kind, such as
-LRD: an *entity* (a thing), a *pattern* (something learned) or an *event* (something that
-happens). You never choose it: a link is an entity, a to-do an event, any other note a pattern.
-A file can say otherwise (`kind: entity`), and a hive laid out in kind folders (`entities/…`,
-`patterns/…`, `events/…`, as LRD's older memories are) is read the same way: the folder gives
-the kind.
+What an item is follows from what it holds, and you never choose it: a link has a URL, a to-do
+a status, anything else is a note. Folders carry nothing more than the subject: any markdown
+file with frontmatter is an item, wherever it sits.
 
 You can also edit the files directly in any editor. Uncommitted edits are seen by
 `hive status` and committed by the next write.

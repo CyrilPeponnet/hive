@@ -17,8 +17,8 @@ from hive import review as reviewing
 from hive.store import Node, clean_tag, handles, iter_nodes, must_load, search
 
 LINE = 160  # characters of an item's text shown in a list
-CAPS = {"todo": 50, "links": 25, "notes": 25, "done": 15, "other": 10}
-TITLES = {"todo": "To do", "links": "Links", "notes": "Notes", "done": "Done", "other": "Also here"}
+CAPS = {"todo": 50, "links": 25, "notes": 25, "done": 15}
+TITLES = {"todo": "To do", "links": "Links", "notes": "Notes", "done": "Done"}
 LEGEND = "[id] works wherever an item is asked for · indented = sits under the line above · (agent) = written by an agent"
 
 

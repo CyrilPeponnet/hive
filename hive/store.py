@@ -1,20 +1,16 @@
 """Nodes: markdown files with YAML frontmatter in a git repository.
 
-Adapted from LRD's `capabilities/memory.py`: a node has a title, a one-line
-description, a `hot` flag, typed links, and a kind — entity (a thing), pattern
-(something learned) or event (something that happens).
+A node has a title, a one-line description, a `hot` flag, tags and typed links.
+What it is to a reader (a note, a link, a to-do, a subject) is the notebook's
+business (`hive.notebook.kind`), worked out from its fields.
 
 - A node's **address** is its path in the repository without the extension:
-  `trip/dates`, or `entities/k8s/ingress` in a hive laid out by kind. Folders
-  carry no meaning here: every markdown file with frontmatter is a node,
-  wherever it sits, so a hive can be arranged by subject (as the notebook
-  does) or by kind (as LRD does), or both.
-- Its **kind** is written in the file (`kind:`), else given by a kind folder
-  (`entities/`, `patterns/`, `events/`), else follows from what it is: a link
-  or a subject is an entity, a to-do an event, anything else a pattern.
+  `trip/dates`. Folders carry no meaning here: every markdown file with
+  frontmatter is a node, wherever it sits. The notebook files an item in its
+  subject's folder; a person may arrange files however they like.
 - Its **handle**, the short id people and agents use (`[1dc6]`), is stored in
   the file when Hive creates it, so it stays the same when the file moves.
-  A node with none (one written by LRD, say) gets one derived from its address.
+  A node with none (one written by hand, say) gets one derived from its address.
 - A link may carry `seen`: the commit at which the linking node was last
   reviewed against its target. That pin is what `hive.deps` checks.
 """
@@ -41,8 +37,6 @@ from hive import git
 from hive.frontmatter import load_node, parse_node, save_node
 from hive.keywords import extract_keywords
 
-KINDS = {"entities": "entity", "patterns": "pattern", "events": "event"}
-KIND_NAMES = frozenset(KINDS.values())
 DEPENDS_ON = "depends-on"
 
 # Folders Hive keeps for itself. A subject can never be called this: subjects
@@ -96,7 +90,7 @@ def init_hive(root: Path) -> None:
 
 
 def valid_address(address: str) -> bool:
-    """True for a lowercase relative path: `trip/dates`, `entities/k8s/ingress`."""
+    """True for a lowercase relative path: `trip/dates`, `house/heating/survey`."""
     return bool(_ADDRESS.match(address))
 
 
@@ -192,27 +186,6 @@ class Node:
             first_line = stripped.splitlines()[0] if stripped else ""
             self.description = (first_line or self.title)[:120]
             self.described = False
-
-    @property
-    def kind(self) -> str:
-        """entity, pattern or event: as the file says, else its kind folder, else what it is."""
-        written = str(self.metadata.get("kind") or "")
-        if written in KIND_NAMES:
-            return written
-        folder = KINDS.get(self.address.split("/")[0])
-        if folder:
-            return folder
-        if self.metadata.get("url") or self.metadata.get("subject") or self.address.startswith(PROJECTS + "/"):  # things
-            return "entity"
-        if self.metadata.get("status") in ("open", "done"):
-            return "event"
-        return "pattern"
-
-    @property
-    def id(self) -> str:
-        """The address without a kind folder: 'k8s/ingress' for 'entities/k8s/ingress'."""
-        first, _, rest = self.address.partition("/")
-        return rest if first in KINDS and rest else self.address
 
     @classmethod
     def from_text(cls, address: str, text: str) -> "Node":
@@ -354,8 +327,7 @@ def iter_nodes(root: Path) -> list[Node]:
 
     A node is a markdown file with frontmatter. Hidden folders (`.git`) and
     the folder of kept files are not looked in; a markdown file with no
-    frontmatter (a README) is not a node, except in a kind folder, where every
-    file always was.
+    frontmatter (a README) is not a node.
     """
     paths: list[Path] = []
     for here, dirs, names in os.walk(root):
@@ -365,8 +337,7 @@ def iter_nodes(root: Path) -> list[Node]:
     for path in sorted(paths):
         try:
             metadata, _ = _parsed(path)
-            relative = path.relative_to(root)
-            if not metadata and relative.parts[0] not in KINDS:
+            if not metadata:
                 continue
             nodes.append(Node.from_file(root, path))
         except Exception:  # noqa: BLE001 - one unreadable file must not hide the rest
@@ -602,7 +573,7 @@ def save(root: Path, node: Node, message: str | None = None) -> str:
 
 
 def search(
-    root: Path, query: str, limit: int = 20, kinds: set[str] | None = None
+    root: Path, query: str, limit: int = 20, keep: Callable[[Node], bool] | None = None
 ) -> list[tuple[Node, float]]:
     """Nodes ranked by the share of the query's terms they contain.
 
@@ -610,14 +581,14 @@ def search(
         root: The hive.
         query: Free text.
         limit: Maximum results.
-        kinds: Restrict to these kinds ('entity', 'pattern', 'event'); None for all.
+        keep: Only the nodes it says yes to (default: all).
     """
     terms = extract_keywords(query)
     if not terms:
         return []
     results: list[tuple[Node, float]] = []
     for node in iter_nodes(root):
-        if kinds is not None and node.kind not in kinds:
+        if keep is not None and not keep(node):
             continue
         text = f"{node.address} {node.title} {node.description} {node.content}"
         have = {k.lower() for k in node.keywords} | extract_keywords(text, max_keywords=100_000)

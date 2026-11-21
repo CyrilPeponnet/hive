@@ -30,8 +30,7 @@ from pathlib import Path
 
 from hive import files, notebook, remote
 from hive import review as reviewing
-from hive.project import is_project
-from hive.store import DEPENDS_ON, Node, clean_tag, handles, iter_nodes, link_resolver
+from hive.store import DEPENDS_ON, clean_tag, handles, iter_nodes, link_resolver
 
 
 def graph_data(root: Path) -> dict[str, object]:
@@ -66,13 +65,6 @@ def graph_data(root: Path) -> dict[str, object]:
         shown = str(root)
     refs = handles(nodes)
 
-    def shape(node: Node) -> str:
-        """What a person calls it, which decides how it is drawn."""
-        if is_project(node.address):
-            return "project"
-        return {"subject": "subject", "links": "link", "todo": "task", "done": "task",
-                "other": "event"}.get(notebook.section(node), "note")
-
     # Items in another hive that something here relies on: drawn, and listed when they change
     home = Path.home().as_posix()
     outside = [
@@ -87,7 +79,7 @@ def graph_data(root: Path) -> dict[str, object]:
             "hot": False,
             "tags": [],
             "content": "",
-            "section": "other",
+            "section": "",
             "url": target.replace(home, "~"),
             "when": "",
             "status": "",
@@ -105,7 +97,7 @@ def graph_data(root: Path) -> dict[str, object]:
                 "title": node.title,
                 "description": node.description,
                 "ref": "[" + refs[node.address] + "]",
-                "kind": shape(node),
+                "kind": notebook.kind(node),  # which decides how it is drawn
                 "external": False,
                 "hot": node.hot,
                 "tags": sorted(node.tags),
@@ -516,8 +508,8 @@ tiles.append(
 // ── the notebook ─────────────────────────────────────────────────────────────
 // Everything has a parent: a child points at it with a part-of link. An item is
 // picked up when something sits under it or it was marked done.
-const SECTIONS = [['todo', 'To do'], ['links', 'Links'], ['notes', 'Notes'], ['done', 'Done'], ['other', 'Also filed here']];
-const MARK = {todo: ['○', 'open'], done: ['✓', 'ok'], links: ['↗', ''], notes: ['·', ''], other: ['·', ''], subject: ['#', '']};
+const SECTIONS = [['todo', 'To do'], ['links', 'Links'], ['notes', 'Notes'], ['done', 'Done']];
+const MARK = {todo: ['○', 'open'], done: ['✓', 'ok'], links: ['↗', ''], notes: ['·', ''], subject: ['#', '']};
 const kidsOf = new Map(), parentsOf = new Map();
 DATA.edges.filter(e => e.rel === 'part-of' && byId.has(e.s) && byId.has(e.t)).forEach(e => {
   if (!kidsOf.has(e.t)) kidsOf.set(e.t, []); kidsOf.get(e.t).push(byId.get(e.s));
@@ -529,7 +521,7 @@ const unread = n => n.section === 'links' && n.status !== 'done' && !(kidsOf.get
 const fileLink = (f, cls) => el('div', {class: cls}, '📎 ',
   el('a', {href: f.href, target: '_blank', text: f.name, on: {click: ev => ev.stopPropagation()}}), ' · ' + f.size);
 function itemRow(n, withSubjects, inside, seen) {
-  const [mark, cls] = MARK[n.section];
+  const [mark, cls] = MARK[n.section] || ['·', ''];
   const head = el('div', {text: ['todo', 'done', 'links'].includes(n.section) ? n.title : n.description});
   if (unread(n)) head.append(' ', badge('other', '!', 'Unread'));
   if (n.stale) head.append(' ', badge('stale', '!', 'Needs review'));
@@ -593,13 +585,13 @@ function renderNotebook() {
   if (open.length) host.append(block('To do', open, true, null));
   if (toRead.length) host.append(block('To read', toRead, true, null));
   const table = el('table', {}), body = el('tbody', {});
-  table.append(el('thead', {}, el('tr', {}, ...['Subject', 'To do', 'Unread', 'Done', 'Notes', 'Links', 'Other'].map((t, i) => el('th', {text: t, class: i ? 'n' : ''})))), body);
+  table.append(el('thead', {}, el('tr', {}, ...['Subject', 'To do', 'Unread', 'Done', 'Notes', 'Links'].map((t, i) => el('th', {text: t, class: i ? 'n' : ''})))), body);
   for (const name of subjectNames) {
     const mine = DATA.nodes.filter(n => n.tags.includes(name));
     const cell = c => el('td', {class: 'n', text: c ? String(c) : '·'});
     const count = k => cell(mine.filter(n => n.section === k).length);
     body.append(el('tr', {on: {click: () => setScope(name)}}, el('td', {}, el('span', {class: 'tag', text: '#' + name})),
-      count('todo'), cell(mine.filter(unread).length), count('done'), count('notes'), count('links'), count('other')));
+      count('todo'), cell(mine.filter(unread).length), count('done'), count('notes'), count('links')));
   }
   host.append(el('div', {class: 'card block'}, el('h3', {text: 'Subjects'}), table));
 }
@@ -713,7 +705,7 @@ function reviewNote(e, lead) {
 // what it links to, to the right. Click a card to go there: the cards travel to
 // their new places, so you can see where you went. Everything has a parent, so up
 // always leads to a subject, and from a subject to the whole hive.
-const KIND_LABEL = {subject: 'Subject', link: 'Link', note: 'Note', task: 'To do', project: 'Project', event: 'Record', home: 'Hive'};
+const KIND_LABEL = {subject: 'Subject', link: 'Link', note: 'Note', todo: 'To do', project: 'Project', home: 'Hive'};
 const home = {id: '', title: 'Your hive', description: '', section: 'home', kind: 'home', tags: [], ref: '', content: '', when: '', files: []};
 const subjectNodes = DATA.nodes.filter(n => n.section === 'subject').sort((a, b) => a.title.localeCompare(b.title));
 const loose = DATA.nodes.filter(n => !n.external && n.section !== 'subject' && !(parentsOf.get(n.id) || []).length);
@@ -1076,9 +1068,8 @@ const SHAPES = {
   subject: circle,
   link: circle,
   note: r => `M0 ${-r * 1.25}L${r * 1.25} 0L0 ${r * 1.25}L${-r * 1.25} 0z`,
-  task: triangle,
+  todo: triangle,
   project: r => `M${-r} ${-r + 3}a3 3 0 0 1 3 -3h${2 * r - 6}a3 3 0 0 1 3 3v${2 * r - 6}a3 3 0 0 1 -3 3h${-(2 * r - 6)}a3 3 0 0 1 -3 -3z`,
-  event: triangle,
 };
 const hv = {built: false, items: new Map(), blocks: [], wires: [], q: '', hover: null};
 const cam = {x: 0, y: 0, k: 1};
