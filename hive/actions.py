@@ -6,6 +6,7 @@ human typing a command get the same behaviour and the same words.
 """
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from hive import deps, files, project, remote
 from hive.map import hot_nodes
@@ -24,6 +25,9 @@ from hive.store import (
     save,
     valid_address,
 )
+
+if TYPE_CHECKING:
+    from hive import brief
 
 
 def _address(root: Path, ref: str) -> str:
@@ -292,37 +296,123 @@ def impact(root: Path, ref: str) -> str:
     return "\n".join([address, *(f"{'  ' * depth}← {dependent}" for dependent, depth in found)])
 
 
-def context(root: Path, for_node: str | None = None, tags: list[str] | None = None) -> str:
+CONTEXT_BUDGET = 4000  # characters, about a thousand tokens: every session pays for it
+GOAL_ITEMS = 8  # items listed as about the goal, at most
+
+
+def context(
+    root: Path,
+    for_node: str | None = None,
+    tags: list[str] | None = None,
+    goal: str = "",
+    budget: int = CONTEXT_BUDGET,
+) -> str:
     """What to put in front of an agent at the start of a session.
 
-    Short on purpose: the rules, the subjects, what is open in the subject
-    this directory belongs to, and anything out of date. The agent asks for
-    the rest.
-    """
-    from hive import notebook
+    Short on purpose, and capped at `budget` characters (0: no cap): every
+    session pays for it, and a small relevant brief serves an agent better
+    than a long one (LRD measured its agents scoring higher with half the
+    memory). The parts come most important first:
 
-    lines = [
+    1. the rules;
+    2. what is out of date in this project;
+    3. what is marked hot, in full;
+    4. given a goal, the items most about it, whatever their subject;
+    5. this project's subject (or the subjects asked for), as `hive about` lists it;
+    6. the list of subjects.
+
+    A part that does not fit is cut between lines, and every part after it
+    is named with the command that shows it: the agent knows what it was
+    not shown and how to ask for it.
+    """
+    from hive import brief, notebook
+
+    names = brief.Brief(root)
+    head = [
         "# Hive — the notebook you share with the user and other agent sessions",
         "Before starting on a subject, look at `hive about <subject>`: do not redo what is done "
         "or re-read what is read. While working: `hive note` findings, `hive todo` what is left, "
         "`hive save` links — each with `--under <the item it came from>`. When you finish: "
         "`hive done <words> --result '<what came of it>'`.",
-        "",
-        notebook.about_text(root),
     ]
-    wanted = _tag_set(tags) or ({notebook.default_subject()} if for_node else set())
-    for subject in sorted(wanted):
-        if notebook.about(root, subject):
-            lines += ["", notebook.about_text(root, subject)]
-    names = __import__("hive.brief", fromlist=["Brief"]).Brief(root)
-    for node in hot_nodes(iter_nodes(root)):
-        lines += ["", f"## Always relevant: {node.title} {names.ref(node.address)}", node.content.strip()]
+    parts: list[tuple[list[str], str]] = []  # (lines, the command that shows them)
     for_node = resolve(root, for_node) if for_node else None
     if for_node:
         text, ok = status(root, for_node)
         if not ok:
-            lines += ["", "## Out of date in this project", text]
-    return "\n".join(lines)
+            parts.append((["## Out of date in this project", *text.splitlines()], "hive status"))
+    for node in hot_nodes(names.nodes):
+        ref = names.ref(node.address)
+        lines = [f"## Always relevant: {node.title} {ref}", *node.content.strip().splitlines()]
+        parts.append((lines, f"hive read {ref.strip('[]')}"))
+    wanted = sorted(_tag_set(tags) or ({notebook.default_subject()} if for_node else set()))
+    pages = [subject for subject in wanted if notebook.about(root, subject)]
+    if goal.strip():
+        lines = _about_goal(root, names, goal, set(pages))
+        if lines:
+            parts.append((["## About the goal", *lines], f"hive search {' '.join(goal.split()[:8])}"))
+    for subject in pages:
+        parts.append((brief.about_text(root, subject).splitlines(), f"hive about {subject}"))
+    parts.append((brief.about_text(root).splitlines(), "hive about"))
+    return _fit(head, parts, budget)
+
+
+def _about_goal(root: Path, names: "brief.Brief", goal: str, shown: set[str]) -> list[str]:
+    """The items most about the goal, one line each; none from a subject whose page is shown.
+
+    Ranked by how many of the goal's terms they share (plurals folded, figures
+    kept: `hive.keywords.terms`), then newest first. One term in common is not
+    being about it, unless the goal has only one.
+    """
+    from hive import notebook
+    from hive.keywords import terms
+
+    asked = terms(goal)
+    if not asked:
+        return []
+    ranked: list[tuple[int, Node]] = []
+    for node in names.nodes:
+        if notebook.kind(node) not in ("note", "todo", "link") or node.tags & shown:
+            continue
+        shared = len(asked & terms(f"{node.title}\n{node.description}\n{node.content}"))
+        if shared >= min(2, len(asked)):
+            ranked.append((shared, node))
+    ranked.sort(key=lambda r: str(r[1].metadata.get("created", "")), reverse=True)  # newest first,
+    ranked.sort(key=lambda r: r[0], reverse=True)  # among those sharing as many terms
+    return [names.line(node, subjects=True) for _, node in ranked[:GOAL_ITEMS]]
+
+
+_ROOM = 160  # kept for the closing line that names what was left out
+
+
+def _fit(head: list[str], parts: list[tuple[list[str], str]], budget: int) -> str:
+    """`head`, then each part while it fits in `budget` characters; past that, only what was left out."""
+    out = list(head)
+    left_out: list[str] = []
+
+    def size(lines: list[str]) -> int:
+        return len("\n".join(lines))
+
+    for lines, rest in parts:
+        if not budget or (not left_out and size([*out, "", *lines]) + _ROOM <= budget):
+            out += ["", *lines]
+            continue
+        if not left_out:
+            kept = ["", lines[0]]
+            for line in lines[1:]:
+                if size([*out, *kept, line]) + _ROOM > budget:
+                    break
+                kept.append(line)
+            if len(kept) > 2:  # a heading and something under it
+                more = len(lines) - len(kept) + 1
+                out += [*kept, f"  … {more} more line{'s' if more > 1 else ''}: {rest}"]
+                left_out.append("")  # cut from here on
+                continue
+        left_out.append(f"{lines[0].strip('#: ')} ({rest})")
+    named = [name for name in left_out if name]
+    if named:
+        out += ["", "Left out to keep this short: " + "; ".join(named) + "."]
+    return "\n".join(out)
 
 
 def project_init(root: Path, directory: Path, name: str = "", description: str = "") -> str:

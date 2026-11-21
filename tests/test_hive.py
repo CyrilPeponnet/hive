@@ -1078,3 +1078,35 @@ def test_a_note_or_to_do_said_again_is_refused_naming_the_first(cli, root: Path)
     _, created = notebook.todo(root, "Show requests left on the dashboard's API page", ["web"], new=True)
     assert created
 
+
+def test_context_puts_what_matters_first_and_stays_within_its_budget(root: Path, tmp_path: Path) -> None:
+    from hive import notebook
+
+    _seed(root)  # _projects/gateway relies on a changed item: out of date
+    notebook.note(root, "Use the staging cluster for load tests.\nNever production.", ["ops"], hot=True)
+    for i in range(40):
+        notebook.todo(root, f"Migrate service number {i} to the new gateway configuration", ["gateway"], new=True)
+    notebook.note(root, "Redis is shared by every pod; it holds sessions.", ["infra"], evidence="helm values")
+    notebook.note(root, "Grafana dashboards live in the ops repository.", ["infra"], evidence="repo")
+
+    full = actions.context(root, "_projects/gateway", ["gateway"], budget=0)
+    assert "Left out" not in full and full.count("Migrate service number") == 40
+    order = ["# Hive", "## Out of date in this project", "## Always relevant: Use the staging", "# gateway", "Subjects:"]
+    assert [full.index(part) for part in order] == sorted(full.index(part) for part in order)
+
+    short = actions.context(root, "_projects/gateway", ["gateway"], budget=1500)
+    assert len(short) <= 1500
+    assert "## Out of date in this project" in short and "Never production." in short
+    assert "more lines: hive about gateway" in short and "Left out to keep this short: Subjects (hive about)." in short
+
+    # given a goal, what is about it comes before the subject's page, whatever its subject
+    aimed = actions.context(root, "_projects/gateway", ["gateway"], goal="Move the sessions out of the shared Redis pod")
+    about = aimed[aimed.index("## About the goal"):]
+    assert "Redis is shared by every pod" in about and "#infra" in about and "Grafana" not in about
+    assert aimed.index("## About the goal") < aimed.index("# gateway")
+    # nothing from the page shown below is listed twice
+    assert "Migrate service" not in actions.context(
+        root, "_projects/gateway", ["gateway"], goal="migrate the gateway configuration"
+    ).split("# gateway")[0]
+    # the default is a cap, and a small one
+    assert len(actions.context(root, "_projects/gateway", ["gateway"])) <= actions.CONTEXT_BUDGET

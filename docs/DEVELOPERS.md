@@ -51,7 +51,8 @@ Next: hive use <address> for each piece of knowledge this project relies on
 ```
 
 Then give every session a head start. A session-start hook that runs `hive context` puts, in front
-of the agent, what is open, what is decided, and what is out of date for the repository it is in.
+of the agent, what is out of date for the repository it is in, what is open and what is decided,
+in under 4,000 characters: whatever does not fit is named with the command that shows it.
 In Claude Code, add this to `.claude/settings.json` in each repository:
 
 ```json
@@ -402,14 +403,14 @@ cd ~/acme/web && hive context
 # Hive — the notebook you share with the user and other agent sessions
 Before starting on a subject, look at `hive about <subject>`: do not redo what is done or re-read what is read. While working: `hive note` findings, `hive todo` what is left, `hive save` links — each with `--under <the item it came from>`. When you finish: `hive done <words> --result '<what came of it>'`.
 
+## Out of date in this project
+web [64e4] relies on Rate limits for the public API [9914]: changed since reviewed 2026-10-13 by agent
+1 needs review: something it relies on changed since it was reviewed. Review it, bring it in line, then hive_confirm with evidence of what you checked.
+
 Subjects:
 - infra: 1 note
 - rate-limiting: 5 notes, 4 done
 Also: 1 needs review (hive_status lists them).
-
-## Out of date in this project
-web [64e4] relies on Rate limits for the public API [9914]: changed since reviewed 2026-10-13 by agent
-1 needs review: something it relies on changed since it was reviewed. Review it, bring it in line, then hive_confirm with evidence of what you checked.
 ```
 
 **It does not need to be told.** It looks at the difference, updates the dashboard's copy, and
@@ -539,4 +540,6 @@ hook, and `hive impact`, `hive about`, `hive status`, `hive graph` to see where 
 - One hive can serve every repository of a team: put it in a git remote and pull and push it like
   any repository.
 - An agent working through a shell gets the same compact text from `hive` as from its tools.
+- Something that starts agents with a task in hand (a script, a CI job) can pass it:
+  `hive context --goal "<the task>"` lists first what the hive knows about it, from any subject.
 - `hive status` exits with 1 when something needs review: a CI step or a pre-commit hook can use that.

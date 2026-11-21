@@ -361,7 +361,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = psub.add_parser("init", help="give this directory an item in the hive and a pointer to it")
     p.add_argument("name", nargs="?", default="", help="default: the directory's name")
     p.add_argument("--description", default="")
-    about(command("context"), "only this subject")
+    p = command("context")
+    about(p, "this subject's page (default: this project's)")
+    p.add_argument("--goal", default="", help="what the session is for: items about it are listed first")
+    p.add_argument(
+        "--budget", type=int, default=actions.CONTEXT_BUDGET, metavar="CHARS",
+        help=f"at most this many characters; what does not fit is named, not shown (default {actions.CONTEXT_BUDGET}; 0: no cap)",
+    )
     p = command("mcp")
     p.add_argument("--call", metavar="TOOL", help="run one tool as an agent would and print its answer")
     p.add_argument("params", nargs="*", metavar="NAME=VALUE", help="the tool's arguments")
@@ -1360,7 +1366,9 @@ def cmd_project(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_context(args: argparse.Namespace, root: Path) -> int:
-    return raw_out(actions.context(root, project.current_node(), tags=args.about))
+    return raw_out(
+        actions.context(root, project.current_node(), tags=args.about, goal=args.goal, budget=args.budget)
+    )
 
 
 def cmd_completion(args: argparse.Namespace, _: Path) -> int:

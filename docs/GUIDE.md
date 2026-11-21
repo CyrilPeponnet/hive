@@ -291,21 +291,22 @@ You open Claude Code and type:
 > *Look at getting-around in my hive. Read the links and answer the rail pass question for our route.*
 
 At the start of a session the assistant can be given a short brief (`hive context` prints it):
-the rules, the subjects, and anything pinned with `--hot`.
+the rules, anything pinned with `--hot`, and the subjects. It is kept short on purpose, under
+4,000 characters; what does not fit is named with the command that shows it.
 
-<!-- out: context:from=Subjects: -->
+<!-- out: context:from=## -->
 ```
+## Always relevant: Dates and flights [2ea8]
+- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
+- Home: Saturday 17 April 2027 from Haneda at 11:20.
+- Booked with Sky Airways, reference KX7Q2P.
+
 Subjects:
 - food: 1 note
 - getting-around: 1 to do, 3 unread
 - kyoto: 1 unread, 2 notes
 - tokyo: 1 note
 - trip: 1 to do, 4 notes
-
-## Always relevant: Dates and flights [2ea8]
-- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
-- Home: Saturday 17 April 2027 from Haneda at 11:20.
-- Booked with Sky Airways, reference KX7Q2P.
 ```
 
 Here is what the assistant then did, call by call. **It starts by looking:**

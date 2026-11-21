@@ -159,7 +159,7 @@ address, its name, or a few words of it.
 |---|---|
 | `hive init` | Create the hive (`~/.hive`, or `$HIVE_HOME`, or `--hive PATH`) |
 | `hive project init [name]` | Tie this directory to an item, so `use` and `status` know which project they are for |
-| `hive context` | The text an agent is given at the start of a session |
+| `hive context [--goal …] [--budget CHARS]` | The text an agent is given at the start of a session, most important first, under 4,000 characters |
 | `hive mcp` | The MCP server agents connect to |
 | `hive completion [bash\|zsh\|fish]` | Shell completion, including addresses and subjects |
 
@@ -263,7 +263,12 @@ rules: look before starting, put everything under a parent, close with a result.
 project" is the directory the server is started in, as for the CLI.
 
 To put the map in front of an agent at the start of every session, run `hive context` from
-a session-start hook, or paste its output into the project's instructions.
+a session-start hook, or paste its output into the project's instructions. Every session pays
+for it, so it is short on purpose: what is out of date in this project, what is pinned with
+`--hot`, this project's subject, then the list of subjects, cut at 4,000 characters
+(`--budget`), with whatever did not fit named along with the command that shows it. A runner
+that knows the task can pass `--goal "<the task>"`: the items most about it, whatever their
+subject, come first.
 
 Every write is one commit with `Trigger:` (who or what caused it) and `Evidence:` (why it is
 believed), so `git log --grep` over the hive is the history of why things changed.

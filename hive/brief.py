@@ -65,8 +65,8 @@ class Brief:
             return remote.parse(address)[0].label() if remote.is_external(address) else address
         return f"{_cut(node.title, 60)} {self.ref(address)}"
 
-    def line(self, node: Node, page: "notebook.Page | None" = None) -> str:
-        """One item in a list."""
+    def line(self, node: Node, page: "notebook.Page | None" = None, subjects: bool = False) -> str:
+        """One item in a list; with `subjects`, the subjects it is filed under."""
         where = notebook.section(node)
         mark = {"todo": "[ ]", "done": "[x]", "links": "link:"}.get(where, "-")
         text = node.title if where in ("todo", "done", "links") else node.description
@@ -83,6 +83,8 @@ class Brief:
             out += f" ({count} file{'s' if count > 1 else ''})"
         if notebook.by_agent(node):
             out += " (agent)"
+        if subjects and node.tags:
+            out += " #" + " #".join(sorted(node.tags))
         return f"{out}{self.flags(node.address)} {self.ref(node.address)}"
 
 
