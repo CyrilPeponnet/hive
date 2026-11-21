@@ -30,7 +30,7 @@ That is what makes it a map, and it answers "was this picked up?" with no extra 
 link is **unread** until something sits under it or it is marked done ("read; nothing new").
 `hive move` puts an item somewhere else; `hive drop` removes it.
 
-**Every item is a markdown file**, and can keep files of its own:
+**An item can keep files of its own**, and be written in your editor:
 
 ```bash
 hive note "Out on Sat 3 April" --about trip --attach booking-confirmation.pdf   # copied into the hive
@@ -46,12 +46,21 @@ Agents get the same five verbs as tools (`hive_about`, `hive_note`, `hive_save`,
 `hive_todo`, `hive_done`) with one rule: look at `about` before starting, and record the
 result when finishing.
 
-Underneath, the hive is a git repository of markdown files. A note, a link and a to-do are
-ordinary *nodes* — a pattern, an entity carrying `url`, and an event carrying `status`, each
-with a `part-of` link to its parent — in
-the format [LRD](https://github.com/CyrilPeponnet/lrd-spec) uses for its memory, which LRD now imports
-from here (`hive.store`, `hive.map`, `hive.graph`). So an LRD instance reads a notebook as
-it reads any memory.
+Underneath, the hive is a git repository of markdown files, one folder per subject:
+
+```
+~/.hive/
+  trip/dates.md            a note
+  trip/tell-the-bank.md    a to-do
+  getting-around/rail.md   a link
+  _subjects/  _projects/  _files/      Hive's own bookkeeping
+```
+
+Each file says what it is in its frontmatter, including its short id (`handle`), which never
+changes, so moving an item to another subject moves its file and everything that links to it
+follows. The same files are what [LRD](https://github.com/CyrilPeponnet/lrd-spec) uses as its
+agents' memory: it imports the storage from here (`hive.store`, `hive.map`, `hive.graph`), so an
+LRD instance reads a notebook as it reads any memory.
 
 For knowledge that several projects depend on, there is a second, optional layer: record
 that a project relies on a node, and be told when that node changes (see *Dependencies*).
@@ -71,12 +80,12 @@ at it against the new version and records that they did.
 ```bash
 # 1. Write something down once
 hive note "Retry 3 times, exponential backoff, no jitter." \
-  --at patterns/api/retry-policy --title "Retry policy" \
+  --name retry-policy --title "Retry policy" \
   --description "How every client retries failed calls" --about api
 
 # 2. In a project that relies on it
 cd ~/Dev/billing-service
-hive project init              # creates entities/projects/billing-service + .hive.yaml
+hive project init              # creates _projects/billing-service + .hive.yaml
 hive use retry-policy          # prints the node and records the dependency, pinned to now
 
 # 3. Later, anywhere: the knowledge changes
@@ -113,7 +122,7 @@ address, its name, or a few words of it.
 
 | Notebook | |
 |---|---|
-| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--at <address>` puts it at an address you choose, for knowledge meant to last (with `--description`, `--depends-on`, `--link`, `--hot`) |
+| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--hot`; `--at` for an exact address) |
 | `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
 | `hive todo [<text>] [--about S] [--under ITEM]` | Add a to-do; with no text, list what is open and unread |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
@@ -153,9 +162,15 @@ Output is coloured in a terminal and plain when piped. `--json` (on `about`, `to
 `read`, `map`, `status`, `impact`) and `--raw` (on `map`, `read`) are for scripts. Exit codes:
 0 done, 1 something needs attention (`status`), 2 error — always one line saying what to do.
 
-Addresses are paths without the extension: `entities/…` (things), `patterns/…` (reusable
-knowledge), `events/…` (what happened). Subdirectories are fine. A bare name works wherever
-it is unique.
+An item's address is its path without the extension (`trip/dates`); a bare name works
+wherever it is unique, and so does its short id.
+
+Every item also has a kind, which only matters to programs that read the hive by kind, such as
+LRD: an *entity* (a thing), a *pattern* (something learned) or an *event* (something that
+happens). You never choose it: a link is an entity, a to-do an event, any other note a pattern.
+A file can say otherwise (`kind: entity`), and a hive laid out in kind folders (`entities/…`,
+`patterns/…`, `events/…`, as LRD's older memories are) is read the same way: the folder gives
+the kind.
 
 You can also edit the files directly in any editor. Uncommitted edits are seen by
 `hive status` and committed by the next write.
@@ -194,9 +209,9 @@ copy from GitHub or GitLab, or `git+<repository>#<path>` for any other git remot
 like to any item:
 
 ```bash
-hive read https://github.com/someone/heat-hive/blob/main/patterns/sizing.md
-hive link "heating plan" https://github.com/someone/heat-hive/blob/main/patterns/sizing.md --rel depends-on
-hive use  https://github.com/someone/heat-hive/blob/main/patterns/sizing.md   # from a project
+hive read https://github.com/someone/heat-hive/blob/main/heating/sizing.md
+hive link "heating plan" https://github.com/someone/heat-hive/blob/main/heating/sizing.md --rel depends-on
+hive use  https://github.com/someone/heat-hive/blob/main/heating/sizing.md   # from a project
 hive status --diff    # needs review when it changes over there, with the difference
 hive confirm --for "heating plan"
 ```

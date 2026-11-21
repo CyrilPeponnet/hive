@@ -4,10 +4,10 @@ A hive is a git repository, so an item in someone else's hive already has a
 name that works everywhere: the repository, the file, and a commit. A link to
 it is written as the URL a person would copy from their browser:
 
-    https://github.com/someone/heatpumps-hive/blob/main/patterns/sizing.md
-    https://gitlab.com/team/hive/-/blob/main/patterns/sizing.md
-    git+https://git.example.com/hive.git#patterns/sizing.md
-    git+file:///home/me/other-hive#patterns/sizing.md
+    https://github.com/someone/heatpumps-hive/blob/main/heating/sizing.md
+    https://gitlab.com/team/hive/-/blob/main/heating/sizing.md
+    git+https://git.example.com/hive.git#heating/sizing.md
+    git+file:///home/me/other-hive#heating/sizing.md
 
 The link stores the branch to follow (`main`, or `HEAD` when the URL named a
 commit) and pins the commit it was last checked against, so the usual

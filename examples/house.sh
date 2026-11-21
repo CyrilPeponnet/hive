@@ -25,30 +25,30 @@ at() {
   export HIVE_NOW="$1T09:00:00" GIT_AUTHOR_DATE="$1T09:00:00" GIT_COMMITTER_DATE="$1T09:00:00"
   export HIVE_TRIGGER="$2"
 }
-# add <address> <title> <description> [options]   (body on stdin)
+# add <name> <title> <description> [options]   (body on stdin)
 add() {
   local address="$1" title="$2" description="$3"; shift 3
-  h note - --at "$address" --title "$title" --description "$description" "$@"
+  h note - --name "$address" --title "$title" --description "$description" "$@"
 }
 
 # ── March 2025: the house, as bought ─────────────────────────────────────────
 at 2025-03-02 jo
 hive init >/dev/null
-add entities/house/elm-road "The house" \
+add elm-road "The house" \
   "1930s semi-detached, three bedrooms, solid brick walls, gas boiler from 2004" --about house <<'MD'
 Bought March 2025. Solid brick walls (no cavity), suspended timber floors downstairs,
 100mm of loft insulation, single-glazed back door. Gas combi boiler installed in 2004.
 MD
-add entities/house/survey "Building survey (March 2025)" \
+add survey "Building survey (March 2025)" \
   "Damp on the back wall, a 21-year-old boiler, thin loft insulation; the roof is fine" \
-  --about house --link entities/house/elm-road:part-of <<'MD'
+  --about house --link elm-road:part-of <<'MD'
 - Damp on the back (north) wall of the kitchen: "investigate before any kitchen work".
 - Boiler is 21 years old: "budget for replacement within one to two years".
 - Roof: concrete tiles, sound, "expect ten years or more".
 - Loft insulation 100mm, "below the recommended 270mm".
 - The wall between the kitchen and the dining room is load-bearing.
 MD
-add entities/house/budget "Renovation budget" \
+add budget "Renovation budget" \
   "£45,000 over two years: heating, insulation, kitchen, and a contingency" --about money --hot <<'MD'
 Savings set aside for the work, agreed March 2025.
 
@@ -97,9 +97,9 @@ h note "Which? says to check the installer is MCS certified (the grant needs it)
 at 2025-05-14 jo
 h done "room-by-room heat loss survey" \
   --result "Done 14 May by Warmhome Surveys: 7.2 kW on the coldest day. The living room and the back bedroom need bigger radiators."
-add entities/house/heat-loss "Heat loss survey (May 2025)" \
+add heat-loss "Heat loss survey (May 2025)" \
   "7.2 kW on the coldest day; recommends an 8 kW heat pump and three bigger radiators" \
-  --about heating --link entities/house/elm-road:part-of <<'MD'
+  --about heating --link elm-road:part-of <<'MD'
 Room-by-room survey by Warmhome Surveys, 14 May 2025, at -2°C outside and 20°C inside.
 
 - Whole house: 7.2 kW. Recommended heat pump: 8 kW.
@@ -125,9 +125,9 @@ h done "greenheat is mcs certified" --result "Certified (number on their website
 h done "three installer quotes" --result "Going with GreenHeat: £6,400 after the grant, installing 22 September."
 h done "heat pump or a new gas boiler" \
   --result "Heat pump. Running cost about the same, the grant covers more than half, and the boiler needed replacing anyway."
-add patterns/house/heating-plan "Heating plan" \
+add heating-plan "Heating plan" \
   "8 kW air source heat pump from GreenHeat, four bigger radiators, £6,400 after the grant" \
-  --about heating --depends-on entities/house/heat-loss --depends-on entities/house/budget <<'MD'
+  --about heating --depends-on heat-loss --depends-on budget <<'MD'
 - 8 kW air source heat pump, sized from the May 2025 heat loss survey (7.2 kW).
 - Four radiators changed: living room, back bedroom, kitchen, hall.
 - New hot water cylinder in the airing cupboard.
@@ -144,7 +144,7 @@ h note "Heat pump installed 22 to 26 September. The old boiler is gone. The gran
   --under "heating plan"
 h todo "First winter: write down indoor temperatures and the weekly electricity use" --about heating
 at 2025-10-12 sam
-add entities/house/energy-tariff "Electricity tariff" \
+add energy-tariff "Electricity tariff" \
   "Heat-pump tariff: 15p/kWh from 2am to 5am, 27p/kWh the rest of the day, 12p/kWh for export" \
   --about money --about heating <<'MD'
 Switched on 12 October 2025 to the supplier's heat-pump tariff.
@@ -161,9 +161,9 @@ h todo "Can the wall between the kitchen and the dining room come out? Ask a str
 at 2025-10-28 sam
 h done "structural engineer" \
   --result "Yes, with a steel beam: £450 for the engineer, about £3,200 for the beam and fitting. Needs building control sign-off."
-add patterns/house/kitchen-plan "Kitchen plan" \
+add kitchen-plan "Kitchen plan" \
   "Open the kitchen into the dining room with a steel beam; mid-range units; £18,000" \
-  --about kitchen --depends-on entities/house/budget --depends-on entities/house/survey <<'MD'
+  --about kitchen --depends-on budget --depends-on survey <<'MD'
 - Remove the kitchen/dining wall; steel beam with the engineer: £3,650.
 - Mid-range units and worktops: £9,000.
 - New appliances: £3,000.
@@ -245,9 +245,9 @@ h todo "Would solar panels pay for themselves on our roof, with our tariff?" --a
 at 2026-10-02 agent:research
 h note "A 4 kWp system on a south-facing roof in the Midlands generates about 3,400 kWh a year." \
   --under "energy saving trust solar" --evidence "Energy Saving Trust solar calculator"
-add patterns/house/solar-payback "Solar payback estimate" \
+add solar-payback "Solar payback estimate" \
   "4 kWp for about £6,000 would pay for itself in about 9 years at our current tariff" \
-  --about solar --depends-on entities/house/energy-tariff \
+  --about solar --depends-on energy-tariff \
   --link "would solar panels pay for themselves:part-of" <<'MD'
 - Generation: about 3,400 kWh a year (Energy Saving Trust calculator, 4 kWp, south).
 - Used at home, mostly by day: about 45%, 1,530 kWh at 27p = £413 a year.

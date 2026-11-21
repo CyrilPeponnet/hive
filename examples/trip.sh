@@ -36,7 +36,7 @@ at() {
 # ── Mika's hive: a friend who lived in Tokyo keeps her own notes ─────────────
 at 2026-08-20 mika
 HIVE_HOME="$FRIEND" hive init >/dev/null
-HIVE_HOME="$FRIEND" hive note - --at patterns/tokyo/haneda-late-arrival --about tokyo \
+HIVE_HOME="$FRIEND" hive note - --name haneda-late-arrival --about tokyo \
   --title "Haneda airport to the city, late at night" \
   --description "After 22:00: trains until about midnight, the limousine bus to Shinjuku until 23:30" >/dev/null <<'MD'
 Landing at Haneda after 22:00:
@@ -45,21 +45,21 @@ Landing at Haneda after 22:00:
 - The limousine bus to Shinjuku runs until 23:30 and drops you at the big hotels. Easiest with luggage.
 - A taxi to Shinjuku is about ¥12,000.
 MD
-MIKA_URL="git+file://$FRIEND#patterns/tokyo/haneda-late-arrival.md"
+MIKA_URL="git+file://$FRIEND#tokyo/haneda-late-arrival.md"
 
 # ── 1. September: you collect ────────────────────────────────────────────────
 at 2026-09-06 you
 hive init >/dev/null
 do_ trip note "Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky." \
   --about trip --title "The trip"
-do_ dates note - --at entities/trip/dates --title "Dates and flights" \
+do_ dates note - --name dates --title "Dates and flights" \
   --description "Out Sat 3 April (land Haneda 18:40), home Sat 17 April 2027" --about trip --hot <<'MD'
 - Out: Saturday 3 April 2027, landing at Haneda at 18:40.
 - Home: Saturday 17 April 2027 from Haneda at 11:20.
 - Booked with Sky Airways, reference KX7Q2P.
 MD
-sh_ file-dates 'cat "$HIVE_HOME/entities/trip/dates.md"'
-do_ budget note "£6,000 for the two of us. Flights already paid: £1,900." --at entities/trip/budget \
+sh_ file-dates 'cat "$HIVE_HOME/trip/dates.md"'
+do_ budget note "£6,000 for the two of us. Flights already paid: £1,900." --name budget \
   --title "Budget" --description "£6,000 for two; flights (£1,900) already paid" --about trip
 do_ save-jrp save https://japanrailpass.net/en/ --about getting-around --title "Japan Rail Pass (official)" \
   --note "Is the pass still worth it after the price rise?"
@@ -139,9 +139,9 @@ show about-after about getting-around
 # ── 4. A week later: you review and decide ───────────────────────────────────
 at 2026-10-11 you
 show read-itinerary read itinerary
-show read-handle read 27b7
+show read-handle read 96aa
 do_ use use closed on tuesdays --for itinerary
-do_ hotels note - --at entities/trip/hotels --title "Hotels" \
+do_ hotels note - --name hotels --title "Hotels" \
   --description "Shinjuku 3–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16" \
   --about trip --depends-on itinerary --evidence "the itinerary of 4 October" <<'MD'
 Fourteen nights, to book by 31 January (free cancellation until then).
@@ -210,7 +210,7 @@ show read-hotels read hotels
 # ── 6. A friend's notes ──────────────────────────────────────────────────────
 at 2026-11-05 you
 show read-url read "$MIKA_URL"
-do_ arrival note - --at entities/trip/arrival --title "Getting to the hotel on arrival" \
+do_ arrival note - --name arrival --title "Getting to the hotel on arrival" \
   --description "Sun 4 April, 22:50 at Haneda: limousine bus to Shinjuku (last one 23:30)" --about trip \
   --depends-on dates --depends-on "$MIKA_URL" --evidence "Mika's notes on late arrivals at Haneda" <<'MD'
 We land at 22:50 on Sunday 4 April. Out of the airport by about 23:20.

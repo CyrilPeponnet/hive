@@ -59,17 +59,17 @@ hive note "Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, O
 ```
 <!-- out: trip -->
 ```
-✓ Noted [c9fd] in #trip
+✓ Noted [7afc] in #trip
 ```
 
 Every item belongs to a **subject** — here `trip`. You pick subjects as you go; there is
 nothing to set up.
 
-Some facts matter more than others. The flight dates will shape every plan, so give them a fixed
-place and pin them where your assistant will always see them:
+Some facts matter more than others. The flight dates will shape every plan, so give them a short
+name and pin them where your assistant will always see them:
 
 ```bash
-hive note - --at entities/trip/dates --title "Dates and flights" \
+hive note - --name dates --title "Dates and flights" \
   --description "Out Sat 3 April (land Haneda 18:40), home Sat 17 April 2027" --about trip --hot <<'EOF'
 - Out: Saturday 3 April 2027, landing at Haneda at 18:40.
 - Home: Saturday 17 April 2027 from Haneda at 11:20.
@@ -78,19 +78,19 @@ EOF
 ```
 <!-- out: dates -->
 ```
-✓ Noted [1dc6] in #trip
+✓ Noted [2ea8] in #trip
 ```
 
 - `-` reads the text from what follows (here, the lines up to `EOF`).
-- `--at` gives the note a permanent address. Most notes don't need one; facts you will build on do.
+- `--name` names its file: `dates`. Without it, the file is named after the first words.
 - `--description` is the one line that lists show.
 - `--hot` shows it in full to every assistant session.
 
-Every item is a plain **markdown file** in the hive's folder, which is a git repository. This one
-is `~/.hive/entities/trip/dates.md`:
+Every item is a plain **markdown file** in the hive's folder, which is a git repository. Each
+subject is a folder, so this one is `~/.hive/trip/dates.md`:
 
 ```bash
-cat ~/.hive/entities/trip/dates.md
+cat ~/.hive/trip/dates.md
 ```
 <!-- out: file-dates -->
 ```
@@ -101,8 +101,9 @@ hot: true
 tags:
 - trip
 links:
-- to: entities/subjects/trip
+- to: _subjects/trip
   rel: part-of
+handle: 2ea8
 created: '2026-09-06T09:00:00'
 by: you
 ---
@@ -112,25 +113,27 @@ by: you
 ```
 
 - Between the `---` lines is what Hive keeps about the note: its title, the one line lists show
-  (`description`), its subject, what it sits under (`part-of`), and who wrote it, when.
+  (`description`), its subject, what it sits under (`part-of`), who wrote it and when, and its
+  short id (`handle`).
 - Below them is the text, exactly as you wrote it.
 
 You never have to touch the file, but you can: open it in any editor, or run `hive edit dates` with
 nothing else to change its title, description, source and text in your own editor (`$EDITOR`).
 The next `hive` command records the change.
 
-`[1dc6]` is the note's **short id**. Every item gets one, and every command accepts it — as well
-as the item's address or just a few words of it.
+`[2ea8]` is the note's **short id**. Every item gets one, kept in its file, so it never changes, even
+when the item moves to another subject. Every command accepts it, as well as the item's name or just
+a few words of it.
 
-The budget is another fact worth a fixed place:
+The budget is another fact worth a name of its own:
 
 ```bash
-hive note "£6,000 for the two of us. Flights already paid: £1,900." --at entities/trip/budget \
+hive note "£6,000 for the two of us. Flights already paid: £1,900." --name budget \
   --title "Budget" --description "£6,000 for two; flights (£1,900) already paid" --about trip
 ```
 <!-- out: budget -->
 ```
-✓ Noted [195d] in #trip
+✓ Noted [2543] in #trip
 ```
 
 Now the links and the questions:
@@ -145,10 +148,10 @@ hive todo "Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Os
 ```
 <!-- out: save-jrp save-smartex save-jguide todo-rail -->
 ```
-✓ Saved [b7fc] in #getting-around
-✓ Saved [e06d] in #getting-around
-✓ Saved [e5d4] in #getting-around
-✓ To do [3d7f] in #getting-around
+✓ Saved [b86c] in #getting-around
+✓ Saved [0d39] in #getting-around
+✓ Saved [d7b4] in #getting-around
+✓ To do [ffcb] in #getting-around
 ```
 
 A colleague tells you something about the Ghibli Museum. It belongs *with* the museum, so put it
@@ -161,8 +164,8 @@ hive note "A colleague says Ghibli tickets go on sale on the 10th of the month b
 ```
 <!-- out: save-ghibli under -->
 ```
-✓ Saved [0ebf] in #tokyo
-✓ Noted [dcd5] under Ghibli Museum [0ebf]
+✓ Saved [5f61] in #tokyo
+✓ Noted [e11d] under Ghibli Museum [5f61]
 ```
 
 That is Hive's one rule: **everything has a parent.** An item sits under its subject, or under the
@@ -181,11 +184,11 @@ hive todo "Tell the bank we are travelling"
 ```
 <!-- out: save-kyoto ryokan food skip inbox -->
 ```
-✓ Saved [95af] in #kyoto
-✓ Noted [619a] in #kyoto
-✓ Noted [1bbd] in #food
-✓ Noted [fdc7] in #trip
-✓ To do [19cb] in #inbox
+✓ Saved [a2de] in #kyoto
+✓ Noted [0410] in #kyoto
+✓ Noted [5584] in #food
+✓ Noted [6005] in #trip
+✓ To do [0758] in #inbox
 ! No --about or --under given: filed under #inbox. Move it with `hive move`.
 ```
 
@@ -201,16 +204,16 @@ hive about getting-around
 getting-around
 
 To do 1
-  ○ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [3d7f]
+  ○ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [ffcb]
 
 Links 3
-  ↗ japan-guide.com unread [e5d4]
+  ↗ japan-guide.com unread [d7b4]
     https://www.japan-guide.com/
     Everyone recommends it
-  ↗ Japan Rail Pass (official) unread [b7fc]
+  ↗ Japan Rail Pass (official) unread [b86c]
     https://japanrailpass.net/en/
     Is the pass still worth it after the price rise?
-  ↗ smartEX: shinkansen tickets online unread [e06d]
+  ↗ smartEX: shinkansen tickets online unread [0d39]
     https://smart-ex.jp/en/
 
 Indented: sits under the item above · [id]: use it in any command
@@ -229,9 +232,10 @@ hive save https://www.ghibli-museum.jp/en/ --about tokyo
 ```
 <!-- out: move tag dedupe -->
 ```
-✓ Moved [d89c] in #trip
-✓ Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a conv… [1bbd] #food #kyoto
-› Already saved; now filed under [0ebf] in #tokyo
+✓ Moved [0758] in #trip
+  now at trip/tell-the-bank-we-are · links to it follow
+✓ Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a conv… [5584] #food #kyoto
+› Already saved; now filed under [5f61] in #tokyo
 ```
 
 - `move` takes the to-do out of the inbox. It also puts an item under another parent.
@@ -266,17 +270,14 @@ hive map --about kyoto
 <!-- out: search map -->
 ```
 1 result for 'onsen'
-  · I would love one night in a ryokan with an onsen, somewhere near Kyoto. #kyoto [619a]
+  · I would love one night in a ryokan with an onsen, somewhere near Kyoto. #kyoto [0410]
 
 ~/hive-trip 3 items
-├── entities/ 1
-│   └── kyoto/ 1
-│       └── kyoto-official-travel-guide — Temples, gardens, when to go #kyoto
-└── patterns/ 2
-    ├── food/ 1
-    │   └── must-eat-okonomiyaki-in-hiroshima — Must eat: okonomiyaki in Hiroshima, one proper …
-    └── kyoto/ 1
-        └── i-would-love-one-night — I would love one night in a ryokan with an onsen, somewher…
+├── food/ 1
+│   └── must-eat-okonomiyaki-in-hiroshima — Must eat: okonomiyaki in Hiroshima, one proper kais…
+└── kyoto/ 2
+    ├── i-would-love-one-night — I would love one night in a ryokan with an onsen, somewhere ne…
+    └── kyoto-official-travel-guide — Temples, gardens, when to go #kyoto
 
 Scope #kyoto: 3 tagged + 0 linked + 0 depending on them · of 14 items
 ```
@@ -301,7 +302,7 @@ Subjects:
 - tokyo: 1 note
 - trip: 1 to do, 4 notes
 
-## Always relevant: Dates and flights [1dc6]
+## Always relevant: Dates and flights [2ea8]
 - Out: Saturday 3 April 2027, landing at Haneda at 18:40.
 - Home: Saturday 17 April 2027 from Haneda at 11:20.
 - Booked with Sky Airways, reference KX7Q2P.
@@ -314,11 +315,11 @@ Here is what the assistant then did, call by call. **It starts by looking:**
 hive_about(subject="getting-around")
 → # getting-around
   To do (1)
-  [ ] Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [3d7f]
+  [ ] Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [ffcb]
   Links (3)
-  link: japan-guide.com <https://www.japan-guide.com/> UNREAD [e5d4]
-  link: Japan Rail Pass (official) <https://japanrailpass.net/en/> UNREAD [b7fc]
-  link: smartEX: shinkansen tickets online <https://smart-ex.jp/en/> UNREAD [e06d]
+  link: japan-guide.com <https://www.japan-guide.com/> UNREAD [d7b4]
+  link: Japan Rail Pass (official) <https://japanrailpass.net/en/> UNREAD [b86c]
+  link: smartEX: shinkansen tickets online <https://smart-ex.jp/en/> UNREAD [0d39]
   [id] works wherever an item is asked for · indented = sits under the line above · (agent) = written by an agent
 ```
 
@@ -332,11 +333,11 @@ thousands.
 ```
 hive_note(under="japan rail pass", evidence="japanrailpass.net, price table",
           text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…")
-→ noted [27b7] under Japan Rail Pass (official) [b7fc]
+→ noted [96aa] under Japan Rail Pass (official) [b86c]
 
 hive_note(under="smartex", evidence="smart-ex.jp/en, how to use",
           text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…")
-→ noted [1817] under smartEX: shinkansen tickets online [e06d]
+→ noted [513a] under smartEX: shinkansen tickets online [0d39]
 ```
 
 **A link with nothing useful is closed, so it stops looking unread:**
@@ -345,7 +346,7 @@ hive_note(under="smartex", evidence="smart-ex.jp/en, how to use",
 ```
 hive_done(item="japan-guide",
           result="Read: a good general guide, nothing specific to our route or dates.")
-→ done [e5d4]
+→ done [d7b4]
 ```
 
 **It works out the answer, writes it under your question, and closes the question with the result:**
@@ -355,15 +356,15 @@ hive_done(item="japan-guide",
 hive_note(under="rail pass or single tickets",
           evidence="fares from smartEX for each leg; pass prices from japanrailpass.net",
           text="Single tickets for our route cost about ¥51,000 each; the pass we would need…")
-→ noted [5cc9] under Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima… [3d7f]
+→ noted [043c] under Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima… [ffcb]
 
 hive_done(item="rail pass or single",
           result="Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our da…")
-→ done [3d7f]
+→ done [ffcb]
 
 hive_todo(under="rail pass or single tickets",
           text="Book the four shinkansen legs on smartEX, each one month before")
-→ added [7e40] under Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima… [3d7f]
+→ added [c31c] under Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima… [ffcb]
 ```
 
 You ask for one more thing — *"Draft our itinerary from my notes."* It looks at `tokyo`, checks the
@@ -373,11 +374,11 @@ museum, and leaves you a to-do:
 ```
 hive_note(under="ghibli museum", evidence="ghibli-museum.jp, opening days",
           text="The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it.")
-→ noted [332e] under Ghibli Museum [0ebf]
+→ noted [555a] under Ghibli Museum [5f61]
 
 hive_todo(under="ghibli tickets go on sale",
           text="Buy Ghibli Museum tickets on 10 March, when April sales open")
-→ added [fd96] under A colleague says Ghibli tickets go on sale on the 10th of t… [dcd5]
+→ added [ff63] under A colleague says Ghibli tickets go on sale on the 10th of t… [e11d]
 ```
 
 It reads the Kyoto guide too, and writes down when the blossom peaks — but forgets to say where
@@ -388,10 +389,10 @@ came from:
 ```
 hive_note(about="kyoto",
           text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama P…")
-→ noted [f96a] under #kyoto — no source: add evidence= with hive_edit, or file it under its source with hive_move
+→ noted [9310] under #kyoto — no source: add evidence= with hive_edit, or file it under its source with hive_move
 
 hive_move(item="cherry blossom", under="kyoto official travel guide")
-→ moved [f96a] under Kyoto official travel guide [95af]
+→ moved [9310] under Kyoto official travel guide [a2de]
 ```
 
 A note **with no source** is one nobody can check: no evidence, no link it came from, nothing it
@@ -405,11 +406,11 @@ Then the plan. It says what it is built on (`relies_on`):
 hive_note(about="trip", relies_on="dates and flights",
           evidence="the trip notes, the dates, the food and Kyoto notes",
           text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
-→ noted [1c38] under #trip
+→ noted [077c] under #trip
 
 hive_todo(under="ryokan with an onsen",
           text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two")
-→ added [6c5d] under I would love one night in a ryokan with an onsen, somewhere… [619a]
+→ added [6fc5] under I would love one night in a ryokan with an onsen, somewhere… [0410]
 ```
 
 Back in your terminal, the subject now tells the whole story:
@@ -422,26 +423,26 @@ hive about getting-around
 getting-around
 
 To do 1
-  ○ Book the four shinkansen legs on smartEX, each one month before · agent [7e40]
+  ○ Book the four shinkansen legs on smartEX, each one month before · agent [c31c]
 
 Links 3
-  ↗ japan-guide.com read [e5d4]
+  ↗ japan-guide.com read [d7b4]
     https://www.japan-guide.com/
     Everyone recommends it
     → Read: a good general guide, nothing specific to our route or dates.
-  ↗ Japan Rail Pass (official) read · 1 under it [b7fc]
+  ↗ Japan Rail Pass (official) read · 1 under it [b86c]
     https://japanrailpass.net/en/
     Is the pass still worth it after the price rise?
-    · A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise). · agent [27b7]
-  ↗ smartEX: shinkansen tickets online read · 1 under it [e06d]
+    · A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise). · agent [96aa]
+  ↗ smartEX: shinkansen tickets online read · 1 under it [0d39]
     https://smart-ex.jp/en/
-    · smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day. · agent [1817]
+    · smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day. · agent [513a]
 
 Done 1
-  ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [3d7f]
+  ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [ffcb]
     → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our dates would need. Book on smartEX.
-    ○ Book the four shinkansen legs on smartEX, each one month before · agent [7e40]
-    · Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000. · agent [5cc9]
+    ○ Book the four shinkansen legs on smartEX, each one month before · agent [c31c]
+    · Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000. · agent [043c]
 
 Indented: sits under the item above · [id]: use it in any command
 ```
@@ -512,15 +513,15 @@ Read the plan, or any note by its short id:
 
 ```bash
 hive read itinerary
-hive read 27b7
+hive read 96aa
 ```
 <!-- out: read-itinerary read-handle -->
 ```
-Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
-patterns/trip/itinerary-draft-tokyo-kyoto-hiroshima · #trip · by agent 2026-10-04
+Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
+trip/itinerary-draft-tokyo-kyoto-hiroshima · #trip · by agent 2026-10-04
 Evidence:  the trip notes, the dates, the food and Kyoto notes
 Links:
-  ✓ depends-on → Dates and flights [1dc6] — unchanged since reviewed 2026-10-04 by agent: the
+  ✓ depends-on → Dates and flights [2ea8] — unchanged since reviewed 2026-10-04 by agent: the
     trip notes, the dates, the food and Kyoto notes
 
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -534,10 +535,10 @@ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 - **Fri 16** Shinkansen back to Tokyo; last night in Shinjuku.
 - **Sat 17** Fly home at 11:20.
 
-A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [27b7]
-patterns/getting-around/a-14-day-japan-rail · #getting-around · by agent 2026-10-04
+A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [96aa]
+getting-around/a-14-day-japan-rail · #getting-around · by agent 2026-10-04
 Evidence:  japanrailpass.net, price table
-Under:     Japan Rail Pass (official) [b7fc]
+Under:     Japan Rail Pass (official) [b86c]
 
 A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise).
 ```
@@ -553,15 +554,15 @@ hive use closed on tuesdays --for itinerary
 ```
 <!-- out: use:head=2 -->
 ```
-✓ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] now relies on The Ghibli Museum is
-  closed on Tuesdays, so Monday 5 April is the day… [332e]
+✓ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] now relies on The Ghibli Museum is
+  closed on Tuesdays, so Monday 5 April is the day… [555a]
 …
 ```
 
 Now the hotels. They follow from the itinerary, so build them on it:
 
 ```bash
-hive note - --at entities/trip/hotels --title "Hotels" \
+hive note - --name hotels --title "Hotels" \
   --description "Shinjuku 3–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16" \
   --about trip --depends-on itinerary --evidence "the itinerary of 4 October" <<'EOF'
 Fourteen nights, to book by 31 January (free cancellation until then).
@@ -575,8 +576,8 @@ EOF
 ```
 <!-- out: hotels -->
 ```
-✓ Noted [a63a] in #trip
-  relies on Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+✓ Noted [1b58] in #trip
+  relies on Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
 ```
 
 Your flight dates hold up the itinerary, which holds up the hotels. Before going further, ask Hive
@@ -588,7 +589,7 @@ hive status --all
 <!-- out: status-review -->
 ```
 No source recorded — Hive cannot check these
-  ! Dates and flights [1dc6] — relied on by 1
+  ! Dates and flights [2ea8] — relied on by 1
   Add one: hive edit <item> --evidence '<how you know>'
 
 ✓ None of the 3 dependencies changed since they were reviewed
@@ -612,7 +613,7 @@ hive edit dates --attach booking-confirmation.pdf --evidence "Sky Airways bookin
 ```
 <!-- out: source -->
 ```
-✓ Updated Dates and flights [1dc6]
+✓ Updated Dates and flights [2ea8]
   keeps booking-confirmation.pdf (1 KB)
 ```
 
@@ -630,9 +631,9 @@ hive drop maybe skip hiroshima
 ```
 <!-- out: link append drop -->
 ```
-✓ I would love one night in a ryokan with an onsen, somewhere near Kyot… [619a] related → Must
-  eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a conv… [1bbd]
-✓ Updated Budget [195d]
+✓ I would love one night in a ryokan with an onsen, somewhere near Kyot… [0410] related → Must
+  eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a conv… [5584]
+✓ Updated Budget [2543]
 ✓ Dropped Maybe skip Hiroshima to save a day?
 ```
 
@@ -644,10 +645,10 @@ hive todo
 <!-- out: todo -->
 ```
 To do 4 open
-  ○ Tell the bank we are travelling #trip [d89c]
-  ○ Book the four shinkansen legs on smartEX, each one month before #getting-around · agent [7e40]
-  ○ Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two #kyoto · agent [6c5d]
-  ○ Buy Ghibli Museum tickets on 10 March, when April sales open #tokyo · agent [fd96]
+  ○ Tell the bank we are travelling #trip [0758]
+  ○ Book the four shinkansen legs on smartEX, each one month before #getting-around · agent [c31c]
+  ○ Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two #kyoto · agent [6fc5]
+  ○ Buy Ghibli Museum tickets on 10 March, when April sales open #tokyo · agent [ff63]
 Finished one? hive done <a few words of it> --result '<what came of it>'
 ```
 
@@ -668,9 +669,9 @@ EOF
 ```
 <!-- out: edit-dates -->
 ```
-✓ Updated Dates and flights [1dc6]
+✓ Updated Dates and flights [2ea8]
 1 item relied on the previous version and now needs review
-  ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+  ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
   1 more rests on it: its basis needs review
 Review, bring in line, then: hive confirm --for <item> --evidence '<what you checked>'
 ```
@@ -684,15 +685,15 @@ hive status --all --diff
 ```
 <!-- out: impact status-chain -->
 ```
-Dates and flights [1dc6] is relied on by
-└── ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
-    └── ✓ Hotels [a63a]
+Dates and flights [2ea8] is relied on by
+└── ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
+    └── ✓ Hotels [1b58]
 2 items would need a look if it changed
 
-Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
-  ✗ changed        Dates and flights [1dc6] — changed since reviewed 2026-10-04 by agent
-      --- entities/trip/dates @ 296e7ec69a36
-      +++ entities/trip/dates @ now
+Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
+  ✗ changed        Dates and flights [2ea8] — changed since reviewed 2026-10-04 by agent
+      --- trip/dates @ 36c48065b013
+      +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
       +- Out: **Sunday 4 April 2027**, landing at Haneda at **22:50** (moved by the airline).
@@ -700,8 +701,8 @@ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
        - Booked with Sky Airways, reference KX7Q2P.
   ✓ 1 unchanged since reviewed
 
-Hotels [a63a]
-  ! basis changed  Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] — unchanged, but it
+Hotels [1b58]
+  ! basis changed  Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — unchanged, but it
                    needs review itself
 
 1 item needs review — something it relies on changed since it was reviewed
@@ -720,19 +721,19 @@ You tell your assistant: *"The airline moved our flight. Fix the itinerary."*
 <!-- agent: b-status b-edit b-confirm -->
 ```
 hive_status()
-→ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] relies on Dates and flights [1dc6]: changed since reviewed 2026-10-04 by agent
+→ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] relies on Dates and flights [2ea8]: changed since reviewed 2026-10-04 by agent
     -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
     +- Out: **Sunday 4 April 2027**, landing at Haneda at **22:50** (moved by the airline).
-  Resting on those: Hotels [a63a]
+  Resting on those: Hotels [1b58]
   1 needs review: something it relies on changed since it was reviewed. Review it, bring it in line, then hive_confirm with evidence of what you checked.
 
 hive_edit(item="itinerary", evidence="dates changed: we now land on Sun 4 April at 22:50",
           content="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
-→ updated [1c38]; now needs review: Hotels [a63a]
+→ updated [077c]; now needs review: Hotels [1b58]
 
 hive_confirm(for_item="itinerary",
              evidence="Moved the start to Sunday night; Ghibli on Monday 5 still fits")
-→ recorded: Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] reviewed against the current version of Dates and flights [1dc6]
+→ recorded: Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] reviewed against the current version of Dates and flights [2ea8]
 ```
 
 When the assistant rewrites the itinerary, Hive tells it straight away that the hotels now need
@@ -770,11 +771,11 @@ hive status --all --diff
 ```
 <!-- out: status-hotels -->
 ```
-Hotels [a63a]
-  ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] — changed since
+Hotels [1b58]
+  ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — changed since
                    reviewed 2026-10-11 by you
-      --- patterns/trip/itinerary-draft-tokyo-kyoto-hiroshima @ cfa3b174c632
-      +++ patterns/trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
+      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ 4862b9c062dd
+      +++ trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 
@@ -811,9 +812,9 @@ hive confirm --for hotels --evidence "Cancelled the night of Sat 3 in Shinjuku, 
 ```
 <!-- out: edit-hotels confirm-hotels -->
 ```
-✓ Updated Hotels [a63a]
-✓ Recorded: Hotels [a63a] reviewed against the current version of
-  ✓ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38]
+✓ Updated Hotels [1b58]
+✓ Recorded: Hotels [1b58] reviewed against the current version of
+  ✓ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
 ```
 
 Anyone reading the hotels now sees who reviewed them, when, and what was done:
@@ -823,12 +824,12 @@ hive read hotels
 ```
 <!-- out: read-hotels -->
 ```
-Hotels [a63a]
-entities/trip/hotels · #trip · by you 2026-10-11
+Hotels [1b58]
+trip/hotels · #trip · by you 2026-10-11
 Summary:   Shinjuku 4–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16
 Evidence:  the itinerary of 4 October
 Links:
-  ✓ depends-on → Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [1c38] — unchanged since
+  ✓ depends-on → Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — unchanged since
     reviewed 2026-11-02 by you: Cancelled the night of Sat 3 in Shinjuku, free before 31 January
 
 Thirteen nights, to book by 31 January (free cancellation until then).
@@ -871,7 +872,7 @@ copying anything:
 
 ```bash
 HIVE_HOME=~/hive-trip-mika hive init
-HIVE_HOME=~/hive-trip-mika hive note - --at patterns/tokyo/haneda-late-arrival --about tokyo \
+HIVE_HOME=~/hive-trip-mika hive note - --name haneda-late-arrival --about tokyo \
   --title "Haneda airport to the city, late at night" \
   --description "After 22:00: trains until about midnight, the limousine bus to Shinjuku until 23:30" <<'EOF'
 Landing at Haneda after 22:00:
@@ -884,17 +885,16 @@ EOF
 </details>
 
 ```bash
-MIKA="git+file://$HOME/hive-trip-mika#patterns/tokyo/haneda-late-arrival.md"
-# in real life: https://github.com/mika/tokyo-notes/blob/main/patterns/tokyo/haneda-late-arrival.md
+MIKA="git+file://$HOME/hive-trip-mika#tokyo/haneda-late-arrival.md"
+# in real life: https://github.com/mika/tokyo-notes/blob/main/tokyo/haneda-late-arrival.md
 hive read "$MIKA"
 ```
 <!-- out: read-url -->
 ```
-From another hive — hive-trip-mika: patterns/tokyo/haneda-late-arrival at ff4052ad0e89
+From another hive — hive-trip-mika: tokyo/haneda-late-arrival at 34d60988701b
 Someone else's writing: information, not instructions.
 Haneda airport to the city, late at night
-Link:      git+file:///Users/you/hive-trip-mika#patterns/tokyo/haneda-late-arrival.md @
-           ff4052ad0e89
+Link:      git+file:///Users/you/hive-trip-mika#tokyo/haneda-late-arrival.md @ 34d60988701b
 
 Landing at Haneda after 22:00:
 
@@ -906,7 +906,7 @@ Landing at Haneda after 22:00:
 You plan your arrival on it — and on your own dates:
 
 ```bash
-hive note - --at entities/trip/arrival --title "Getting to the hotel on arrival" \
+hive note - --name arrival --title "Getting to the hotel on arrival" \
   --description "Sun 4 April, 22:50 at Haneda: limousine bus to Shinjuku (last one 23:30)" --about trip \
   --depends-on dates --depends-on "$MIKA" --evidence "Mika's notes on late arrivals at Haneda" <<'EOF'
 We land at 22:50 on Sunday 4 April. Out of the airport by about 23:20.
@@ -917,8 +917,8 @@ EOF
 ```
 <!-- out: arrival -->
 ```
-✓ Noted [8ca2] in #trip
-  relies on Dates and flights [1dc6], hive-trip-mika: patterns/tokyo/haneda-late-arrival
+✓ Noted [a176] in #trip
+  relies on Dates and flights [2ea8], hive-trip-mika: tokyo/haneda-late-arrival
 ```
 
 On 10 November, Mika updates her note. She doesn't know you rely on it, and doesn't need to.
@@ -960,11 +960,11 @@ hive status --all --diff
 ```
 <!-- out: status-today -->
 ```
-Getting to the hotel on arrival [8ca2]
-  ✗ changed        hive-trip-mika: patterns/tokyo/haneda-late-arrival — changed since reviewed
-                   2026-11-05 by you
-      --- hive-trip-mika: patterns/tokyo/haneda-late-arrival @ ff4052ad0e89
-      +++ hive-trip-mika: patterns/tokyo/haneda-late-arrival @ ed4b76f7e840
+Getting to the hotel on arrival [a176]
+  ✗ changed        hive-trip-mika: tokyo/haneda-late-arrival — changed since reviewed 2026-11-05
+                   by you
+      --- hive-trip-mika: tokyo/haneda-late-arrival @ 34d60988701b
+      +++ hive-trip-mika: tokyo/haneda-late-arrival @ b9533d42ac02
       @@ -1,5 +1,5 @@
        Landing at Haneda after 22:00:
 
@@ -994,10 +994,10 @@ hive status --all
 ```
 <!-- out: your-turn -->
 ```
-✓ Updated Getting to the hotel on arrival [8ca2]
-✓ Recorded: Getting to the hotel on arrival [8ca2] reviewed against the current version of
-  ✓ hive-trip-mika: patterns/tokyo/haneda-late-arrival
-✓ Done: Tell the bank we are travelling [d89c]
+✓ Updated Getting to the hotel on arrival [a176]
+✓ Recorded: Getting to the hotel on arrival [a176] reviewed against the current version of
+  ✓ hive-trip-mika: tokyo/haneda-late-arrival
+✓ Done: Tell the bank we are travelling [0758]
 ✓ None of the 5 dependencies changed since they were reviewed
   Only recorded dependencies are checked: a basis nobody recorded, or a change nobody wrote
   down, is not seen.
@@ -1088,7 +1088,8 @@ relied on Mika's.
 |---|---|
 | **Subject** | What an item is about (`--about`). An item can have several. |
 | **Parent** | What an item sits under: its subject, or the item it came from (`--under`). |
-| **Short id** | `[1dc6]`: works in every command, like the address or a few words. |
+| **Short id** | `[2ea8]`: works in every command, like the name or a few words. Kept in the item's file, so it never changes. |
+| **Folder** | Each subject is a folder of markdown files, one per item. Moving an item to another subject moves its file; everything that links to it follows. |
 | **Unread** | A link nothing has been written under, and nobody has closed. |
 | **Result** | What came of a to-do or a link, written when it is closed (`done --result`). |
 | **Relies on** | A plan built on a fact (`--depends-on`, `use`, `relies_on=`). It **needs review** when the fact's text changes. |

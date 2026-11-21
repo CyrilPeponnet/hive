@@ -8,6 +8,10 @@
 # of those tasks changed shared knowledge. The repository the agent was in
 # has caught up each time; the others have not — which is what the hive is for.
 #
+# Its shared knowledge is laid out in kind folders (entities/, patterns/,
+# events/), as LRD's older memories are, while its notes and to-dos sit in
+# subject folders like any notebook's: Hive reads both.
+#
 #   examples/demo.sh ~/hive-demo
 #   hive --hive ~/hive-demo            # where it stands
 #   hive --hive ~/hive-demo graph      # what changed, and who has to follow
@@ -166,9 +170,9 @@ project() {  # project <name> <description> <tags...> -- <dependencies...>
   local name="$1" description="$2"; shift 2
   local tags=()
   while [ "$1" != "--" ]; do tags+=(--about "$1"); shift; done; shift
-  h note "Repository \`$name\`." --at "entities/projects/$name" --title "$name" \
+  h note "Repository \`$name\`." --at "_projects/$name" --title "$name" \
     --description "$description" "${tags[@]}" --link entities/tally:part-of --trigger operator
-  for dep in "$@"; do h use "$dep" --for "entities/projects/$name" --trigger "$AGENT"; done
+  for dep in "$@"; do h use "$dep" --for "_projects/$name" --trigger "$AGENT"; done
 }
 project tally-api "FastAPI service: the only thing that talks to Postgres" api-contract data payments -- \
   patterns/api/errors patterns/api/pagination patterns/api/auth-sessions patterns/api/idempotency \
@@ -225,7 +229,7 @@ Cursor pagination.
 - `page` and `per_page` are accepted until release 2.9, then rejected with
   `code: pagination_unsupported`.
 MD
-h confirm patterns/api/pagination --for entities/projects/tally-api --trigger "$AGENT" \
+h confirm patterns/api/pagination --for _projects/tally-api --trigger "$AGENT" \
   --evidence "tally-api PR #212: keyset queries on all 6 list endpoints; tests/test_pagination.py 14 passed"
 
 # 2. A double receipt. The agent traces it to a replayed webhook, then, a
@@ -233,7 +237,7 @@ h confirm patterns/api/pagination --for entities/projects/tally-api --trigger "$
 #    key off. The API is done; the worker and the idempotency note are not.
 add events/2026-11-12-duplicate-receipt "Incident: customer received two receipts for one payment" \
   "Stripe retried a webhook after a timeout and the worker processed it twice" \
-  --about payments --link patterns/api/idempotency:evidence --link entities/projects/tally-worker:caused-by \
+  --about payments --link patterns/api/idempotency:evidence --link _projects/tally-worker:caused-by \
   --trigger "$AGENT" --evidence "worker logs 2026-11-12 09:14-09:16 UTC; Stripe event evt_1QK…7f delivered twice" <<'MD'
 The worker took 11s to render a PDF inside the webhook handler. Stripe timed out at 10s and
 retried; both deliveries marked the invoice paid and both sent a receipt.
@@ -265,7 +269,7 @@ Webhook events we act on:
 
 Amounts arrive in minor units in `amount_paid_minor`. The event id is `event.id`.
 MD
-h confirm entities/services/stripe --for entities/projects/tally-api --trigger "$AGENT" \
+h confirm entities/services/stripe --for _projects/tally-api --trigger "$AGENT" \
   --evidence "tally-api PR #231: handlers renamed, amount field updated, 31 payment tests passed"
 
 # 3. A one-cent bug. Tax is rounded per line in one place and on the total
@@ -283,9 +287,9 @@ MD
 h edit patterns/data/money --trigger "$AGENT" \
   --evidence "bug 2026-11-18 (INV-20418); rule agreed with the accountant: round per line" \
   --append "**Rounding.** Tax and discounts are computed and rounded **per line**, half away from zero, and the invoice total is the sum of the rounded lines. Never compute tax on the subtotal. Any code that shows a total must sum the line amounts it was given, not recompute them."
-h confirm patterns/data/money --for entities/projects/tally-api --trigger "$AGENT" \
+h confirm patterns/data/money --for _projects/tally-api --trigger "$AGENT" \
   --evidence "tally-api PR #236: totals.py rounds per line; tests/test_totals.py 22 passed"
-h confirm patterns/data/money --for entities/projects/tally-worker --trigger "$AGENT" \
+h confirm patterns/data/money --for _projects/tally-worker --trigger "$AGENT" \
   --evidence "tally-worker PR #88: PDF sums API line amounts instead of recomputing"
 
 # ── The notebook: what is left, what was read, what was finished ─────────────
