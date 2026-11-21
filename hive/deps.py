@@ -113,10 +113,11 @@ def _check_link(root: Path, dependent: str, link: Link) -> Dependency:
         return Dependency(dependent, link.to, link.seen, MISSING)
     if not link.seen:
         return Dependency(dependent, link.to, "", UNPINNED)
-    then = git.show(link.seen, f"{link.to}.md", cwd=root)
+    # Where the target was at the reviewed version: it may have moved since
+    then = git.show(link.seen, f"{link.seen_path or link.to}.md", cwd=root)
     if then is None:
         # The pin points at a commit or a path that is not there (rewritten
-        # history, a moved node). Not knowing is not the same as agreeing.
+        # history). Not knowing is not the same as agreeing.
         return Dependency(dependent, link.to, link.seen, STALE, diff="(pinned version not found)")
     old, new = _body(then), target.content.strip()
     if old == new:

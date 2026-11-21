@@ -130,6 +130,7 @@ class Link:
     reviewed: str = ""  # when
     by: str = ""  # who
     evidence: str = ""  # what they checked
+    seen_path: str = ""  # where the target was at that version, when it has moved since
 
     @classmethod
     def parse(cls, raw: Any) -> "Link":
@@ -144,6 +145,7 @@ class Link:
                 reviewed=str(raw.get("reviewed", "") or ""),
                 by=str(raw.get("by", "") or ""),
                 evidence=str(raw.get("evidence", "") or ""),
+                seen_path=str(raw.get("seen-path", "") or ""),
             )
         return cls(to=str(raw))
 
@@ -152,11 +154,14 @@ class Link:
         for key in ("seen", "reviewed", "by", "evidence"):
             if getattr(self, key):
                 data[key] = getattr(self, key)
+        if self.seen_path:
+            data["seen-path"] = self.seen_path
         return data
 
     def mark_reviewed(self, version: str, trigger: str = "", evidence: str = "") -> None:
         """Record a review against `version`: when, by whom, and on what grounds."""
         self.seen = version
+        self.seen_path = ""  # reviewed where it is now
         self.reviewed = now()
         self.by = who(trigger)
         self.evidence = evidence
