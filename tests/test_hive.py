@@ -101,13 +101,13 @@ def test_confirm_repins_and_does_not_cascade(root: Path) -> None:
 
 def test_use_records_once_and_keeps_the_old_pin(root: Path) -> None:
     _add(root, "patterns/retry", "v1")
-    _add(root, "entities/projects/alpha")
-    first = actions.use(root, "patterns/retry", "entities/projects/alpha")
+    _add(root, "_projects/alpha")
+    first = actions.use(root, "patterns/retry", "_projects/alpha")
     assert "now relies on retry" in first and first.endswith("v1")
     actions.edit(root, "patterns/retry", content="v2")
-    again = actions.use(root, "patterns/retry", "entities/projects/alpha")
+    again = actions.use(root, "patterns/retry", "_projects/alpha")
     assert "already relies on retry" in again and "(changed)" in again
-    assert _states(root, "entities/projects/alpha") == {"patterns/retry": deps.STALE}
+    assert _states(root, "_projects/alpha") == {"patterns/retry": deps.STALE}
 
 
 def test_manual_uncommitted_edit_is_detected_and_confirm_settles_it(root: Path) -> None:
@@ -161,7 +161,7 @@ def test_project_flow_through_the_cli(
 
     monkeypatch.chdir(work)
     assert main(["project", "init"]) == 0
-    assert project.current_node(work / "src") == "entities/projects/my-service"
+    assert project.current_node(work / "src") == "_projects/my-service"
 
     monkeypatch.chdir(work / "src")  # the pointer is found from a subdirectory
     assert main(["use", "patterns/retry"]) == 0
@@ -171,7 +171,7 @@ def test_project_flow_through_the_cli(
     capsys.readouterr()
     assert main(["status", "--diff"]) == 1
     assert "+v2" in capsys.readouterr().out
-    assert "Out of date in this project" in actions.context(root, "entities/projects/my-service")
+    assert "Out of date in this project" in actions.context(root, "_projects/my-service")
 
     assert main(["confirm", "--evidence", "updated the client"]) == 0
     assert main(["status"]) == 0
@@ -196,16 +196,16 @@ def test_tag_scope_keeps_linked_parents_and_dependents(root: Path) -> None:
     _add(root, "patterns/errors", tags=["api"], depends_on=["patterns/retry"])
     _add(root, "patterns/gpu", tags=["inference"], links=["entities/platform:part-of"])
     _add(root, "patterns/other")
-    _add(root, "entities/projects/billing", depends_on=["patterns/retry", "patterns/other"])
-    _add(root, "entities/projects/app", depends_on=["entities/projects/billing"])
+    _add(root, "_projects/billing", depends_on=["patterns/retry", "patterns/other"])
+    _add(root, "_projects/app", depends_on=["_projects/billing"])
     _add(root, "events/note", links=["patterns/retry:evidence"])  # points in, but does not depend
 
     text = actions.show_map(root, tags=["#api"])
     assert "patterns/retry" in text and "patterns/errors" in text
     assert "entities/platform — about entities/platform  (linked)" in text
     # dependents come along, transitively — but not the rest of what they rely on
-    assert "entities/projects/billing — about entities/projects/billing  (depends on scope)" in text
-    assert "entities/projects/app — about entities/projects/app  (depends on scope)" in text
+    assert "_projects/billing — about _projects/billing  (depends on scope)" in text
+    assert "_projects/app — about _projects/app  (depends on scope)" in text
     assert "patterns/other" not in text and "patterns/gpu" not in text and "events/note" not in text
     assert "scope #api: 2 tagged + 1 linked + 2 depending on them, of 8 nodes" in text
     assert "no node is tagged #nope" in actions.show_map(root, tags=["nope"])
@@ -286,7 +286,7 @@ def cli(root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixtu
 def _seed(root: Path) -> None:
     _add(root, "patterns/api/retry", "Retry 3 times.", tags=["api"])
     _add(root, "patterns/api/errors", "Envelope.", tags=["api"])
-    _add(root, "entities/projects/gateway", depends_on=["patterns/api/retry", "patterns/api/errors"])
+    _add(root, "_projects/gateway", depends_on=["patterns/api/retry", "patterns/api/errors"])
     actions.edit(root, "patterns/api/retry", content="Retry 5 times.")
 
 
@@ -306,7 +306,7 @@ def test_cli_map_is_a_tree_and_marks_what_is_stale(cli, root: Path) -> None:
     assert "retry — about patterns/api/retry #api" in out
     assert "1 out of date" in out
     _, raw, _ = cli("map", "--raw")
-    assert raw.splitlines()[0] == "- entities/projects/gateway — about entities/projects/gateway"
+    assert raw.splitlines()[0] == "- _projects/gateway — about _projects/gateway"
 
 
 def test_cli_status_shows_only_what_needs_attention(cli, root: Path) -> None:
@@ -317,7 +317,7 @@ def test_cli_status_shows_only_what_needs_attention(cli, root: Path) -> None:
     assert "errors [" not in out.split("No source")[0] and "1 unchanged since reviewed" in out
     _, out, _ = cli("status", "--all", "--fresh")
     assert "✓ unchanged" in out and "errors [" in out
-    actions.confirm(root, "entities/projects/gateway")
+    actions.confirm(root, "_projects/gateway")
     code, out, _ = cli("status", "--all")
     assert code == 0 and "None of the 2 dependencies changed since they were reviewed" in out
 
@@ -335,7 +335,7 @@ def test_cli_json_is_parseable_and_unstyled(cli, root: Path) -> None:
     assert {n["address"]: n["in_scope"] for n in payload["nodes"]} == {
         "patterns/api/retry": "tagged",
         "patterns/api/errors": "tagged",
-        "entities/projects/gateway": "depends",
+        "_projects/gateway": "depends",
     }
     _, out, _ = cli("search", "retry", "--json")
     assert json.loads(out)[0]["address"] == "patterns/api/retry"
@@ -368,14 +368,14 @@ def test_web_page_carries_what_changed_and_cannot_be_broken_by_content(root: Pat
     _add(root, "patterns/nasty", "</script><script>alert(1)</script>", links=["retry"])
     data = graph_data(root)
     stale = [e for e in data["edges"] if e["state"] == "stale"]
-    assert [(e["s"], e["t"]) for e in stale] == [("entities/projects/gateway", "patterns/api/retry")]
+    assert [(e["s"], e["t"]) for e in stale] == [("_projects/gateway", "patterns/api/retry")]
     assert "-Retry 3 times." in stale[0]["diff"] and stale[0]["seen"]
     # a bare-name link is drawn to the node it means
     assert {"s": "patterns/nasty", "t": "patterns/api/retry"}.items() <= next(
         e for e in data["edges"] if e["s"] == "patterns/nasty"
     ).items()
     kinds = {n["id"]: n["kind"] for n in data["nodes"]}
-    assert kinds["entities/projects/gateway"] == "project" and kinds["patterns/nasty"] == "note"
+    assert kinds["_projects/gateway"] == "project" and kinds["patterns/nasty"] == "note"
 
     from hive import notebook
 
@@ -438,17 +438,17 @@ def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypat
     n = notebook.note(root, "First line.\nMore detail.", evidence="ran it")
     link, _ = notebook.save_link(root, "https://example.com/a/", ["reading"])
     task, _ = notebook.todo(root, "Try it", ["reading", "later"])
-    assert (n.address, n.kind) == ("patterns/inbox/first-line", "pattern")
-    assert (link.address, link.kind) == ("entities/reading/example-com-a", "entity")
-    assert (task.address, task.kind, task.tags) == ("events/reading/try-it", "event", {"reading", "later"})
+    assert (n.address, n.kind) == ("inbox/first-line", "pattern")
+    assert (link.address, link.kind) == ("reading/example-com-a", "entity")
+    assert (task.address, task.kind, task.tags) == ("reading/try-it", "event", {"reading", "later"})
     stored = load(root, n.address)
     assert stored.description == "First line." and stored.metadata["evidence"] == "ran it"
     assert stored.metadata["by"] == "operator"
 
     # every item has a parent: here, the subject it was filed under
-    assert notebook.parents_of(stored) == ["entities/subjects/inbox"]
-    assert sorted(notebook.parents_of(task)) == ["entities/subjects/later", "entities/subjects/reading"]
-    assert load(root, "entities/subjects/reading").metadata["subject"] is True
+    assert notebook.parents_of(stored) == ["_subjects/inbox"]
+    assert sorted(notebook.parents_of(task)) == ["_subjects/later", "_subjects/reading"]
+    assert load(root, "_subjects/reading").metadata["subject"] is True
 
     health = map_health(root)
     assert health.undescribed == [] and health.dead_links == [] and health.orphans == []
@@ -471,7 +471,7 @@ def test_notebook_everything_has_a_parent_and_unread_follows_from_it(cli, root: 
     finding = notebook.note(root, "beads claims a task atomically.", under=["example com beads"])
     assert finding.tags == {"tools"}  # the parent's subject, with no --about: nothing misfiled
     assert notebook.parents_of(finding) == [beads.address]
-    assert finding.address == "patterns/tools/beads-claims-a-task-atomically"
+    assert finding.address == "tools/beads-claims-a-task-atomically"
     follow_up, _ = notebook.todo(root, "What happens to a stale claim?", under=[finding.address])
     notebook.done(root, "other", "Read it; nothing about claiming.")
     monkeypatch.delenv("HIVE_TRIGGER")
@@ -519,7 +519,7 @@ def test_notebook_refuses_swallowed_options_and_can_move_and_drop(cli, root: Pat
 
     code, out, _ = cli("move", "filed in the wrong", "--under", link.address)
     assert code == 0
-    moved = load(root, "patterns/tools/filed-in-the-wrong-place")
+    moved = load(root, "tools/filed-in-the-wrong-place")
     assert moved is not None and load(root, stray.address) is None
     assert moved.tags == {"tools"} and notebook.parents_of(moved) == [link.address]
     # what sat under it followed it
@@ -531,7 +531,7 @@ def test_notebook_refuses_swallowed_options_and_can_move_and_drop(cli, root: Pat
     assert cli("drop", moved.address)[0] == 0
     assert load(root, moved.address) is None and notebook.unread_links(root) == [load(root, link.address)]
     # a subject goes when its last item goes; one that still holds something stays
-    assert load(root, "entities/subjects/inbox") is None and load(root, "entities/subjects/tools") is not None
+    assert load(root, "_subjects/inbox") is None and load(root, "_subjects/tools") is not None
     # any command that takes a node takes a few words of it
     assert cli("read", "example x")[0] == 0
 
@@ -643,8 +643,8 @@ def test_cli_note_at_an_address_replaces_add(cli, root: Path) -> None:
     assert (node.title, node.description, node.hot, node.tags) == ("Budget", "45k over two years", True, {"money"})
     rels = {(link.to, link.rel) for link in node.links}
     assert {("entities/survey", "depends-on"), ("entities/survey", "evidence"),
-            ("entities/subjects/money", "part-of")} <= rels
-    assert notebook.parents_of(node) == ["entities/subjects/money"]
+            ("_subjects/money", "part-of")} <= rels
+    assert notebook.parents_of(node) == ["_subjects/money"]
 
     code, _, error = cli("note", "again", "--at", "entities/house/budget")
     assert code == 2 and "already exists" in error
@@ -890,14 +890,14 @@ def test_a_file_is_kept_with_its_item(cli, root: Path, tmp_path: Path, monkeypat
 
     code, out, _ = cli("note", "Out on Sat 3 April", "--about", "trip", "--title", "Dates", "--attach", str(pdf))
     assert code == 0 and "keeps booking.pdf (23 B)" in out
-    dates = load(root, "patterns/trip/dates")
+    dates = load(root, "trip/dates")
     stored = files.attached(dates)
-    assert len(stored) == 1 and stored[0].startswith("files/") and stored[0].endswith("/booking.pdf")
+    assert len(stored) == 1 and stored[0].startswith("_files/") and stored[0].endswith("/booking.pdf")
     assert (root / stored[0]).read_bytes() == pdf.read_bytes()
     assert not subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout
     # a file is a source; it never makes anything need review
-    assert "patterns/trip/dates" not in review.review(root).unsourced
-    _add(root, "patterns/plan", "Day 1.", depends_on=["patterns/trip/dates"], evidence="dates")
+    assert "trip/dates" not in review.review(root).unsourced
+    _add(root, "patterns/plan", "Day 1.", depends_on=["trip/dates"], evidence="dates")
     cli("edit", "dates", "--attach", str(photo))
     assert review.review(root).needs == set()
 
@@ -909,7 +909,7 @@ def test_a_file_is_kept_with_its_item(cli, root: Path, tmp_path: Path, monkeypat
 
     # the same file twice is stored once; removing it from the last item removes it from the hive
     cli("note", "Seat map", "--about", "trip", "--attach", str(pdf))
-    assert len(list((root / "files").rglob("booking.pdf"))) == 1
+    assert len(list((root / "_files").rglob("booking.pdf"))) == 1
     code, out, _ = cli("edit", "dates", "--detach", "booking.pdf")
     assert "no longer keeps booking.pdf" in out and (root / stored[0]).exists()  # the seat map keeps it
     cli("drop", "seat map")
@@ -927,8 +927,8 @@ def test_a_file_is_kept_with_its_item(cli, root: Path, tmp_path: Path, monkeypat
     from hive.web import graph_data
 
     page = {n["id"]: n for n in graph_data(root)["nodes"]}
-    assert [f["name"] for f in page["patterns/trip/dates"]["files"]] == ["view.jpg"]
-    assert page["patterns/trip/dates"]["files"][0]["href"].startswith("file://")
+    assert [f["name"] for f in page["trip/dates"]["files"]] == ["view.jpg"]
+    assert page["trip/dates"]["files"][0]["href"].startswith("file://")
 
     # an agent attaches by path
     monkeypatch.delenv("HIVE_MAX_FILE_MB")
@@ -986,5 +986,51 @@ def test_an_item_can_be_written_and_changed_in_an_editor(cli, root: Path, tmp_pa
     monkeypatch.setenv("EDITOR", f"python3 {writer}")
     code, out, _ = cli("note", "--about", "trip", "-e")
     assert code == 0 and "Noted" in out
-    note = load(root, "patterns/trip/check-in-from-15-00")
+    note = load(root, "trip/check-in-from-15-00")
     assert note is not None and note.metadata["evidence"] == "the hotel site"
+
+
+def test_items_are_filed_by_subject_and_keep_a_stored_handle(root: Path) -> None:
+    from hive import notebook
+    from hive.store import handles
+
+    note = notebook.note(root, "Out on the 3rd.", ["trip"], name="dates")
+    link, _ = notebook.save_link(root, "https://example.com/rail", ["trip"])
+    task, _ = notebook.todo(root, "Book the trains", ["trip"])
+    assert (note.address, note.kind) == ("trip/dates", "pattern")
+    assert link.address.startswith("trip/") and link.kind == "entity" and task.kind == "event"
+    assert load(root, "_subjects/trip").kind == "entity"  # type: ignore[union-attr]
+    # the handle is in the file, and it is the one every list shows
+    assert note.metadata["handle"] == handles(iter_nodes(root))["trip/dates"]
+    # a kind written in the file wins; a README is not an item
+    actions.edit(root, "trip/dates", evidence="booking")
+    raw = node_path(root, "trip/dates").read_text().replace("handle:", "kind: entity\nhandle:", 1)
+    node_path(root, "trip/dates").write_text(raw)
+    assert load(root, "trip/dates").kind == "entity"  # type: ignore[union-attr]
+    assert (root / "README.md").exists() and "README" not in {n.address for n in iter_nodes(root)}
+
+
+def test_moving_an_item_keeps_its_links_handle_and_reviews(cli, root: Path) -> None:
+    from hive import notebook
+    from hive.store import handles
+
+    notebook.note(root, "Out on Saturday 3 April.", ["trip"], name="dates", evidence="booking")
+    notebook.note(root, "Day 1: land and sleep.", ["trip"], name="plan", depends_on=["trip/dates"], evidence="dates")
+    handle = handles(iter_nodes(root))["trip/dates"]
+
+    code, out, _ = cli("move", "trip/dates", "--about", "flights")
+    assert code == 0 and "now at flights/dates" in out
+    moved = load(root, "flights/dates")
+    assert moved is not None and load(root, "trip/dates") is None
+    assert handles(iter_nodes(root))["flights/dates"] == handle
+    link = next(x for x in load(root, "trip/plan").links if x.rel == "depends-on")  # type: ignore[union-attr]
+    assert (link.to, link.seen_path) == ("flights/dates", "trip/dates")
+    assert _states(root, "trip/plan") == {"flights/dates": deps.FRESH}   # still reviewed: same text
+
+    # a change after the move is still shown against the version reviewed, where it was then
+    actions.edit(root, "flights/dates", content="Out on Sunday 4 April.")
+    stale = deps.check(root, load(root, "trip/plan"))[0]  # type: ignore[arg-type]
+    assert stale.state == deps.STALE and "-Out on Saturday 3 April." in stale.diff
+    deps.confirm(root, "trip/plan", None, "you", "moved the plan to Sunday")
+    link = next(x for x in load(root, "trip/plan").links if x.rel == "depends-on")  # type: ignore[union-attr]
+    assert link.seen_path == "" and _states(root, "trip/plan") == {"flights/dates": deps.FRESH}

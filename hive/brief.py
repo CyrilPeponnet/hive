@@ -189,7 +189,7 @@ def read_text(root: Path, ref: str) -> str:
         head.append(f"summary: {node.description}")
 
     states = {dep.target: dep for dep in brief.review.for_item(node.address)}
-    parents = [p for p in notebook.parents_of(node) if not p.startswith(notebook.SUBJECTS + "/")]
+    parents = [p for p in notebook.parents_of(node) if not notebook.is_subject_address(p)]
     if parents:
         head.append("under: " + ", ".join(brief.name(p) for p in parents))
     others = [link for link in node.links if link.rel != notebook.PARENT]

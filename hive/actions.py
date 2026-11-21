@@ -19,6 +19,8 @@ from hive.store import (
     iter_nodes,
     load,
     must_load,
+    new_handle,
+    resolve,
     save,
     scope,
     valid_address,
@@ -66,8 +68,7 @@ def add(
     """Create a node."""
     if not valid_address(address):
         raise HiveError(
-            f"bad address {address!r} — use entities/…, patterns/… or events/…, "
-            "lowercase letters, digits, '.', '_' and '-'"
+            f"bad address {address!r} — a path such as trip/budget: lowercase letters, digits, '.', '_', '-' and '/'"
         )
     if load(root, address) is not None:
         raise HiveError(f"{address} already exists — use `hive edit`")
@@ -86,6 +87,7 @@ def add(
         keywords=set(keywords or []),
         links=[link for link in parsed if link.rel != DEPENDS_ON],
         tags=set(tags or []),
+        metadata={"handle": new_handle(root, address)},
     )
     save(root, node, format_commit("learn", node.title, [address], trigger, evidence))
     for target in dict.fromkeys(targets):
@@ -383,7 +385,8 @@ def context(root: Path, for_node: str | None = None, tags: list[str] | None = No
     names = __import__("hive.brief", fromlist=["Brief"]).Brief(root)
     for node in hot_nodes(iter_nodes(root)):
         lines += ["", f"## Always relevant: {node.title} {names.ref(node.address)}", node.content.strip()]
-    if for_node and load(root, for_node) is not None:
+    for_node = resolve(root, for_node) if for_node else None
+    if for_node:
         text, ok = status(root, for_node)
         if not ok:
             lines += ["", "## Out of date in this project", text]

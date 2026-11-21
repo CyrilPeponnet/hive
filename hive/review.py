@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from hive import deps, files, notebook, remote
-from hive.project import PROJECTS
+from hive.project import is_project
 from hive.store import DEPENDS_ON, Node, iter_nodes
 
 ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE)
@@ -32,14 +32,14 @@ def sourced(node: Node) -> bool:
     for link in node.links:
         if link.rel in (DEPENDS_ON, "evidence"):
             return True
-        if link.rel == notebook.PARENT and not link.to.startswith(notebook.SUBJECTS + "/"):
+        if link.rel == notebook.PARENT and not notebook.is_subject_address(link.to):
             return True
     return False
 
 
 def is_claim(node: Node) -> bool:
     """Something that states a fact or a conclusion — not a to-do, a link, a subject or a project."""
-    if node.address.startswith(PROJECTS + "/"):
+    if is_project(node.address):
         return False
     return notebook.section(node) in ("notes", "other")
 

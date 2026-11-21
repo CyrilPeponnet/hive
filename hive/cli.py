@@ -110,14 +110,14 @@ EXAMPLES = {
     "note": [
         "hive note 'Token bucket holds up to 2k req/s' --about rate-limiting",
         "hive note 'What the article says' --under 'stripe article' --evidence <url>",
-        "hive note - --at entities/house/budget --description 'Budget' --about money < budget.md",
+        "hive note - --name budget --description 'Budget' --about money < budget.md",
     ],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
     "done": ["hive done three quotes --result 'Going with GreenHeat, £6,400'"],
     "about": ["hive about", "hive about heating"],
     "search": ["hive search heat pump grant"],
-    "read": ["hive read budget", "hive read https://github.com/o/r/blob/main/patterns/x.md"],
+    "read": ["hive read budget", "hive read https://github.com/o/r/blob/main/heating/sizing.md"],
     "map": ["hive map", "hive map --about heating --links"],
     "edit": [
         "hive edit budget --content - < budget.md",
@@ -238,7 +238,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-e", "--editor", action="store_true", help="write it in $VISUAL / $EDITOR")
     p.add_argument("--title", default="", help="default: the first line")
     p.add_argument("--description", default="", help="the line lists show (default: the first line)")
-    p.add_argument("--at", default="", metavar="ADDRESS", help="put it at this address, e.g. entities/house/budget")
+    p.add_argument("--name", default="", help="its file name in its subject's folder, e.g. budget (default: from the title)")
+    p.add_argument("--at", default="", metavar="ADDRESS", help="its exact address, e.g. house/budget")
     p.add_argument("--depends-on", action="append", default=[], metavar="ITEM", help="something it relies on as it is now (repeatable)")
     p.add_argument("--link", action="append", default=[], metavar="ITEM[:REL]", help="another link (repeatable)")
     p.add_argument("--hot", action="store_true", help="show it in full to every agent session")
@@ -482,7 +483,7 @@ def _text(words: list[str]) -> str:
 def _filed(node: Node, args: argparse.Namespace) -> str:
     """An item's handle and where it landed: under its parent, or in its subjects."""
     names = _names(args.root)
-    parents = [p for p in notebook.parents_of(node) if not p.startswith(notebook.SUBJECTS + "/")]
+    parents = [p for p in notebook.parents_of(node) if not notebook.is_subject_address(p)]
     where = f"under {_name(names, parents[0])}" if parents else f"in{_tags(node)}"
     return f" [info]{escape(names.ref(node.address))}[/info] {where}"
 
@@ -519,6 +520,7 @@ def cmd_note(args: argparse.Namespace, root: Path) -> int:
         args.evidence,
         args.under,
         at=args.at,
+        name=args.name,
         description=args.description,
         hot=args.hot,
         links=args.link,
@@ -692,8 +694,8 @@ def cmd_done(args: argparse.Namespace, root: Path) -> int:
 def cmd_move(args: argparse.Namespace, root: Path) -> int:
     node, renamed = notebook.move(root, args.item, args.about, args.under)
     ok(f"Moved{_filed(node, args)}")
-    if not renamed and node.address.split("/")[1:2] != [sorted(node.tags)[0]]:
-        info("Its address is unchanged: something records a dependency on it by that address.")
+    if renamed:
+        console.print(f"  [dim]now at[/dim] {escape(node.address)} [dim]· links to it follow[/dim]")
     return 0
 
 
@@ -948,7 +950,7 @@ def _render_node(root: Path, node: Node) -> None:
     if meta.get("status"):
         result = f" [dim]→[/dim] {escape(str(meta['result']))}" if meta.get("result") else ""
         hang("[dim]Status:[/dim]    ", f"{escape(str(meta['status']))}{result}")
-    parents = [p for p in notebook.parents_of(node) if not p.startswith(notebook.SUBJECTS + "/")]
+    parents = [p for p in notebook.parents_of(node) if not notebook.is_subject_address(p)]
     if parents:
         hang("[dim]Under:[/dim]     ", ", ".join(_name(names, p) for p in parents))
     others = [link for link in node.links if link.rel != notebook.PARENT]

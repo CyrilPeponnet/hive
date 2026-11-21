@@ -12,18 +12,20 @@ is what makes it a map, and it answers "has this been picked up?" without a
 separate flag: an item is picked up when something sits under it, or when it
 was marked done with a result ("read it; nothing new").
 
-Nothing here is a new kind of file. Every item is an ordinary node, so LRD and
-every other reader of the format sees it as it sees any node:
+Nothing here is a new kind of file. Every item is an ordinary node, filed in
+its first subject's folder (`trip/dates.md`) with its short id stored in it, so
+LRD and every other reader of the format sees it as it sees any node. Its kind
+follows from what it is, with nothing to choose:
 
 - a **note** is a pattern (something learned),
 - a **link** is an entity (a thing out there) carrying `url`,
 - a **to-do** is an event (something to happen) carrying `status: open`, which
   becomes `done` with a result when it has happened,
-- a **subject** is an entity carrying `subject: true`,
+- a **subject** is an entity carrying `subject: true`, kept in `_subjects/`,
 - "sits under" is a `part-of` link from the child to its parent.
 
-The subject is also a tag, and the directory the node is filed in, so LRD's
-map groups a subject's nodes together without anyone choosing an address.
+The subject is also a tag, and the folder the item is filed in, so browsing the
+hive's folders, or LRD's map of it, groups a subject's items together.
 """
 
 import re
@@ -34,14 +36,17 @@ from hive import git, project
 from hive.remote import is_external
 from hive.store import (
     DEPENDS_ON,
+    SUBJECTS,
     HiveError,
     Link,
     Node,
     clean_tag,
     find,
     format_commit,
+    handles,
     iter_nodes,
     load,
+    new_handle,
     node_path,
     now,
     save,
@@ -53,7 +58,6 @@ from hive.store import (
 INBOX = "inbox"
 OPEN, DONE = "open", "done"
 PARENT = "part-of"
-SUBJECTS = "entities/subjects"
 
 
 # ── small helpers ────────────────────────────────────────────────────────────
@@ -80,8 +84,9 @@ def _short(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _free_address(root: Path, kind_dir: str, subject: str, slug: str) -> str:
-    base = f"{kind_dir}/{subject}/{slug}"
+def _free_address(root: Path, subject: str, slug: str) -> str:
+    """An unused address in the subject's folder: `trip/dates`, else `trip/dates-2`, …"""
+    base = f"{subject}/{slug}"
     address, n = base, 2
     while load(root, address) is not None:
         address, n = f"{base}-{n}", n + 1
@@ -113,6 +118,11 @@ def _check_text(text: str) -> None:
 
 def is_link(node: Node) -> bool:
     return bool(node.metadata.get("url"))
+
+
+def is_subject_address(address: str) -> bool:
+    """True for the address of a subject's node: `_subjects/trip`."""
+    return address.startswith(SUBJECTS + "/")
 
 
 def is_subject(node: Node) -> bool:
@@ -192,7 +202,7 @@ def _ensure_subject(root: Path, name: str) -> str:
                 description=f"Subject: {name}",
                 content=f"Everything filed under `{name}` sits under this node.",
                 tags={name},
-                metadata={"subject": True, "created": _now()},
+                metadata={"subject": True, "handle": new_handle(root, address), "created": _now()},
             ),
         )
     return address
@@ -242,6 +252,7 @@ def note(
     under: list[str] | None = None,
     *,
     at: str = "",
+    name: str = "",
     description: str = "",
     hot: bool = False,
     links: list[str] | None = None,
@@ -258,8 +269,9 @@ def note(
         trigger: Who or what is writing (default: $HIVE_TRIGGER, else operator).
         evidence: How this is known.
         under: The item(s) it came from.
-        at: An address to put it at, for knowledge meant to last (`entities/house/budget`).
-            Default: a pattern filed under its first subject.
+        at: The exact address to put it at (`trip/budget`). Default: in its first
+            subject's folder, named after its title (or `name`).
+        name: The file's name in its subject's folder: `budget` for `trip/budget`.
         description: The one line lists show. Default: the first line.
         hot: Show it in full to every agent session (`hive context`).
         links: More links, as `<item>[:<rel>]`.
@@ -276,8 +288,7 @@ def note(
     head = title or _first_line(text)
     if at and not valid_address(at):
         raise HiveError(
-            f"bad address {at!r} — use entities/…, patterns/… or events/…, "
-            "lowercase letters, digits, '.', '_' and '-'"
+            f"bad address {at!r} — a path such as trip/budget: lowercase letters, digits, '.', '_', '-' and '/'"
         )
     extra: list[Link] = []
     for raw in links or []:
@@ -286,14 +297,17 @@ def note(
             deps.external_link(target, rel) if is_external(target) else Link(to=find(root, target).address, rel=rel)
         )
     with writer(root):
+        subjects, parents = _place(root, about, under)
+        if name and not at:
+            at = f"{subjects[0]}/{_slug(name, words=8)}"
         if at and load(root, at) is not None:
             raise HiveError(f"{at} already exists — change it with `hive edit`")
-        subjects, parents = _place(root, about, under)
-        metadata = {"created": _now(), "by": _by(trigger)}
+        address = at or _free_address(root, subjects[0], _slug(head))
+        metadata = {"handle": new_handle(root, address), "created": _now(), "by": _by(trigger)}
         if evidence:
             metadata["evidence"] = evidence
         node = Node(
-            address=at or _free_address(root, "patterns", subjects[0], _slug(head)),
+            address=address,
             title=_short(head, 80),
             description=_short(description.strip() or _first_line(text), 200),
             content=text.strip(),
@@ -344,14 +358,15 @@ def save_link(
             save(root, existing, format_commit("save", existing.title, [existing.address], trigger))
             return existing, False
         shown = re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
+        address = _free_address(root, subjects[0], _slug(title or shown))
         node = Node(
-            address=_free_address(root, "entities", subjects[0], _slug(title or shown)),
+            address=address,
             title=_short(title or shown, 80),
             description=_short(_first_line(note_text) or shown, 200),
             content=(url + ("\n\n" + note_text.strip() if note_text.strip() else "")),
             tags=set(subjects),
             links=links,
-            metadata={"url": url, "created": _now(), "by": _by(trigger)},
+            metadata={"url": url, "handle": new_handle(root, address), "created": _now(), "by": _by(trigger)},
         )
         save(root, node, format_commit("save", node.title, [node.address], trigger))
     return node, True
@@ -378,14 +393,15 @@ def todo(
         for existing in todos(root, subjects[0]):
             if existing.title.lower() == _short(head, 200).lower():
                 return existing, False
+        address = _free_address(root, subjects[0], _slug(head))
         node = Node(
-            address=_free_address(root, "events", subjects[0], _slug(head)),
+            address=address,
             title=_short(head, 200),
             description=_short(head, 200),
             content=text.strip(),
             tags=set(subjects),
             links=links,
-            metadata={"status": OPEN, "created": _now(), "by": _by(trigger)},
+            metadata={"status": OPEN, "handle": new_handle(root, address), "created": _now(), "by": _by(trigger)},
         )
         save(root, node, format_commit("todo", node.title, [node.address], trigger))
     return node, True
@@ -450,12 +466,13 @@ def move(
 ) -> tuple[Node, bool]:
     """Put an item somewhere else on the map: other subjects, another parent.
 
-    The file moves to the new subject's directory and every link pointing at
-    it is rewritten in the same commit — unless something records a dependency
-    on it, in which case the address is kept, because that pin names the path.
+    Its file follows its first subject's folder, and every link pointing at it
+    is rewritten in the same commit, so nothing that refers to it breaks. Its
+    handle stays the same. A dependency reviewed against an earlier version
+    remembers where the item was then, so what changed since can still be shown.
 
     Returns:
-        (node, renamed)
+        (node, renamed) — renamed is True when the file moved.
     """
     if not about and not under:
         raise HiveError("move it where? Give --about <subject> and/or --under <item>")
@@ -467,21 +484,25 @@ def move(
         subjects, links = _place(root, about, under)
         if any(link.to == old for link in links):
             raise HiveError("an item cannot sit under itself")
+        nodes = iter_nodes(root)
+        node.metadata.setdefault("handle", handles(nodes)[old])
         node.tags = set(subjects)
         node.links = [link for link in node.links if link.rel != PARENT] + links
-        nodes = iter_nodes(root)
-        pinned = any(link.to == old and link.rel == DEPENDS_ON for n in nodes for link in n.links)
-        parts = old.split("/")
-        old_subject = parts[1] if len(parts) > 2 else ""
-        renamed = not pinned and old_subject != subjects[0]
+        target = f"{subjects[0]}/{old.rsplit('/', 1)[-1]}"
+        renamed = target != old
         if renamed:
-            node.address = _free_address(root, parts[0], subjects[0], parts[-1])
+            if load(root, target) is not None:
+                target = _free_address(root, subjects[0], old.rsplit("/", 1)[-1])
+            node.address = target
             for other in nodes:
-                if other.address != old and any(link.to == old for link in other.links):
-                    for link in other.links:
-                        if link.to == old:
-                            link.to = node.address
-                    save(root, other)
+                if other.address == old or not any(link.to == old for link in other.links):
+                    continue
+                for link in other.links:
+                    if link.to == old:
+                        if link.rel == DEPENDS_ON and link.seen and not link.seen_path:
+                            link.seen_path = old  # the version it was reviewed against is there
+                        link.to = target
+                save(root, other)
             node_path(root, old).unlink()
         save(root, node)
         _prune_subjects(root)

@@ -30,7 +30,7 @@ from pathlib import Path
 
 from hive import files, notebook, remote
 from hive import review as reviewing
-from hive.project import PROJECTS
+from hive.project import is_project
 from hive.store import DEPENDS_ON, Node, clean_tag, handles, iter_nodes, link_resolver
 
 
@@ -68,7 +68,7 @@ def graph_data(root: Path) -> dict[str, object]:
 
     def shape(node: Node) -> str:
         """What a person calls it, which decides how it is drawn."""
-        if node.address.startswith(PROJECTS + "/"):
+        if is_project(node.address):
             return "project"
         return {"subject": "subject", "links": "link", "todo": "task", "done": "task",
                 "other": "event"}.get(notebook.section(node), "note")

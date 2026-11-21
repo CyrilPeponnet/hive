@@ -101,7 +101,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return brief.Brief(root).ref(address)
 
     def placed(node: Node) -> str:
-        parents = [p for p in notebook.parents_of(node) if not p.startswith(notebook.SUBJECTS + "/")]
+        parents = [p for p in notebook.parents_of(node) if not notebook.is_subject_address(p)]
         where = brief.Brief(root).name(parents[0]) if parents else "#" + " #".join(sorted(node.tags))
         return f"{ref(node.address)} under {where}"
 

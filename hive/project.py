@@ -11,8 +11,14 @@ from pathlib import Path
 
 import yaml
 
+from hive.store import PROJECTS as PROJECTS  # noqa: F401  (where project nodes live)
+
 POINTER = ".hive.yaml"
-PROJECTS = "entities/projects"
+
+
+def is_project(address: str) -> bool:
+    """True for the address of a project's node: `_projects/billing-service`."""
+    return address.startswith(PROJECTS + "/")
 
 
 def slug(name: str) -> str:

@@ -1,6 +1,6 @@
 """Files kept with an item: a booking confirmation, a photo, a spreadsheet.
 
-A file is copied into the hive, at `files/<hash>/<its name>`, and the item lists
+A file is copied into the hive, at `_files/<hash>/<its name>`, and the item lists
 it under `files:` in its frontmatter. Kept by content, the same file attached
 twice is stored once, and an item can move without its files moving. They are
 committed with the item, so they are versioned and shared like everything else.
@@ -19,9 +19,7 @@ import os
 import shutil
 from pathlib import Path
 
-from hive.store import HiveError, Node, iter_nodes
-
-FILES = "files"
+from hive.store import FILES, HiveError, Node, iter_nodes
 
 
 def limit() -> int:
