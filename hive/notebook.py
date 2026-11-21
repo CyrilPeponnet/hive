@@ -28,8 +28,11 @@ The subject is also a tag, and the folder the item is filed in, so browsing the
 hive's folders groups a subject's items together.
 
 **Nothing twice.** A note or a to-do that says what an existing one already
-says is refused, naming that one: add to it, or say this one is new. Several
-sessions writing the same finding is how a shared notebook fills with noise.
+says is refused, naming that one: add to it, say this one is new, or — when
+it came from another source — corroborate it, which adds that source to the
+existing note. Several sessions writing the same finding is how a shared
+notebook fills with noise; the same finding from three sources is worth more
+than one.
 
 **Staying small.** A note can replace others (`replaces`): it supersedes
 them, and they leave every list and every brief while staying readable, with
@@ -217,16 +220,52 @@ class AlreadySaidError(HiveError):
             self.state = "still open"
         else:
             self.state = f"written {str(meta.get('created', ''))[:10]}".rstrip()
-        super().__init__(self.advice("--new", f"hive edit {ref.strip('[]')}"))
+        super().__init__(self.advice("--new", f"hive edit {ref.strip('[]')}", "--corroborate"))
 
-    def advice(self, new: str, edit: str) -> str:
-        """The refusal, in the words of whoever asked: `new` and `edit` as they would type them."""
+    def advice(self, new: str, edit: str, corroborate: str = "") -> str:
+        """The refusal, in the words of whoever asked: `new`, `edit` and `corroborate` as they would type them."""
         head = f'this looks like {self.ref} "{_short(self.node.title, 80)}", {self.state}'.rstrip(".") + "."
         if self.node.metadata.get("status") == DONE:
             return f"{head} Pass {new} if it needs doing again."
         if self.node.metadata.get("status") == OPEN:
             return f"{head} Pass {new} if this is something else."
-        return f"{head} Add to it ({edit}), or pass {new} if this says something else."
+        also = f" If you found it in another source, pass {corroborate} with your evidence to add it there." if corroborate else ""
+        return f"{head} Add to it ({edit}), or pass {new} if this says something else.{also}"
+
+
+def sources(node: Node) -> list[str]:
+    """Every source an item gives: its evidence, then each one added since to corroborate it."""
+    first = [str(node.metadata["evidence"])] if node.metadata.get("evidence") else []
+    later = [
+        str(c["evidence"]) for c in node.metadata.get("corroborated") or [] if isinstance(c, dict) and c.get("evidence")
+    ]
+    return first + later
+
+
+def corroborate(root: Path, ref: str, evidence: str, trigger: str = "") -> tuple[Node, bool]:
+    """Add a source to what an item says, keeping the ones it has: one more reason to believe it.
+
+    The first source is the item's evidence; each one after it is kept with who
+    added it and when. What the item says does not change, so nothing that
+    relies on it needs review.
+
+    Returns:
+        (item, added) — added is False when it already gave this source.
+    """
+    evidence = evidence.strip()
+    if not evidence:
+        raise HiveError("corroborate with what? Give the evidence: a URL, a file, a measurement")
+    with writer(root):
+        node = find(root, ref)
+        if evidence in sources(node):
+            return node, False
+        if not node.metadata.get("evidence"):
+            node.metadata["evidence"] = evidence
+        else:
+            later = list(node.metadata.get("corroborated") or [])
+            node.metadata["corroborated"] = [*later, {"evidence": evidence, "by": _by(trigger), "at": _now()}]
+        save(root, node, format_commit("corroborate", node.title, trigger, evidence))
+    return load(root, node.address) or node, True
 
 
 def similar(root: Path, text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:

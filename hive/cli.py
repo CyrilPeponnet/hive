@@ -257,6 +257,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hot", action="store_true", help="show it in full to every agent session")
     p.add_argument("--new", action="store_true", help="write it even if an existing note seems to say the same")
     p.add_argument(
+        "--corroborate", action="store_true",
+        help="if an existing note already says this, add this --evidence to it instead of writing a new one",
+    )
+    p.add_argument(
         "--replaces", action="append", default=[], metavar="ITEM",
         help="an item this one replaces: it leaves every list and brief, and stays readable (repeatable)",
     ).completer = _complete_address  # type: ignore[attr-defined]
@@ -553,24 +557,38 @@ def cmd_note(args: argparse.Namespace, root: Path) -> int:
         text, args.title, args.description, args.evidence = (
             written.text, written.title, written.description, written.evidence
         )
-    node = notebook.note(
-        root,
-        text,
-        args.about,
-        args.title,
-        args.trigger,
-        args.evidence,
-        args.under,
-        at=args.at,
-        name=args.name,
-        description=args.description,
-        hot=args.hot,
-        links=args.link,
-        depends_on=args.depends_on,
-        files=args.attach,
-        new=args.new,
-        replaces=args.replaces,
-    )
+    try:
+        node = notebook.note(
+            root,
+            text,
+            args.about,
+            args.title,
+            args.trigger,
+            args.evidence,
+            args.under,
+            at=args.at,
+            name=args.name,
+            description=args.description,
+            hot=args.hot,
+            links=args.link,
+            depends_on=args.depends_on,
+            files=args.attach,
+            new=args.new,
+            replaces=args.replaces,
+        )
+    except notebook.AlreadySaidError as same:
+        if not args.corroborate:
+            raise
+        if not args.evidence.strip():
+            raise HiveError(f"{same} — to corroborate it, give your source with --evidence") from None
+        held, added = notebook.corroborate(root, same.node.address, args.evidence, args.trigger)
+        names = _names(root)
+        count = len(notebook.sources(held))
+        if added:
+            ok(f"Already known as {_name(names, held.address)}: your source is added to it ({count} sources)")
+        else:
+            info(f"Already known as {_name(names, held.address)}, with this source")
+        return 0
     ok(f"Noted{_filed(node, args)}")
     folded = [link.to for link in node.links if link.rel == SUPERSEDES]
     if folded:
@@ -662,6 +680,8 @@ def _item_lines(
     handle = escape(names.ref(node.address))
     count = len(files.attached(node))
     kept = f" [dim]· {plural(count, 'file')}[/dim]" if count else ""
+    said = len(notebook.sources(node))
+    kept += f" [dim]· {said} sources[/dim]" if said > 1 else ""
     lines = [f"{pad}{mark} {escape(text)}{hot}{state}{tags}{kept}{_who(node)}{_flags(node, names)} [dim]{handle}[/dim]"]
     if notebook.is_link(node):
         url = str(node.metadata["url"])
@@ -1116,6 +1136,10 @@ def _render_node(root: Path, node: Node) -> None:
         console.print(f"[dim]Link:[/dim]      {escape(str(meta['url']))}")
     if meta.get("evidence"):
         hang("[dim]Evidence:[/dim]  ", escape(str(meta["evidence"])))
+        for c in meta.get("corroborated") or []:
+            if isinstance(c, dict) and c.get("evidence"):
+                who = " ".join(p for p in (str(c.get("by") or ""), str(c.get("at") or "")[:10]) if p)
+                hang("[dim]Also:[/dim]      ", escape(str(c["evidence"])) + (f" [dim]· {escape(who)}[/dim]" if who else ""))
     elif node.address in names.review.unsourced:
         why = names.review.unsourced[node.address]
         hang("[dim]Source:[/dim]    ", f"[warn]none recorded[/warn] [dim]({escape(why)}; add one with --evidence)[/dim]")

@@ -139,7 +139,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_note(
         text: str, under: str = "", about: str = "", evidence: str = "", relies_on: str = "",
-        attach: str = "", new: bool = False, replaces: str = "",
+        attach: str = "", new: bool = False, replaces: str = "", corroborate: bool = False,
     ) -> str:
         """Write down a finding, decision, dead end or plan. First line = what lists show.
 
@@ -147,8 +147,9 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         when there is no parent. evidence: how you know. relies_on: items (comma-separated) a
         plan is built on; it is flagged when one of them changes. attach: file paths
         (comma-separated) to keep with it, e.g. the document it came from. A note that repeats
-        an existing one is refused with its [id]; new=true writes it anyway. replaces: items
-        (comma-separated) this note folds together; they leave every list, and stay readable.
+        an existing one is refused with its [id]; new=true writes it anyway; corroborate=true adds
+        your evidence to that one instead. replaces: items (comma-separated) this note folds
+        together; they leave every list, and stay readable.
         """
 
         def run() -> str:
@@ -159,7 +160,12 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                     replaces=_subjects(replaces),
                 )
             except notebook.AlreadySaidError as same:
-                return "not written: " + same.advice("new=true", f"hive_edit item={same.ref}")
+                if corroborate and evidence.strip():
+                    held, added = notebook.corroborate(root, same.node.address, evidence, trigger="agent")
+                    count = len(notebook.sources(held))
+                    return (f"already known as {ref(held.address)}: your source is added to it ({count} sources)"
+                            if added else f"already known as {ref(held.address)}, with this source")
+                return "not written: " + same.advice("new=true", f"hive_edit item={same.ref}", "corroborate=true")
             nudge = "" if reviewing.sourced(node) else (
                 " — no source: add evidence= with hive_edit, or file it under its source with hive_move"
             )

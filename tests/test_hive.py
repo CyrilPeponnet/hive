@@ -1257,3 +1257,36 @@ def test_usage_is_kept_outside_the_hive_and_follows_an_item(cli, root: Path) -> 
     code, out, _ = cli("usage", "trip")
     assert code == 0 and "not looked at" in out and "1 of 2 not looked at" in out
     assert c.title in out and "--replaces" in out
+
+
+def test_a_finding_from_another_source_corroborates_the_one_written(cli, root: Path) -> None:
+    from hive import brief, mcp_server, notebook
+
+    first = notebook.note(root, "vLLM 0.12 adds speculative decoding for Qwen models.", ["engines"],
+                          evidence="https://github.com/vllm-project/vllm/releases/tag/v0.12.0")
+    plan = notebook.note(root, "Try speculative decoding on the box.", ["engines"], name="try",
+                         depends_on=[first.address], evidence="the release")
+    again = "vLLM 0.12 adds speculative decoding for Qwen models, per its blog."
+
+    code, _, error = cli("note", again, "--about", "engines", "--evidence", "https://blog.vllm.ai/v0.12")
+    assert code == 2 and "--corroborate" in error
+    code, _, error = cli("note", again, "--about", "engines", "--corroborate")
+    assert code == 2 and "give your source with --evidence" in error
+    code, out, _ = cli("note", again, "--about", "engines", "--evidence", "https://blog.vllm.ai/v0.12", "--corroborate")
+    assert code == 0 and "your source is added to it (2 sources)" in out
+    answer = mcp_server.call(root, "hive_note", {"text": again, "about": "engines", "corroborate": "true",
+                                                 "evidence": "https://news.ycombinator.com/item?id=1"})
+    assert answer.endswith("your source is added to it (3 sources)")
+    assert mcp_server.call(root, "hive_note", {"text": again, "corroborate": "true",
+                                               "evidence": "https://blog.vllm.ai/v0.12"}).endswith("with this source")
+
+    node = load(root, first.address)
+    assert node is not None and notebook.sources(node) == [
+        "https://github.com/vllm-project/vllm/releases/tag/v0.12.0", "https://blog.vllm.ai/v0.12",
+        "https://news.ycombinator.com/item?id=1",
+    ]
+    assert len([n for n in iter_nodes(root) if "speculative decoding for qwen" in n.content.lower()]) == 1
+    assert "(3 sources)" in brief.about_text(root, "engines")
+    assert "also: https://blog.vllm.ai/v0.12 (agent" not in brief.read_text(root, first.address)  # by the CLI: operator
+    assert "also: https://blog.vllm.ai/v0.12 (operator " in brief.read_text(root, first.address)
+    assert _states(root, plan.address) == {first.address: deps.FRESH}  # what it says did not change

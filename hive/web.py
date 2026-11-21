@@ -126,6 +126,7 @@ def graph_data(root: Path) -> dict[str, object]:
                 # read: something sat under it once, even if that was folded into another note since
                 "read": notebook.is_link(node) and notebook.picked_up(node, under_all),
                 "summary": notebook.summary(node) if notebook.is_subject(node) else "",
+                "sources": notebook.sources(node),
                 "replaces": [
                     by_address[link.to].title for link in node.links
                     if link.rel == SUPERSEDES and link.to in by_address
@@ -558,7 +559,8 @@ function itemRow(n, withSubjects, inside, seen) {
   }
   if (n.result) body.append(el('div', {class: 'res', text: '→ ' + n.result}));
   (n.files || []).forEach(f => body.append(fileLink(f, 'sub2')));
-  const meta = el('div', {class: 'sub2 mono', text: (n.agent ? 'agent · ' : '') + (n.when ? n.when + ' · ' : '') + (n.ref || n.id)});
+  const said = (n.sources || []).length > 1 ? ' · ' + n.sources.length + ' sources' : '';
+  const meta = el('div', {class: 'sub2 mono', text: (n.agent ? 'agent · ' : '') + (n.when ? n.when + ' · ' : '') + (n.ref || n.id) + said});
   if (withSubjects) n.tags.forEach(t => meta.prepend(el('span', {class: 'tag', text: '#' + t})));
   body.append(meta);
   const row = el('li', {on: {click: ev => { ev.stopPropagation(); select(n.id); }}}, el('span', {class: 'm ' + cls, text: mark}), body);
@@ -1688,6 +1690,7 @@ function detail(id) {
   edges.filter(e => e.s === id && e.rel === 'depends-on').forEach(e => row('relies on →', e.t,
     e.state === 'stale' ? 'Changed since reviewed' : e.state === 'fresh' ? reviewNote(e, 'Unchanged since reviewed') : STATE_WORDS[e.state] || '',
     e.state === 'fresh' ? 'fresh' : 'stale'));
+  (n.sources || []).forEach(source => rows.append(el('div', {class: 'row'}, el('span', {class: 'rel mono', text: 'source'}), el('span', {text: source}))));
   (n.replaces || []).forEach(title => rows.append(el('div', {class: 'row'}, el('span', {class: 'rel mono', text: 'replaces'}), el('span', {text: title}))));
   if (rows.children.length) box.append(rows);
   if (n.unsourced) box.append(el('div', {class: 'hint'}, badge('other', '!', 'No source'),

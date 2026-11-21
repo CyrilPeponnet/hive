@@ -53,6 +53,10 @@ adds to that one instead (`hive edit`). `--new` writes it anyway (`new=true` for
 items about different things are not mistaken for each other: different figures, or a short
 to-do naming a different thing (*book the hotel in Kyoto*, *in Osaka*), are enough.
 
+The same finding from another source is worth more than a second note: `--corroborate`
+(`corroborate=true` for an agent) adds your evidence to the note it repeats, keeping the first, and
+lists say how many sources an item has.
+
 A subject that grew can be brought back to what a reader needs:
 
 ```bash
@@ -146,7 +150,7 @@ address, its name, or a few words of it.
 
 | Notebook | |
 |---|---|
-| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--hot`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it) |
+| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--hot`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it; `--corroborate` to add your source to the note it repeats) |
 | `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
 | `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
@@ -263,7 +267,7 @@ Twelve tools, in the order an agent needs them:
 |---|---|
 | `hive_about(subject)` | Start here: its summary, to do, unread links, notes, done. Empty: the subjects |
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
-| `hive_note(text, under, about, evidence, relies_on, attach, new, replaces)` | A finding, a decision, a dead end; `attach` keeps files with it; `replaces` folds others into it |
+| `hive_note(text, under, about, evidence, relies_on, attach, new, replaces, corroborate)` | A finding, a decision, a dead end; `attach` keeps files with it; `replaces` folds others into it; `corroborate` adds its source to the note it repeats |
 | `hive_save(url, note, under, about, title)` | A source worth keeping |
 | `hive_todo(text, under, about, new)` | Something left to do; empty text lists what is open |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |

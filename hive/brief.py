@@ -87,6 +87,9 @@ class Brief:
             out += f" ({count} file{'s' if count > 1 else ''})"
         if notebook.by_agent(node):
             out += " (agent)"
+        count = len(notebook.sources(node))
+        if count > 1:
+            out += f" ({count} sources)"
         if subjects and node.tags:
             out += " #" + " #".join(sorted(node.tags))
         return f"{out}{self.flags(node.address)} {self.ref(node.address)}"
@@ -206,6 +209,12 @@ def read_text(root: Path, ref: str) -> str:
         head.append(f"url: {meta['url']}")
     if meta.get("evidence"):
         head.append(f"evidence: {meta['evidence']}")
+        later = [c for c in meta.get("corroborated") or [] if isinstance(c, dict) and c.get("evidence")]
+        if later:
+            head.append("also: " + "; ".join(
+                f"{c['evidence']} ({c.get('by', '')} {str(c.get('at', ''))[:10]})".replace(" ()", "").rstrip()
+                for c in later
+            ))
     elif node.address in brief.review.unsourced:
         head.append(f"source: none recorded ({brief.review.unsourced[node.address]})")
     kept = files.listing(root, node)
