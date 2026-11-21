@@ -13,6 +13,8 @@ business (`hive.notebook.kind`), worked out from its fields.
   A node with none (one written by hand, say) gets one derived from its address.
 - A link may carry `seen`: the commit at which the linking node was last
   reviewed against its target. That pin is what `hive.deps` checks.
+- Every change is a commit (`commit`), except inside a `batch`, which makes
+  all of its changes one commit, or none if any of them fails.
 """
 
 import hashlib
@@ -86,7 +88,7 @@ def init_hive(root: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
     git.init(root)
     (root / "README.md").write_text(_README)
-    git.commit(format_commit("init", "new hive", trigger="operator"), cwd=root)
+    commit(root, format_commit("init", "new hive", trigger="operator"))
 
 
 def valid_address(address: str) -> bool:
@@ -501,7 +503,9 @@ def _shorten(text: str, limit: int) -> str:
     return cut.rstrip(" ,.:;—-") + "…"
 
 
-def format_commit(commit_type: str, summary: str, trigger: str = "", evidence: str = "") -> str:
+def format_commit(
+    commit_type: str, summary: str, trigger: str = "", evidence: str = "", details: list[str] | None = None
+) -> str:
     """Commit message: the log is the record of why.
 
     `Trigger:` (what caused the change) and `Evidence:` (why we believe it)
@@ -509,15 +513,18 @@ def format_commit(commit_type: str, summary: str, trigger: str = "", evidence: s
     items changed is the commit's own list of files.
 
     Args:
-        commit_type: note, save, todo, done, edit, move, drop, depend, confirm, ...
+        commit_type: note, save, todo, done, edit, move, drop, depend, confirm, batch, ...
         summary: One line; truncated to 50 characters.
         trigger: Who or what caused this (agent, operator, a person's name).
             Defaults to $HIVE_TRIGGER, then 'operator'.
         evidence: Why we believe it; truncated to 200 characters.
+        details: Lines listed before the trailers: what a batch did, one change each.
     """
     return "\n".join([
         f"{commit_type}: {_shorten(summary, 50)}",
         "",
+        *[f"- {line}" for line in details or []],
+        *([""] if details else []),
         f"Trigger: {trigger or os.environ.get('HIVE_TRIGGER') or 'operator'}",
         f"Evidence: {(evidence or 'none')[:200]}",
     ])
@@ -527,10 +534,68 @@ def settle(root: Path) -> None:
     """Commit anything a human left uncommitted, so HEAD equals the tree.
 
     Pins are commits; a pin taken over a dirty tree would point at content
-    that is not what the reader saw.
+    that is not what the reader saw. Inside a batch the tree is the batch's
+    own work, settled when it started: nothing to do.
     """
-    if git.dirty(root):
-        git.commit(format_commit("edit", "uncommitted changes", trigger="operator"), cwd=root)
+    if not in_batch(root) and git.dirty(root):
+        commit(root, format_commit("edit", "uncommitted changes", trigger="operator"))
+
+
+# Batches in progress, by hive: the first line of every change made inside one
+_batches: dict[Path, list[str]] = {}
+
+
+def in_batch(root: Path) -> bool:
+    """True while a `batch` is collecting this hive's changes."""
+    return root.resolve() in _batches
+
+
+def commit(root: Path, message: str) -> str:
+    """Commit everything pending with `message`, or, inside a batch, add it to the batch.
+
+    Returns:
+        The commit hash; '' when nothing was committed (or the batch will commit it).
+    """
+    if in_batch(root):
+        _batches[root.resolve()].append(message.splitlines()[0])
+        return ""
+    return git.commit(message, cwd=root)
+
+
+@contextmanager
+def batch(root: Path, summary: str, trigger: str = "", evidence: str = "") -> Iterator[list[str]]:
+    """Make every change inside one commit, or none of them if anything fails.
+
+    Folding several notes and rewriting a subject's summary is one change to
+    whoever reads the history; so is a session tidying a subject. The commit
+    says what the batch was for and lists each change it made. If anything
+    inside raises, the tree goes back to what it was before the batch, and
+    the error goes on.
+
+    A batch inside a batch is part of the outer one. Recording what relies on
+    what is refused inside a batch: a dependency is pinned to a commit, and
+    the batch's changes are not one yet.
+
+    Yields:
+        The first line of each change, as it is made.
+    """
+    key = root.resolve()
+    if key in _batches:
+        yield _batches[key]
+        return
+    with writer(root):
+        settle(root)
+        done: list[str] = []
+        _batches[key] = done
+        try:
+            yield done
+        except BaseException:
+            _batches.pop(key, None)
+            git.discard(root)
+            raise
+        _batches.pop(key, None)
+        if done or git.dirty(root):
+            git.commit(format_commit("batch", summary, trigger, evidence, details=done), cwd=root)
 
 
 def save(root: Path, node: Node, message: str | None = None) -> str:
@@ -548,7 +613,7 @@ def save(root: Path, node: Node, message: str | None = None) -> str:
         save_node(path, node.frontmatter(), node.content.rstrip() + "\n")
         # Two writes of the same size inside one timestamp tick would look unchanged
         _PARSE_CACHE.pop(path, None)
-        return git.commit(message, cwd=root) if message else ""
+        return commit(root, message) if message else ""
 
 
 def search(

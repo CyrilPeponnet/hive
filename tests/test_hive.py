@@ -1110,3 +1110,48 @@ def test_context_puts_what_matters_first_and_stays_within_its_budget(root: Path,
     ).split("# gateway")[0]
     # the default is a cap, and a small one
     assert len(actions.context(root, "_projects/gateway", ["gateway"])) <= actions.CONTEXT_BUDGET
+
+
+def test_a_batch_is_one_commit_or_none(cli, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    from hive import notebook
+    from hive.store import batch
+
+    def log() -> list[str]:
+        out = subprocess.run(["git", "log", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
+        return out.splitlines()
+
+    notebook.note(root, "Out on the 3rd.", ["trip"], name="dates")
+    (root / "trip" / "by-hand.md").write_text("---\ntitle: By hand\n---\nA person wrote this.\n")  # not committed
+    before = len(log())
+    with batch(root, "plan the trip", "you", "the booking") as done:
+        notebook.note(root, "Hotel near the station.", ["trip"], name="hotel")
+        notebook.todo(root, "Book the trains", ["trip"])
+        actions.edit(root, "trip/dates", content="Out on the 4th.")
+    assert len(done) == 3 and len(log()) == before + 2  # the person's edit, then the batch
+    message = subprocess.run(["git", "log", "-1", "--format=%B"], cwd=root, capture_output=True, text=True).stdout
+    assert message.startswith("batch: plan the trip\n\n- note: Hotel near the station.\n- todo: Book the trains\n- edit:")
+    assert "Trigger: you\nEvidence: the booking" in message
+
+    # anything failing puts everything back
+    head = log()[0]
+    with pytest.raises(HiveError), batch(root, "half done"):
+        notebook.note(root, "A note that will not stay.", ["trip"], name="gone")
+        actions.edit(root, "trip/dates", content="Out on the 5th.")
+        notebook.note(root, "x", ["trip"], name="hotel")  # already exists
+    assert log()[0] == head and load(root, "trip/gone") is None
+    assert load(root, "trip/dates").content.strip() == "Out on the 4th."  # type: ignore[union-attr]
+    with pytest.raises(HiveError, match="outside a batch"), batch(root, "pins"):
+        deps.depend(root, "trip/hotel", "trip/dates")
+
+    # from the command line: one hive command per line
+    monkeypatch.setattr("sys.stdin", io.StringIO(
+        "# tidy the trip\nnote 'Kyoto: two nights' --about trip --name kyoto\nhive todo 'Book Kyoto' --about trip\n"
+    ))
+    code, out, _ = cli("batch", "-m", "Kyoto")
+    assert code == 0 and "2 changes in one commit: Kyoto" in out and log()[0] == "batch: Kyoto"
+    monkeypatch.setattr("sys.stdin", io.StringIO("note 'Osaka: one night' --about trip\ndone 'no such thing'\n"))
+    code, _, error = cli("batch", "-m", "Osaka")
+    assert code == 2 and "nothing matches" in error and log()[0] == "batch: Kyoto"
+    assert not any("osaka" in n.address for n in iter_nodes(root))

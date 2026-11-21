@@ -26,6 +26,7 @@ from hive.store import (
     Link,
     Node,
     format_commit,
+    in_batch,
     iter_nodes,
     load,
     save,
@@ -142,6 +143,12 @@ def check_all(root: Path) -> list[Dependency]:
     return [dep for node in iter_nodes(root) for dep in check(root, node)]
 
 
+def _pinning(root: Path) -> None:
+    """Refuse to pin inside a batch: a pin is a commit, and the batch's changes are not one yet."""
+    if in_batch(root):
+        raise HiveError("record what relies on what outside a batch: a pin is a commit, and a batch commits at its end")
+
+
 def dependents(root: Path, target: str) -> list[Node]:
     """Nodes that declare a dependency on `target`."""
     return [
@@ -187,6 +194,7 @@ def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence:
     """
     if dependent == target:
         raise HiveError("a node cannot depend on itself")
+    _pinning(root)
     if remote.is_external(target):
         return _depend_external(root, dependent, target, trigger, evidence)
     with writer(root):
@@ -255,6 +263,7 @@ def confirm(
     Returns:
         The targets it was reviewed against.
     """
+    _pinning(root)
     with writer(root):
         settle(root)
         node = load(root, dependent)

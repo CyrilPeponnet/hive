@@ -43,6 +43,12 @@ def _identity(cwd: str | Path) -> list[str]:
     return [] if configured else ["-c", "user.name=hive", "-c", "user.email=hive@localhost"]
 
 
+def discard(cwd: str | Path) -> None:
+    """Put the working tree back as HEAD has it: changed files restored, new ones removed."""
+    _run("reset", "--hard", "HEAD", cwd=cwd)
+    _run("clean", "-fdq", cwd=cwd)
+
+
 def commit(message: str, cwd: str | Path) -> str:
     """Stage everything and commit.
 

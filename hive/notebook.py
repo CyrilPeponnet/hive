@@ -36,7 +36,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import git, project
+from hive import project
 from hive.keywords import likeness, terms
 from hive.remote import is_external
 from hive.store import (
@@ -46,6 +46,7 @@ from hive.store import (
     Link,
     Node,
     clean_tag,
+    commit,
     find,
     format_commit,
     handles,
@@ -604,7 +605,7 @@ def move(
             node_path(root, old).unlink()
         save(root, node)
         _prune_subjects(root)
-        git.commit(format_commit("move", node.title, trigger), cwd=root)
+        commit(root, format_commit("move", node.title, trigger))
     return node, renamed
 
 
@@ -631,7 +632,7 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:
         from hive import files
 
         files.prune(root)
-        git.commit(format_commit("drop", node.title, trigger), cwd=root)
+        commit(root, format_commit("drop", node.title, trigger))
     return node
 
 

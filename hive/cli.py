@@ -8,6 +8,7 @@ the same way.
 
 import argparse
 import os
+import shlex
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -38,6 +39,7 @@ from hive.store import (
     DEPENDS_ON,
     HiveError,
     Node,
+    batch,
     clean_tag,
     hive_root,
     init_hive,
@@ -82,6 +84,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
             ("tag", "add or remove an item's subjects"),
             ("link", "add a typed link between two items"),
             ("drop", "remove an item for good"),
+            ("batch", "make several changes, read from stdin, as one commit"),
         ],
     ),
     (
@@ -112,6 +115,7 @@ EXAMPLES = {
         "hive note 'What the article says' --under 'stripe article' --evidence <url>",
         "hive note - --name budget --description 'Budget' --about money < budget.md",
     ],
+    "batch": ["hive batch -m 'tidy heating' < changes.txt   # one hive command per line"],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
     "done": ["hive done three quotes --result 'Going with GreenHeat, £6,400'"],
@@ -331,6 +335,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("drop")
     item(p)
     p.add_argument("--force", action="store_true", help="also cut the links of what sits under it")
+
+    p = command("batch")
+    p.add_argument("-m", "--message", default="changes made together", help="what the changes are for, as the commit says")
+    provenance(p)
 
     # Dependencies
     p = command("use")
@@ -771,6 +779,32 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
             _print_item(node, page, names)
     console.print()
     console.print("[dim]Indented: sits under the item above · \\[id]: use it in any command[/dim]")
+    return 0
+
+
+def cmd_batch(args: argparse.Namespace, root: Path) -> int:
+    commands: list[list[str]] = []
+    for raw in sys.stdin.read().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        argv = shlex.split(line)
+        if argv[:1] == ["hive"]:
+            argv = argv[1:]
+        if not argv or argv[0] in ("batch", "mcp", "init", "graph", "completion"):
+            raise HiveError(f"not something a batch can do: {line}")
+        if "-" in argv:
+            raise HiveError(f"a batch reads its commands from stdin, so a command in it cannot: {line}")
+        commands.append(argv)
+    if not commands:
+        return nothing("Nothing to do.", "Give hive commands on stdin, one per line: hive batch -m '<why>' < changes.txt")
+    parser = build_parser()
+    with batch(root, args.message, args.trigger, args.evidence) as done:
+        for argv in commands:
+            sub = parser.parse_args(argv)
+            sub.hive = str(root)
+            run(sub)  # a failure raises, and the batch puts everything back
+    ok(f"{plural(len(done), 'change')} in one commit: {escape(args.message)}")
     return 0
 
 
@@ -1407,6 +1441,7 @@ HANDLERS = {
     "impact": cmd_impact,
     "project": cmd_project,
     "context": cmd_context,
+    "batch": cmd_batch,
 }
 
 

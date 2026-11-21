@@ -53,6 +53,9 @@ adds to that one instead (`hive edit`). `--new` writes it anyway (`new=true` for
 items about different things are not mistaken for each other: different figures, or a short
 to-do naming a different thing (*book the hotel in Kyoto*, *in Osaka*), are enough.
 
+Several changes can be one: `hive batch -m '<why>' < changes.txt` runs hive commands, one per
+line, as one commit, or none if any of them fails. Programs get the same with `hive.store.batch`.
+
 Underneath, the hive is a git repository of markdown files, one folder per subject:
 
 ```
@@ -147,6 +150,7 @@ address, its name, or a few words of it.
 | `hive tag <item> --add S --remove S` | Change an item's subjects |
 | `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `evidence`, `supersedes`, `contradicts`, `depends-on`) |
 | `hive drop <item> [--force]` | Remove an item |
+| `hive batch [-m …] < file` | Several commands, one per line, as one commit (none if one fails) |
 
 | Dependencies | |
 |---|---|
