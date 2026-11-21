@@ -26,6 +26,10 @@ follows from its fields, with nothing to choose:
 
 The subject is also a tag, and the folder the item is filed in, so browsing the
 hive's folders groups a subject's items together.
+
+**Nothing twice.** A note or a to-do that says what an existing one already
+says is refused, naming that one: add to it, or say this one is new. Several
+sessions writing the same finding is how a shared notebook fills with noise.
 """
 
 import re
@@ -33,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from hive import git, project
+from hive.keywords import likeness, terms
 from hive.remote import is_external
 from hive.store import (
     DEPENDS_ON,
@@ -59,6 +64,10 @@ INBOX = "inbox"
 OPEN, DONE = "open", "done"
 PARENT = "part-of"
 KINDS = ("note", "todo", "link", "subject", "project")
+# Two texts this alike (`hive.keywords.likeness`) say the same thing. Set so that
+# none of the distinct notes in the example hives trips it (they reach 0.32)
+# while a finding or a to-do written again in other words does.
+SAME = 0.4
 
 
 # ── small helpers ────────────────────────────────────────────────────────────
@@ -181,6 +190,66 @@ def picked_up(node: Node, under: dict[str, list[Node]]) -> bool:
     return bool(under.get(node.address)) or node.metadata.get("status") == DONE
 
 
+# ── nothing twice ────────────────────────────────────────────────────────────
+
+
+class AlreadySaidError(HiveError):
+    """What is being written says what an existing item already says."""
+
+    def __init__(self, node: Node, ref: str) -> None:
+        self.node, self.ref = node, ref
+        meta = node.metadata
+        if meta.get("status") == DONE:
+            result = _short(" ".join(str(meta.get("result", "")).split()), 120)
+            self.state = f"done {str(meta.get('done', ''))[:10]}".rstrip() + (f": {result}" if result else "")
+        elif meta.get("status") == OPEN:
+            self.state = "still open"
+        else:
+            self.state = f"written {str(meta.get('created', ''))[:10]}".rstrip()
+        super().__init__(self.advice("--new", f"hive edit {ref.strip('[]')}"))
+
+    def advice(self, new: str, edit: str) -> str:
+        """The refusal, in the words of whoever asked: `new` and `edit` as they would type them."""
+        head = f'this looks like {self.ref} "{_short(self.node.title, 80)}", {self.state}'.rstrip(".") + "."
+        if self.node.metadata.get("status") == DONE:
+            return f"{head} Pass {new} if it needs doing again."
+        if self.node.metadata.get("status") == OPEN:
+            return f"{head} Pass {new} if this is something else."
+        return f"{head} Add to it ({edit}), or pass {new} if this says something else."
+
+
+def similar(root: Path, text: str, todo: bool = False) -> Node | None:
+    """The note (or to-do, open or done) that already says what `text` says, if any.
+
+    Compared on their terms (`hive.keywords.likeness`): a note on its whole
+    text, a to-do on its first line, which says what to do (the rest may be
+    detail, and a done one carries its result). A text of fewer than three
+    terms is too short to judge.
+    """
+    mine = terms(_first_line(text) if todo else text)
+    if len(mine) < 3:
+        return None
+    wanted = ("todo", "done") if todo else ("notes",)
+    best, score = None, SAME
+    for node in iter_nodes(root):
+        if section(node) not in wanted or project.is_project(node.address):
+            continue
+        same = likeness(mine, terms(node.title if todo else f"{node.title}\n{node.content}"))
+        if same >= score:
+            best, score = node, same
+    return best
+
+
+def _refuse_if_said(root: Path, text: str, todo: bool = False) -> Node | None:
+    """Raise AlreadySaidError when `text` says what an item already says; an identical open to-do is returned."""
+    same = similar(root, text, todo)
+    if same is None:
+        return None
+    if todo and same.metadata.get("status") == OPEN and same.title.lower() == _short(_first_line(text), 200).lower():
+        return same
+    raise AlreadySaidError(same, "[" + handles(iter_nodes(root))[same.address] + "]")
+
+
 # ── placing an item on the map ───────────────────────────────────────────────
 
 
@@ -269,6 +338,7 @@ def note(
     links: list[str] | None = None,
     depends_on: list[str] | None = None,
     files: list[str] | None = None,
+    new: bool = False,
 ) -> Node:
     """Write something down, under a subject or under the item it came from.
 
@@ -288,6 +358,10 @@ def note(
         links: More links, as `<item>[:<rel>]`.
         depends_on: Items, here or in another hive, this relies on as they are now.
         files: Files to keep with it (a PDF, a photo), copied into the hive.
+        new: Write it even if an existing note seems to say the same thing.
+
+    Raises:
+        AlreadySaidError: an existing note says what this one says (unless `new`).
     """
     from hive import deps
     from hive import files as kept
@@ -296,6 +370,8 @@ def note(
         raise HiveError("nothing to note: the text is empty")
     _check_text(text)
     kept.check(files or [])
+    if not new:
+        _refuse_if_said(root, f"{title}\n{text}")
     head = title or _first_line(text)
     if at and not valid_address(at):
         raise HiveError(
@@ -389,16 +465,27 @@ def todo(
     about: list[str] | None = None,
     trigger: str = "",
     under: list[str] | None = None,
+    new: bool = False,
 ) -> tuple[Node, bool]:
     """Add something to do.
 
+    Args:
+        new: Add it even if an existing to-do, open or done, seems to be the same.
+
     Returns:
         (node, created) — created is False when the same open to-do already exists.
+
+    Raises:
+        AlreadySaidError: an existing to-do is this one in other words, or was done already.
     """
     head = _first_line(text)
     if not head:
         raise HiveError("nothing to do: the text is empty")
     _check_text(text)
+    if not new:
+        listed = _refuse_if_said(root, text, todo=True)
+        if listed is not None:
+            return listed, False
     with writer(root):
         subjects, links = _place(root, about, under)
         for existing in todos(root, subjects[0]):

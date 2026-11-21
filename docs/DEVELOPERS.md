@@ -439,6 +439,28 @@ hive mcp --call hive_confirm evidence="The API page now says bursts of up to 60;
 ```
 </details>
 
+**Nor does it redo what is done.** Later in the session, asked whether the API page could show how
+many requests are left, it files that as a to-do, and is told it was done a month ago, and how:
+
+<!-- agent: e-repeat -->
+```
+hive_todo(text="Show how many requests are left on the dashboard's API page")
+→ not added: this looks like [ef8f] "Show requests left on the dashboard's API page", done 2026-10-13: PR #88: the API page shows requests left and when the bucket refills, read from the RateLimit header. Pass new=true if it needs doing again.
+```
+
+<details>
+<summary><b>Typing along?</b> The agent's call.</summary>
+
+<!-- typealong: e-repeat -->
+```bash
+cd ~/acme/web
+hive mcp --call hive_todo text="Show how many requests are left on the dashboard's API page"
+```
+</details>
+
+A to-do already on the list, or a finding someone already wrote down, is refused the same way,
+naming the item it repeats, so the session adds to that one instead. `new=true` writes it anyway.
+
 The whole story, in one subject: the links read and what was found in them, the decision and what
 was built on it, the bug and its fix, each with its result:
 
@@ -503,7 +525,7 @@ last reviewed it, and the work under it:
 | `hive_search(query)` · `hive_read(item)` | Find what is already known; read one item in full |
 | `hive_save(url, note, title)` | Keep a source |
 | `hive_note(text, under, evidence, relies_on, attach)` | A finding or a decision: where it came from, how it is known, what it rests on, files kept with it |
-| `hive_todo(text, under)` · `hive_done(item, result)` | What is left, and what came of it |
+| `hive_todo(text, under)` · `hive_done(item, result)` | What is left, and what came of it; a to-do already done is refused, with its result |
 | `hive_move(item, about, under)` · `hive_edit(item, content, evidence)` | Fix where an item sits, or what it says |
 | `hive_use(item)` · `hive_status()` · `hive_confirm(evidence)` | This repository relies on it; what changed since; reviewed, and how |
 

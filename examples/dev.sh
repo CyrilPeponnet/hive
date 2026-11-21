@@ -128,6 +128,8 @@ cd "$DEST/web"
 seen context-web context
 agent e-status hive_status
 agent e-confirm hive_confirm evidence="The API page now says bursts of up to 60; PR #97"
+# Later in the session: "Can the API page show how many requests are left?"
+agent e-repeat hive_todo text="Show how many requests are left on the dashboard's API page"
 
 at 2026-11-20 you
 cd "$DEST"

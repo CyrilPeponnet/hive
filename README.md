@@ -47,6 +47,12 @@ Agents get the same five verbs as tools (`hive_about`, `hive_note`, `hive_save`,
 `hive_todo`, `hive_done`) with one rule: look at `about` before starting, and record the
 result when finishing.
 
+Nothing is written twice. A note that says what an existing note says, or a to-do that is
+already on the list or already done, is refused, naming the one it repeats, so the next session
+adds to that one instead (`hive edit`). `--new` writes it anyway (`new=true` for an agent). Two
+items about different things are not mistaken for each other: different figures, or a short
+to-do naming a different thing (*book the hotel in Kyoto*, *in Osaka*), are enough.
+
 Underneath, the hive is a git repository of markdown files, one folder per subject:
 
 ```
@@ -121,9 +127,9 @@ address, its name, or a few words of it.
 
 | Notebook | |
 |---|---|
-| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--hot`; `--at` for an exact address) |
+| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--hot`; `--at` for an exact address; `--new` if it is refused as a repeat) |
 | `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
-| `hive todo [<text>] [--about S] [--under ITEM]` | Add a to-do; with no text, list what is open and unread |
+| `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
 | `hive about [<subject>]` | A subject as a map; with no subject, the subjects and their counts |
 
@@ -235,9 +241,9 @@ Twelve tools, in the order an agent needs them:
 |---|---|
 | `hive_about(subject)` | Start here: to do, unread links, notes, done. Empty: the subjects |
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
-| `hive_note(text, under, about, evidence, relies_on, attach)` | A finding, a decision, a dead end; `attach` keeps files with it |
+| `hive_note(text, under, about, evidence, relies_on, attach, new)` | A finding, a decision, a dead end; `attach` keeps files with it |
 | `hive_save(url, note, under, about, title)` | A source worth keeping |
-| `hive_todo(text, under, about)` | Something left to do; empty text lists what is open |
+| `hive_todo(text, under, about, new)` | Something left to do; empty text lists what is open |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
 | `hive_edit(item, content, append, evidence, attach)` · `hive_move(item, under, about)` | Fix the text or the source, fix the place |
 | `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |

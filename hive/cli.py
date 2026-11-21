@@ -243,6 +243,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--depends-on", action="append", default=[], metavar="ITEM", help="something it relies on as it is now (repeatable)")
     p.add_argument("--link", action="append", default=[], metavar="ITEM[:REL]", help="another link (repeatable)")
     p.add_argument("--hot", action="store_true", help="show it in full to every agent session")
+    p.add_argument("--new", action="store_true", help="write it even if an existing note seems to say the same")
 
     p = command("save")
     p.add_argument("url")
@@ -256,6 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("text", nargs="*", help="what to do; leave empty to list what is open")
     about(p, filed + "; when listing, only this subject")
     under(p)
+    p.add_argument("--new", action="store_true", help="add it even if an existing to-do, open or done, seems the same")
     p.add_argument("--trigger", default="", help=argparse.SUPPRESS)
     as_json(p)
 
@@ -526,6 +528,7 @@ def cmd_note(args: argparse.Namespace, root: Path) -> int:
         links=args.link,
         depends_on=args.depends_on,
         files=args.attach,
+        new=args.new,
     )
     ok(f"Noted{_filed(node, args)}")
     _print_files(root, node, files.attached(node))
@@ -643,7 +646,7 @@ def cmd_todo(args: argparse.Namespace, root: Path) -> int:
     if not args.text and plain() and not args.json:
         return raw_out(brief.todo_text(root, clean_tag(args.about[0]) if args.about else None))
     if args.text:
-        node, created = notebook.todo(root, _text(args.text), args.about, args.trigger, args.under)
+        node, created = notebook.todo(root, _text(args.text), args.about, args.trigger, args.under, args.new)
         if created:
             ok(f"To do{_filed(node, args)}")
             _warn_if_inbox(node, args)

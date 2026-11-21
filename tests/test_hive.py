@@ -1038,3 +1038,43 @@ def test_an_agent_can_name_the_link_it_saves(root: Path) -> None:
     assert titles == {"https://en.wikipedia.org/wiki/Token_bucket": "Token bucket (Wikipedia)",
                       "https://example.com/x": "example.com/x"}
 
+
+def test_a_note_or_to_do_said_again_is_refused_naming_the_first(cli, root: Path) -> None:
+    from hive import mcp_server, notebook
+
+    first = notebook.note(root, "A token bucket allows a burst up to its size, then a steady rate; a fixed window "
+                                "lets a client send twice its limit across a window boundary.", ["rate-limiting"])
+    ref = "[" + handles(iter_nodes(root))[first.address] + "]"
+    again = ("Token bucket: a client can burst up to the bucket size, then a steady rate. With a fixed window "
+             "a client can send twice its limit across the window boundary.")
+    with pytest.raises(notebook.AlreadySaidError) as refused:
+        notebook.note(root, again, ["rate-limiting"])
+    assert refused.value.node.address == first.address and ref in str(refused.value)
+    assert not any(n.address.startswith("_subjects/") and n.title != "rate-limiting" for n in iter_nodes(root))
+
+    # the same words about different things are not the same thing
+    notebook.note(root, "Quote from GreenHeat: £13,900 before the grant. 8 kW heat pump, 7-year warranty.", ["heating"])
+    notebook.note(root, "Quote from Comfort Energy: £12,100 before the grant. 7 kW heat pump, 5-year warranty.", ["heating"])
+
+    # a person is told how to add to it or to write it anyway; an agent, in its own terms
+    code, _, error = cli("note", again, "--about", "rate-limiting")
+    assert code == 2 and ref in error and "--new" in error and f"hive edit {ref.strip('[]')}" in error
+    answer = mcp_server.call(root, "hive_note", {"text": again, "about": "rate-limiting"})
+    assert answer.startswith("not written: this looks like " + ref) and "new=true" in answer and "hive_edit" in answer
+    assert mcp_server.call(root, "hive_note", {"text": again, "about": "rate-limiting", "new": "true"}).startswith("noted")
+    code, _, _ = cli("note", again + " Twice.", "--about", "rate-limiting", "--new")
+    assert code == 0
+
+    # a to-do: the same one is already listed; one in other words, or one already done, is refused
+    todo, _ = notebook.todo(root, "Show requests left on the dashboard's API page", ["web"])
+    assert notebook.todo(root, "show requests left on the dashboard's api page", ["web"]) == (load(root, todo.address), False)
+    with pytest.raises(notebook.AlreadySaidError, match="still open"):
+        notebook.todo(root, "Show the requests left on the API page of the dashboard", ["web"])
+    notebook.done(root, todo.address, "PR #88")
+    with pytest.raises(notebook.AlreadySaidError, match="done .*PR #88. Pass --new if it needs doing again"):
+        notebook.todo(root, "Show requests left on the dashboard's API page", ["web"])
+    answer = mcp_server.call(root, "hive_todo", {"text": "Show requests left on the dashboard's API page"})
+    assert answer.startswith("not added: ") and "new=true" in answer
+    _, created = notebook.todo(root, "Show requests left on the dashboard's API page", ["web"], new=True)
+    assert created
+

@@ -11,6 +11,7 @@ line starting with "error:" that says what to do instead, never an exception
 the agent has to interpret.
 """
 
+import inspect
 from collections.abc import Callable
 from pathlib import Path
 
@@ -127,21 +128,25 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_note(
         text: str, under: str = "", about: str = "", evidence: str = "", relies_on: str = "",
-        attach: str = "",
+        attach: str = "", new: bool = False,
     ) -> str:
         """Write down a finding, decision, dead end or plan. First line = what lists show.
 
         under: the item it came from (it takes its subject). about: subject(s), comma-separated,
         when there is no parent. evidence: how you know. relies_on: items (comma-separated) a
         plan is built on; it is flagged when one of them changes. attach: file paths
-        (comma-separated) to keep with it, e.g. the document it came from.
+        (comma-separated) to keep with it, e.g. the document it came from. A note that repeats
+        an existing one is refused with its [id]; new=true writes it anyway.
         """
 
         def run() -> str:
-            node = notebook.note(
-                root, text, _subjects(about), trigger="agent", evidence=evidence, under=_one(under),
-                depends_on=_subjects(relies_on), files=_paths(attach),
-            )
+            try:
+                node = notebook.note(
+                    root, text, _subjects(about), trigger="agent", evidence=evidence, under=_one(under),
+                    depends_on=_subjects(relies_on), files=_paths(attach), new=new,
+                )
+            except notebook.AlreadySaidError as same:
+                return "not written: " + same.advice("new=true", f"hive_edit item={same.ref}")
             nudge = "" if reviewing.sourced(node) else (
                 " — no source: add evidence= with hive_edit, or file it under its source with hive_move"
             )
@@ -165,14 +170,20 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(WRITES)
-    def hive_todo(text: str = "", under: str = "", about: str = "") -> str:
-        """Add something to do, under what raised it. Empty text: list open to-dos and unread links."""
+    def hive_todo(text: str = "", under: str = "", about: str = "", new: bool = False) -> str:
+        """Add something to do, under what raised it. Empty text: list open to-dos and unread links.
+
+        One already listed, or already done, is refused with its [id]; new=true adds it anyway.
+        """
 
         def run() -> str:
             if text.strip():
-                node, created = notebook.todo(
-                    root, text, _subjects(about), trigger="agent", under=_one(under)
-                )
+                try:
+                    node, created = notebook.todo(
+                        root, text, _subjects(about), trigger="agent", under=_one(under), new=new
+                    )
+                except notebook.AlreadySaidError as same:
+                    return "not added: " + same.advice("new=true", f"hive_edit item={same.ref}")
                 return f"added {placed(node)}" if created else f"already listed {ref(node.address)}"
             subject = clean_tag(about.split(",")[0]) if about.strip() else None
             return brief.todo_text(root, subject)
@@ -275,8 +286,13 @@ def call(root: Path, name: str, arguments: dict[str, str]) -> str:
     if name not in available:
         raise HiveError(f"no tool {name!r}; the tools are: {', '.join(available)}")
     fn, _ = available[name]
+    params = inspect.signature(fn).parameters
+    typed: dict[str, object] = dict(arguments)
+    for key, value in arguments.items():
+        if key in params and params[key].annotation in (bool, "bool"):  # new=true, as a client sends it
+            typed[key] = value.strip().lower() in ("1", "true", "yes")
     try:
-        return fn(**arguments)
+        return fn(**typed)
     except TypeError as error:
         raise HiveError(f"{name}: {error}") from None
 

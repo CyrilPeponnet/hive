@@ -1,6 +1,7 @@
-"""Words that say what a text is about.
+"""Words that say what a text is about, and how much two texts share.
 
-`hive search` ranks with `extract_keywords`.
+`hive search` ranks with `extract_keywords`; telling whether a new note says
+what an existing one already says uses `terms` and `jaccard_similarity`.
 """
 
 import re
@@ -162,3 +163,58 @@ def jaccard_similarity(set_a: set[str], set_b: set[str]) -> float:
     union = len(set_a | set_b)
 
     return intersection / union if union > 0 else 0.0
+
+
+def _fold(word: str) -> str:
+    """A plural as its singular, roughly: bursts → burst, entries → entry, processes → process."""
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 4 and word.endswith(("sses", "xes", "ches", "shes")):
+        return word[:-2]
+    if len(word) > 4 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word
+
+
+def terms(text: str) -> set[str]:
+    """What a text is about, for telling whether two texts say the same thing.
+
+    Its keywords with plurals folded; its figures (`429s` → `429`), since two
+    quotes from two installers share most of their words and differ in their
+    figures; and a name written with dashes or dots (`tally-api`,
+    `invoice.paid`) as itself as well as its words, since `tally-api` and
+    `tally-worker` are two things.
+    """
+    found: set[str] = set()
+    for chunk in re.findall(r"[a-z0-9]+(?:[-.,][a-z0-9]+)*", text.lower()):
+        if chunk[0].isdigit():
+            found.add(re.sub(r"[a-z]+$", "", chunk.replace(",", "")))
+            continue
+        words = re.findall(r"[a-z0-9]+", chunk)
+        if len(words) > 1:
+            found.add(chunk)
+        for word in words:
+            if any(c.isdigit() for c in word):
+                found.add(word)
+            elif len(word) >= 3 and word not in STOPWORDS:
+                found.add(_fold(word))
+    return found
+
+
+SHORT = 8  # words: a text this short that differs by a word is about something else
+
+
+def likeness(a: set[str], b: set[str]) -> float:
+    """How far two texts' terms (`terms`) say the same thing: 0 to 1.
+
+    Their Jaccard similarity, except that it is 0 when each has figures the
+    other lacks (two quotes, two versions), or when one is short and each has a
+    word the other lacks (book the hotel in Kyoto; book the hotel in Osaka).
+    """
+    only_a, only_b = a - b, b - a
+    if any(t[0].isdigit() for t in only_a) and any(t[0].isdigit() for t in only_b):
+        return 0.0
+    words = min(sum(not t[0].isdigit() for t in a), sum(not t[0].isdigit() for t in b))
+    if words <= SHORT and only_a and only_b:
+        return 0.0
+    return jaccard_similarity(a, b)
