@@ -58,6 +58,7 @@ _THEME = Theme(
         "missing": "red bold",
         "unreachable": "yellow",
         "upstream": "yellow",
+        "replaced": "red bold",
         # Diff lines
         "added": "green",
         "removed": "red",
@@ -73,7 +74,9 @@ console = Console(theme=_THEME, highlight=False, emoji=False, width=_WIDTH)
 error_console = Console(theme=_THEME, highlight=False, emoji=False, stderr=True, width=_ERR_WIDTH)
 
 #: One symbol per dependency state, the same everywhere it is shown.
-STATE_MARK = {"fresh": "✓", "stale": "✗", "unpinned": "?", "missing": "∅", "unreachable": "~", "upstream": "!"}
+STATE_MARK = {
+    "fresh": "✓", "stale": "✗", "unpinned": "?", "missing": "∅", "unreachable": "~", "upstream": "!", "replaced": "↪",
+}
 
 #: What each state is called on screen (the same words as `hive.deps.LABEL`).
 STATE_LABEL = {
@@ -83,6 +86,7 @@ STATE_LABEL = {
     "missing": "missing",
     "unreachable": "unreachable",
     "upstream": "basis changed",
+    "replaced": "replaced",
 }
 
 

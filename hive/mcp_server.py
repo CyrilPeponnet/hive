@@ -17,7 +17,7 @@ from pathlib import Path
 
 from hive import actions, brief, notebook, project
 from hive import review as reviewing
-from hive.store import HiveError, Node, clean_tag, must_load, require_hive
+from hive.store import SUPERSEDES, HiveError, Node, clean_tag, must_load, require_hive
 
 INSTRUCTIONS = """\
 Hive is a notebook shared with the user and other agent sessions. It outlives your context.
@@ -128,7 +128,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_note(
         text: str, under: str = "", about: str = "", evidence: str = "", relies_on: str = "",
-        attach: str = "", new: bool = False,
+        attach: str = "", new: bool = False, replaces: str = "",
     ) -> str:
         """Write down a finding, decision, dead end or plan. First line = what lists show.
 
@@ -136,7 +136,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         when there is no parent. evidence: how you know. relies_on: items (comma-separated) a
         plan is built on; it is flagged when one of them changes. attach: file paths
         (comma-separated) to keep with it, e.g. the document it came from. A note that repeats
-        an existing one is refused with its [id]; new=true writes it anyway.
+        an existing one is refused with its [id]; new=true writes it anyway. replaces: items
+        (comma-separated) this note folds together; they leave every list, and stay readable.
         """
 
         def run() -> str:
@@ -144,13 +145,16 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                 node = notebook.note(
                     root, text, _subjects(about), trigger="agent", evidence=evidence, under=_one(under),
                     depends_on=_subjects(relies_on), files=_paths(attach), new=new,
+                    replaces=_subjects(replaces),
                 )
             except notebook.AlreadySaidError as same:
                 return "not written: " + same.advice("new=true", f"hive_edit item={same.ref}")
             nudge = "" if reviewing.sourced(node) else (
                 " — no source: add evidence= with hive_edit, or file it under its source with hive_move"
             )
-            return f"noted {placed(node)}{nudge}"
+            folded = [ref(link.to) for link in node.links if link.rel == SUPERSEDES]
+            replaced = f"; it replaces {' '.join(folded)}" if folded else ""
+            return f"noted {placed(node)}{replaced}{nudge}"
 
         return guarded(run)
 

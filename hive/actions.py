@@ -362,7 +362,8 @@ def _about_goal(root: Path, names: "brief.Brief", goal: str, shown: set[str]) ->
 
     Ranked by how many of the goal's terms they share (plurals folded, figures
     kept: `hive.keywords.terms`), then newest first. One term in common is not
-    being about it, unless the goal has only one.
+    being about it, unless the goal has only one. Replaced items are history,
+    not listed.
     """
     from hive import notebook
     from hive.keywords import terms
@@ -372,7 +373,7 @@ def _about_goal(root: Path, names: "brief.Brief", goal: str, shown: set[str]) ->
         return []
     ranked: list[tuple[int, Node]] = []
     for node in names.nodes:
-        if notebook.kind(node) not in ("note", "todo", "link") or node.tags & shown:
+        if notebook.kind(node) not in ("note", "todo", "link") or node.tags & shown or node.address in names.replaced:
             continue
         shared = len(asked & terms(f"{node.title}\n{node.description}\n{node.content}"))
         if shared >= min(2, len(asked)):

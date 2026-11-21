@@ -30,6 +30,11 @@ hive's folders groups a subject's items together.
 **Nothing twice.** A note or a to-do that says what an existing one already
 says is refused, naming that one: add to it, or say this one is new. Several
 sessions writing the same finding is how a shared notebook fills with noise.
+
+**Staying small.** A note can replace others (`replaces`): it supersedes
+them, and they leave every list and every brief while staying readable, with
+their history. Folding notes is how a subject that grew is brought back to
+what a reader needs.
 """
 
 import re
@@ -42,6 +47,7 @@ from hive.remote import is_external
 from hive.store import (
     DEPENDS_ON,
     SUBJECTS,
+    SUPERSEDES,
     HiveError,
     Link,
     Node,
@@ -55,6 +61,7 @@ from hive.store import (
     new_handle,
     node_path,
     now,
+    replacements,
     save,
     valid_address,
     who,
@@ -219,21 +226,24 @@ class AlreadySaidError(HiveError):
         return f"{head} Add to it ({edit}), or pass {new} if this says something else."
 
 
-def similar(root: Path, text: str, todo: bool = False) -> Node | None:
-    """The note (or to-do, open or done) that already says what `text` says, if any.
+def similar(root: Path, text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
+    """The current note (or to-do, open or done) that already says what `text` says, if any.
 
     Compared on their terms (`hive.keywords.likeness`): a note on its whole
     text, a to-do on its first line, which says what to do (the rest may be
     detail, and a done one carries its result). A text of fewer than three
-    terms is too short to judge.
+    terms is too short to judge. Replaced items, and those in `skip`, are not
+    compared.
     """
     mine = terms(_first_line(text) if todo else text)
     if len(mine) < 3:
         return None
     wanted = ("todo", "done") if todo else ("notes",)
     best, score = None, SAME
-    for node in iter_nodes(root):
-        if section(node) not in wanted or project.is_project(node.address):
+    nodes = iter_nodes(root)
+    gone = set(replacements(nodes)) | (skip or set())
+    for node in nodes:
+        if section(node) not in wanted or project.is_project(node.address) or node.address in gone:
             continue
         same = likeness(mine, terms(node.title if todo else f"{node.title}\n{node.content}"))
         if same >= score:
@@ -241,9 +251,9 @@ def similar(root: Path, text: str, todo: bool = False) -> Node | None:
     return best
 
 
-def _refuse_if_said(root: Path, text: str, todo: bool = False) -> Node | None:
+def _refuse_if_said(root: Path, text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
     """Raise AlreadySaidError when `text` says what an item already says; an identical open to-do is returned."""
-    same = similar(root, text, todo)
+    same = similar(root, text, todo, skip)
     if same is None:
         return None
     if todo and same.metadata.get("status") == OPEN and same.title.lower() == _short(_first_line(text), 200).lower():
@@ -260,10 +270,12 @@ def find_item(root: Path, ref: str, pool: list[Node] | None = None) -> Node:
     Args:
         root: The hive.
         ref: An address, a unique bare name, or words to look for.
-        pool: The nodes the words may match (default: every notebook item).
+        pool: The nodes the words may match (default: every current notebook item).
     """
     if pool is None:
-        pool = [n for n in iter_nodes(root) if section(n) != "subject"]
+        nodes = iter_nodes(root)
+        replaced = replacements(nodes)
+        pool = [n for n in nodes if section(n) != "subject" and n.address not in replaced]
     return find(root, ref, pool)
 
 
@@ -340,6 +352,7 @@ def note(
     depends_on: list[str] | None = None,
     files: list[str] | None = None,
     new: bool = False,
+    replaces: list[str] | None = None,
 ) -> Node:
     """Write something down, under a subject or under the item it came from.
 
@@ -360,6 +373,9 @@ def note(
         depends_on: Items, here or in another hive, this relies on as they are now.
         files: Files to keep with it (a PDF, a photo), copied into the hive.
         new: Write it even if an existing note seems to say the same thing.
+        replaces: Items this one replaces, folded into it: they leave every list
+            and brief, stay readable, and what relied on them needs review
+            against this one. It takes their subject unless given one.
 
     Raises:
         AlreadySaidError: an existing note says what this one says (unless `new`).
@@ -371,8 +387,11 @@ def note(
         raise HiveError("nothing to note: the text is empty")
     _check_text(text)
     kept.check(files or [])
+    folded = _replaceable(root, replaces or [])
+    if folded and not about and not under:
+        about = sorted(folded[0].tags)
     if not new:
-        _refuse_if_said(root, f"{title}\n{text}")
+        _refuse_if_said(root, f"{title}\n{text}", skip={old.address for old in folded})
     head = title or _first_line(text)
     if at and not valid_address(at):
         raise HiveError(
@@ -401,16 +420,37 @@ def note(
             content=text.strip(),
             hot=hot,
             tags=set(subjects),
-            links=parents + [link for link in extra if (link.to, link.rel) not in {(p.to, p.rel) for p in parents}],
+            links=parents
+            + [link for link in extra if (link.to, link.rel) not in {(p.to, p.rel) for p in parents}]
+            + [Link(to=old.address, rel=SUPERSEDES) for old in folded],
             metadata=metadata,
         )
         if files:
             kept.attach(root, node, files)
-        save(root, node, format_commit("note", node.title, trigger, evidence))
+        what = f"{node.title} (replaces {len(folded)})" if folded else node.title
+        save(root, node, format_commit("replace" if folded else "note", what, trigger, evidence))
     for ref in depends_on or []:
         target = ref if is_external(ref) else find(root, ref).address
         deps.depend(root, node.address, target, trigger, evidence)
     return load(root, node.address) or node
+
+
+def _replaceable(root: Path, refs: list[str]) -> list[Node]:
+    """The items a new note is to replace, each checked: a current note, link or finished to-do."""
+    nodes = iter_nodes(root)
+    replaced = replacements(nodes)
+    found: list[Node] = []
+    for ref in refs:
+        node = find(root, ref)
+        if node.address in replaced:
+            raise HiveError(f"{node.title} was already replaced by {replaced[node.address]}: replace that one")
+        if is_subject(node) or project.is_project(node.address):
+            raise HiveError(f"{node.title} is a {kind(node)}: only notes, links and finished to-dos can be replaced")
+        if node.metadata.get("status") == OPEN:
+            raise HiveError(f"{node.title} is still to do: close it first (hive done), or drop it")
+        if all(node.address != other.address for other in found):
+            found.append(node)
+    return found
 
 
 def save_link(
@@ -508,10 +548,13 @@ def todo(
 
 def todos(root: Path, subject: str | None = None, status: str = OPEN) -> list[Node]:
     """To-dos with the given status, oldest first; one subject or all."""
+    nodes = iter_nodes(root)
+    replaced = replacements(nodes)
     found = [
         node
-        for node in iter_nodes(root)
+        for node in nodes
         if is_todo(node)
+        and node.address not in replaced
         and node.metadata.get("status") == status
         and (subject is None or subject in node.tags)
     ]
@@ -525,10 +568,12 @@ def unread_links(root: Path, subject: str | None = None) -> list[Node]:
     """Saved links nothing sits under yet and nobody has marked done."""
     nodes = iter_nodes(root)
     under = children_by_parent(nodes)
+    replaced = replacements(nodes)
     return [
         node
         for node in nodes
-        if is_link(node) and not picked_up(node, under) and (subject is None or subject in node.tags)
+        if is_link(node) and node.address not in replaced and not picked_up(node, under)
+        and (subject is None or subject in node.tags)
     ]
 
 
@@ -654,8 +699,11 @@ def subjects(root: Path) -> dict[str, dict[str, int]]:
     """Every subject, with how much is filed under it."""
     nodes = iter_nodes(root)
     under = children_by_parent(nodes)
+    replaced = replacements(nodes)
     found: dict[str, dict[str, int]] = {}
     for node in nodes:
+        if node.address in replaced:
+            continue
         where = section(node)
         for tag in node.tags:
             counts = found.setdefault(tag, {"todo": 0, "done": 0, "notes": 0, "links": 0, "unread": 0})
@@ -674,12 +722,13 @@ class Page:
     subject: str
     sections: dict[str, list[Node]] = field(default_factory=dict)
     under: dict[str, list[Node]] = field(default_factory=dict)
+    read: set[str] = field(default_factory=set)  # links picked up, counting what was folded since
 
     def __bool__(self) -> bool:
         return any(self.sections.values())
 
     def unread(self, node: Node) -> bool:
-        return is_link(node) and not picked_up(node, self.under)
+        return is_link(node) and node.address not in self.read
 
     @staticmethod
     def listed_at_top(node: Node) -> bool:
@@ -698,9 +747,14 @@ def about(root: Path, subject: str) -> Page:
     """
     subject = clean_tag(subject)
     nodes = iter_nodes(root)
-    mine = [n for n in nodes if subject in n.tags and not is_subject(n)]
+    replaced = replacements(nodes)
+    mine = [n for n in nodes if subject in n.tags and not is_subject(n) and n.address not in replaced]
     inside = {n.address for n in mine}
-    page = Page(subject, {key: [] for key in ("todo", "links", "notes", "done")})
+    everything_under = children_by_parent(nodes)  # a finding folded into another note was still read
+    page = Page(
+        subject, {key: [] for key in ("todo", "links", "notes", "done")},
+        read={n.address for n in mine if is_link(n) and picked_up(n, everything_under)},
+    )
     for node in mine:
         nested = [parent for parent in parents_of(node) if parent in inside]
         for parent in nested:

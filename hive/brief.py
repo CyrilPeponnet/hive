@@ -14,7 +14,7 @@ from pathlib import Path
 
 from hive import deps, files, notebook, remote
 from hive import review as reviewing
-from hive.store import Node, clean_tag, handles, iter_nodes, must_load, search
+from hive.store import Node, clean_tag, handles, iter_nodes, must_load, replacements, search
 
 LINE = 160  # characters of an item's text shown in a list
 CAPS = {"todo": 50, "links": 25, "notes": 25, "done": 15}
@@ -35,6 +35,7 @@ class Brief:
         self.nodes = iter_nodes(root)
         self.by_address = {node.address: node for node in self.nodes}
         self.handle = handles(self.nodes)
+        self.replaced = replacements(self.nodes)  # old address → what replaces it now
         self._review: reviewing.Review | None = None
 
     @property
@@ -53,6 +54,8 @@ class Brief:
             out += " (basis needs review)"
         if address in self.review.unsourced:
             out += " (no source)"
+        if address in self.replaced:
+            out += f" (replaced by {self.ref(self.replaced[address])})"
         return out
 
     def ref(self, address: str) -> str:
@@ -189,6 +192,8 @@ def read_text(root: Path, ref: str) -> str:
         head.append(f"status: {meta['status']}" + (f" → {meta['result']}" if meta.get("result") else ""))
     if node.description and not node.content.strip().startswith(node.description.rstrip("…")):
         head.append(f"summary: {node.description}")
+    if node.address in brief.replaced:
+        head.append(f"replaced by: {brief.name(brief.replaced[node.address])}: this is history, read that one")
 
     states = {dep.target: dep for dep in brief.review.for_item(node.address)}
     parents = [p for p in notebook.parents_of(node) if not notebook.is_subject_address(p)]
@@ -225,7 +230,8 @@ def search_text(root: Path, query: str, limit: int = 15) -> str:
     lines = []
     for node, _ in found:
         text = node.title if notebook.section(node) in ("todo", "done", "links") else node.description
-        lines.append(f"- {_cut(text, 120)} #{' #'.join(sorted(node.tags)) or '-'} {brief.ref(node.address)}")
+        tags = " #".join(sorted(node.tags)) or "-"
+        lines.append(f"- {_cut(text, 120)} #{tags}{brief.flags(node.address)} {brief.ref(node.address)}")
     return "\n".join(lines)
 
 
@@ -241,6 +247,8 @@ def _standing(brief: Brief, dep: deps.Dependency) -> str:
         return f"changed since {reviewing.reviewed_by(dep)}"
     if state == deps.UPSTREAM:
         return "unchanged, but it needs review itself"
+    if state == deps.REPLACED:
+        return f"replaced by {brief.name(dep.replaced_by)} since {reviewing.reviewed_by(dep)}"
     return deps.LABEL[state]
 
 
@@ -286,6 +294,8 @@ def status_text(root: Path, for_node: str | None = None, diff: bool = True) -> t
             f"{len(needing)} need{'s' if one else ''} review: something {'it relies' if one else 'they rely'} "
             f"on changed since {'it was' if one else 'they were'} reviewed. Review "
             f"{'it' if one else 'each'}, bring it in line, then hive_confirm with evidence of what you checked."
+            + (" Confirming moves a dependency on a replaced item onto what replaced it."
+               if any(dep.state == deps.REPLACED for dep in attention) else "")
         )
     elif found:
         lines.append(("The one recorded dependency is unchanged since it was reviewed " if len(found) == 1 else

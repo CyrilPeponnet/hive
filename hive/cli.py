@@ -37,6 +37,7 @@ from hive.console import (
 from hive.map import build_map, map_health
 from hive.store import (
     DEPENDS_ON,
+    SUPERSEDES,
     HiveError,
     Node,
     batch,
@@ -114,6 +115,7 @@ EXAMPLES = {
         "hive note 'Token bucket holds up to 2k req/s' --about rate-limiting",
         "hive note 'What the article says' --under 'stripe article' --evidence <url>",
         "hive note - --name budget --description 'Budget' --about money < budget.md",
+        "hive note 'Quotes: GreenHeat £13,900, Comfort £12,100' --replaces 'quote from greenheat' --replaces 'quote from comfort'",
     ],
     "batch": ["hive batch -m 'tidy heating' < changes.txt   # one hive command per line"],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
@@ -248,6 +250,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--link", action="append", default=[], metavar="ITEM[:REL]", help="another link (repeatable)")
     p.add_argument("--hot", action="store_true", help="show it in full to every agent session")
     p.add_argument("--new", action="store_true", help="write it even if an existing note seems to say the same")
+    p.add_argument(
+        "--replaces", action="append", default=[], metavar="ITEM",
+        help="an item this one replaces: it leaves every list and brief, and stays readable (repeatable)",
+    ).completer = _complete_address  # type: ignore[attr-defined]
 
     p = command("save")
     p.add_argument("url")
@@ -543,8 +549,13 @@ def cmd_note(args: argparse.Namespace, root: Path) -> int:
         depends_on=args.depends_on,
         files=args.attach,
         new=args.new,
+        replaces=args.replaces,
     )
     ok(f"Noted{_filed(node, args)}")
+    folded = [link.to for link in node.links if link.rel == SUPERSEDES]
+    if folded:
+        names = _names(root)
+        console.print(f"  [dim]replaces[/dim] {', '.join(_name(names, a) for a in folded)}")
     _print_files(root, node, files.attached(node))
     relies = [link.to for link in node.links if link.rel == DEPENDS_ON]
     if relies:
@@ -592,10 +603,12 @@ def _flags(node: Node, names: "brief.Brief") -> str:
     return out
 
 
-def _review_note(dep: deps.Dependency, state: str) -> str:
+def _review_note(dep: deps.Dependency, state: str, names: "brief.Brief") -> str:
     """After a dependency: what changed since when, and who reviewed it — dim."""
     if state == deps.UPSTREAM:
         return " [dim]— unchanged, but it needs review itself[/dim]"
+    if state == deps.REPLACED:
+        return f" [dim]— replaced by[/dim] {_name(names, dep.replaced_by)} [dim]since {escape(reviewing.reviewed_by(dep))}[/dim]"
     if state == deps.UNREACHABLE:
         return f" [dim]— {escape(dep.diff)}[/dim]"
     if state in (deps.FRESH, deps.STALE):
@@ -994,6 +1007,8 @@ def _render_node(root: Path, node: Node) -> None:
     parents = [p for p in notebook.parents_of(node) if not notebook.is_subject_address(p)]
     if parents:
         hang("[dim]Under:[/dim]     ", ", ".join(_name(names, p) for p in parents))
+    if node.address in names.replaced:
+        hang("[dim]Replaced:[/dim]  ", f"[warn]by[/warn] {_name(names, names.replaced[node.address])} [dim]— this is history[/dim]")
     others = [link for link in node.links if link.rel != notebook.PARENT]
     if others:
         console.print("[dim]Links:[/dim]")
@@ -1001,7 +1016,7 @@ def _render_node(root: Path, node: Node) -> None:
             dep = states.get(link.to) if link.rel == DEPENDS_ON else None
             shown = names.review.state(dep) if dep else ""
             mark = state_markup(shown, label=False) if dep else " "
-            note = _review_note(dep, shown) if dep else ""
+            note = _review_note(dep, shown, names) if dep else ""
             outside = " [dim](another hive)[/dim]" if remote.is_external(link.to) else ""
             hang(f"  {mark} ", f"[dim]{escape(link.rel)} →[/dim] {_name(names, link.to)}{outside}{note}")
     below = notebook.children_by_parent(names.nodes).get(node.address, [])
@@ -1278,8 +1293,8 @@ def cmd_status(args: argparse.Namespace, root: Path) -> int:
             if now == deps.FRESH and not args.fresh:
                 quiet += 1
                 continue
-            hang(f"  {state_markup(now, width=16)} ", f"{_name(names, dep.target)}{_review_note(dep, now)}")
-            if args.diff and dep.diff and dep.state == deps.STALE:
+            hang(f"  {state_markup(now, width=16)} ", f"{_name(names, dep.target)}{_review_note(dep, now, names)}")
+            if args.diff and dep.diff and dep.state in (deps.STALE, deps.REPLACED):
                 _print_diff(dep.diff)
         if quiet:
             console.print(f"  [dim]{state_markup(deps.FRESH, label=False)} {quiet} unchanged since reviewed[/dim]")

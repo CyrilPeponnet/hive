@@ -13,6 +13,9 @@ business (`hive.notebook.kind`), worked out from its fields.
   A node with none (one written by hand, say) gets one derived from its address.
 - A link may carry `seen`: the commit at which the linking node was last
   reviewed against its target. That pin is what `hive.deps` checks.
+- A `supersedes` link says the linking node **replaces** its target: the old
+  one stays, readable and in history, but is no longer current
+  (`replacements`).
 - Every change is a commit (`commit`), except inside a `batch`, which makes
   all of its changes one commit, or none if any of them fails.
 """
@@ -40,6 +43,7 @@ from hive.frontmatter import load_node, parse_node, save_node
 from hive.keywords import extract_keywords
 
 DEPENDS_ON = "depends-on"
+SUPERSEDES = "supersedes"
 
 # Folders Hive keeps for itself. A subject can never be called this: subjects
 # are cleaned to start with a letter or a digit.
@@ -111,8 +115,9 @@ class Link:
     """A typed link to another node.
 
     Core rel vocabulary (open): related, part-of, uses, caused-by, evidence,
-    supersedes, contradicts, depends-on. Only `depends-on` is acted on: it is
-    the edge along which a change makes the linking node need review.
+    supersedes, contradicts, depends-on. Two are acted on: `depends-on` is the
+    edge along which a change makes the linking node need review, and
+    `supersedes` takes its target out of what is current.
 
     A `depends-on` link also says when it was last reviewed: `seen` is the
     version of the target it was reviewed against, and `reviewed`, `by` and
@@ -318,6 +323,27 @@ def scope(nodes: list[Node], tags: set[str]) -> tuple[set[str], set[str], set[st
                 dependents.add(address)
                 queue.append(address)
     return core, linked - dependents, dependents
+
+
+def replacements(nodes: list[Node]) -> dict[str, str]:
+    """Every replaced node, and what replaces it now: the end of the `supersedes` chain.
+
+    A note that replaces another is itself replaced when a later one
+    supersedes it; what is current is the last one.
+    """
+    direct: dict[str, str] = {}
+    for node in nodes:
+        for link in node.links:
+            if link.rel == SUPERSEDES and link.to != node.address:
+                direct.setdefault(link.to, node.address)
+    current: dict[str, str] = {}
+    for old in direct:
+        at, seen = direct[old], {old}
+        while at in direct and at not in seen:  # a cycle stops where it closes
+            seen.add(at)
+            at = direct[at]
+        current[old] = at
+    return current
 
 
 def node_path(root: Path, address: str) -> Path:

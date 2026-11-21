@@ -1155,3 +1155,47 @@ def test_a_batch_is_one_commit_or_none(cli, root: Path, monkeypatch: pytest.Monk
     code, _, error = cli("batch", "-m", "Osaka")
     assert code == 2 and "nothing matches" in error and log()[0] == "batch: Kyoto"
     assert not any("osaka" in n.address for n in iter_nodes(root))
+
+
+def test_a_note_can_replace_others_and_what_relied_on_them_follows(cli, root: Path) -> None:
+    from hive import brief, mcp_server, notebook
+
+    a = notebook.note(root, "Burst of 20 per key.", ["limits"], name="burst", evidence="the decision")
+    b = notebook.note(root, "Refill of 100 a minute.", ["limits"], name="refill", evidence="the decision")
+    plan = notebook.note(root, "Dashboard shows the burst.", ["web"], name="plan", depends_on=["limits/burst"])
+    task, _ = notebook.todo(root, "Raise the burst for batch clients", ["limits"])
+    with pytest.raises(HiveError, match="still to do"):
+        notebook.note(root, "Folded.", replaces=[task.address])
+    with pytest.raises(HiveError, match="only notes, links and finished to-dos"):
+        notebook.note(root, "Folded.", replaces=["_subjects/limits"])
+
+    c = notebook.note(root, "Token bucket: bursts of 60, refill of 100 a minute.", replaces=["burst", "refill"],
+                      evidence="the fix")
+    assert c.tags == {"limits"} and c.address.startswith("limits/")  # it takes their subject
+    page = notebook.about(root, "limits")
+    assert [n.address for n in page.sections["notes"]] == [c.address]
+    assert notebook.subjects(root)["limits"]["notes"] == 1
+    with pytest.raises(HiveError, match="already replaced"):
+        notebook.note(root, "Again.", replaces=["limits/burst"])
+    # still readable, and says by what
+    assert "replaced by: Token bucket" in brief.read_text(root, a.address)
+    assert "(replaced by [" in brief.search_text(root, "burst")
+
+    # what relied on the old note needs review against the new one; confirming moves it there
+    found = {dep.target: dep for dep in deps.check(root, load(root, plan.address))}  # type: ignore[arg-type]
+    assert found[a.address].state == deps.REPLACED and found[a.address].replaced_by == c.address
+    assert "-Burst of 20 per key." in found[a.address].diff and "+Token bucket" in found[a.address].diff
+    text, ok = actions.status(root, diff=True)
+    assert not ok and "replaced by Token bucket" in text and "moves a dependency on a replaced item" in text
+    assert deps.confirm(root, plan.address, None, "you", "now says 60") == [c.address]
+    assert [link.to for link in load(root, plan.address).links if link.rel == "depends-on"] == [c.address]  # type: ignore[union-attr]
+    assert actions.status(root)[1]
+
+    # an agent folds through hive_note, and is told what it replaced
+    d = notebook.note(root, "Retry-After on every 429.", ["limits"], name="retry", evidence="the draft")
+    answer = mcp_server.call(root, "hive_note", {"text": "429s carry Retry-After; responses carry RateLimit.",
+                                                 "replaces": d.address, "evidence": "the draft"})
+    assert "it replaces [" in answer and load(root, d.address) is not None  # replaced, not gone
+    # dropping the replacement makes the old ones current again
+    notebook.drop(root, c.address, force=True)
+    assert {n.address for n in notebook.about(root, "limits").sections["notes"]} >= {a.address, b.address}

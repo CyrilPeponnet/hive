@@ -20,9 +20,9 @@ from pathlib import Path
 
 from hive import deps, files, notebook, remote
 from hive.project import is_project
-from hive.store import DEPENDS_ON, Node, iter_nodes
+from hive.store import DEPENDS_ON, Node, iter_nodes, replacements
 
-ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE)
+ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE, deps.REPLACED)
 
 
 def sourced(node: Node) -> bool:
@@ -104,8 +104,9 @@ def review(root: Path, nodes: list[Node] | None = None) -> Review:
     for dep in result.found:
         if not remote.is_external(dep.target):
             result.relied_on[dep.target] = result.relied_on.get(dep.target, 0) + 1
+    replaced = replacements(nodes)
     for node in nodes:
-        if not is_claim(node) or sourced(node):
+        if not is_claim(node) or sourced(node) or node.address in replaced:
             continue
         count = result.relied_on.get(node.address, 0)
         if count:

@@ -30,19 +30,34 @@ from pathlib import Path
 
 from hive import files, notebook, remote
 from hive import review as reviewing
-from hive.store import DEPENDS_ON, clean_tag, handles, iter_nodes, link_resolver
+from hive.store import (
+    DEPENDS_ON,
+    SUPERSEDES,
+    clean_tag,
+    handles,
+    iter_nodes,
+    link_resolver,
+    replacements,
+)
 
 
 def graph_data(root: Path) -> dict[str, object]:
     """Nodes, links and where each dependency stands, as plain data."""
-    nodes = iter_nodes(root)
-    resolve_link = link_resolver(nodes)
-    state = reviewing.review(root, nodes)
+    everything = iter_nodes(root)
+    resolve_link = link_resolver(everything)
+    state = reviewing.review(root, everything)
     found = {(d.dependent, d.target): d for d in state.found}
+    # Replaced items are history: not drawn, not listed. A note says what it replaced.
+    replaced = replacements(everything)
+    nodes = [node for node in everything if node.address not in replaced]
+    under_all = notebook.children_by_parent(everything)
+    by_address = {node.address: node for node in everything}
     edges = []
     for node in nodes:
         for link in node.links:
             target = resolve_link(link.to)
+            if target in replaced and link.rel != DEPENDS_ON:
+                continue
             dep = found.get((node.address, link.to)) if link.rel == DEPENDS_ON else None
             if target is None and dep is None:
                 continue  # a dead link that is not a dependency: `hive map` reports it
@@ -63,7 +78,7 @@ def graph_data(root: Path) -> dict[str, object]:
         shown = "~/" + root.resolve().relative_to(Path.home().resolve()).as_posix()
     except ValueError:
         shown = str(root)
-    refs = handles(nodes)
+    refs = handles(everything)  # the same short ids as everywhere else
 
     # Items in another hive that something here relies on: drawn, and listed when they change
     home = Path.home().as_posix()
@@ -108,6 +123,12 @@ def graph_data(root: Path) -> dict[str, object]:
                 "status": str(node.metadata.get("status") or ""),
                 "result": str(node.metadata.get("result") or ""),
                 "agent": notebook.by_agent(node),
+                # read: something sat under it once, even if that was folded into another note since
+                "read": notebook.is_link(node) and notebook.picked_up(node, under_all),
+                "replaces": [
+                    by_address[link.to].title for link in node.links
+                    if link.rel == SUPERSEDES and link.to in by_address
+                ],
                 "unsourced": state.unsourced.get(node.address, ""),
                 "upstream": node.address in state.upstream,
                 "files": [
@@ -493,7 +514,7 @@ const tiles = document.getElementById('tiles');
 const inSection = s => DATA.nodes.filter(n => n.section === s);
 const subjectNames = [...new Set(DATA.nodes.flatMap(n => n.tags))].sort();
 const hasKids = new Set(DATA.edges.filter(e => e.rel === 'part-of').map(e => e.t));
-const unreadCount = DATA.nodes.filter(n => n.section === 'links' && n.status !== 'done' && !hasKids.has(n.id)).length;
+const unreadCount = DATA.nodes.filter(n => n.section === 'links' && n.status !== 'done' && !n.read && !hasKids.has(n.id)).length;
 tiles.append(
   tile('To do', inSection('todo').length,
        (inSection('todo').length ? 'open, across ' + plural(new Set(inSection('todo').flatMap(n => n.tags)).size, 'subject') : 'Nothing open') +
@@ -516,7 +537,7 @@ DATA.edges.filter(e => e.rel === 'part-of' && byId.has(e.s) && byId.has(e.t)).fo
   if (!parentsOf.has(e.s)) parentsOf.set(e.s, []); parentsOf.get(e.s).push(e.t);
 });
 const byWhen = (a, b) => a.when.localeCompare(b.when) || a.id.localeCompare(b.id);
-const unread = n => n.section === 'links' && n.status !== 'done' && !(kidsOf.get(n.id) || []).length;
+const unread = n => n.section === 'links' && n.status !== 'done' && !n.read && !(kidsOf.get(n.id) || []).length;
 // A file kept with an item: its name, which opens it, and its size
 const fileLink = (f, cls) => el('div', {class: cls}, '📎 ',
   el('a', {href: f.href, target: '_blank', text: f.name, on: {click: ev => ev.stopPropagation()}}), ' · ' + f.size);
@@ -693,7 +714,7 @@ function renderChanges() {
     host.append(card);
   }
 }
-const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not reviewed', missing: 'missing', unreachable: 'unreachable'};
+const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not reviewed', missing: 'missing', unreachable: 'unreachable', replaced: 'replaced'};
 function reviewNote(e, lead) {
   if (!e.reviewed && !e.by) return '';
   return lead + (e.reviewed ? ' ' + e.reviewed : '') + (e.by ? ' by ' + e.by : '') + (e.evidence ? ': ' + e.evidence : '');
@@ -1661,6 +1682,7 @@ function detail(id) {
   edges.filter(e => e.s === id && e.rel === 'depends-on').forEach(e => row('relies on →', e.t,
     e.state === 'stale' ? 'Changed since reviewed' : e.state === 'fresh' ? reviewNote(e, 'Unchanged since reviewed') : STATE_WORDS[e.state] || '',
     e.state === 'fresh' ? 'fresh' : 'stale'));
+  (n.replaces || []).forEach(title => rows.append(el('div', {class: 'row'}, el('span', {class: 'rel mono', text: 'replaces'}), el('span', {text: title}))));
   if (rows.children.length) box.append(rows);
   if (n.unsourced) box.append(el('div', {class: 'hint'}, badge('other', '!', 'No source'),
     el('span', {text: ' ' + n.unsourced + ": add one with hive edit --evidence '<how you know>'"})));
