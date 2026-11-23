@@ -1454,3 +1454,28 @@ def test_an_agent_is_named_by_its_client_never_as_a_person(monkeypatch: pytest.M
     assert okf.is_human("human:you") and not okf.is_human("claude-code/2.1.3")
 
 
+def test_a_kind_works_wherever_a_subject_does(root: Path, cli) -> None:  # noqa: ANN001
+    """`@todo`, `@link`...: every item of that kind, whatever its subject, in about, map and changes."""
+    from hive import brief, changes, notebook
+
+    notebook.todo(root, "Get three quotes", ["heating"])
+    flights, _ = notebook.todo(root, "Book flights", ["trip"])
+    notebook.done(root, flights.address, "BA, 12 Dec")
+    notebook.save_link(root, "https://example.com/guide", ["trip"])
+    notebook.note(root, "Heat pumps need 45C flow.", ["heating"])
+
+    text = brief.about_text(root, "@todo")
+    assert text.startswith("# @todo") and "[ ] Get three quotes #heating" in text and "[x] Book flights" in text
+    assert "Heat pumps" not in text and "example.com" not in text
+    assert brief.about_text(root, "@subject") == brief.about_text(root)  # the subjects
+    assert brief.about_text(root, "@project") == "No project items."
+    with pytest.raises(HiveError, match="no such kind"):
+        brief.about_text(root, "@nope")
+
+    code, out, _ = cli("about", "@todo")
+    assert code == 0 and "Get three quotes" in out and "#heating" in out and "Heat pumps" not in out
+    code, out, _ = cli("map", "--about", "@link")
+    assert code == 0 and "example-com-guide" in out and "get-three-quotes" not in out
+    code, out, _ = cli("changes", "--about", "@link")
+    assert code == 0 and "Changed in @link" in out and "example.com/guide" in out and "quotes" not in out
+    assert [c.kind for c in changes.changes(root, "7d", "@todo").found] == ["added", "added"]

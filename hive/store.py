@@ -308,10 +308,10 @@ def clean_tag(raw: object) -> str:
     return re.sub(r"[^a-z0-9._-]+", "-", str(raw).lower().lstrip("#")).strip("-")
 
 
-def scope(nodes: list[Node], tags: set[str]) -> tuple[set[str], set[str], set[str]]:
-    """The sub-graph a set of tags selects.
+def scope(nodes: list[Node], tags: set[str], kinds: set[str] | None = None) -> tuple[set[str], set[str], set[str]]:
+    """The sub-graph a set of tags (and of kinds: `project`, `todo`...) selects.
 
-    - **core**: every node carrying one of the tags.
+    - **core**: every node carrying one of the tags, or of one of the kinds.
     - **linked**: everything the core links to, and what those link to in
       turn — the knowledge it relies on and the parents it is part of. Kept
       whether or not tagged, because they connect the tagged nodes together.
@@ -326,7 +326,7 @@ def scope(nodes: list[Node], tags: set[str]) -> tuple[set[str], set[str], set[st
     """
     by_address = {node.address: node for node in nodes}
     resolve_link = link_resolver(nodes)
-    core = {node.address for node in nodes if node.tags & tags}
+    core = {node.address for node in nodes if node.tags & tags or node.kind in (kinds or set())}
 
     linked: set[str] = set()
     queue = list(core)

@@ -121,18 +121,21 @@ def subjects_text(root: Path) -> str:
 
 
 def about_text(root: Path, subject: str | None = None) -> str:
-    """A subject as a map, or the list of subjects."""
-    if not subject:
+    """A subject as a map, the list of subjects, or — for `@todo`, `@link`, … — every current item of a kind."""
+    kind = notebook.kind_named(subject.strip()) if subject else None
+    if not subject or kind == "subject":
         return subjects_text(root)
     brief = Brief(root)
     page = notebook.about(root, subject)
     if not page:
+        if kind:
+            return f"No {okf.TYPES[kind].lower()} items."
         known = ", ".join(notebook.subjects(root)) or "none yet"
         return f"Nothing is filed under '{clean_tag(subject)}'. Subjects: {known}."
-    lines = [f"# {page.subject}", *_summary_lines(brief, page)]
+    lines = [f"# {page.subject}", *([] if kind else _summary_lines(brief, page))]
 
     def emit(node: Node, depth: int, seen: frozenset[str]) -> None:
-        lines.append("  " * depth + brief.line(node, page))
+        lines.append("  " * depth + brief.line(node, page, subjects=bool(kind)))
         if node.address in seen or (depth and page.listed_at_top(node)):
             return
         for child in page.under.get(node.address, []):

@@ -166,15 +166,15 @@ address, its name, or a few words of it.
 | `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
 | `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
-| `hive about [<subject>]` | A subject as a map; with no subject, the subjects and their counts |
+| `hive about [<subject>\|@kind]` | A subject as a map; with no subject, the subjects and their counts; `@todo`, `@link`, `@note`, `@project`: every item of that kind |
 | `hive summary <subject> [<text>]` | Say where things stand in a subject (no text: in your editor, or print it when piped) |
 
 | Find | |
 |---|---|
-| `hive changes [--since WHEN] [--about S]` | What changed since a date, a span (`7d`) or an item (the last report) |
+| `hive changes [--since WHEN] [--about S\|@kind]` | What changed since a date, a span (`7d`) or an item (the last report) |
 | `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
 | `hive read <item>` | One item in full; also a URL into another hive |
-| `hive map [--about S] [--links]` | Every item as a tree by address, plus what needs tidying |
+| `hive map [--about S\|@kind] [--links]` | Every item as a tree by address, plus what needs tidying |
 | `hive usage [<subject>] [--days N]` | What was shown and read lately, and what nobody has looked at |
 | `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
 
@@ -213,6 +213,10 @@ What an item is follows from what it holds, and you never choose it: a link has 
 a status, anything else is a note. Its file says so in `type`. Folders carry nothing more than
 the subject: any markdown file with a `type` in its frontmatter is an item, wherever it sits;
 `hive map` names those without one.
+
+A kind works wherever a subject does when you are after one kind across all subjects:
+`hive about @todo` (every to-do, open and done), `hive map --about @project`,
+`hive changes --about @link`.
 
 You can also edit the files directly in any editor. Uncommitted edits are seen by
 `hive status` and committed by the next write.

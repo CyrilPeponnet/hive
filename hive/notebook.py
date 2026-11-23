@@ -167,6 +167,16 @@ def kind(node: Node) -> str:
     return node.kind
 
 
+def kind_named(name: str) -> str | None:
+    """`@todo`, `@to-do`, `@link`, `@note`, `@subject`, `@project` as a kind; None for a subject's name."""
+    if not name.startswith("@"):
+        return None
+    wanted = name[1:].strip().lower().replace("-", "")
+    if wanted not in okf.TYPES:
+        raise HiveError(f"{name}: no such kind — {', '.join('@' + k for k in okf.TYPES)}")
+    return wanted
+
+
 def replaces(nodes: list[Node], address: str) -> list[str]:
     """The items `address` replaced: those whose `superseded_by` is it."""
     return [n.address for n in nodes if n.metadata.get("superseded_by") == address]
@@ -841,11 +851,18 @@ def about(root: Path, subject: str) -> Page:
     An item that sits under another one is in `under`, keyed by its parent's
     address, and is not listed again at the top — except open to-dos and
     links, which always are (`listed_at_top`).
+
+    `@todo`, `@link`, `@note`, `@project`: every item of that kind, whatever
+    its subject.
     """
-    subject = clean_tag(subject)
+    kind = kind_named(subject.strip())
+    subject = subject.strip() if kind else clean_tag(subject)
     nodes = iter_nodes(root)
     replaced = replacements(nodes)
-    mine = [n for n in nodes if subject in n.tags and not is_subject(n) and n.address not in replaced]
+    mine = [
+        n for n in nodes
+        if (n.kind == kind if kind else subject in n.tags) and not is_subject(n) and n.address not in replaced
+    ]
     inside = {n.address for n in mine}
     everything_under = children_by_parent(nodes)  # a finding folded into another note was still read
     page = Page(

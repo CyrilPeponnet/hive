@@ -140,10 +140,10 @@ EXAMPLES = {
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
     "done": ["hive done three quotes --result 'Going with GreenHeat, £6,400'"],
-    "about": ["hive about", "hive about heating"],
+    "about": ["hive about", "hive about heating", "hive about @todo   # every to-do, whatever its subject"],
     "search": ["hive search heat pump grant"],
     "read": ["hive read budget", "hive read https://github.com/o/r/blob/main/heating/sizing.md"],
-    "map": ["hive map", "hive map --about heating --links"],
+    "map": ["hive map", "hive map --about heating --links", "hive map --about @project"],
     "edit": [
         "hive edit budget --content - < budget.md",
         "hive edit 'kitchen plan' --append 'Builder starts in May.'",
@@ -300,7 +300,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--trigger", default="", help=argparse.SUPPRESS)
 
     p = command("about")
-    p.add_argument("subject", nargs="?", help="leave empty to list the subjects").completer = _complete_tag  # type: ignore[attr-defined]
+    p.add_argument(
+        "subject", nargs="?", help="leave empty to list the subjects; @todo, @link, @note, @project: every item of that kind"
+    ).completer = _complete_tag  # type: ignore[attr-defined]
     as_json(p)
 
     p = command("summary")
@@ -325,7 +327,7 @@ def build_parser() -> argparse.ArgumentParser:
     as_json(p)
 
     p = command("map")
-    about(p, "only the sub-graph this subject selects")
+    about(p, "only the sub-graph this subject (or @kind: @project, @todo...) selects")
     p.add_argument("--links", action="store_true", help="show links under each item")
     p.add_argument("--raw", action="store_true", help="the plain map text an agent is given")
     as_json(p)
@@ -336,7 +338,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="a date (2026-11-14), a span (7d, 2w), an item (the last report: [id] or a few words) or a commit "
         "(default: 7d)",
     )
-    about(p, "only this subject")
+    about(p, "only this subject, or @kind (@todo, @link, @note, @project)")
     as_json(p)
 
     p = command("usage")
@@ -724,13 +726,14 @@ def _print_item(
     names: "brief.Brief",
     indent: int = 1,
     seen: frozenset[str] = frozenset(),
+    with_subject: bool = False,
 ) -> None:
-    for line in _item_lines(node, page, indent, False, names):
+    for line in _item_lines(node, page, indent, with_subject, names):
         console.print(line, soft_wrap=True)
     if node.address in seen or (indent > 1 and page.listed_at_top(node)):
         return  # an open to-do or a link is shown in full in its own section
     for child in page.under.get(node.address, []):
-        _print_item(child, page, names, indent + 1, seen | {node.address})
+        _print_item(child, page, names, indent + 1, seen | {node.address}, with_subject)
 
 
 def cmd_todo(args: argparse.Namespace, root: Path) -> int:
@@ -806,7 +809,8 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
         text = brief.about_text(root, args.subject)
         usage.shown_in(root, text, "about")
         return raw_out(text)
-    if not args.subject:
+    kind = notebook.kind_named(args.subject.strip()) if args.subject else None
+    if not args.subject or kind == "subject":
         found = notebook.subjects(root)
         if args.json:
             return json_out(found)
@@ -850,12 +854,15 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
             {key: [as_dict(n, frozenset()) for n in nodes] for key, nodes in page.sections.items()}
         )
     if not page:
+        if kind:
+            return nothing(f"No {okf.TYPES[kind].lower()} items.")
         known = ", ".join(notebook.subjects(root)) or "none yet"
         return nothing(f"Nothing is filed under '{page.subject}'.", f"Subjects: {known}")
 
     names = _names(root)
     console.print(f"[heading]{escape(page.subject)}[/heading]")
-    _print_summary(root, page.subject, names)
+    if not kind:
+        _print_summary(root, page.subject, names)
     usage.record(root, usage.SHOWN, [n.address for nodes in page.sections.values() for n in nodes], "about")
     for key, nodes in page.sections.items():
         if not nodes:
@@ -863,7 +870,7 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
         console.print()
         console.print(f"[accent]{brief.TITLES[key]}[/accent] [dim]{len(nodes)}[/dim]")
         for node in nodes:
-            _print_item(node, page, names)
+            _print_item(node, page, names, with_subject=bool(kind))
     console.print()
     console.print("[dim]Indented: sits under the item above · \\[id]: use it in any command[/dim]")
     return 0
@@ -960,7 +967,8 @@ def cmd_usage(args: argparse.Namespace, root: Path) -> int:
 def cmd_changes(args: argparse.Namespace, root: Path) -> int:
     from hive import changes
 
-    subject = clean_tag(args.about[0]) if args.about else None
+    named = args.about[0].strip() if args.about else ""
+    subject = (named if named.startswith("@") else clean_tag(named)) or None
     if plain() and not args.json:
         text = changes.changes_text(root, args.since, subject)
         usage.shown_in(root, text, "changes")
@@ -974,7 +982,7 @@ def cmd_changes(args: argparse.Namespace, root: Path) -> int:
                 for c in found.found
             ],
         })
-    where = f" in #{escape(subject)}" if subject else ""
+    where = (f" in {escape(subject)}" if subject.startswith("@") else f" in #{escape(subject)}") if subject else ""
     if not found.found:
         return nothing(f"Nothing changed{where} since {found.since}.")
     names = _names(root)
@@ -1037,19 +1045,20 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
             "Start with: hive note '<something worth keeping>' --about <subject>",
         )
     nodes = [node for node in nodes if not notebook.is_subject(node)]  # the subjects are the folders
-    wanted = {tag for tag in map(clean_tag, args.about) if tag}
+    kinds = {kind for kind in (notebook.kind_named(name.strip()) for name in args.about) if kind}
+    wanted = {clean_tag(name) for name in args.about if not name.strip().startswith("@") and clean_tag(name)}
     core: set[str] = set()
     dependents: set[str] = set()
     shown = nodes
-    if wanted:
-        core, linked, dependents = scope(nodes, wanted)
+    if wanted or kinds:
+        core, linked, dependents = scope(nodes, wanted, kinds)
         if not core:
-            names = " ".join(f"#{tag}" for tag in sorted(wanted))
+            names = " ".join([*(f"@{kind}" for kind in sorted(kinds)), *(f"#{tag}" for tag in sorted(wanted))])
             return nothing(f"Nothing is filed under {names}.", "See the subjects: hive about")
         shown = [node for node in nodes if node.address in core | linked | dependents]
 
     def place(node: Node) -> str | None:
-        if not wanted:
+        if not (wanted or kinds):
             return None
         if node.address in core:
             return "tagged"
