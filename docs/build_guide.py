@@ -59,6 +59,8 @@ class Guide:
 
 
 GUIDES = {
+    "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "1 item needs review",
+                          (("hive-by-hive", ("--about", "hive"), "#view=hive&layout=mindmap"),)),
     # The beginner series: four short pages, one story and one notebook
     "1-start": Guide("learn/1-start.md", "learn/move.sh", "hive-move", "", "Done: Tell the bank the new address"),
     "2-assistant": Guide("learn/2-assistant.md", "learn/move.sh", "hive-move", "", "Swift Movers is cheapest",

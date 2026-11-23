@@ -1,5 +1,7 @@
 # Hive
 
+> **In a hurry? [Hive, explained by Hive](docs/HIVE-BY-HIVE.md)**: one page, which is itself a hive.
+>
 > **New here? Start with [Learn Hive](docs/learn/1-start.md)**: four short pages, one story
 > (moving house), with your assistant doing the legwork. Then [the guide](docs/GUIDE.md): one trip,
 > planned with an assistant over three months, showing every feature with real output. Working
