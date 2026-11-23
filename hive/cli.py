@@ -98,7 +98,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             ("edit", "change an item; says what now needs review"),
             ("move", "put an item under another subject or parent"),
-            ("tag", "add or remove an item's subjects"),
+            ("tag", "add or remove an item's subjects and labels (@urgent, @pinned)"),
             ("link", "add a typed link between two items"),
             ("drop", "remove an item for good"),
             ("batch", "make several changes, read from stdin, as one commit"),
@@ -571,7 +571,8 @@ def _filed(node: Node, args: argparse.Namespace) -> str:
     names = _names(args.root)
     parents = [p for p in notebook.parents_of(node) if not notebook.is_subject_address(p)]
     where = f"under {_name(names, parents[0])}" if parents else f"in{_tags(node)}"
-    return f" [info]{escape(names.ref(node.address))}[/info] {where}"
+    pinned = ", [warn]pinned[/warn]: every agent session sees it in full" if node.pinned else ""
+    return f" [info]{escape(names.ref(node.address))}[/info] {where}{pinned}"
 
 
 def _warn_if_inbox(node: Node, args: argparse.Namespace) -> None:
@@ -633,7 +634,7 @@ def cmd_note(args: argparse.Namespace, root: Path) -> int:
     folded = notebook.replaces(iter_nodes(root), node.address)
     if folded:
         names = _names(root)
-        console.print(f"  [dim]replaces[/dim] {', '.join(_name(names, a) for a in folded)}")
+        hang("  [dim]replaces[/dim] ", ", ".join(_name(names, a) for a in folded))
     _print_files(root, node, files.attached(node))
     relies = [link.to for link in node.links if link.rel == DEPENDS_ON]
     if relies:
@@ -1401,7 +1402,8 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     if text.endswith("nothing changed"):
         info(f"{_name(names, node.address)} is unchanged")
         return 0
-    ok(f"Updated {_name(names, node.address)}")
+    pinned = {True: ", [warn]pinned[/warn]: every agent session sees it in full", False: ", unpinned"}.get(args.pin, "")
+    ok(f"Updated {_name(names, node.address)}{pinned}")
     now = must_load(root, node.address)
     _print_files(root, now, [p for p in files.attached(now) if p not in kept_before])
     for gone in [p for p in kept_before if p not in files.attached(now)]:

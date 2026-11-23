@@ -78,7 +78,7 @@ EOF
 ```
 <!-- out: dates -->
 ```
-✓ Noted [2ea8] in #trip
+✓ Noted [2ea8] in #trip, pinned: every agent session sees it in full
 ```
 
 - `-` reads the text from what follows (here, the lines up to `EOF`).
