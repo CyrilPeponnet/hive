@@ -1426,6 +1426,13 @@ def cmd_link(args: argparse.Namespace, root: Path) -> int:
     source = must_load(root, args.source).address
     text = actions.link(root, source, args.target, args.rel)
     names = _names(root)
+    if args.rel == "supersedes":  # written as the target's superseded_by
+        old = text.rsplit(" replaces ", 1)[-1]
+        ok(f"{_name(names, source)} [dim]replaces[/dim] {_name(names, old)}: it leaves every list")
+        return 0
+    if args.rel == "evidence":  # written as one of its sources
+        (ok if "source added" in text else info)(f"{_name(names, source)} [dim]{escape(text.split(': ', 1)[-1])}[/dim]")
+        return 0
     node = must_load(root, source)
     target = next(
         (link.to for link in reversed(node.links) if link.rel == args.rel), args.target

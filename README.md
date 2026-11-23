@@ -183,7 +183,7 @@ address, its name, or a few words of it.
 | `hive edit <item> --content …\|--append …\|--evidence …\|--attach FILE\|--detach NAME` | Change an item, give its source, keep a file with it; on its own, in a terminal: in your editor. Lists what now needs review |
 | `hive move <item> [--about S] [--under ITEM]` | Put it under another subject or parent |
 | `hive tag <item> --add S --remove S` | Change an item's subjects |
-| `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `evidence`, `supersedes`, `contradicts`, `depends-on`) |
+| `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `contradicts`, `depends-on`); `evidence` makes the second a source of the first, `supersedes` replaces the second with the first |
 | `hive drop <item> [--force]` | Remove an item |
 | `hive batch [-m …] < file` | Several commands, one per line, as one commit (none if one fails) |
 

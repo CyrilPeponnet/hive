@@ -51,6 +51,7 @@ from hive.remote import is_external
 from hive.store import (
     DEPENDS_ON,
     SUBJECTS,
+    SUPERSEDES,
     HiveError,
     Link,
     Node,
@@ -74,6 +75,7 @@ from hive.store import (
 INBOX = "inbox"
 OPEN, DONE = "open", "done"
 PARENT = "part-of"
+EVIDENCE = "evidence"  # `--link <item>:evidence`, written as one of its sources
 KINDS = ("note", "todo", "link", "subject", "project")
 # Two texts this alike (`hive.keywords.likeness`) say the same thing. Set so that
 # none of the distinct notes in the example hives trips it (they reach 0.32)
@@ -451,6 +453,18 @@ def note(
         raise HiveError("nothing to note: the text is empty")
     _check_text(text)
     kept.check(files or [])
+    extra: list[Link] = []
+    cited: list[str] = []  # `<item>:evidence`: a source, as OKF keeps one
+    for raw in links or []:
+        target, rel = parse_link(raw)
+        if rel == SUPERSEDES:  # `<item>:supersedes`: replaced, as with `replaces`
+            replaces = [*(replaces or []), target]
+        elif rel == EVIDENCE:
+            cited.append(target if is_external(target) else okf.path(find(root, target).address))
+        else:
+            extra.append(
+                deps.external_link(target, rel) if is_external(target) else Link(to=find(root, target).address, rel=rel)
+            )
     folded = _replaceable(root, replaces or [])
     if folded and not about and not under:
         about = sorted(folded[0].tags)
@@ -461,12 +475,6 @@ def note(
         raise HiveError(
             f"bad address {at!r} — a path such as trip/budget: lowercase letters, digits, '.', '_', '-' and '/'"
         )
-    extra: list[Link] = []
-    for raw in links or []:
-        target, rel = parse_link(raw)
-        extra.append(
-            deps.external_link(target, rel) if is_external(target) else Link(to=find(root, target).address, rel=rel)
-        )
     with writer(root):
         subjects, parents = _place(root, about, under)
         if name and not at:
@@ -475,8 +483,11 @@ def note(
             raise HiveError(f"{at} already exists — change it with `hive edit`")
         address = at or _free_address(root, subjects[0], _slug(head))
         metadata = {"handle": new_handle(root, address), "created": _now(), "by": _by(trigger)}
-        if evidence:
-            metadata["evidence"] = evidence
+        said = [source for source in dict.fromkeys([evidence.strip(), *cited]) if source]
+        if said:
+            metadata["evidence"] = said[0]
+        if said[1:]:
+            metadata["corroborated"] = [{"evidence": source, "by": _by(trigger), "at": _now()} for source in said[1:]]
         node = Node(
             address=address,
             title=_short(head, 80),

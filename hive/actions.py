@@ -12,6 +12,7 @@ from hive import deps, files, project, remote
 from hive.map import hot_nodes
 from hive.store import (
     DEPENDS_ON,
+    SUPERSEDES,
     HiveError,
     Link,
     Node,
@@ -26,6 +27,7 @@ from hive.store import (
     save,
     valid_address,
     who,
+    writer,
 )
 
 if TYPE_CHECKING:
@@ -215,8 +217,18 @@ def use(root: Path, ref: str, for_node: str, trigger: str = "", evidence: str = 
     return head + "\n\n" + brief.read_text(root, target)
 
 
+EVIDENCE = "evidence"
+
+
 def link(root: Path, source: str, target: str, rel: str = "related", trigger: str = "") -> str:
-    """Add a typed link between two nodes, or from a node to an item in another hive."""
+    """Add a typed link between two nodes, or from a node to an item in another hive.
+
+    Two are written as what OKF has for them: `evidence` adds the target to
+    the source's `sources`, and `supersedes` marks the target replaced by the
+    source (`superseded_by`), so it leaves what is current.
+    """
+    if rel in (EVIDENCE, SUPERSEDES):
+        return _as_okf(root, source, target, rel, trigger)
     if remote.is_external(target):
         source_address = _address(root, source)
         if rel == DEPENDS_ON:
@@ -243,6 +255,29 @@ def link(root: Path, source: str, target: str, rel: str = "related", trigger: st
     message = format_commit("link", f"{node.title} {rel} → {target_title}", trigger)
     save(root, node, message)
     return f"{source_address} {rel} → {target_address}"
+
+
+def _as_okf(root: Path, source: str, target: str, rel: str, trigger: str) -> str:
+    """`evidence` as a source of the item, `supersedes` as the target's `superseded_by`."""
+    from hive import notebook, okf
+
+    source_address = _address(root, source)
+    outside = remote.is_external(target)
+    if rel == EVIDENCE:
+        node, added = notebook.corroborate(
+            root, source_address, target if outside else okf.path(_address(root, target)), trigger
+        )
+        return f"{source_address}: " + ("source added" if added else "already a source") + f" ({len(notebook.sources(node))} sources)"
+    if outside:
+        raise HiveError("only an item in this hive can be replaced; link to it with --rel related")
+    with writer(root):
+        old = notebook._replaceable(root, [target])[0]  # noqa: SLF001 - the same checks as `note --replaces`
+        if old.address == source_address:
+            raise HiveError("an item cannot replace itself")
+        new = must_load(root, source_address)
+        old.metadata["superseded_by"] = source_address
+        save(root, old, format_commit("replace", f"{new.title} replaces {old.title}", trigger))
+    return f"{source_address} replaces {old.address}"
 
 
 def _tag_set(tags: list[str] | None) -> set[str]:

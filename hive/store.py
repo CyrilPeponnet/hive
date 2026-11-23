@@ -135,10 +135,10 @@ def who(trigger: str = "") -> str:
 class Link:
     """A typed link to another node.
 
-    Core rel vocabulary (open): related, part-of, uses, caused-by, evidence,
-    supersedes, contradicts, depends-on. Two are acted on: `depends-on` is the
-    edge along which a change makes the linking node need review, and
-    `supersedes` takes its target out of what is current.
+    Core rel vocabulary (open): related, part-of, uses, caused-by, contradicts,
+    depends-on. `depends-on` is the edge along which a change makes the linking
+    node need review; `part-of` is where it sits. (`evidence` and `supersedes`
+    are not links: they are written as a source and as `superseded_by`.)
 
     A `depends-on` link also says when it was last reviewed: `seen` is the
     version of the target it was reviewed against, and `reviewed`, `by` and

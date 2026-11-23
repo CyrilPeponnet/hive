@@ -636,8 +636,8 @@ def test_cli_note_at_an_address_replaces_add(cli, root: Path) -> None:
     assert code == 0 and node is not None
     assert (node.title, node.description, node.hot, node.tags) == ("Budget", "45k over two years", True, {"money"})
     rels = {(link.to, link.rel) for link in node.links}
-    assert {("entities/survey", "depends-on"), ("entities/survey", "evidence"),
-            ("_subjects/money", "part-of")} <= rels
+    assert {("entities/survey", "depends-on"), ("_subjects/money", "part-of")} <= rels
+    assert node.metadata["evidence"] == "/entities/survey.md"  # `:evidence` is one of its sources
     assert notebook.parents_of(node) == ["_subjects/money"]
 
     code, _, error = cli("note", "again", "--at", "entities/house/budget")
@@ -1479,3 +1479,20 @@ def test_a_kind_works_wherever_a_subject_does(root: Path, cli) -> None:  # noqa:
     code, out, _ = cli("changes", "--about", "@link")
     assert code == 0 and "Changed in @link" in out and "example.com/guide" in out and "quotes" not in out
     assert [c.kind for c in changes.changes(root, "7d", "@todo").found] == ["added", "added"]
+
+
+def test_evidence_and_supersedes_links_are_written_as_okf(root: Path, cli) -> None:  # noqa: ANN001
+    from hive import notebook
+    from hive.store import replacements
+
+    dates = notebook.note(root, "Out 3 April, back 17 April.", ["trip"], name="dates")
+    old = notebook.note(root, "Plan: fly to Osaka.", ["trip"], name="old-plan")
+    new = notebook.note(root, "Plan: take the train to Osaka.", ["trip"], name="new-plan")
+    code, out, _ = cli("link", "new-plan", "old-plan", "--rel", "supersedes")
+    assert code == 0 and "replaces" in out
+    assert replacements(iter_nodes(root)) == {old.address: new.address}
+    code, out, _ = cli("link", "new-plan", "dates", "--rel", "evidence")
+    assert code == 0 and "source added" in out
+    assert load(root, new.address).metadata["evidence"] == f"/{dates.address}.md"  # type: ignore[union-attr]
+    assert all(link.rel not in ("supersedes", "evidence") for node in iter_nodes(root) for link in node.links)
+
