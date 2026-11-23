@@ -1,6 +1,6 @@
 """Nodes: markdown files with YAML frontmatter in a git repository.
 
-A node has a title, a one-line description, a `hot` flag, tags and typed links.
+A node has a title, a one-line description, subjects, labels and typed links.
 What it is to a reader (a note, a link, a to-do, a subject) is the notebook's
 business (`hive.notebook.kind`), worked out from its fields.
 
@@ -13,9 +13,11 @@ business (`hive.notebook.kind`), worked out from its fields.
   A node with none (one written by hand, say) gets one derived from its address.
 - A link may carry `seen`: the commit at which the linking node was last
   reviewed against its target. That pin is what `hive.deps` checks.
-- A `supersedes` link says the linking node **replaces** its target: the old
-  one stays, readable and in history, but is no longer current
-  (`replacements`).
+- `superseded_by` says a node was **replaced**: the old one stays, readable
+  and in history, but is no longer current (`replacements`).
+- Its `tags` are its subjects; those starting `@` are labels instead:
+  `@pinned` (loaded in full by `hive context`), `@done`, and any of a
+  person's own (`@urgent`).
 - Every change is a commit (`commit`), except inside a `batch`, which makes
   all of its changes one commit, or none if any of them fails.
 """
@@ -43,6 +45,8 @@ from hive.keywords import extract_keywords
 
 DEPENDS_ON = "depends-on"
 SUPERSEDES = "supersedes"
+# Labels Hive acts on; any other `@word` is a person's own
+PINNED, DONE = "pinned", "done"
 
 # Folders Hive keeps for itself. A subject can never be called this: subjects
 # are cleaned to start with a letter or a digit.
@@ -197,17 +201,18 @@ class Node:
     title: str
     content: str
     description: str = ""  # One-line summary; required — it is what the map shows
-    hot: bool = False  # True → loaded in full by `hive context`
-    keywords: set[str] = field(default_factory=set)
+    pinned: bool = False  # @pinned: loaded in full by `hive context`
     links: list[Link] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
     described: bool = True  # False → description was derived, not authored
-    tags: set[str] = field(default_factory=set)  # authored labels; what `scope` selects on
+    tags: set[str] = field(default_factory=set)  # its subjects; what `scope` selects on
+    labels: set[str] = field(default_factory=set)  # its own `@` labels, without the `@` (`urgent`)
     original: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)  # OKF mappings as read
 
     def __post_init__(self) -> None:
         self.links = [Link.parse(link) for link in self.links]
         self.tags = {clean for clean in map(clean_tag, self.tags) if clean}
+        self.labels = {clean for clean in map(clean_tag, self.labels) if clean}
         if not self.description:
             # A fallback so no node is invisible on the map; flagged so the
             # health report can ask for a real one.
@@ -234,11 +239,11 @@ class Node:
             title=fields["title"] or address.rsplit("/", 1)[-1],
             content=content,
             description=fields["description"],
-            hot=fields["hot"],
-            keywords=set(fields["keywords"]),
+            pinned=fields["pinned"],
             links=fields["links"],
             metadata=fields["metadata"],
             tags=set(fields["tags"]),
+            labels=set(fields["labels"]),
             original=fields["original"],
         )
 
@@ -308,10 +313,12 @@ def clean_tag(raw: object) -> str:
     return re.sub(r"[^a-z0-9._-]+", "-", str(raw).lower().lstrip("#")).strip("-")
 
 
-def scope(nodes: list[Node], tags: set[str], kinds: set[str] | None = None) -> tuple[set[str], set[str], set[str]]:
-    """The sub-graph a set of tags (and of kinds: `project`, `todo`...) selects.
+def scope(
+    nodes: list[Node], tags: set[str], also: Callable[[Node], bool] | None = None
+) -> tuple[set[str], set[str], set[str]]:
+    """The sub-graph a set of tags selects, and whatever `also` picks (`@project`, `@urgent`).
 
-    - **core**: every node carrying one of the tags, or of one of the kinds.
+    - **core**: every node carrying one of the tags, or that `also` picks.
     - **linked**: everything the core links to, and what those link to in
       turn — the knowledge it relies on and the parents it is part of. Kept
       whether or not tagged, because they connect the tagged nodes together.
@@ -326,7 +333,7 @@ def scope(nodes: list[Node], tags: set[str], kinds: set[str] | None = None) -> t
     """
     by_address = {node.address: node for node in nodes}
     resolve_link = link_resolver(nodes)
-    core = {node.address for node in nodes if node.tags & tags or node.kind in (kinds or set())}
+    core = {node.address for node in nodes if node.tags & tags or (also is not None and also(node))}
 
     linked: set[str] = set()
     queue = list(core)
@@ -719,7 +726,7 @@ def search(
         if keep is not None and not keep(node):
             continue
         text = f"{node.address} {node.title} {node.description} {node.content}"
-        have = {k.lower() for k in node.keywords} | extract_keywords(text, max_keywords=100_000)
+        have = extract_keywords(text, max_keywords=100_000)
         score = len(terms & have) / len(terms)
         if score > 0:
             results.append((node, score))

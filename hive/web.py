@@ -90,7 +90,8 @@ def graph_data(root: Path) -> dict[str, object]:
             "description": "In another hive: " + remote.parse(target)[0].label(),
             "kind": "link",
             "external": True,
-            "hot": False,
+            "pinned": False,
+            "labels": [],
             "tags": [],
             "content": "",
             "section": "",
@@ -113,7 +114,8 @@ def graph_data(root: Path) -> dict[str, object]:
                 "ref": "[" + refs[node.address] + "]",
                 "kind": notebook.kind(node),  # which decides how it is drawn
                 "external": False,
-                "hot": node.hot,
+                "pinned": node.pinned,
+                "labels": sorted(node.labels),
                 "tags": sorted(node.tags),
                 "content": node.content.strip(),
                 "section": notebook.section(node),
@@ -559,6 +561,7 @@ function itemRow(n, withSubjects, inside, seen) {
   const said = (n.sources || []).length > 1 ? ' · ' + n.sources.length + ' sources' : '';
   const meta = el('div', {class: 'sub2 mono', text: (n.agent ? 'agent · ' : '') + (n.when ? n.when + ' · ' : '') + (n.ref || n.id) + said});
   if (withSubjects) n.tags.forEach(t => meta.prepend(el('span', {class: 'tag', text: '#' + t})));
+  n.labels.forEach(l => meta.append(el('span', {class: 'tag', text: '@' + l})));
   body.append(meta);
   const row = el('li', {on: {click: ev => { ev.stopPropagation(); select(n.id); }}}, el('span', {class: 'm ' + cls, text: mark}), body);
   // a to-do or a link nested under something is shown in full in its own section, so stop there
@@ -1679,7 +1682,7 @@ function detail(id) {
   const n = byId.get(id), s = stateOf(n);
   box.classList.remove('hide'); box.replaceChildren();
   box.append(el('div', {class: 'head'}, el('span', {class: 'title', text: n.title + ' '}), s ? badge(...s) : null));
-  box.append(el('div', {class: 'mono', text: KIND_LABEL[n.kind] + ' · ' + (n.shown || n.id) + (n.hot ? ' · hot' : '')}));
+  box.append(el('div', {class: 'mono', text: KIND_LABEL[n.kind] + ' · ' + (n.shown || n.id) + (n.pinned ? ' · pinned' : '')}));
   const rows = el('div', {class: 'rows'});
   const row = (rel, other, note, kind) => rows.append(el('div', {class: 'row', on: {click: () => byId.has(other) && go(other)}},
     el('span', {class: 'rel mono', text: rel}), el('span', {text: byId.has(other) ? byId.get(other).title : other}),

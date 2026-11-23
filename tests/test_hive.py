@@ -79,7 +79,7 @@ def test_dependency_goes_stale_when_target_body_changes(root: Path) -> None:
 def test_frontmatter_only_change_does_not_make_dependents_stale(root: Path) -> None:
     _add(root, "patterns/retry", "Retry 3 times.")
     _add(root, "entities/client", depends_on=["patterns/retry"])
-    actions.edit(root, "patterns/retry", description="a better one-liner", hot=True)
+    actions.edit(root, "patterns/retry", description="a better one-liner", pin=True)
     assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
 
 
@@ -629,12 +629,12 @@ def test_cli_note_at_an_address_replaces_add(cli, root: Path) -> None:
     _add(root, "entities/survey", "Surveyed.")
     code, _, _ = cli(
         "note", "Budget: 45k over two years.", "--at", "entities/house/budget", "--title", "Budget",
-        "--description", "45k over two years", "--about", "money", "--hot",
+        "--description", "45k over two years", "--about", "money", "--pin",
         "--depends-on", "survey", "--link", "entities/survey:evidence",
     )
     node = load(root, "entities/house/budget")
     assert code == 0 and node is not None
-    assert (node.title, node.description, node.hot, node.tags) == ("Budget", "45k over two years", True, {"money"})
+    assert (node.title, node.description, node.pinned, node.tags) == ("Budget", "45k over two years", True, {"money"})
     rels = {(link.to, link.rel) for link in node.links}
     assert {("entities/survey", "depends-on"), ("_subjects/money", "part-of")} <= rels
     assert node.metadata["evidence"] == "/entities/survey.md"  # `:evidence` is one of its sources
@@ -1088,7 +1088,7 @@ def test_context_puts_what_matters_first_and_stays_within_its_budget(root: Path,
     from hive import notebook
 
     _seed(root)  # _projects/gateway relies on a changed item: out of date
-    notebook.note(root, "Use the staging cluster for load tests.\nNever production.", ["ops"], hot=True)
+    notebook.note(root, "Use the staging cluster for load tests.\nNever production.", ["ops"], pin=True)
     for i in range(40):
         notebook.todo(root, f"Migrate service number {i} to the new gateway configuration", ["gateway"], new=True)
     notebook.note(root, "Redis is shared by every pod; it holds sessions.", ["infra"], evidence="helm values")
@@ -1398,7 +1398,7 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
     assert [event["by"] for event in planned["verified"]] == ["human:t"]
 
     done = on_disk(task.address)
-    assert done["type"] == "To-do" and done["x-hive-state"] == "done" and done["x-hive-done-by"] == "human:t"
+    assert done["type"] == "To-do" and done["tags"] == ["heating", "@done"] and done["x-hive-done-by"] == "human:t"
     saved = on_disk(link.address)
     assert saved["type"] == "Link" and saved["resource"] == "https://example.com/guide"
     assert on_disk("_subjects/heating")["type"] == "Subject"
@@ -1469,8 +1469,7 @@ def test_a_kind_works_wherever_a_subject_does(root: Path, cli) -> None:  # noqa:
     assert "Heat pumps" not in text and "example.com" not in text
     assert brief.about_text(root, "@subject") == brief.about_text(root)  # the subjects
     assert brief.about_text(root, "@project") == "No project items."
-    with pytest.raises(HiveError, match="no such kind"):
-        brief.about_text(root, "@nope")
+    assert brief.about_text(root, "@nope") == "Nothing is labelled @nope."
 
     code, out, _ = cli("about", "@todo")
     assert code == 0 and "Get three quotes" in out and "#heating" in out and "Heat pumps" not in out
@@ -1479,6 +1478,47 @@ def test_a_kind_works_wherever_a_subject_does(root: Path, cli) -> None:  # noqa:
     code, out, _ = cli("changes", "--about", "@link")
     assert code == 0 and "Changed in @link" in out and "example.com/guide" in out and "quotes" not in out
     assert [c.kind for c in changes.changes(root, "7d", "@todo").found] == ["added", "added"]
+
+
+def test_labels_and_pins_are_tags_starting_with_at(root: Path, cli, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ANN001
+    """`@pinned`, `@done` and a person's own `@urgent` are tags; a pin past the limit is refused, for anyone."""
+    from hive import brief, mcp_server, notebook
+    from hive.frontmatter import parse_node
+    from hive.map import PINNED_MAX
+
+    quotes, _ = notebook.todo(root, "Get three quotes", ["heating", "@urgent"])
+    assert (quotes.tags, quotes.labels) == ({"heating"}, {"urgent"})
+    assert parse_node(node_path(root, quotes.address).read_text())[0]["tags"] == ["heating", "@urgent"]
+    with pytest.raises(HiveError, match="what an item is"):
+        notebook.note(root, "x", ["@todo"])
+    with pytest.raises(HiveError, match="hive done"):
+        notebook.note(root, "x", ["@done"])
+    with pytest.raises(HiveError, match="not a place"):
+        notebook.move(root, quotes.address, ["@urgent"])
+
+    pins = [notebook.note(root, f"Rule {i}: never deploy on a Friday number {i}.", ["ops"], pin=i == 0) for i in range(6)]
+    for node in pins[1:PINNED_MAX]:
+        actions.tag(root, node.address, ["@pinned"])
+    with pytest.raises(HiveError, match="5 items are pinned"):
+        actions.edit(root, pins[-1].address, pin=True)
+    answer = mcp_server.call(root, "hive_edit", {"item": pins[-1].address, "pin": "true"})
+    assert answer.startswith("error: 5 items are pinned") and "unpin one first" in answer
+    assert mcp_server.call(root, "hive_edit", {"item": pins[0].address, "pin": "false"}).startswith("unpinned")
+    assert mcp_server.call(root, "hive_edit", {"item": pins[-1].address, "pin": "true"}).startswith("pinned")
+    code, _, err = cli("note", "One more rule.", "--about", "ops", "--pin")
+    assert code == 2 and "unpin one first" in err
+
+    # the @ filters pick labels too
+    notebook.done(root, quotes.address, "GreenHeat")
+    assert "Get three quotes" in brief.about_text(root, "@urgent") and "Get three quotes" in brief.about_text(root, "@done")
+    assert brief.about_text(root, "@pinned").count("Rule ") == PINNED_MAX
+    code, out, _ = cli("about", "@urgent")
+    assert code == 0 and out.startswith("@urgent") and "✓ Get three quotes #heating @urgent" in out
+
+    # typed by hand: `- @pinned` unquoted, which YAML refuses, reads all the same
+    path = node_path(root, quotes.address)
+    path.write_text(path.read_text().replace("- '@urgent'", "- @waiting"))
+    assert load(root, quotes.address).labels == {"waiting"}  # type: ignore[union-attr]
 
 
 def test_evidence_and_supersedes_links_are_written_as_okf(root: Path, cli) -> None:  # noqa: ANN001

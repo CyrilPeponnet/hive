@@ -135,8 +135,8 @@ def _facets(before: Node, after: Node, moved: bool) -> list[str]:
 def changes(root: Path, since: str, subject: str | None = None) -> Changes:
     """Every item that changed since `since` (see `resolve`), in one subject or all."""
     base, said, leave_out = resolve(root, since)
-    kind = notebook.kind_named(subject.strip()) if subject else None
-    wanted = clean_tag(subject) if subject and not kind else ""
+    pick = notebook.picked(subject) if subject else None
+    wanted = clean_tag(subject) if subject and not pick else ""
     current = {node.address: node for node in iter_nodes(root)}
     dates = git.last_changed(base, root)
     result = Changes(since=said, base=base)
@@ -153,7 +153,7 @@ def changes(root: Path, since: str, subject: str | None = None) -> Changes:
             continue
         if wanted and wanted not in node.tags | (before.tags if before else set()):
             continue
-        if kind and node.kind != kind:
+        if pick and not pick(node):
             continue
         when = (dates.get(new_path) or dates.get(old_path) or "")[:10]
         if notebook.is_subject(node):

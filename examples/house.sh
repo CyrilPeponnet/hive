@@ -49,7 +49,7 @@ add survey "Building survey (March 2025)" \
 - The wall between the kitchen and the dining room is load-bearing.
 MD
 add budget "Renovation budget" \
-  "£45,000 over two years: heating, insulation, kitchen, and a contingency" --about money --hot <<'MD'
+  "£45,000 over two years: heating, insulation, kitchen, and a contingency" --about money --pin <<'MD'
 Savings set aside for the work, agreed March 2025.
 
 | Item | Amount |

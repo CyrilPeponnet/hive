@@ -42,6 +42,7 @@ is how a subject that grew is brought back to what a reader needs.
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -50,6 +51,7 @@ from hive.keywords import likeness, terms
 from hive.remote import is_external
 from hive.store import (
     DEPENDS_ON,
+    PINNED,
     SUBJECTS,
     SUPERSEDES,
     HiveError,
@@ -170,13 +172,77 @@ def kind(node: Node) -> str:
 
 
 def kind_named(name: str) -> str | None:
-    """`@todo`, `@to-do`, `@link`, `@note`, `@subject`, `@project` as a kind; None for a subject's name."""
-    if not name.startswith("@"):
+    """`@todo`, `@to-do`, `@link`, `@note`, `@subject`, `@project` as a kind; None for anything else."""
+    name = name.strip()
+    if not name.startswith(okf.LABEL):
         return None
-    wanted = name[1:].strip().lower().replace("-", "")
-    if wanted not in okf.TYPES:
-        raise HiveError(f"{name}: no such kind — {', '.join('@' + k for k in okf.TYPES)}")
-    return wanted
+    wanted = clean_tag(name[1:]).replace("-", "")
+    return wanted if wanted in okf.TYPES else None
+
+
+def picked(name: str) -> Callable[[Node], bool] | None:
+    """What `@<word>` picks, wherever a subject is asked for; None for a subject's name.
+
+    A kind (`@todo`, `@project`), Hive's labels (`@pinned`, `@done`), or a
+    label of a person's own (`@urgent`).
+    """
+    name = name.strip()
+    if not name.startswith(okf.LABEL):
+        return None
+    kind = kind_named(name)
+    if kind:
+        return lambda node: node.kind == kind
+    word = clean_tag(name[1:])
+    if not word:
+        raise HiveError("@ what? A kind (@todo), @pinned, @done, or a label of your own (@urgent)")
+    if word == PINNED:
+        return lambda node: node.pinned
+    if word == DONE:
+        return lambda node: node.metadata.get("status") == DONE
+    return lambda node: word in node.labels
+
+
+def none_picked(name: str) -> str:
+    """What to say when `@<word>` picks nothing."""
+    kind = kind_named(name)
+    if kind:
+        return f"No {okf.TYPES[kind].lower()} items."
+    word = clean_tag(name.strip()[1:])
+    return f"Nothing is {word}." if word in (PINNED, DONE) else f"Nothing is labelled @{word}."
+
+
+def label_named(name: str) -> str:
+    """`@urgent` as the label an item is given; `@pinned` pins it. A kind or `@done` cannot be given."""
+    word = clean_tag(name.strip()[1:])
+    if not word:
+        raise HiveError("a label needs a name: @urgent")
+    if kind_named(name):
+        raise HiveError(f"@{word} is what an item is, not a label")
+    if word == DONE:
+        raise HiveError("an item is @done when it is closed: hive done <item> --result '<what came of it>'")
+    return word
+
+
+def split_about(about: list[str] | None) -> tuple[list[str], set[str]]:
+    """`--about` as subjects, and labels: `heating @urgent` files it in #heating and labels it @urgent."""
+    subjects: list[str] = []
+    labels: set[str] = set()
+    for name in about or []:
+        if name.strip().startswith(okf.LABEL):
+            labels.add(label_named(name))
+        else:
+            subjects.append(name)
+    return subjects, labels
+
+
+def _labelled(root: Path, node: Node, labels: set[str], pin: bool = False) -> None:
+    """Give `node` its labels; `@pinned` (or `pin`) pins it, unless as many are pinned as every session loads."""
+    from hive.map import check_pin
+
+    if pin or PINNED in labels:
+        check_pin(iter_nodes(root), node.address)
+        node.pinned = True
+    node.labels |= labels - {PINNED}
 
 
 def replaces(nodes: list[Node], address: str) -> list[str]:
@@ -413,7 +479,7 @@ def note(
     at: str = "",
     name: str = "",
     description: str = "",
-    hot: bool = False,
+    pin: bool = False,
     links: list[str] | None = None,
     depends_on: list[str] | None = None,
     files: list[str] | None = None,
@@ -425,7 +491,8 @@ def note(
     Args:
         root: The hive.
         text: The body; its first line is what lists show unless a description is given.
-        about: Subjects to file it under (default: the parent's, else this project, else inbox).
+        about: Subjects to file it under (default: the parent's, else this project, else inbox),
+            and labels to give it (`@urgent`; `@pinned` pins it).
         title: Default: the first line.
         trigger: Who or what is writing (default: $HIVE_TRIGGER, else operator).
         evidence: How this is known.
@@ -434,7 +501,8 @@ def note(
             subject's folder, named after its title (or `name`).
         name: The file's name in its subject's folder: `budget` for `trip/budget`.
         description: The one line lists show. Default: the first line.
-        hot: Show it in full to every agent session (`hive context`).
+        pin: Show it in full to every agent session (`hive context`); refused when
+            as many are pinned as every session loads.
         links: More links, as `<item>[:<rel>]`.
         depends_on: Items, here or in another hive, this relies on as they are now.
         files: Files to keep with it (a PDF, a photo), copied into the hive.
@@ -451,6 +519,8 @@ def note(
 
     if not text.strip():
         raise HiveError("nothing to note: the text is empty")
+    subjects_given, labels = split_about(about)
+    about = subjects_given or None
     _check_text(text)
     kept.check(files or [])
     extra: list[Link] = []
@@ -493,11 +563,11 @@ def note(
             title=_short(head, 80),
             description=_short(description.strip() or _first_line(text), 200),
             content=text.strip(),
-            hot=hot,
             tags=set(subjects),
             links=parents + [link for link in extra if (link.to, link.rel) not in {(p.to, p.rel) for p in parents}],
             metadata=metadata,
         )
+        _labelled(root, node, labels, pin)
         if files:
             kept.attach(root, node, files)
         for old in folded:  # OKF §5.4: the old ones say what replaced them
@@ -593,11 +663,13 @@ def save_link(
     if not re.match(r"^https?://\S+$", url):
         raise HiveError(f"not a link: {url!r} (expected http:// or https://)")
     _check_text(note_text)
+    about, labels = split_about(about)
     with writer(root):
         subjects, links = _place(root, about, under)
         existing = next((n for n in iter_nodes(root) if n.metadata.get("url") == url), None)
         if existing is not None:
             existing.tags |= set(subjects)
+            _labelled(root, existing, labels)
             have = {(link.to, link.rel) for link in existing.links}
             existing.links += [link for link in links if (link.to, link.rel) not in have]
             if note_text.strip():
@@ -615,6 +687,7 @@ def save_link(
             links=links,
             metadata={"url": url, "handle": new_handle(root, address), "created": _now(), "by": _by(trigger)},
         )
+        _labelled(root, node, labels)
         save(root, node, format_commit("save", node.title, trigger))
     return node, True
 
@@ -642,6 +715,7 @@ def todo(
     if not head:
         raise HiveError("nothing to do: the text is empty")
     _check_text(text)
+    about, labels = split_about(about)
     if not new:
         listed = _refuse_if_said(root, text, todo=True)
         if listed is not None:
@@ -661,6 +735,7 @@ def todo(
             links=links,
             metadata={"status": OPEN, "handle": new_handle(root, address), "created": _now(), "by": _by(trigger)},
         )
+        _labelled(root, node, labels)
         save(root, node, format_commit("todo", node.title, trigger))
     return node, True
 
@@ -737,6 +812,8 @@ def move(
     """
     if not about and not under:
         raise HiveError("move it where? Give --about <subject> and/or --under <item>")
+    if split_about(about)[1]:
+        raise HiveError("a label is not a place: give it with hive tag <item> --add @<label>")
     with writer(root):
         node = find_item(root, ref)
         if is_subject(node):
@@ -864,15 +941,15 @@ def about(root: Path, subject: str) -> Page:
     links, which always are (`listed_at_top`).
 
     `@todo`, `@link`, `@note`, `@project`: every item of that kind, whatever
-    its subject.
+    its subject; `@pinned`, `@done`, `@urgent`: every item with that label.
     """
-    kind = kind_named(subject.strip())
-    subject = subject.strip() if kind else clean_tag(subject)
+    pick = picked(subject)
+    subject = subject.strip() if pick else clean_tag(subject)
     nodes = iter_nodes(root)
     replaced = replacements(nodes)
     mine = [
         n for n in nodes
-        if (n.kind == kind if kind else subject in n.tags) and not is_subject(n) and n.address not in replaced
+        if (pick(n) if pick else subject in n.tags) and not is_subject(n) and n.address not in replaced
     ]
     inside = {n.address for n in mine}
     everything_under = children_by_parent(nodes)  # a finding folded into another note was still read

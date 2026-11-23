@@ -64,7 +64,18 @@ def parse_node(text: str) -> tuple[dict[str, Any], str]:
     match = FRONTMATTER_PATTERN.match(text)
     if not match:
         return {}, text
-    return yaml.load(match.group(1), Loader=_Loader) or {}, match.group(2)
+    try:
+        return yaml.load(match.group(1), Loader=_Loader) or {}, match.group(2)
+    except yaml.YAMLError:
+        # `- @pinned`, typed by hand: YAML wants a value starting with `@` quoted
+        quoted = _BARE_AT.sub(lambda m: f"{m.group(1)}'{m.group(2)}'", match.group(1))
+        if quoted == match.group(1):
+            raise
+        return yaml.load(quoted, Loader=_Loader) or {}, match.group(2)
+
+
+# A value starting with `@`, unquoted: in a list (`- @x`, `[a, @x]`) or after a key (`k: @x`)
+_BARE_AT = re.compile(r"((?:^|\n)\s*-\s+|[\[,]\s*|:\s+)(@[^\s,\]#'\"]+)")
 
 
 def save_node(

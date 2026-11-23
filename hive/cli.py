@@ -46,7 +46,7 @@ from hive.console import (
     table,
     warn,
 )
-from hive.map import build_map, map_health
+from hive.map import PINNED_MAX, build_map, map_health
 from hive.store import (
     DEPENDS_ON,
     HiveError,
@@ -267,7 +267,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--at", default="", metavar="ADDRESS", help="its exact address, e.g. house/budget")
     p.add_argument("--depends-on", action="append", default=[], metavar="ITEM", help="something it relies on as it is now (repeatable)")
     p.add_argument("--link", action="append", default=[], metavar="ITEM[:REL]", help="another link (repeatable)")
-    p.add_argument("--hot", action="store_true", help="show it in full to every agent session")
+    p.add_argument(
+        "--pin", action="store_true",
+        help=f"show it in full to every agent session (@pinned; at most {PINNED_MAX} items)",
+    )
     p.add_argument("--new", action="store_true", help="write it even if an existing note seems to say the same")
     p.add_argument(
         "--corroborate", action="store_true",
@@ -358,7 +361,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--append", help="add a paragraph to the body")
     p.add_argument("--title")
     p.add_argument("--description")
-    p.add_argument("--hot", action=argparse.BooleanOptionalAction, default=None)
+    p.add_argument(
+        "--pin", action=argparse.BooleanOptionalAction, default=None,
+        help=f"show it in full to every agent session, or stop (@pinned; at most {PINNED_MAX} items)",
+    )
     p.add_argument("--evidence", default="", help="how this is known; stored as the item's source (alone: adds a source)")
     p.add_argument("--attach", action="append", default=[], metavar="FILE", help="keep a file with it: a PDF, a photo… (repeatable)")
     p.add_argument("--detach", action="append", default=[], metavar="NAME", help="stop keeping the file of this name with it")
@@ -374,8 +380,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = command("tag")
     item(p)
-    p.add_argument("--add", action="append", default=[], metavar="SUBJECT").completer = _complete_tag  # type: ignore[attr-defined]
+    p.add_argument(
+        "--add", action="append", default=[], metavar="SUBJECT", help="a subject, or a label: @urgent, @pinned"
+    ).completer = _complete_tag  # type: ignore[attr-defined]
     p.add_argument("--remove", action="append", default=[], metavar="SUBJECT").completer = _complete_tag  # type: ignore[attr-defined]
+    p.add_argument("--trigger", default="", help=argparse.SUPPRESS)
 
     p = command("link")
     one_item(p, "source", "the item the link starts from (quote several words)")
@@ -485,7 +494,12 @@ def _home(root: Path) -> str:
 
 
 def _tags(node: Node) -> str:
-    return "".join(f" [accent]#{escape(tag)}[/accent]" for tag in sorted(node.tags))
+    """Its subjects, then its own labels."""
+    return "".join(f" [accent]#{escape(tag)}[/accent]" for tag in sorted(node.tags)) + _labels(node)
+
+
+def _labels(node: Node) -> str:
+    return "".join(f" [info]@{escape(label)}[/info]" for label in sorted(node.labels))
 
 
 def _names(root: Path) -> "brief.Brief":
@@ -562,7 +576,7 @@ def _filed(node: Node, args: argparse.Namespace) -> str:
 
 def _warn_if_inbox(node: Node, args: argparse.Namespace) -> None:
     """Landing in the inbox by default is usually a slip; say so where it will be seen."""
-    if node.tags == {notebook.INBOX} and not args.about and not args.under:
+    if node.tags == {notebook.INBOX} and not notebook.split_about(args.about)[0] and not args.under:
         warn("No --about or --under given: filed under #inbox. Move it with `hive move`.")
 
 
@@ -595,7 +609,7 @@ def cmd_note(args: argparse.Namespace, root: Path) -> int:
             at=args.at,
             name=args.name,
             description=args.description,
-            hot=args.hot,
+            pin=args.pin,
             links=args.link,
             depends_on=args.depends_on,
             files=args.attach,
@@ -701,14 +715,14 @@ def _item_lines(
             state = " [warn]unread[/warn]"
         else:
             state = f" [ok]read[/ok] [dim]· {count} under it[/dim]" if count else " [ok]read[/ok]"
-    hot = " [warn]hot[/warn]" if node.hot else ""
-    tags = _tags(node) if with_subject else ""
+    pinned = " [warn]pinned[/warn]" if node.pinned else ""
+    tags = _tags(node) if with_subject else _labels(node)
     handle = escape(names.ref(node.address))
     count = len(files.attached(node))
     kept = f" [dim]· {plural(count, 'file')}[/dim]" if count else ""
     said = len(notebook.sources(node))
     kept += f" [dim]· {said} sources[/dim]" if said > 1 else ""
-    lines = [f"{pad}{mark} {escape(text)}{hot}{state}{tags}{kept}{_who(node)}{_flags(node, names)} [dim]{handle}[/dim]"]
+    lines = [f"{pad}{mark} {escape(text)}{pinned}{state}{tags}{kept}{_who(node)}{_flags(node, names)} [dim]{handle}[/dim]"]
     if notebook.is_link(node):
         url = str(node.metadata["url"])
         lines.append(f"{pad}  [dim]{escape(url)}[/dim]")
@@ -809,8 +823,8 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
         text = brief.about_text(root, args.subject)
         usage.shown_in(root, text, "about")
         return raw_out(text)
-    kind = notebook.kind_named(args.subject.strip()) if args.subject else None
-    if not args.subject or kind == "subject":
+    pick = notebook.picked(args.subject) if args.subject else None
+    if not args.subject or notebook.kind_named(args.subject) == "subject":
         found = notebook.subjects(root)
         if args.json:
             return json_out(found)
@@ -854,14 +868,14 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
             {key: [as_dict(n, frozenset()) for n in nodes] for key, nodes in page.sections.items()}
         )
     if not page:
-        if kind:
-            return nothing(f"No {okf.TYPES[kind].lower()} items.")
+        if pick:
+            return nothing(notebook.none_picked(args.subject))
         known = ", ".join(notebook.subjects(root)) or "none yet"
         return nothing(f"Nothing is filed under '{page.subject}'.", f"Subjects: {known}")
 
     names = _names(root)
     console.print(f"[heading]{escape(page.subject)}[/heading]")
-    if not kind:
+    if not pick:
         _print_summary(root, page.subject, names)
     usage.record(root, usage.SHOWN, [n.address for nodes in page.sections.values() for n in nodes], "about")
     for key, nodes in page.sections.items():
@@ -870,7 +884,7 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
         console.print()
         console.print(f"[accent]{brief.TITLES[key]}[/accent] [dim]{len(nodes)}[/dim]")
         for node in nodes:
-            _print_item(node, page, names, with_subject=bool(kind))
+            _print_item(node, page, names, with_subject=bool(pick))
     console.print()
     console.print("[dim]Indented: sits under the item above · \\[id]: use it in any command[/dim]")
     return 0
@@ -1045,20 +1059,21 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
             "Start with: hive note '<something worth keeping>' --about <subject>",
         )
     nodes = [node for node in nodes if not notebook.is_subject(node)]  # the subjects are the folders
-    kinds = {kind for kind in (notebook.kind_named(name.strip()) for name in args.about) if kind}
+    picks = {name.strip(): notebook.picked(name) for name in args.about if name.strip().startswith("@")}
     wanted = {clean_tag(name) for name in args.about if not name.strip().startswith("@") and clean_tag(name)}
     core: set[str] = set()
     dependents: set[str] = set()
     shown = nodes
-    if wanted or kinds:
-        core, linked, dependents = scope(nodes, wanted, kinds)
+    if wanted or picks:
+        also = (lambda node: any(pick(node) for pick in picks.values() if pick)) if picks else None
+        core, linked, dependents = scope(nodes, wanted, also)
         if not core:
-            names = " ".join([*(f"@{kind}" for kind in sorted(kinds)), *(f"#{tag}" for tag in sorted(wanted))])
+            names = " ".join([*sorted(picks), *(f"#{tag}" for tag in sorted(wanted))])
             return nothing(f"Nothing is filed under {names}.", "See the subjects: hive about")
         shown = [node for node in nodes if node.address in core | linked | dependents]
 
     def place(node: Node) -> str | None:
-        if not (wanted or kinds):
+        if not (wanted or picks):
             return None
         if node.address in core:
             return "tagged"
@@ -1076,7 +1091,8 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
                         "kind": notebook.kind(node),
                         "title": node.title,
                         "description": node.description,
-                        "hot": node.hot,
+                        "pinned": node.pinned,
+                        "labels": sorted(node.labels),
                         "tags": sorted(node.tags),
                         "links": [link.to_dict() for link in node.links],
                         "in_scope": place(node),
@@ -1097,8 +1113,8 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
         label = f"[info]{escape(node.address.rsplit('/', 1)[-1])}[/info]"
         if any(states.get((node.address, link.to), deps.FRESH) != deps.FRESH for link in node.links):
             label += f" {state_markup(deps.STALE, label=False)}"
-        if node.hot:
-            label += " [warn]hot[/warn]"
+        if node.pinned:
+            label += " [warn]pinned[/warn]"
         label += f" [dim]— {escape(node.description)}[/dim]{_tags(node)}"
         if not node.described:
             label += " [dim](no description)[/dim]"
@@ -1157,7 +1173,7 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
         )
         return 0
     console.print(
-        f"[dim]{plural(health.nodes, 'node')} · {health.hot} hot ~{health.hot_tokens:,} tokens[/dim]"
+        f"[dim]{plural(health.nodes, 'node')} · {health.pinned} pinned ~{health.pinned_tokens:,} tokens[/dim]"
     )
     waiting = len(_attention(all_deps))
     if waiting:
@@ -1199,8 +1215,8 @@ def _render_node(root: Path, node: Node) -> None:
     names = _names(root)
     meta = node.metadata
     states = {dep.target: dep for dep in names.review.for_item(node.address)}
-    hot = " [warn]hot[/warn]" if node.hot else ""
-    console.print(f"[heading]{escape(node.title)}[/heading] [info]{escape(names.ref(node.address))}[/info]{hot}")
+    pinned = " [warn]pinned[/warn]" if node.pinned else ""
+    console.print(f"[heading]{escape(node.title)}[/heading] [info]{escape(names.ref(node.address))}[/info]{pinned}")
     facts = [escape(node.address), *[f"[accent]#{escape(t)}[/accent]" for t in sorted(node.tags)]]
     if meta.get("by"):
         facts.append(f"by {escape(okf.shown(str(meta['by'])))} {str(meta.get('created', ''))[:10]}".rstrip())
@@ -1339,7 +1355,7 @@ def cmd_graph(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     node = must_load(root, args.item)
-    given = any(v is not None for v in (args.title, args.description, args.content, args.append, args.hot))
+    given = any(v is not None for v in (args.title, args.description, args.content, args.append, args.pin))
     given = given or bool(args.evidence or args.attach or args.detach)
     title, description, content = args.title, args.description, _body(args.content)
     evidence, drop_evidence = args.evidence, False
@@ -1374,7 +1390,7 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
         description=description,
         content=content,
         append=args.append,
-        hot=args.hot,
+        pin=args.pin,
         trigger=args.trigger,
         evidence=evidence,
         attach=args.attach,
@@ -1412,7 +1428,7 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
 def cmd_tag(args: argparse.Namespace, root: Path) -> int:
     node = must_load(root, args.item)
     if args.add or args.remove:
-        actions.tag(root, node.address, args.add, args.remove)
+        actions.tag(root, node.address, args.add, args.remove, args.trigger)
         node = must_load(root, node.address)
     line = f"{_name(_names(root), node.address)}{_tags(node) or ' [dim](no subjects)[/dim]'}"
     if args.add or args.remove:

@@ -173,17 +173,18 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_note(
         text: str, under: str = "", about: str = "", evidence: str = "", relies_on: str = "",
-        attach: str = "", new: bool = False, replaces: str = "", corroborate: bool = False,
+        attach: str = "", new: bool = False, replaces: str = "", corroborate: bool = False, pin: bool = False,
     ) -> str:
         """Write down a finding, decision, dead end or plan. First line = what lists show.
 
         under: the item it came from (it takes its subject). about: subject(s), comma-separated,
-        when there is no parent. evidence: how you know. relies_on: items (comma-separated) a
+        when there is no parent; @labels there label it (@urgent). evidence: how you know. relies_on: items (comma-separated) a
         plan is built on; it is flagged when one of them changes. attach: file paths
         (comma-separated) to keep with it, e.g. the document it came from. A note that repeats
         an existing one is refused with its [id]; new=true writes it anyway; corroborate=true adds
         your evidence to that one instead. replaces: items (comma-separated) this note folds
-        together; they leave every list, and stay readable.
+        together; they leave every list, and stay readable. pin=true shows it in full at the start
+        of every session (refused when 5 are pinned: unpin one with hive_edit pin=false).
         """
 
         def run() -> str:
@@ -191,7 +192,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                 node = notebook.note(
                     root, text, _subjects(about), trigger=caller(), evidence=evidence, under=_one(under),
                     depends_on=_subjects(relies_on), files=_paths(attach), new=new,
-                    replaces=_subjects(replaces),
+                    replaces=_subjects(replaces), pin=pin,
                 )
             except notebook.AlreadySaidError as same:
                 if corroborate and evidence.strip():
@@ -259,22 +260,26 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES)
     def hive_edit(
-        item: str, content: str = "", append: str = "", evidence: str = "", attach: str = ""
+        item: str, content: str = "", append: str = "", evidence: str = "", attach: str = "",
+        pin: bool | None = None,
     ) -> str:
         """Replace an item's text (content), add a paragraph (append), or give its source (evidence alone).
 
         evidence is stored as the item's source; attach keeps files with it (paths, comma-separated).
-        item=#<subject> writes that subject's summary. Says what now needs review.
+        pin=true shows it in full at the start of every session, pin=false stops (at most 5 are
+        pinned). item=#<subject> writes that subject's summary. Says what now needs review.
         """
 
         def run() -> str:
-            if not any(v.strip() for v in (content, append, evidence, attach)):
-                raise HiveError("nothing to change: give content, append, evidence or attach")
+            if not any(v.strip() for v in (content, append, evidence, attach)) and pin is None:
+                raise HiveError("nothing to change: give content, append, evidence, attach or pin")
             node = must_load(root, item)
             result = actions.edit(
                 root, node.address, content=content or None, append=append or None,
-                trigger=caller(), evidence=evidence, attach=_paths(attach),
+                trigger=caller(), evidence=evidence, attach=_paths(attach), pin=pin,
             )
+            if pin is not None and not any(v.strip() for v in (content, append, evidence, attach)):
+                return f"{'pinned' if pin else 'unpinned'} {ref(node.address)}"
             if result.endswith("nothing changed"):
                 return f"unchanged {ref(node.address)}"
             if notebook.is_subject(node):
@@ -349,7 +354,7 @@ def call(root: Path, name: str, arguments: dict[str, str]) -> str:
     params = inspect.signature(fn).parameters
     typed: dict[str, object] = dict(arguments)
     for key, value in arguments.items():
-        if key in params and params[key].annotation in (bool, "bool"):  # new=true, as a client sends it
+        if key in params and params[key].annotation in (bool, "bool", bool | None):  # new=true, as a client sends it
             typed[key] = value.strip().lower() in ("1", "true", "yes")
     try:
         return fn(**typed)

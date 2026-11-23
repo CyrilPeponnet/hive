@@ -5,21 +5,24 @@ directory of Markdown files, each a concept with YAML frontmatter, and a
 bundle-root `index.md` declaring `okf_version`. Every item says what it is
 (`type`), who wrote it and when (`generated`), what backs it (`sources`), who
 reviewed it (`verified`), and what replaced it (`status: deprecated`,
-`superseded_by`). What only Hive needs — short ids, to-do state, typed links,
-dependency pins, kept files — is under `x-hive-` keys, which the spec leaves
-to producers; keys Hive does not know are kept as they are, at every level.
+`superseded_by`). Its `tags` are its subjects, and, starting with `@`, its
+labels: `@pinned`, `@done` and a person's own. What only Hive needs — short
+ids, a to-do's result, typed links, dependency pins, kept files — is under
+`x-hive-` keys, which the spec leaves to producers; keys Hive does not know
+are kept as they are, at every level.
 
 The rest of Hive works with the same fields it always had; this module is
 the one place that turns them into OKF and back:
 
     type                    the kind: Note, To-do, Link, Subject, Project
+    tags                    the subjects, then `@pinned`, `@done` and own labels
     resource                a link's URL
     generated {by, at}      `by` (an actor) and `created` (the last meaningful change)
     sources [{resource}]    `evidence`, then each source that corroborated it,
                             then each item it relies on (with its pin)
     status, superseded_by   `superseded_by`, for a replaced item
     verified [{by, at}]     reviews recorded with `hive confirm`
-    x-hive-*                handle, hot, state, result, done, files, links, keywords
+    x-hive-*                handle, result, done, done-by, files, links
 """
 
 import contextlib
@@ -142,6 +145,8 @@ def address(value: str, here: str = "") -> str:
 # --- reading and writing ----------------------------------------------------
 
 _DEPENDS = "depends-on"
+LABEL = "@"  # a tag starting with it is a label, not a subject
+PINNED, DONE = "pinned", "done"  # the labels Hive acts on
 
 
 #: Hive fields written as `x-hive-<name>` with their value as it is
@@ -149,8 +154,10 @@ _PLAIN = {"handle": "handle", "result": "result", "done": "done", "done_by": "do
 
 
 def read(raw: dict[str, Any], here: str = "") -> dict[str, Any]:
-    """OKF frontmatter as Hive's fields: title, description, tags, hot, keywords, links, metadata, original.
+    """OKF frontmatter as Hive's fields: title, description, tags, labels, pinned, links, metadata, original.
 
+    `tags` are the subjects; those starting with `@` are labels: `@pinned`,
+    `@done`, and a person's own, which come back in `labels` without the `@`.
     `original` keeps the OKF mappings as read, so writing the item back keeps
     whatever another producer put in them (§4.1).
     """
@@ -161,11 +168,12 @@ def read(raw: dict[str, Any], here: str = "") -> dict[str, Any]:
 
     kind = str(raw.pop("type", "") or "")
     meta["type"] = kind
-    if KINDS.get(kind.lower()) == "subject":
+    known = KINDS.get(kind.lower())
+    if known == "subject":
         meta["subject"] = True
     resource = raw.pop("resource", None)
     if resource:
-        meta["url" if KINDS.get(kind.lower()) == "link" else "resource"] = _text(resource)
+        meta["url" if known == "link" else "resource"] = _text(resource)
 
     generated = raw.pop("generated", None)
     if isinstance(generated, dict):
@@ -212,31 +220,42 @@ def read(raw: dict[str, Any], here: str = "") -> dict[str, Any]:
         events = [verified] if isinstance(verified, dict) else verified
         meta["verified"] = [{k: _text(v) for k, v in e.items()} for e in events if isinstance(e, dict)]
 
-    hot = bool(raw.pop(f"{X}hot", False))
-    keywords = raw.pop(f"{X}keywords", None) or []
+    tags = raw.pop("tags", None) or []
+    subjects, labels, pinned, done = [], [], False, False
+    for tag in [tags] if isinstance(tags, str) else tags:
+        text = _text(tag).strip()
+        if text.startswith(LABEL):
+            name = text[len(LABEL):].strip().lower()
+            if name == PINNED:
+                pinned = True
+            elif name == DONE:
+                done = True
+            elif name:
+                labels.append(name)
+        elif text:
+            subjects.append(text)
+    if known == "todo" or done:
+        meta["status"] = DONE if done else "open"
+
     for key, name in _PLAIN.items():
         if raw.get(f"{X}{name}") not in (None, ""):
             value = raw.pop(f"{X}{name}")
             meta[key] = value if key == "files" else _text(value)
         else:
             raw.pop(f"{X}{name}", None)
-    state = raw.pop(f"{X}state", None)
-    if state:
-        meta["status"] = str(state)
     for link in raw.pop(f"{X}links", None) or []:
         if isinstance(link, dict) and link.get("to"):
             links.append({**link, "to": address(_text(link["to"]), here)})
 
     title = raw.pop("title", None)
     description = raw.pop("description", None)
-    tags = raw.pop("tags", None) or []
     meta.update(raw)  # keys Hive does not know, kept as they are
     return {
         "title": _text(title) if title is not None else None,
         "description": _text(description) if description is not None else "",
-        "tags": [tags] if isinstance(tags, str) else list(tags),
-        "hot": hot,
-        "keywords": list(keywords),
+        "tags": subjects,
+        "labels": labels,
+        "pinned": pinned,
         "links": links,
         "metadata": meta,
         "original": original,
@@ -252,12 +271,15 @@ def write(node: Any, kind: str) -> dict[str, Any]:
     """Hive's fields as OKF frontmatter, in a stable order; what another producer wrote is kept."""
     meta: dict[str, Any] = node.metadata
     original: dict[str, Any] = getattr(node, "original", {}) or {}
+    done = meta.get("status") == DONE
     out: dict[str, Any] = {"type": str(meta.get("type") or TYPES.get(kind, "Note"))}
     out["title"] = node.title
     if node.described:
         out["description"] = node.description
-    if node.tags:
-        out["tags"] = sorted(node.tags)
+    tags = sorted(node.tags) + [LABEL + PINNED] * node.pinned + [LABEL + DONE] * done
+    tags += sorted(LABEL + label for label in node.labels)
+    if tags:
+        out["tags"] = tags
     resource = meta.get("url") or meta.get("resource")
     if resource:
         out["resource"] = resource
@@ -313,12 +335,6 @@ def write(node: Any, kind: str) -> dict[str, Any]:
 
     if meta.get("handle"):
         out[f"{X}handle"] = meta["handle"]
-    if node.hot:
-        out[f"{X}hot"] = True
-    if node.keywords:
-        out[f"{X}keywords"] = sorted(node.keywords)
-    if meta.get("status"):
-        out[f"{X}state"] = meta["status"]
     for key, name in _PLAIN.items():
         if key != "handle" and meta.get(key):
             out[f"{X}{name}"] = meta[key]

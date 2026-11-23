@@ -82,7 +82,7 @@ add api-contract/errors "API error envelope" "The one JSON shape every error res
 MD
 
 add api-contract/auth-sessions "Auth sessions" "Short access token in a cookie, rotating refresh token; never in localStorage" \
-  --about api-contract --about security --hot --link tally/overview:part-of --trigger operator <<'MD'
+  --about api-contract --about security --pin --link tally/overview:part-of --trigger operator <<'MD'
 - Access token: 15 minutes, `HttpOnly; Secure; SameSite=Lax` cookie named `tally_at`.
 - Refresh token: 30 days, rotated on every use; reuse of an old one revokes the whole family.
 - Mobile stores the refresh token in the platform keychain, nowhere else.
@@ -112,7 +112,7 @@ return 200 and do nothing. Handlers key off `invoice.payment_succeeded`.
 MD
 
 add data/money "Money" "Amounts are integers in minor units with a currency code; never floats" \
-  --about data --about payments --hot --link tally/overview:part-of --trigger "$AGENT" \
+  --about data --about payments --pin --link tally/overview:part-of --trigger "$AGENT" \
   --evidence "written after the cent drift bug: float totals differed from the sum of lines" <<'MD'
 - Store and transmit money as an integer count of minor units (`total_minor: 12999`) plus an
   ISO 4217 `currency`. No floats anywhere, including in JSON.

@@ -9,9 +9,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from hive import deps, files, project, remote
-from hive.map import hot_nodes
+from hive.map import check_pin, pinned_nodes
 from hive.store import (
     DEPENDS_ON,
+    PINNED,
     SUPERSEDES,
     HiveError,
     Link,
@@ -56,8 +57,7 @@ def add(
     description: str,
     content: str,
     *,
-    hot: bool = False,
-    keywords: list[str] | None = None,
+    pin: bool = False,
     tags: list[str] | None = None,
     links: list[str] | None = None,
     depends_on: list[str] | None = None,
@@ -82,12 +82,13 @@ def add(
         title=title or address.rsplit("/", 1)[-1],
         content=content,
         description=description.strip(),
-        hot=hot,
-        keywords=set(keywords or []),
         links=[link for link in parsed if link.rel != DEPENDS_ON],
         tags=set(tags or []),
         metadata={"handle": new_handle(root, address), "created": now(), "by": who(trigger)},
     )
+    if pin:
+        check_pin(iter_nodes(root), address)
+        node.pinned = True
     save(root, node, format_commit("add", node.title, trigger, evidence))
     for target in dict.fromkeys(targets):
         deps.depend(root, address, target, trigger, evidence)
@@ -102,7 +103,7 @@ def edit(
     description: str | None = None,
     content: str | None = None,
     append: str | None = None,
-    hot: bool | None = None,
+    pin: bool | None = None,
     trigger: str = "",
     evidence: str = "",
     attach: list[str] | None = None,
@@ -136,8 +137,10 @@ def edit(
     if content is not None and description is None and follows_first_line and content.strip():
         first = content.strip().splitlines()[0].strip()
         node.description = first if len(first) <= 200 else first[:199].rstrip() + "…"
-    if hot is not None:
-        node.hot = hot
+    if pin and not node.pinned:
+        check_pin(iter_nodes(root), node.address)
+    if pin is not None:
+        node.pinned = pin
     if node.metadata.get("subject") and (content is not None or append):
         from hive import notebook
 
@@ -285,13 +288,22 @@ def _tag_set(tags: list[str] | None) -> set[str]:
 
 
 def tag(
-    root: Path, ref: str, add_tags: list[str] | None = None, remove: list[str] | None = None
+    root: Path, ref: str, add_tags: list[str] | None = None, remove: list[str] | None = None, trigger: str = ""
 ) -> str:
-    """Attach or remove tags on a node. Never makes anything stale."""
+    """Add or remove subjects (`heating`) and labels (`@urgent`, `@pinned`) on a node. Never makes anything stale."""
+    from hive import notebook
+
     node = must_load(root, ref)
-    node.tags = (node.tags | _tag_set(add_tags)) - _tag_set(remove)
-    commit = save(root, node, format_commit("tag", node.title))
-    shown = " ".join(f"#{name}" for name in sorted(node.tags)) or "(no tags)"
+    add_subjects, add_labels = notebook.split_about(add_tags)
+    remove_subjects, remove_labels = notebook.split_about(remove)
+    node.tags = (node.tags | _tag_set(add_subjects)) - _tag_set(remove_subjects)
+    if PINNED in add_labels and not node.pinned:
+        check_pin(iter_nodes(root), node.address)
+    node.pinned = (node.pinned or PINNED in add_labels) and PINNED not in remove_labels
+    node.labels = (node.labels | add_labels) - remove_labels - {PINNED}
+    commit = save(root, node, format_commit("tag", node.title, trigger))
+    marks = [f"#{name}" for name in sorted(node.tags)] + ["@pinned"] * node.pinned
+    shown = " ".join(marks + [f"@{name}" for name in sorted(node.labels)]) or "(no tags)"
     return f"{node.address}: {shown}" + ("" if commit else " (unchanged)")
 
 
@@ -360,7 +372,7 @@ def context(
 
     1. the rules;
     2. what is out of date in this project;
-    3. what is marked hot, in full;
+    3. what is pinned, in full;
     4. given a goal, the items most about it, whatever their subject;
     5. this project's subject (or the subjects asked for), as `hive about` lists it;
     6. the list of subjects.
@@ -385,7 +397,7 @@ def context(
         text, ok = status(root, for_node)
         if not ok:
             parts.append((["## Out of date in this project", *text.splitlines()], "hive status"))
-    for node in hot_nodes(names.nodes):
+    for node in pinned_nodes(names.nodes):
         ref = names.ref(node.address)
         lines = [f"## Always relevant: {node.title} {ref}", *node.content.strip().splitlines()]
         parts.append((lines, f"hive read {ref.strip('[]')}"))

@@ -53,7 +53,7 @@ hive init >/dev/null
 do_ trip note "Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky." \
   --about trip --title "The trip"
 do_ dates note - --name dates --title "Dates and flights" \
-  --description "Out Sat 3 April (land Haneda 18:40), home Sat 17 April 2027" --about trip --hot <<'MD'
+  --description "Out Sat 3 April (land Haneda 18:40), home Sat 17 April 2027" --about trip --pin <<'MD'
 - Out: Saturday 3 April 2027, landing at Haneda at 18:40.
 - Home: Saturday 17 April 2027 from Haneda at 11:20.
 - Booked with Sky Airways, reference KX7Q2P.

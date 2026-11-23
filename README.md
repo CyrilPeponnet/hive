@@ -162,19 +162,19 @@ address, its name, or a few words of it.
 
 | Notebook | |
 |---|---|
-| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--hot`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it; `--corroborate` to add your source to the note it repeats) |
+| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--pin`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it; `--corroborate` to add your source to the note it repeats) |
 | `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
 | `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
-| `hive about [<subject>\|@kind]` | A subject as a map; with no subject, the subjects and their counts; `@todo`, `@link`, `@note`, `@project`: every item of that kind |
+| `hive about [<subject>\|@kind\|@label]` | A subject as a map; with no subject, the subjects and their counts; `@todo`, `@pinned`, `@urgent`…: every item of that kind or with that label |
 | `hive summary <subject> [<text>]` | Say where things stand in a subject (no text: in your editor, or print it when piped) |
 
 | Find | |
 |---|---|
-| `hive changes [--since WHEN] [--about S\|@kind]` | What changed since a date, a span (`7d`) or an item (the last report) |
+| `hive changes [--since WHEN] [--about S\|@kind\|@label]` | What changed since a date, a span (`7d`) or an item (the last report) |
 | `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
 | `hive read <item>` | One item in full; also a URL into another hive |
-| `hive map [--about S\|@kind] [--links]` | Every item as a tree by address, plus what needs tidying |
+| `hive map [--about S\|@kind\|@label] [--links]` | Every item as a tree by address, plus what needs tidying |
 | `hive usage [<subject>] [--days N]` | What was shown and read lately, and what nobody has looked at |
 | `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
 
@@ -182,7 +182,7 @@ address, its name, or a few words of it.
 |---|---|
 | `hive edit <item> --content …\|--append …\|--evidence …\|--attach FILE\|--detach NAME` | Change an item, give its source, keep a file with it; on its own, in a terminal: in your editor. Lists what now needs review |
 | `hive move <item> [--about S] [--under ITEM]` | Put it under another subject or parent |
-| `hive tag <item> --add S --remove S` | Change an item's subjects |
+| `hive tag <item> --add S --remove S` | Change an item's subjects and labels (`--add @urgent`, `--add @pinned`) |
 | `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `contradicts`, `depends-on`); `evidence` makes the second a source of the first, `supersedes` replaces the second with the first |
 | `hive drop <item> [--force]` | Remove an item |
 | `hive batch [-m …] < file` | Several commands, one per line, as one commit (none if one fails) |
@@ -214,9 +214,17 @@ a status, anything else is a note. Its file says so in `type`. Folders carry not
 the subject: any markdown file with a `type` in its frontmatter is an item, wherever it sits;
 `hive map` names those without one.
 
-A kind works wherever a subject does when you are after one kind across all subjects:
-`hive about @todo` (every to-do, open and done), `hive map --about @project`,
-`hive changes --about @link`.
+### Labels
+
+A tag that starts with `@` is a label, not a subject. Hive acts on two: `@pinned` shows an item
+in full at the start of every agent session (`--pin`; at most 5 items, and a sixth pin is
+refused until one is unpinned, so no pin is ever dropped without anyone noticing), and `@done`
+is a to-do or a link that was closed (`hive done`). Any other is yours: `--about @urgent` on
+`note`, `todo` or `save`, or `hive tag <item> --add @urgent`.
+
+`@` works wherever a subject does, for a kind as well as a label, across all subjects:
+`hive about @todo` (every to-do, open and done), `hive about @pinned`, `hive map --about @project`,
+`hive changes --about @urgent`.
 
 You can also edit the files directly in any editor. Uncommitted edits are seen by
 `hive status` and committed by the next write.
@@ -285,11 +293,11 @@ Twelve tools, in the order an agent needs them:
 |---|---|
 | `hive_about(subject, since)` | Start here: its summary, to do, unread links, notes, done. Empty: the subjects. `since`: only what changed since |
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
-| `hive_note(text, under, about, evidence, relies_on, attach, new, replaces, corroborate)` | A finding, a decision, a dead end; `attach` keeps files with it; `replaces` folds others into it; `corroborate` adds its source to the note it repeats |
+| `hive_note(text, under, about, evidence, relies_on, attach, new, replaces, corroborate, pin)` | A finding, a decision, a dead end; `about` takes labels too (`@urgent`); `attach` keeps files with it; `replaces` folds others into it; `corroborate` adds its source to the note it repeats; `pin` shows it to every session |
 | `hive_save(url, note, under, about, title)` | A source worth keeping |
 | `hive_todo(text, under, about, new)` | Something left to do; empty text lists what is open |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
-| `hive_edit(item, content, append, evidence, attach)` · `hive_move(item, under, about)` | Fix the text or the source, fix the place; `item="#subject"` writes its summary |
+| `hive_edit(item, content, append, evidence, attach, pin)` · `hive_move(item, under, about)` | Fix the text or the source, pin or unpin it, fix the place; `item="#subject"` writes its summary |
 | `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |
 
 Everything an agent reads is kept short. Each item is shown with a handle such as `[a3f2]`,
@@ -308,8 +316,8 @@ project" is the directory the server is started in, as for the CLI.
 
 To put the map in front of an agent at the start of every session, run `hive context` from
 a session-start hook, or paste its output into the project's instructions. Every session pays
-for it, so it is short on purpose: what is out of date in this project, what is pinned with
-`--hot`, this project's subject, then the list of subjects, cut at 4,000 characters
+for it, so it is short on purpose: what is out of date in this project, what is pinned
+(`@pinned`), this project's subject, then the list of subjects, cut at 4,000 characters
 (`--budget`), with whatever did not fit named along with the command that shows it. A runner
 that knows the task can pass `--goal "<the task>"`: the items most about it, whatever their
 subject, come first.
@@ -353,7 +361,8 @@ Flow temperature must stay under 50C.
 
 - `type`: `Note`, `To-do`, `Link`, `Subject` or `Project`. A concept another tool wrote with
   a type of its own (`Decision`) is read as a note and keeps its type.
-- `tags`: its subjects. `resource`: a link's URL.
+- `tags`: its subjects, then its labels, which start with `@` (see *Labels*). `resource`: a
+  link's URL.
 - `generated`: who wrote what it says, and when. Changing its text renews it.
 - `sources`: its evidence first, then each source that corroborates it, and what it relies on
   (`x-hive-relies: true`, with the version it was last reviewed against).
@@ -361,8 +370,8 @@ Flow temperature must stay under 50C.
 - `status: deprecated` and `superseded_by`: a note another one replaced (`--replaces`).
 - Who: `human:<name>` for a person (git's `user.name`, or `HIVE_TRIGGER`),
   `<client>/<version>` for an agent. Times are UTC.
-- Hive's own fields are `x-hive-` keys: the short id, `hot`, a to-do's state and result, links
-  between items, attached files. Whatever else a file holds, Hive keeps as it is.
+- Hive's own fields are `x-hive-` keys: the short id, a to-do's result and who closed it when,
+  links between items, attached files. Whatever else a file holds, Hive keeps as it is.
 - `index.md` at the top says what the bundle is (`okf_version: "0.3"`) and lists the subjects.
   It is never an item, and neither is `log.md`.
 

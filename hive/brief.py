@@ -92,6 +92,8 @@ class Brief:
             out += f" ({count} sources)"
         if subjects and node.tags:
             out += " #" + " #".join(sorted(node.tags))
+        if node.labels:
+            out += " @" + " @".join(sorted(node.labels))
         return f"{out}{self.flags(node.address)} {self.ref(node.address)}"
 
 
@@ -121,21 +123,21 @@ def subjects_text(root: Path) -> str:
 
 
 def about_text(root: Path, subject: str | None = None) -> str:
-    """A subject as a map, the list of subjects, or — for `@todo`, `@link`, … — every current item of a kind."""
-    kind = notebook.kind_named(subject.strip()) if subject else None
-    if not subject or kind == "subject":
+    """A subject as a map, the list of subjects, or, for `@todo`, `@urgent`…, every current item it picks."""
+    if not subject or notebook.kind_named(subject) == "subject":
         return subjects_text(root)
+    pick = notebook.picked(subject)
     brief = Brief(root)
     page = notebook.about(root, subject)
     if not page:
-        if kind:
-            return f"No {okf.TYPES[kind].lower()} items."
+        if pick:
+            return notebook.none_picked(subject)
         known = ", ".join(notebook.subjects(root)) or "none yet"
         return f"Nothing is filed under '{clean_tag(subject)}'. Subjects: {known}."
-    lines = [f"# {page.subject}", *([] if kind else _summary_lines(brief, page))]
+    lines = [f"# {page.subject}", *([] if pick else _summary_lines(brief, page))]
 
     def emit(node: Node, depth: int, seen: frozenset[str]) -> None:
-        lines.append("  " * depth + brief.line(node, page, subjects=bool(kind)))
+        lines.append("  " * depth + brief.line(node, page, subjects=bool(pick)))
         if node.address in seen or (depth and page.listed_at_top(node)):
             return
         for child in page.under.get(node.address, []):
@@ -202,8 +204,7 @@ def read_text(root: Path, ref: str) -> str:
     titled = not body.startswith(node.title.rstrip("…"))
     head = [f"{node.title} {brief.ref(node.address)}" if titled else brief.ref(node.address)]
     facts = [f"#{tag}" for tag in sorted(node.tags)]
-    if node.hot:
-        facts.append("hot")
+    facts += ["@pinned"] * node.pinned + [f"@{label}" for label in sorted(node.labels)]
     if meta.get("by"):
         facts.append(f"by {okf.shown(str(meta['by']))} {str(meta.get('created', ''))[:10]}".rstrip())
     for event in meta.get("verified") or []:

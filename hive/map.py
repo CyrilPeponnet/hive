@@ -1,36 +1,50 @@
 """The map: every node's address and one-line description, and what needs tidying.
 
 `hive map` shows it as a tree; `map_health` says what is worth fixing: a
-crowded folder, a dead link, an item with no description, more items marked
-hot than `hive context` shows.
+crowded folder, a dead link, an item with no description, more items pinned
+than `hive context` shows (pinned by hand: Hive refuses a pin past the limit).
 """
 
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from hive.remote import is_external
-from hive.store import Node, iter_nodes, link_resolver, not_items
+from hive.store import HiveError, Node, handles, iter_nodes, link_resolver, not_items
 
-# Every hot node is paid for in every session that loads the context, so the
-# shelf is small by construction and the overflow is reported rather than
-# dropped silently — a truncated hot set is knowledge an agent believes it
-# has and does not.
-HOT_MAX = 5
+# Every pinned node is paid for in every session that loads the context, so the
+# shelf is small by construction: a pin past it is refused (`check_pin`), and
+# one made by hand is reported rather than dropped silently — a truncated
+# pinned set is knowledge an agent believes it has and does not.
+PINNED_MAX = 5
 # Target number of nodes per directory. Past the upper bound the map stops
 # being scannable and the area is due a split.
 AREA_TARGET = (15, 25)
 
 
 def build_map(nodes: list[Node]) -> str:
-    """One line per node: address, hot marker, description."""
+    """One line per node: address, pinned marker, description."""
     return "\n".join(
-        f"- {node.address}{' [hot]' if node.hot else ''} — {node.description}" for node in nodes
+        f"- {node.address}{' [pinned]' if node.pinned else ''} — {node.description}" for node in nodes
     )
 
 
-def hot_nodes(nodes: list[Node], limit: int = HOT_MAX) -> list[Node]:
-    """Nodes flagged hot, in address order, capped — the same ones every time."""
-    return [node for node in sorted(nodes, key=lambda n: n.address) if node.hot][:limit]
+def pinned_nodes(nodes: list[Node], limit: int = PINNED_MAX) -> list[Node]:
+    """Nodes pinned, in address order, capped — the same ones every time."""
+    return [node for node in sorted(nodes, key=lambda n: n.address) if node.pinned][:limit]
+
+
+def check_pin(nodes: list[Node], address: str) -> None:
+    """Refuse to pin `address` when as many items are pinned as every session loads.
+
+    Past the limit a pin would push another out of every session without
+    anyone noticing, so it is refused, for people and agents alike: unpin one
+    first.
+    """
+    others = [node for node in sorted(nodes, key=lambda n: n.address) if node.pinned and node.address != address]
+    if len(others) >= PINNED_MAX:
+        refs = handles(nodes)
+        listed = "; ".join(f"[{refs[node.address]}] {node.title}" for node in others)
+        raise HiveError(f"{len(others)} items are pinned, as many as every session loads: unpin one first ({listed})")
 
 
 @dataclass
@@ -38,9 +52,9 @@ class MapHealth:
     """What the map says about the hive's shape."""
 
     nodes: int = 0
-    hot: int = 0
-    hot_tokens: int = 0  # cost of the hot set, which `hive context` shows in full
-    hot_dropped: list[str] = field(default_factory=list)  # marked hot past HOT_MAX
+    pinned: int = 0
+    pinned_tokens: int = 0  # cost of the pinned set, which `hive context` shows in full
+    pinned_dropped: list[str] = field(default_factory=list)  # pinned past PINNED_MAX (by hand)
     areas: dict[str, int] = field(default_factory=dict)
     crowded: list[tuple[str, int]] = field(default_factory=list)
     dead_links: list[tuple[str, str]] = field(default_factory=list)  # (from, target)
@@ -56,7 +70,7 @@ class MapHealth:
         ]
         lines += [f"dead link: {source} → {target}" for source, target in self.dead_links]
         lines += [f"no authored description: {address}" for address in self.undescribed]
-        lines += [f"hot but not loaded (limit {HOT_MAX}): {address}" for address in self.hot_dropped]
+        lines += [f"pinned but not loaded (limit {PINNED_MAX}): {address}" for address in self.pinned_dropped]
         if self.orphans:
             lines.append(f"{len(self.orphans)} node(s) with no links in or out")
         if self.not_items:
@@ -89,11 +103,11 @@ def map_health(root: Path, nodes: list[Node] | None = None) -> MapHealth:
                 linked.add(node.address)
             else:
                 health.dead_links.append((node.address, link.to))
-    all_hot = sorted(node.address for node in nodes if node.hot)
-    health.hot = len(all_hot)
-    health.hot_dropped = all_hot[HOT_MAX:]
+    all_pinned = sorted(node.address for node in nodes if node.pinned)
+    health.pinned = len(all_pinned)
+    health.pinned_dropped = all_pinned[PINNED_MAX:]
     # ~4 chars/token is close enough to size a budget without a tokenizer
-    health.hot_tokens = sum(len(node.content) for node in hot_nodes(nodes)) // 4
+    health.pinned_tokens = sum(len(node.content) for node in pinned_nodes(nodes)) // 4
     health.areas = dict(sorted(areas.items()))
     health.crowded = [(area, n) for area, n in sorted(areas.items()) if n > AREA_TARGET[1]]
     health.undescribed = [node.address for node in nodes if not node.described]
