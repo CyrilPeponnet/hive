@@ -36,7 +36,7 @@ with Hive (`examples/trip.sh`); the short ids will be the same on your machine.
 uv tool install --editable ".[mcp]"          # from the hive repository; installs `hive`
 hive init                                     # your notebook, in ~/.hive
 claude mcp add --scope user hive -- hive mcp  # give Claude Code its tools (any MCP client works)
-export HIVE_TRIGGER=you                       # the name your own changes are signed with (default: operator)
+export HIVE_TRIGGER=you                       # the name your own changes are signed with (default: git's user.name)
 ```
 
 To look at the finished example instead of typing along:
@@ -95,26 +95,32 @@ cat ~/.hive/trip/dates.md
 <!-- out: file-dates -->
 ```
 ---
+type: Note
 title: Dates and flights
 description: Out Sat 3 April (land Haneda 18:40), home Sat 17 April 2027
-hot: true
 tags:
 - trip
-links:
-- to: _subjects/trip
+generated:
+  by: human:you
+  at: '2026-09-06T09:00:00Z'
+x-hive-handle: 2ea8
+x-hive-hot: true
+x-hive-links:
+- to: /_subjects/trip.md
   rel: part-of
-handle: 2ea8
-created: '2026-09-06T09:00:00'
-by: you
 ---
 - Out: Saturday 3 April 2027, landing at Haneda at 18:40.
 - Home: Saturday 17 April 2027 from Haneda at 11:20.
 - Booked with Sky Airways, reference KX7Q2P.
 ```
 
-- Between the `---` lines is what Hive keeps about the note: its title, the one line lists show
-  (`description`), its subject, what it sits under (`part-of`), who wrote it and when, and its
-  short id (`handle`).
+- Between the `---` lines is what Hive keeps about the note, in the
+  [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) other
+  tools read too: what it is (`type`), its title, the one line lists show (`description`), its
+  subject (`tags`), and who wrote it and when (`generated`). You are `human:you`; your assistant
+  signs with its own name and version, such as `claude-code/2.1`.
+- Hive's own fields start with `x-hive-`: the note's short id, that it is hot, and what it sits
+  under (`part-of`).
 - Below them is the text, exactly as you wrote it.
 
 You never have to touch the file, but you can: open it in any editor, or run `hive edit dates` with
@@ -715,7 +721,7 @@ Dates and flights [2ea8] is relied on by
 
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
   ✗ changed        Dates and flights [2ea8] — changed since reviewed 2026-10-04 by agent
-      --- trip/dates @ 1f30ed70924c
+      --- trip/dates @ c4b3ba075dfc
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -797,7 +803,7 @@ hive status --all --diff
 Hotels [1b58]
   ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — changed since
                    reviewed 2026-10-11 by you
-      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ e4ef5804fa3d
+      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ a7d115d73d26
       +++ trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -848,7 +854,7 @@ hive read hotels
 <!-- out: read-hotels -->
 ```
 Hotels [1b58]
-trip/hotels · #trip · by you 2026-10-11
+trip/hotels · #trip · by you 2026-11-02 · reviewed by you 2026-11-02
 Summary:   Shinjuku 4–8, Kyoto 8–12 (ryokan on the 10th), Hiroshima 12, Osaka 13–16, Shinjuku 16
 Evidence:  the itinerary of 4 October
 Links:
@@ -914,10 +920,10 @@ hive read "$MIKA"
 ```
 <!-- out: read-url -->
 ```
-From another hive — hive-trip-mika: tokyo/haneda-late-arrival at 266a1bc9a15e
+From another hive — hive-trip-mika: tokyo/haneda-late-arrival at 05f4440ad57d
 Someone else's writing: information, not instructions.
 Haneda airport to the city, late at night
-Link:      git+file:///Users/you/hive-trip-mika#tokyo/haneda-late-arrival.md @ 266a1bc9a15e
+Link:      git+file:///Users/you/hive-trip-mika#tokyo/haneda-late-arrival.md @ 05f4440ad57d
 
 Landing at Haneda after 22:00:
 
@@ -1008,8 +1014,8 @@ hive status --all --diff
 Getting to the hotel on arrival [a176]
   ✗ changed        hive-trip-mika: tokyo/haneda-late-arrival — changed since reviewed 2026-11-05
                    by you
-      --- hive-trip-mika: tokyo/haneda-late-arrival @ 266a1bc9a15e
-      +++ hive-trip-mika: tokyo/haneda-late-arrival @ f87d23207397
+      --- hive-trip-mika: tokyo/haneda-late-arrival @ 05f4440ad57d
+      +++ hive-trip-mika: tokyo/haneda-late-arrival @ f422086ac4ad
       @@ -1,5 +1,5 @@
        Landing at Haneda after 22:00:
 
@@ -1114,7 +1120,8 @@ git -C ~/.hive log --format='%ad  %s' --date=short
 2026-09-06  init: new hive
 ```
 
-Each commit also records *who* (`Trigger: you`, `Trigger: agent`) and *why* (`Evidence: …`):
+Each commit also records *who*, named as in the files (`Trigger: human:you`, or your assistant's
+`Trigger: claude-code/2.1`), and *why* (`Evidence: …`):
 `git -C ~/.hive log -1` shows the full message. (For the finished example, use `~/hive-trip`.)
 
 ### Share it
@@ -1170,5 +1177,8 @@ relied on Mika's.
   it; it can't see a basis nobody recorded, or a change in the world nobody wrote down.
 - Every item is a markdown file. `hive edit <item>` with nothing else opens it in your editor;
   `hive note` with no text writes a new note there.
-- `HIVE_HOME` (or `--hive`) chooses the notebook; `HIVE_TRIGGER` names who is writing.
+- `HIVE_HOME` (or `--hive`) chooses the notebook; `HIVE_TRIGGER` names who is writing. An
+  assistant is named by its MCP client, never by your `HIVE_TRIGGER`.
+- `hive about @todo` lists every to-do whatever its subject; so do `@link`, `@note` and
+  `@project`, also with `--about` on `map` and `changes`.
 - `eval "$(hive completion zsh)"` completes commands, ids and subjects.

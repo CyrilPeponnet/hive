@@ -29,7 +29,7 @@ agent() { python3 "$HERE/_capture.py" agent "$@" </dev/null; } # an agent calls 
 sh_() { python3 "$HERE/_capture.py" sh "$@" </dev/null; }      # a person types a shell command
 # at <date> <who>: when the next steps happen, and who takes them
 at() {
-  export HIVE_NOW="$1T09:00:00" GIT_AUTHOR_DATE="$1T09:00:00" GIT_COMMITTER_DATE="$1T09:00:00"
+  export HIVE_NOW="$1T09:00:00Z" GIT_AUTHOR_DATE="$1T09:00:00Z" GIT_COMMITTER_DATE="$1T09:00:00Z"
   export HIVE_TRIGGER="$2"
 }
 

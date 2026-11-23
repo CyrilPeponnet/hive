@@ -106,8 +106,8 @@ def run_block(guide: Guide, label: str, block: str) -> dict:
         **GIT,
         "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_TRIGGER": "you",
         "HIVE_PLAIN": "0", "HIVE_WIDTH": "96",
-        "HIVE_NOW": "2026-11-20T10:00:00",
-        "GIT_AUTHOR_DATE": "2026-11-20T10:00:00", "GIT_COMMITTER_DATE": "2026-11-20T10:00:00",
+        "HIVE_NOW": "2026-11-20T10:00:00Z",
+        "GIT_AUTHOR_DATE": "2026-11-20T10:00:00Z", "GIT_COMMITTER_DATE": "2026-11-20T10:00:00Z",
     }
     script = block.replace("~/.hive", str(hive))
     result = subprocess.run(["bash", "-c", script], env=env, text=True,

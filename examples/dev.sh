@@ -27,7 +27,7 @@ seen() { python3 "$HERE/_capture.py" seen "$@" </dev/null; }   # an agent reads,
 agent() { python3 "$HERE/_capture.py" agent "$@" </dev/null; } # an agent calls one of its tools
 # at <date> <who>: when the next steps happen, and who takes them
 at() {
-  export HIVE_NOW="$1T09:00:00" GIT_AUTHOR_DATE="$1T09:00:00" GIT_COMMITTER_DATE="$1T09:00:00"
+  export HIVE_NOW="$1T09:00:00Z" GIT_AUTHOR_DATE="$1T09:00:00Z" GIT_COMMITTER_DATE="$1T09:00:00Z"
   export HIVE_TRIGGER="$2"
 }
 

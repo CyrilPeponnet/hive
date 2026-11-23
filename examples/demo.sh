@@ -18,7 +18,7 @@ set -euo pipefail
 DEST="${1:?usage: demo.sh <new-hive-directory>}"
 export HIVE_HOME="$DEST"
 
-AGENT="agent:claude-code"
+AGENT="claude-code/2.1"
 h() { hive "$@" >/dev/null; }
 # add <address> <title> <description> [hive note options...]   (body on stdin)
 add() {

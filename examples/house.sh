@@ -22,7 +22,7 @@ export HIVE_HOME="$DEST"
 h() { hive "$@" >/dev/null; }
 # at <date> <who>: when the next steps happen, and who takes them
 at() {
-  export HIVE_NOW="$1T09:00:00" GIT_AUTHOR_DATE="$1T09:00:00" GIT_COMMITTER_DATE="$1T09:00:00"
+  export HIVE_NOW="$1T09:00:00Z" GIT_AUTHOR_DATE="$1T09:00:00Z" GIT_COMMITTER_DATE="$1T09:00:00Z"
   export HIVE_TRIGGER="$2"
 }
 # add <name> <title> <description> [options]   (body on stdin)
@@ -75,7 +75,7 @@ h todo "Heat pump or a new gas boiler? Compare upfront cost, running cost and th
 
 # Two days later Jo asks the agent to work on "heating". It reads what was saved
 # and files each finding under the link it came from or the question it answers.
-at 2025-04-08 agent:research
+at 2025-04-08 research-agent/1.0
 h note "The Boiler Upgrade Scheme pays £7,500 towards an air source heat pump. The installer applies and takes it off the price; the household never handles the money." \
   --under "boiler upgrade scheme" --evidence "gov.uk/apply-boiler-upgrade-scheme"
 h note "To qualify, the house needs a valid energy certificate (EPC) with no outstanding recommendation for loft or cavity wall insulation. Ours recommends loft insulation, so that has to be done first." \
@@ -115,7 +115,7 @@ h note "Quote from Comfort Energy: £12,100 before the grant. 6 kW unit, two rad
   --under "three installer quotes"
 h note "Quote from Ashby Plumbing and Heat: £15,800 before the grant. 8 kW unit, moves the cylinder to the garage, which we did not ask for." \
   --under "three installer quotes"
-at 2025-06-04 agent:research
+at 2025-06-04 research-agent/1.0
 h note "Comparison: Comfort Energy is cheapest after the grant (£4,600), but its 6 kW unit is below the 7.2 kW the survey needs, so the house would be cold on the coldest days. GreenHeat (£6,400 after the grant) is the only quote that matches the survey and changes the right radiators." \
   --under "three installer quotes" --evidence "the three quote notes and the May 2025 heat loss survey"
 h todo "Check GreenHeat is MCS certified and get the design flow temperature in writing" \
@@ -176,7 +176,7 @@ h note "When the builder lifted the kitchen floor, the joist ends along the back
 h save https://www.spab.org.uk/advice --about damp --title "SPAB: advice on old buildings" \
   --note "The builder recommended it for damp in solid walls"
 h todo "What caused the damp, and how do we stop it coming back?" --about damp
-at 2025-11-20 agent:research
+at 2025-11-20 research-agent/1.0
 h note "In solid brick walls, cement render and gypsum plaster hold moisture in the wall; lime plaster and breathable paint let it dry out. The cement render on our back wall is a likely cause." \
   --under "spab" --evidence "SPAB advice on damp in old buildings"
 h note "The patio at the back is higher than the inside floor (it was raised at some point), so rain splashes onto the wall above the damp-proof course." \
@@ -242,7 +242,7 @@ h save https://www.which.co.uk/reviews/solar-panel-batteries --about solar --tit
 h note "The south-facing back roof is unshaded. Since the heat pump our electricity use went up, so solar is worth a look." --about solar
 h todo "Would solar panels pay for themselves on our roof, with our tariff?" --about solar
 
-at 2026-10-02 agent:research
+at 2026-10-02 research-agent/1.0
 h note "A 4 kWp system on a south-facing roof in the Midlands generates about 3,400 kWh a year." \
   --under "energy saving trust solar" --evidence "Energy Saving Trust solar calculator"
 add solar-payback "Solar payback estimate" \
