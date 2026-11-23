@@ -261,27 +261,32 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_edit(
         item: str, content: str = "", append: str = "", evidence: str = "", attach: str = "",
-        pin: bool | None = None,
+        pin: bool | None = None, label: str = "", unlabel: str = "",
     ) -> str:
         """Replace an item's text (content), add a paragraph (append), or give its source (evidence alone).
 
         evidence is stored as the item's source; attach keeps files with it (paths, comma-separated).
         pin=true shows it in full at the start of every session, pin=false stops (at most 5 are
-        pinned). item=#<subject> writes that subject's summary. Says what now needs review.
+        pinned). label / unlabel: labels to add or take off, comma-separated (@urgent, @waiting).
+        item=#<subject> writes that subject's summary. Says what now needs review.
         """
 
         def run() -> str:
-            if not any(v.strip() for v in (content, append, evidence, attach)) and pin is None:
-                raise HiveError("nothing to change: give content, append, evidence, attach or pin")
+            text_change = any(v.strip() for v in (content, append, evidence, attach))
+            if not text_change and pin is None and not (label.strip() or unlabel.strip()):
+                raise HiveError("nothing to change: give content, append, evidence, attach, pin, label or unlabel")
             node = must_load(root, item)
             result = actions.edit(
                 root, node.address, content=content or None, append=append or None,
                 trigger=caller(), evidence=evidence, attach=_paths(attach), pin=pin,
+                label=_paths(label), unlabel=_paths(unlabel),
             )
-            if pin is not None and not any(v.strip() for v in (content, append, evidence, attach)):
-                return f"{'pinned' if pin else 'unpinned'} {ref(node.address)}"
             if result.endswith("nothing changed"):
                 return f"unchanged {ref(node.address)}"
+            if not text_change:
+                now = must_load(root, node.address)
+                marks = ["@pinned"] * now.pinned + [f"@{name}" for name in sorted(now.labels)]
+                return f"{ref(node.address)} now {' '.join(marks) if marks else 'has no labels'}"
             if notebook.is_subject(node):
                 return f"summary of #{node.title} updated: it comes first wherever #{node.title} is shown"
             behind = actions.stale_dependents(root, node.address)

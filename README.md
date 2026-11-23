@@ -220,7 +220,8 @@ A tag that starts with `@` is a label, not a subject. Hive acts on two: `@pinned
 in full at the start of every agent session (`--pin`; at most 5 items, and a sixth pin is
 refused until one is unpinned, so no pin is ever dropped without anyone noticing), and `@done`
 is a to-do or a link that was closed (`hive done`). Any other is yours: `--about @urgent` on
-`note`, `todo` or `save`, or `hive tag <item> --add @urgent`.
+`note`, `todo` or `save`, or `hive tag <item> --add @urgent`. An agent labels an item with
+`hive_edit(item, label="@urgent")` and takes it off with `unlabel`.
 
 `@` works wherever a subject does, for a kind as well as a label, across all subjects:
 `hive about @todo` (every to-do, open and done), `hive about @pinned`, `hive map --about @project`,
@@ -297,7 +298,7 @@ Twelve tools, in the order an agent needs them:
 | `hive_save(url, note, under, about, title)` | A source worth keeping |
 | `hive_todo(text, under, about, new)` | Something left to do; empty text lists what is open |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
-| `hive_edit(item, content, append, evidence, attach, pin)` · `hive_move(item, under, about)` | Fix the text or the source, pin or unpin it, fix the place; `item="#subject"` writes its summary |
+| `hive_edit(item, content, append, evidence, attach, pin, label, unlabel)` · `hive_move(item, under, about)` | Fix the text or the source, pin it, label it (`label="@urgent"`) or take a label off, fix the place; `item="#subject"` writes its summary |
 | `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |
 
 Everything an agent reads is kept short. Each item is shown with a handle such as `[a3f2]`,

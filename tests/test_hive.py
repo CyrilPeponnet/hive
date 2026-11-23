@@ -1506,22 +1506,32 @@ def test_labels_and_pins_are_tags_starting_with_at(root: Path, cli, monkeypatch:
         actions.edit(root, pins[-1].address, pin=True)
     answer = mcp_server.call(root, "hive_edit", {"item": pins[-1].address, "pin": "true"})
     assert answer.startswith("error: 5 items are pinned") and "unpin one first" in answer
-    assert mcp_server.call(root, "hive_edit", {"item": pins[0].address, "pin": "false"}).startswith("unpinned")
-    assert mcp_server.call(root, "hive_edit", {"item": pins[-1].address, "pin": "true"}).startswith("pinned")
+    assert "@pinned" not in mcp_server.call(root, "hive_edit", {"item": pins[0].address, "pin": "false"})
+    assert mcp_server.call(root, "hive_edit", {"item": pins[-1].address, "pin": "true"}).endswith("now @pinned")
+
+    # an agent labels an item it did not write, and takes a label off, in one call each
+    said = mcp_server.call(root, "hive_edit", {"item": quotes.address, "label": "@waiting, blocked"})
+    assert said.endswith("now @blocked @urgent @waiting")
+    said = mcp_server.call(root, "hive_edit", {"item": quotes.address, "unlabel": "@urgent,@blocked"})
+    assert said.endswith("now @waiting") and load(root, quotes.address).labels == {"waiting"}  # type: ignore[union-attr]
+    assert "hive done" in mcp_server.call(root, "hive_edit", {"item": quotes.address, "label": "@done"})
+    assert "what an item is" in mcp_server.call(root, "hive_edit", {"item": quotes.address, "label": "@todo"})
+    assert "5 items are pinned" in mcp_server.call(root, "hive_edit", {"item": quotes.address, "label": "@pinned"})
+    assert load(root, quotes.address).labels == {"waiting"} and not load(root, quotes.address).pinned  # type: ignore[union-attr]
     code, _, err = cli("note", "One more rule.", "--about", "ops", "--pin")
     assert code == 2 and "unpin one first" in err
 
     # the @ filters pick labels too
     notebook.done(root, quotes.address, "GreenHeat")
-    assert "Get three quotes" in brief.about_text(root, "@urgent") and "Get three quotes" in brief.about_text(root, "@done")
+    assert "Get three quotes" in brief.about_text(root, "@waiting") and "Get three quotes" in brief.about_text(root, "@done")
     assert brief.about_text(root, "@pinned").count("Rule ") == PINNED_MAX
-    code, out, _ = cli("about", "@urgent")
-    assert code == 0 and out.startswith("@urgent") and "✓ Get three quotes #heating @urgent" in out
+    code, out, _ = cli("about", "@waiting")
+    assert code == 0 and out.startswith("@waiting") and "✓ Get three quotes #heating @waiting" in out
 
     # typed by hand: `- @pinned` unquoted, which YAML refuses, reads all the same
     path = node_path(root, quotes.address)
-    path.write_text(path.read_text().replace("- '@urgent'", "- @waiting"))
-    assert load(root, quotes.address).labels == {"waiting"}  # type: ignore[union-attr]
+    path.write_text(path.read_text().replace("- '@waiting'", "- @later"))
+    assert load(root, quotes.address).labels == {"later"}  # type: ignore[union-attr]
 
 
 def test_evidence_and_supersedes_links_are_written_as_okf(root: Path, cli) -> None:  # noqa: ANN001

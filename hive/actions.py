@@ -109,14 +109,23 @@ def edit(
     attach: list[str] | None = None,
     detach: list[str] | None = None,
     drop_evidence: bool = False,
+    label: list[str] | None = None,
+    unlabel: list[str] | None = None,
 ) -> str:
     """Change a node, and say what now needs review.
 
     `evidence` is stored on the item as its source (replacing any earlier one),
     so a fact edited "because of the airline's email" says so when read. Given
     on its own, it adds a source without changing the text. So do files kept
-    with it (`attach`): neither makes anything need review.
+    with it (`attach`), and labels (`label`, `unlabel`: `urgent` or `@urgent`;
+    `@pinned` pins it): none of them makes anything need review.
     """
+    from hive import notebook
+
+    added = {notebook.label_named("@" + name.strip().lstrip("@")) for name in label or [] if name.strip()}
+    removed = {notebook.label_named("@" + name.strip().lstrip("@")) for name in unlabel or [] if name.strip()}
+    if PINNED in added | removed:
+        pin = PINNED in added
     node = must_load(root, ref)
     files.check(attach or [])
     old_first = (node.content.strip().splitlines() or [""])[0].strip()
@@ -141,9 +150,8 @@ def edit(
         check_pin(iter_nodes(root), node.address)
     if pin is not None:
         node.pinned = pin
+    node.labels = (node.labels | added) - removed - {PINNED}
     if node.metadata.get("subject") and (content is not None or append):
-        from hive import notebook
-
         notebook.mark_summarized(node, trigger)  # a subject's text is its summary
     if evidence.strip():
         node.metadata["evidence"] = evidence.strip()
