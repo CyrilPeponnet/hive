@@ -12,10 +12,14 @@ the agent has to interpret.
 """
 
 import inspect
+import os
+import re
 from collections.abc import Callable
+from contextvars import ContextVar
 from pathlib import Path
+from typing import Any
 
-from hive import actions, brief, notebook, project, remote, usage
+from hive import actions, brief, notebook, okf, project, remote, usage
 from hive import review as reviewing
 from hive.store import HiveError, Node, clean_tag, iter_nodes, must_load, require_hive
 
@@ -50,6 +54,28 @@ TOOLS = (
     "hive_status",
     "hive_confirm",
 )
+
+# Who is calling: the client's name and version (`claude-code/2.1.3`), set for
+# each call by the server; "agent" (written agent/unknown) when a tool is run
+# directly. HIVE_TRIGGER in the server's environment names it instead
+# (`process:scout`), unless it names a person: a shell that signs a person's
+# own commands (`export HIVE_TRIGGER=you`) passes it on to the agents it starts.
+_CALLER: ContextVar[str] = ContextVar("hive_caller", default="agent")
+
+
+def caller() -> str:
+    """The actor the current tool call writes as: never a person."""
+    named = os.environ.get("HIVE_TRIGGER", "").strip()
+    return named if named and not okf.is_human(okf.actor(named)) else _CALLER.get()
+
+
+def client_actor(info: Any) -> str:
+    """A client's `clientInfo` as an OKF actor, `<producer>/<version>`; "agent" when it gave none."""
+    name = re.sub(r"[\s/:]+", "-", str(getattr(info, "name", "") or "").strip().lower()).strip("-")
+    if not name:
+        return "agent"
+    version = re.sub(r"\s+", "-", str(getattr(info, "version", "") or "").strip()) or "unknown"
+    return f"{name}/{version}"
 
 
 def _one(value: str) -> list[str] | None:
@@ -163,13 +189,13 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         def run() -> str:
             try:
                 node = notebook.note(
-                    root, text, _subjects(about), trigger="agent", evidence=evidence, under=_one(under),
+                    root, text, _subjects(about), trigger=caller(), evidence=evidence, under=_one(under),
                     depends_on=_subjects(relies_on), files=_paths(attach), new=new,
                     replaces=_subjects(replaces),
                 )
             except notebook.AlreadySaidError as same:
                 if corroborate and evidence.strip():
-                    held, added = notebook.corroborate(root, same.node.address, evidence, trigger="agent")
+                    held, added = notebook.corroborate(root, same.node.address, evidence, trigger=caller())
                     count = len(notebook.sources(held))
                     return (f"already known as {ref(held.address)}: your source is added to it ({count} sources)"
                             if added else f"already known as {ref(held.address)}, with this source")
@@ -192,7 +218,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
         def run() -> str:
             node, created = notebook.save_link(
-                root, url, _subjects(about), note, title, trigger="agent", under=_one(under)
+                root, url, _subjects(about), note, title, trigger=caller(), under=_one(under)
             )
             return f"saved {placed(node)}" if created else f"already saved {ref(node.address)}"
 
@@ -209,7 +235,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             if text.strip():
                 try:
                     node, created = notebook.todo(
-                        root, text, _subjects(about), trigger="agent", under=_one(under), new=new
+                        root, text, _subjects(about), trigger=caller(), under=_one(under), new=new
                     )
                 except notebook.AlreadySaidError as same:
                     return "not added: " + same.advice("new=true", f"hive_edit item={same.ref}")
@@ -224,7 +250,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         """Close a to-do or a link. result: what came of it (for a link: 'read; nothing new' and why)."""
 
         def run() -> str:
-            node = notebook.done(root, item, result, trigger="agent")
+            node = notebook.done(root, item, result, trigger=caller())
             return f"done {ref(node.address)}"
 
         return guarded(run)
@@ -247,7 +273,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             node = must_load(root, item)
             result = actions.edit(
                 root, node.address, content=content or None, append=append or None,
-                trigger="agent", evidence=evidence, attach=_paths(attach),
+                trigger=caller(), evidence=evidence, attach=_paths(attach),
             )
             if result.endswith("nothing changed"):
                 return f"unchanged {ref(node.address)}"
@@ -264,7 +290,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         """Refile an item: under another item, or under other subjects (comma-separated)."""
 
         def run() -> str:
-            node, _ = notebook.move(root, item, _subjects(about), _one(under), trigger="agent")
+            node, _ = notebook.move(root, item, _subjects(about), _one(under), trigger=caller())
             return f"moved {placed(node)}"
 
         return guarded(run)
@@ -282,7 +308,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                     "what relies on it? Pass for_item, or work in a directory set up with "
                     "`hive project init`"
                 )
-            text = actions.use(root, item, dependent, trigger="agent")
+            text = actions.use(root, item, dependent, trigger=caller())
             if not remote.is_external(item):
                 usage.record(root, usage.READ, [must_load(root, item).address], "use")
             return text
@@ -350,5 +376,25 @@ def serve(root: Path) -> None:
     }
     server = MCPServer("hive", instructions=INSTRUCTIONS)
     for name, (fn, kind) in tools(root).items():
-        server.tool(name=name, annotations=hints[kind])(fn)
+        server.tool(name=name, annotations=hints[kind])(_named(fn))
     server.run()
+
+
+def _named(fn: Callable[..., str]) -> Callable[..., str]:
+    """`fn`, run as the client calling it: what it writes is by that client's name and version."""
+    from mcp.server.mcpserver import Context
+
+    def run(*args: Any, ctx: Context | None = None, **kwargs: Any) -> str:
+        params = ctx.session.client_params if ctx is not None else None
+        token = _CALLER.set(client_actor(params.client_info if params is not None else None))
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _CALLER.reset(token)
+
+    signature = inspect.signature(fn)
+    extra = inspect.Parameter("ctx", inspect.Parameter.KEYWORD_ONLY, default=None, annotation=Context | None)
+    run.__signature__ = signature.replace(parameters=[*signature.parameters.values(), extra])  # type: ignore[attr-defined]
+    run.__annotations__ = {**fn.__annotations__, "ctx": Context | None}
+    run.__name__, run.__qualname__, run.__doc__ = fn.__name__, fn.__name__, fn.__doc__
+    return run

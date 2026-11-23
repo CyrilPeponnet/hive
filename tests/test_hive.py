@@ -675,6 +675,7 @@ def test_mcp_server_offers_twelve_simple_tools_that_work(root: Path, tmp_path: P
     pytest.importorskip("mcp")
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+    from mcp_types import Implementation
 
     from hive.mcp_server import TOOLS
 
@@ -685,7 +686,8 @@ def test_mcp_server_offers_twelve_simple_tools_that_work(root: Path, tmp_path: P
 
     async def session() -> dict[str, str]:
         out: dict[str, str] = {}
-        async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
+        client = Implementation(name="Test Agent", version="1.2")
+        async with stdio_client(params) as (r, w), ClientSession(r, w, client_info=client) as s:
             init = await s.initialize()
             out["instructions"] = init.instructions or ""
             tools = (await s.list_tools()).tools
@@ -721,7 +723,7 @@ def test_mcp_server_offers_twelve_simple_tools_that_work(root: Path, tmp_path: P
     assert out["done"].startswith("done [")
     about = out["about"]
     assert "(1 under it)" in about and "(agent)" in about and "→ Y holds." in about
-    assert "by agent" in out["read"] and "evidence: the page" in out["read"]
+    assert "by test-agent/1.2" in out["read"] and "evidence: the page" in out["read"]
     assert out["edit"].startswith("updated ")
     assert out["move_bad"].startswith("error: nothing matches")
     assert out["use_bad"].startswith("error: what relies on it?")
@@ -1433,5 +1435,22 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
     kept = on_disk("heating/acme")
     assert kept["type"] == "Decision" and kept["owner"] == "ops" and kept["x-acme-score"] == 3
     assert kept["sources"] == [{"resource": "https://acme.example/memo", "usage_count": 4}]
+
+
+def test_an_agent_is_named_by_its_client_never_as_a_person(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from hive import mcp_server, okf
+
+    assert mcp_server.client_actor(SimpleNamespace(name="Claude Code", version="2.1.3")) == "claude-code/2.1.3"
+    assert mcp_server.client_actor(SimpleNamespace(name="cursor", version="")) == "cursor/unknown"
+    assert mcp_server.client_actor(None) == "agent"
+    monkeypatch.setenv("HIVE_TRIGGER", "you")  # the person's shell, inherited by the agent it started
+    assert mcp_server.caller() == "agent"
+    monkeypatch.setenv("HIVE_TRIGGER", "process:scout")  # named on purpose
+    assert mcp_server.caller() == "process:scout"
+    assert okf.actor("you") == "human:you" and okf.actor("agent") == "agent/unknown"
+    assert okf.shown("human:you") == "you" and okf.shown("agent/unknown") == "agent"
+    assert okf.is_human("human:you") and not okf.is_human("claude-code/2.1.3")
 
 

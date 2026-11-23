@@ -314,6 +314,11 @@ Every write is one commit with `Trigger:` (who caused it, named as in the file) 
 `Evidence:` (why it is believed), so `git log --grep` over the hive is the history of why
 things changed.
 
+What an agent writes is signed with its client's name and version, as the client gives them
+when it connects: `claude-code/2.1`. Lists mark it `(agent)`. To name one differently, set
+`HIVE_TRIGGER` in the server's environment (`process:nightly-scout`); a person's name there is
+ignored, since a shell that signs your own commands passes it on to the agents it starts.
+
 ## On disk
 
 A hive is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
