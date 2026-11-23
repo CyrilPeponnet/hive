@@ -62,9 +62,14 @@ class MapHealth:
 
 
 def map_health(root: Path, nodes: list[Node] | None = None) -> MapHealth:
-    """Read the map and report what needs tidying."""
-    nodes = iter_nodes(root) if nodes is None else nodes
-    resolve_link = link_resolver(nodes)
+    """Read the map and report what needs tidying: in `nodes`, or the whole hive.
+
+    A link resolves against the whole hive: an item's link to its subject is
+    not dead when the subjects are left off the map.
+    """
+    everything = iter_nodes(root)
+    nodes = everything if nodes is None else nodes
+    resolve_link = link_resolver(everything)
     areas: dict[str, int] = {}
     linked: set[str] = set()
     health = MapHealth(nodes=len(nodes))
