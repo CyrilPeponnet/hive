@@ -14,7 +14,19 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from hive import __version__, actions, brief, deps, editor, files, notebook, project, remote, usage
+from hive import (
+    __version__,
+    actions,
+    brief,
+    deps,
+    editor,
+    files,
+    notebook,
+    okf,
+    project,
+    remote,
+    usage,
+)
 from hive import review as reviewing
 from hive.console import (
     HELP_STYLES,
@@ -37,7 +49,6 @@ from hive.console import (
 from hive.map import build_map, map_health
 from hive.store import (
     DEPENDS_ON,
-    SUPERSEDES,
     HiveError,
     Node,
     batch,
@@ -603,7 +614,7 @@ def cmd_note(args: argparse.Namespace, root: Path) -> int:
             info(f"Already known as {_name(names, held.address)}, with this source")
         return 0
     ok(f"Noted{_filed(node, args)}")
-    folded = [link.to for link in node.links if link.rel == SUPERSEDES]
+    folded = notebook.replaces(iter_nodes(root), node.address)
     if folded:
         names = _names(root)
         console.print(f"  [dim]replaces[/dim] {', '.join(_name(names, a) for a in folded)}")
@@ -869,8 +880,8 @@ def _print_summary(root: Path, subject: str, names: "brief.Brief") -> None:
     said = notebook.summary(node) if node is not None else ""
     if node is not None and said:
         console.print(escape(said), soft_wrap=True)
-        stamp = str(node.metadata.get("summarized") or "")[:10]
-        by = str(node.metadata.get("summarized-by") or "")
+        stamp = str(node.metadata.get("created") or "")[:10]
+        by = okf.shown(str(node.metadata.get("by") or ""))
         later = notebook.since_summary(node, names.nodes)
         meta = " ".join(part for part in (stamp, f"by {by}" if by else "") if part)
         after = f" · {plural(later, 'item')} added or done since: hive summary {subject}" if later else ""
@@ -1183,7 +1194,10 @@ def _render_node(root: Path, node: Node) -> None:
     console.print(f"[heading]{escape(node.title)}[/heading] [info]{escape(names.ref(node.address))}[/info]{hot}")
     facts = [escape(node.address), *[f"[accent]#{escape(t)}[/accent]" for t in sorted(node.tags)]]
     if meta.get("by"):
-        facts.append(f"by {escape(str(meta['by']))} {str(meta.get('created', ''))[:10]}".rstrip())
+        facts.append(f"by {escape(okf.shown(str(meta['by'])))} {str(meta.get('created', ''))[:10]}".rstrip())
+    for event in meta.get("verified") or []:
+        when = str(event.get("at", ""))[:10]
+        facts.append(f"reviewed by {escape(okf.shown(str(event.get('by', ''))))} {when}".rstrip())
     console.print("[dim]" + " · ".join(facts) + "[/dim]")
     body = node.content.strip()
     if node.description and node.description.rstrip("…") not in (node.title.rstrip("…"), body[: len(node.description)].rstrip("…")):
@@ -1194,7 +1208,7 @@ def _render_node(root: Path, node: Node) -> None:
         hang("[dim]Evidence:[/dim]  ", escape(str(meta["evidence"])))
         for c in meta.get("corroborated") or []:
             if isinstance(c, dict) and c.get("evidence"):
-                who = " ".join(p for p in (str(c.get("by") or ""), str(c.get("at") or "")[:10]) if p)
+                who = " ".join(p for p in (okf.shown(str(c.get("by") or "")), str(c.get("at") or "")[:10]) if p)
                 hang("[dim]Also:[/dim]      ", escape(str(c["evidence"])) + (f" [dim]· {escape(who)}[/dim]" if who else ""))
     elif node.address in names.review.unsourced:
         why = names.review.unsourced[node.address]

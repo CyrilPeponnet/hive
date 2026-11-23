@@ -94,11 +94,13 @@ Underneath, the hive is a git repository of markdown files, one folder per subje
   trip/tell-the-bank.md    a to-do
   getting-around/rail.md   a link
   _subjects/  _projects/  _files/      Hive's own bookkeeping
+  index.md                 what the hive is, and its subjects
 ```
 
-Each file says what it is in its frontmatter, including its short id (`handle`), which never
-changes, so moving an item to another subject moves its file and everything that links to it
-follows.
+Each file says what it is in its frontmatter, including its short id, which never changes, so
+moving an item to another subject moves its file and everything that links to it follows. The
+files follow the [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
+(see *On disk*), so any tool that reads OKF can read a hive.
 
 For knowledge that several projects depend on, there is a second, optional layer: record
 that a project relies on a node, and be told when that node changes (see *Dependencies*).
@@ -208,8 +210,9 @@ An item's address is its path without the extension (`trip/dates`); a bare name 
 wherever it is unique, and so does its short id.
 
 What an item is follows from what it holds, and you never choose it: a link has a URL, a to-do
-a status, anything else is a note. Folders carry nothing more than the subject: any markdown
-file with frontmatter is an item, wherever it sits.
+a status, anything else is a note. Its file says so in `type`. Folders carry nothing more than
+the subject: any markdown file with a `type` in its frontmatter is an item, wherever it sits;
+`hive map` names those without one.
 
 You can also edit the files directly in any editor. Uncommitted edits are seen by
 `hive status` and committed by the next write.
@@ -307,8 +310,52 @@ for it, so it is short on purpose: what is out of date in this project, what is 
 that knows the task can pass `--goal "<the task>"`: the items most about it, whatever their
 subject, come first.
 
-Every write is one commit with `Trigger:` (who or what caused it) and `Evidence:` (why it is
-believed), so `git log --grep` over the hive is the history of why things changed.
+Every write is one commit with `Trigger:` (who caused it, named as in the file) and
+`Evidence:` (why it is believed), so `git log --grep` over the hive is the history of why
+things changed.
+
+## On disk
+
+A hive is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
+v0.3 bundle. Each item is an OKF concept:
+
+```markdown
+---
+type: Note
+title: Flow temperature must stay under 50C.
+description: Flow temperature must stay under 50C.
+tags:
+- heating
+generated:
+  by: human:you
+  at: '2026-11-23T09:00:00Z'
+sources:
+- resource: installer manual, p.4
+- resource: https://example.com/heat-pumps
+  x-hive-added-by: claude-code/2.1
+  x-hive-added-at: '2026-11-24T10:12:00Z'
+x-hive-handle: 31f9
+x-hive-links:
+- to: /_subjects/heating.md
+  rel: part-of
+---
+Flow temperature must stay under 50C.
+```
+
+- `type`: `Note`, `To-do`, `Link`, `Subject` or `Project`. A concept another tool wrote with
+  a type of its own (`Decision`) is read as a note and keeps its type.
+- `tags`: its subjects. `resource`: a link's URL.
+- `generated`: who wrote what it says, and when. Changing its text renews it.
+- `sources`: its evidence first, then each source that corroborates it, and what it relies on
+  (`x-hive-relies: true`, with the version it was last reviewed against).
+- `verified`: each review recorded with `hive confirm`.
+- `status: deprecated` and `superseded_by`: a note another one replaced (`--replaces`).
+- Who: `human:<name>` for a person (git's `user.name`, or `HIVE_TRIGGER`),
+  `<client>/<version>` for an agent. Times are UTC.
+- Hive's own fields are `x-hive-` keys: the short id, `hot`, a to-do's state and result, links
+  between items, attached files. Whatever else a file holds, Hive keeps as it is.
+- `index.md` at the top says what the bundle is (`okf_version: "0.3"`) and lists the subjects.
+  It is never an item, and neither is `log.md`.
 
 ## Sharing with a team
 

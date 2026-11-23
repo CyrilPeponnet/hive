@@ -21,9 +21,11 @@ from hive.store import (
     load,
     must_load,
     new_handle,
+    now,
     resolve,
     save,
     valid_address,
+    who,
 )
 
 if TYPE_CHECKING:
@@ -82,7 +84,7 @@ def add(
         keywords=set(keywords or []),
         links=[link for link in parsed if link.rel != DEPENDS_ON],
         tags=set(tags or []),
-        metadata={"handle": new_handle(root, address)},
+        metadata={"handle": new_handle(root, address), "created": now(), "by": who(trigger)},
     )
     save(root, node, format_commit("add", node.title, trigger, evidence))
     for target in dict.fromkeys(targets):
@@ -122,10 +124,13 @@ def edit(
         node.title = title
     if description is not None:
         node.description, node.described = description.strip(), True
+    said = node.content
     if content is not None:
         node.content = content
     if append:
         node.content = node.content.rstrip() + "\n\n" + append
+    if node.content.strip() != said.strip():  # OKF `generated`: who made the last meaningful change, and when
+        node.metadata["created"], node.metadata["by"] = now(), who(trigger)
     if content is not None and description is None and follows_first_line and content.strip():
         first = content.strip().splitlines()[0].strip()
         node.description = first if len(first) <= 200 else first[:199].rstrip() + "…"

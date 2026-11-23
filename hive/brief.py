@@ -12,7 +12,7 @@ from here, so an agent gets the same words whichever way it asks.
 
 from pathlib import Path
 
-from hive import deps, files, notebook, remote
+from hive import deps, files, notebook, okf, remote
 from hive import review as reviewing
 from hive.store import Node, clean_tag, handles, iter_nodes, load, must_load, replacements, search
 
@@ -156,8 +156,8 @@ def _summary_lines(brief: Brief, page: "notebook.Page") -> list[str]:
     node = brief.by_address.get(notebook.subject_address(page.subject))
     text = notebook.summary(node) if node is not None else ""
     if node is not None and text:
-        stamp = str(node.metadata.get("summarized") or "")[:10]
-        by = str(node.metadata.get("summarized-by") or "")
+        stamp = str(node.metadata.get("created") or "")[:10]
+        by = okf.shown(str(node.metadata.get("by") or ""))
         head = "Summary" + (f" ({stamp}" + (f", {by}" if by else "") + ")" if stamp else "") + ":"
         later = notebook.since_summary(node, brief.nodes)
         tail = [f"({later} item{'s' if later > 1 else ''} added or done since; "
@@ -202,7 +202,9 @@ def read_text(root: Path, ref: str) -> str:
     if node.hot:
         facts.append("hot")
     if meta.get("by"):
-        facts.append(f"by {meta['by']} {str(meta.get('created', ''))[:10]}".rstrip())
+        facts.append(f"by {okf.shown(str(meta['by']))} {str(meta.get('created', ''))[:10]}".rstrip())
+    for event in meta.get("verified") or []:
+        facts.append(f"reviewed by {okf.shown(str(event.get('by', '')))} {str(event.get('at', ''))[:10]}".rstrip())
     if facts:
         head.append(" · ".join(facts))
     if meta.get("url"):
@@ -212,7 +214,7 @@ def read_text(root: Path, ref: str) -> str:
         later = [c for c in meta.get("corroborated") or [] if isinstance(c, dict) and c.get("evidence")]
         if later:
             head.append("also: " + "; ".join(
-                f"{c['evidence']} ({c.get('by', '')} {str(c.get('at', ''))[:10]})".replace(" ()", "").rstrip()
+                f"{c['evidence']} ({okf.shown(str(c.get('by', '')))} {str(c.get('at', ''))[:10]})".replace(" ()", "").rstrip()
                 for c in later
             ))
     elif node.address in brief.review.unsourced:

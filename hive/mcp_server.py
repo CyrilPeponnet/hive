@@ -17,7 +17,7 @@ from pathlib import Path
 
 from hive import actions, brief, notebook, project, remote, usage
 from hive import review as reviewing
-from hive.store import SUPERSEDES, HiveError, Node, clean_tag, must_load, require_hive
+from hive.store import HiveError, Node, clean_tag, iter_nodes, must_load, require_hive
 
 INSTRUCTIONS = """\
 Hive is a notebook shared with the user and other agent sessions. It outlives your context.
@@ -177,7 +177,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             nudge = "" if reviewing.sourced(node) else (
                 " — no source: add evidence= with hive_edit, or file it under its source with hive_move"
             )
-            folded = [ref(link.to) for link in node.links if link.rel == SUPERSEDES]
+            folded = [ref(a) for a in notebook.replaces(iter_nodes(root), node.address)]
             replaced = f"; it replaces {' '.join(folded)}" if folded else ""
             return f"noted {placed(node)}{replaced}{nudge}"
 

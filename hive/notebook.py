@@ -45,13 +45,12 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import project
+from hive import okf, project
 from hive.keywords import likeness, terms
 from hive.remote import is_external
 from hive.store import (
     DEPENDS_ON,
     SUBJECTS,
-    SUPERSEDES,
     HiveError,
     Link,
     Node,
@@ -158,18 +157,19 @@ def is_todo(node: Node) -> bool:
 
 
 def by_agent(node: Node) -> bool:
-    return str(node.metadata.get("by", "")).startswith("agent")
+    """True when whoever wrote it is not a person (OKF §7: only `human:` actors are)."""
+    by = str(node.metadata.get("by") or "")
+    return bool(by) and not okf.is_human(by)
 
 
 def kind(node: Node) -> str:
-    """What an item is: a note, a to-do (open or done), a link, a subject or a project."""
-    if is_subject(node):
-        return "subject"
-    if project.is_project(node.address):
-        return "project"
-    if is_link(node):
-        return "link"
-    return "todo" if is_todo(node) else "note"
+    """What an item is: a note, a to-do (open or done), a link, a subject or a project (its OKF `type`)."""
+    return node.kind
+
+
+def replaces(nodes: list[Node], address: str) -> list[str]:
+    """The items `address` replaced: those whose `superseded_by` is it."""
+    return [n.address for n in nodes if n.metadata.get("superseded_by") == address]
 
 
 def section(node: Node) -> str:
@@ -337,10 +337,22 @@ def _ensure_subject(root: Path, name: str) -> str:
                 description=f"Subject: {name}",
                 content="",  # its summary, once someone writes one
                 tags={name},
-                metadata={"subject": True, "handle": new_handle(root, address), "created": _now()},
+                metadata={"subject": True, "handle": new_handle(root, address), "created": _now(), "by": _by("")},
             ),
         )
+        index(root)
     return address
+
+
+def index(root: Path) -> None:
+    """Write the hive's `index.md` with its subjects, each with its summary's first line (OKF §8)."""
+    from hive.store import write_index
+
+    subjects = []
+    for node in sorted((n for n in iter_nodes(root) if is_subject(n)), key=lambda n: n.title):
+        said = summary(node).splitlines()
+        subjects.append((node.title, _short(said[0], 120) if said else ""))
+    write_index(root, subjects)
 
 
 def _place(
@@ -462,13 +474,14 @@ def note(
             content=text.strip(),
             hot=hot,
             tags=set(subjects),
-            links=parents
-            + [link for link in extra if (link.to, link.rel) not in {(p.to, p.rel) for p in parents}]
-            + [Link(to=old.address, rel=SUPERSEDES) for old in folded],
+            links=parents + [link for link in extra if (link.to, link.rel) not in {(p.to, p.rel) for p in parents}],
             metadata=metadata,
         )
         if files:
             kept.attach(root, node, files)
+        for old in folded:  # OKF §5.4: the old ones say what replaced them
+            old.metadata["superseded_by"] = node.address
+            save(root, old)
         what = f"{node.title} (replaces {len(folded)})" if folded else node.title
         save(root, node, format_commit("replace" if folded else "note", what, trigger, evidence))
     for ref in depends_on or []:
@@ -511,19 +524,22 @@ def summarize(root: Path, subject: str, text: str, trigger: str = "", evidence: 
     mark_summarized(node, trigger)
     if evidence.strip():
         node.metadata["evidence"] = evidence.strip()
-    save(root, node, format_commit("summary", f"#{name}", trigger, evidence))
+    with writer(root):
+        save(root, node)
+        index(root)
+        commit(root, format_commit("summary", f"#{name}", trigger, evidence))
     return load(root, node.address) or node
 
 
 def mark_summarized(node: Node, trigger: str = "") -> None:
-    """Stamp a subject's item as summarized now, by whoever is writing."""
-    node.metadata["summarized"] = _now()
-    node.metadata["summarized-by"] = _by(trigger)
+    """Stamp a subject's item as summarized now, by whoever is writing: its OKF `generated`."""
+    node.metadata["created"] = _now()
+    node.metadata["by"] = _by(trigger)
 
 
 def since_summary(node: Node, nodes: list[Node]) -> int:
     """How many items of the subject were added or finished after its summary was written."""
-    stamp = str(node.metadata.get("summarized") or "")
+    stamp = str(node.metadata.get("created") or "")
     if not stamp:
         return 0
     replaced = replacements(nodes)
@@ -674,8 +690,6 @@ def done(root: Path, ref: str, result: str = "", trigger: str = "") -> Node:
         if node.metadata.get("status") == DONE:
             raise HiveError(f"{node.address} is already done")
         node.metadata.update({"status": DONE, "done": _now(), "done_by": _by(trigger)})
-        if is_todo(node):
-            node.metadata["outcome"] = "success"
         if result.strip():
             node.metadata["result"] = result.strip()
             node.content = node.content.rstrip() + "\n\n**Result.** " + result.strip()
@@ -772,6 +786,7 @@ def _prune_subjects(root: Path) -> None:
             for other in nodes
         ):
             node_path(root, node.address).unlink()
+    index(root)
 
 
 # ── reading ──────────────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@ someone looked at that version, and nothing recorded has moved since.
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import deps, files, notebook, remote
+from hive import deps, files, notebook, okf, remote
 from hive.project import is_project
 from hive.store import DEPENDS_ON, Node, iter_nodes, replacements
 
@@ -127,5 +127,5 @@ def reviewed_by(dep: deps.Dependency) -> str:
     if dep.reviewed:
         parts.append(when(dep.reviewed))
     if dep.by:
-        parts.append(f"by {dep.by}")
+        parts.append(f"by {okf.shown(dep.by)}")
     return " ".join(parts)

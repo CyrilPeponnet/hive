@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from hive.remote import is_external
-from hive.store import Node, iter_nodes, link_resolver
+from hive.store import Node, iter_nodes, link_resolver, not_items
 
 # Every hot node is paid for in every session that loads the context, so the
 # shelf is small by construction and the overflow is reported rather than
@@ -46,6 +46,7 @@ class MapHealth:
     dead_links: list[tuple[str, str]] = field(default_factory=list)  # (from, target)
     undescribed: list[str] = field(default_factory=list)
     orphans: list[str] = field(default_factory=list)
+    not_items: list[str] = field(default_factory=list)  # markdown files with no `type`: not read as items
 
     def problems(self) -> list[str]:
         """One line per thing worth tidying."""
@@ -58,6 +59,9 @@ class MapHealth:
         lines += [f"hot but not loaded (limit {HOT_MAX}): {address}" for address in self.hot_dropped]
         if self.orphans:
             lines.append(f"{len(self.orphans)} node(s) with no links in or out")
+        if self.not_items:
+            shown = ", ".join(self.not_items[:3]) + (", …" if len(self.not_items) > 3 else "")
+            lines.append(f"{len(self.not_items)} markdown file(s) with no type, not read as items: {shown}")
         return lines
 
 
@@ -94,4 +98,5 @@ def map_health(root: Path, nodes: list[Node] | None = None) -> MapHealth:
     health.crowded = [(area, n) for area, n in sorted(areas.items()) if n > AREA_TARGET[1]]
     health.undescribed = [node.address for node in nodes if not node.described]
     health.orphans = [node.address for node in nodes if node.address not in linked]
+    health.not_items = not_items(root)
     return health

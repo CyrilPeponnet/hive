@@ -221,7 +221,7 @@ def test_tagging_is_normalised_and_never_makes_dependents_stale(root: Path) -> N
     from hive import notebook
 
     assert notebook.subjects(root)["reliability"]["notes"] == 1
-    assert "\n#reliability\n" in actions.read(root, "retry")
+    assert "\n#reliability · by t " in actions.read(root, "retry")
     assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
 
 
@@ -253,7 +253,7 @@ def test_library_surface(root: Path) -> None:
     assert search(root, "store", keep=lambda n: False) == []
 
     message = format_commit("note", "x" * 80, "agent", "the logs")
-    assert message.splitlines() == ["note: " + "x" * 49 + "…", "", "Trigger: agent", "Evidence: the logs"]
+    assert message.splitlines() == ["note: " + "x" * 49 + "…", "", "Trigger: agent/unknown", "Evidence: the logs"]
     assert format_commit("note", "Getting to the hotel on arrival relies on hive-trip-mika").startswith(
         "note: Getting to the hotel on arrival relies on…\n"
     )
@@ -437,7 +437,7 @@ def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypat
     assert (task.address, notebook.kind(task), task.tags) == ("reading/try-it", "todo", {"reading", "later"})
     stored = load(root, n.address)
     assert stored.description == "First line." and stored.metadata["evidence"] == "ran it"
-    assert stored.metadata["by"] == "operator"
+    assert stored.metadata["by"] == "human:t"  # the person here, as git names them
 
     # every item has a parent: here, the subject it was filed under
     assert notebook.parents_of(stored) == ["_subjects/inbox"]
@@ -447,7 +447,7 @@ def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypat
     health = map_health(root)
     assert health.undescribed == [] and health.dead_links == [] and health.orphans == []
     finished = notebook.done(root, "try it", "worked")
-    assert finished.metadata["status"] == "done" and finished.metadata["outcome"] == "success"
+    assert finished.metadata["status"] == "done" and finished.metadata["done_by"] == "human:t"
     assert finished.metadata["result"] == "worked"
     assert "**Result.** worked" in load(root, task.address).content
 
@@ -767,7 +767,7 @@ def test_any_agent_tool_can_be_run_from_the_terminal(root: Path, monkeypatch: py
     assert out.startswith("noted [") and out.strip().endswith("under #trip")
     plan = next(n for n in iter_nodes(root) if n.title.startswith("Plan:"))
     assert [d.target for d in deps.check(root, plan)] == ["entities/dates"]
-    assert plan.metadata["by"] == "agent"
+    assert plan.metadata["by"] == "agent/unknown"  # an agent nobody named
     assert mcp_server.call(root, "hive_about", {"subject": "trip"}).startswith("# trip")
     assert main(["mcp", "--call", "hive_nope"]) == 2
     assert main(["mcp", "--call", "hive_about", "oops"]) == 2
@@ -776,19 +776,21 @@ def test_any_agent_tool_can_be_run_from_the_terminal(root: Path, monkeypatch: py
 def test_a_review_records_who_when_and_why(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from hive import deps
 
-    monkeypatch.setenv("HIVE_NOW", "2026-10-04T09:00:00")
+    monkeypatch.setenv("HIVE_NOW", "2026-10-04T09:00:00Z")
     _add(root, "entities/dates", "Out on the 3rd.")
     _add(root, "patterns/plan", "Day 1 Tokyo.")
     deps.depend(root, "patterns/plan", "entities/dates", trigger="agent", evidence="the booking")
     (dep,) = deps.check(root, load(root, "patterns/plan"))
-    assert (dep.state, dep.reviewed, dep.by, dep.evidence) == ("fresh", "2026-10-04T09:00:00", "agent", "the booking")
+    assert (dep.state, dep.reviewed, dep.by, dep.evidence) == ("fresh", "2026-10-04T09:00:00Z", "agent/unknown", "the booking")
 
     actions.edit(root, "entities/dates", content="Out on the 4th.")
-    monkeypatch.setenv("HIVE_NOW", "2026-11-02T09:00:00")
+    monkeypatch.setenv("HIVE_NOW", "2026-11-02T09:00:00Z")
     out = actions.confirm(root, "patterns/plan", trigger="you", evidence="moved day 1")
     assert out.startswith("recorded: plan [") and "no evidence given" not in out
     link = load(root, "patterns/plan").link_to("entities/dates", "depends-on")
-    assert (link.reviewed, link.by, link.evidence) == ("2026-11-02T09:00:00", "you", "moved day 1")
+    assert (link.reviewed, link.by, link.evidence) == ("2026-11-02T09:00:00Z", "human:you", "moved day 1")
+    # OKF §5.2: the review is a verification event on the plan, by a person
+    assert load(root, "patterns/plan").metadata["verified"] == [{"by": "human:you", "at": "2026-11-02T09:00:00Z"}]  # type: ignore[union-attr]
     from hive import brief
 
     read = brief.read_text(root, "patterns/plan")
@@ -999,7 +1001,7 @@ def test_items_are_filed_by_subject_and_keep_a_stored_handle(root: Path) -> None
     # folders carry no meaning, and a markdown file without frontmatter (a README) is not an item
     (root / "patterns").mkdir()
     (root / "patterns" / "plain.md").write_text("Just text.\n")
-    assert (root / "README.md").exists() and {"README", "patterns/plain"}.isdisjoint(n.address for n in iter_nodes(root))
+    assert (root / "index.md").exists() and {"index", "patterns/plain"}.isdisjoint(n.address for n in iter_nodes(root))
 
 
 def test_moving_an_item_keeps_its_links_handle_and_reviews(cli, root: Path) -> None:
@@ -1133,7 +1135,7 @@ def test_a_batch_is_one_commit_or_none(cli, root: Path, monkeypatch: pytest.Monk
     assert len(done) == 3 and len(log()) == before + 2  # the person's edit, then the batch
     message = subprocess.run(["git", "log", "-1", "--format=%B"], cwd=root, capture_output=True, text=True).stdout
     assert message.startswith("batch: plan the trip\n\n- note: Hotel near the station.\n- todo: Book the trains\n- edit:")
-    assert "Trigger: you\nEvidence: the booking" in message
+    assert "Trigger: human:you\nEvidence: the booking" in message
 
     # anything failing puts everything back
     head = log()[0]
@@ -1230,7 +1232,7 @@ def test_a_subject_says_where_things_stand(cli, root: Path, monkeypatch: pytest.
     answer = mcp_server.call(root, "hive_edit", {"item": "#gateway", "content": "On the new gateway: 2 services left."})
     assert answer == "summary of #gateway updated: it comes first wherever #gateway is shown"
     node = load(root, "_subjects/gateway")
-    assert node is not None and node.metadata["summarized-by"] == "agent"
+    assert node is not None and node.metadata["by"] == "agent/unknown"
     assert "On the new gateway: 2 services left." in brief.read_text(root, "#gateway")
     code, out, _ = cli("summary", "gateway")  # not a terminal: it prints it
     assert code == 0 and out.strip() == "On the new gateway: 2 services left."
@@ -1344,6 +1346,92 @@ def test_a_finding_from_another_source_corroborates_the_one_written(cli, root: P
     ]
     assert len([n for n in iter_nodes(root) if "speculative decoding for qwen" in n.content.lower()]) == 1
     assert "(3 sources)" in brief.about_text(root, "engines")
-    assert "also: https://blog.vllm.ai/v0.12 (agent" not in brief.read_text(root, first.address)  # by the CLI: operator
-    assert "also: https://blog.vllm.ai/v0.12 (operator " in brief.read_text(root, first.address)
+    assert "also: https://blog.vllm.ai/v0.12 (agent" not in brief.read_text(root, first.address)  # by the CLI: a person
+    assert "also: https://blog.vllm.ai/v0.12 (t " in brief.read_text(root, first.address)
     assert _states(root, plan.address) == {first.address: deps.FRESH}  # what it says did not change
+
+
+def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On disk a hive is an OKF v0.3 bundle: OKF fields, Hive's own as x-hive-, another producer's kept."""
+    from hive import notebook
+    from hive.frontmatter import parse_node
+    from hive.map import map_health
+
+    def on_disk(address: str) -> dict:
+        return parse_node(node_path(root, address).read_text())[0]
+
+    fact = notebook.note(root, "Flow temperature must stay under 50C.", ["heating"], evidence="installer manual")
+    notebook.corroborate(root, fact.address, "https://example.com/heat-pumps")
+    monkeypatch.setenv("HIVE_TRIGGER", "claude-code/2.1")
+    plan = notebook.note(root, "Plan: size the radiators for 45C.", ["heating"], depends_on=[fact.address])
+    monkeypatch.delenv("HIVE_TRIGGER")
+    task, _ = notebook.todo(root, "Get three quotes", ["heating"])
+    notebook.done(root, task.address, "GreenHeat, £6,400")
+    link, _ = notebook.save_link(root, "https://example.com/guide", ["heating"])
+    actions.edit(root, fact.address, append="Above that, the pump's efficiency drops.")
+    deps.confirm(root, plan.address, evidence="checked the manual")
+    better = notebook.note(root, "Radiators sized for 45C.", ["heating"], replaces=[plan.address])
+
+    okf_fields = {"type", "title", "description", "resource", "tags", "generated", "verified", "sources",
+                  "status", "superseded_by", "stale_after"}
+    for path in root.rglob("*.md"):
+        if ".git" in path.parts or path.name == "index.md":
+            continue
+        meta = parse_node(path.read_text())[0]
+        assert meta["type"], path
+        assert {key for key in meta if not key.startswith("x-hive-")} <= okf_fields, path
+
+    said = on_disk(fact.address)
+    assert said["type"] == "Note" and said["tags"] == ["heating"]
+    assert said["generated"]["by"] == "human:t" and said["generated"]["at"].endswith("Z")
+    assert said["sources"][0] == {"resource": "installer manual"}
+    assert said["sources"][1]["resource"] == "https://example.com/heat-pumps"
+    assert said["sources"][1]["x-hive-added-by"] == "human:t"
+
+    planned = on_disk(plan.address)
+    assert planned["generated"]["by"] == "claude-code/2.1"  # an agent: <producer>/<version>
+    relied = planned["sources"][0]
+    assert relied["resource"] == f"/{fact.address}.md" and relied["x-hive-relies"] is True
+    assert planned["status"] == "deprecated" and planned["superseded_by"] == f"/{better.address}.md"
+    assert [event["by"] for event in planned["verified"]] == ["human:t"]
+
+    done = on_disk(task.address)
+    assert done["type"] == "To-do" and done["x-hive-state"] == "done" and done["x-hive-done-by"] == "human:t"
+    saved = on_disk(link.address)
+    assert saved["type"] == "Link" and saved["resource"] == "https://example.com/guide"
+    assert on_disk("_subjects/heating")["type"] == "Subject"
+
+    index = (root / "index.md").read_text()
+    assert parse_node(index)[0]["okf_version"] == "0.3" and "okf_version: '0.3'" in index
+    assert "- [heating](/_subjects/heating.md)" in index
+
+    # Another producer's concept: read as a note, its type and fields kept when Hive rewrites it;
+    # its superseded_by, relative to its folder, names the item it gave way to
+    (root / "heating" / "acme.md").write_text(
+        "---\ntype: Decision\ntitle: Old pump choice\nowner: ops\nx-acme-score: 3\n"
+        "sources:\n- resource: https://acme.example/memo\n  usage_count: 4\n---\nWe chose the old pump.\n"
+    )
+    (root / "heating" / "older.md").write_text(
+        "---\ntype: Note\ntitle: Older\nstatus: deprecated\n"
+        f"superseded_by: {Path(better.address).name}.md\n---\nOlder text.\n"
+    )
+    # Not concepts: no type, or no frontmatter at all; index.md and log.md never are
+    (root / "heating" / "scratch.md").write_text("---\ntitle: scratch\n---\nNot an item.\n")
+    (root / "README.md").write_text("# Read me\n")
+    (root / "log.md").write_text("# Log\n")
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "by hand"], cwd=root, check=True)
+
+    found = {node.address: node for node in iter_nodes(root)}
+    assert "heating/acme" in found and found["heating/acme"].kind == "note"
+    assert "heating/scratch" not in found and "README" not in found and "log" not in found
+    assert found["heating/older"].metadata["superseded_by"] == better.address
+    assert "Older" not in notebook.about_text(root, "heating")
+    assert set(map_health(root).not_items) == {"heating/scratch.md", "README.md"}
+
+    actions.edit(root, "heating/acme", append="It was cheaper.")
+    kept = on_disk("heating/acme")
+    assert kept["type"] == "Decision" and kept["owner"] == "ops" and kept["x-acme-score"] == 3
+    assert kept["sources"] == [{"resource": "https://acme.example/memo", "usage_count": 4}]
+
+

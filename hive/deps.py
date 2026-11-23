@@ -34,9 +34,11 @@ from hive.store import (
     in_batch,
     iter_nodes,
     load,
+    now,
     replacements,
     save,
     settle,
+    who,
     writer,
 )
 
@@ -328,6 +330,8 @@ def confirm(
             or link is max((x for x in node.links if x.rel == DEPENDS_ON and x.to == link.to), key=lambda x: x.reviewed)
         ]
         if repinned:
+            # OKF §5.2: the review is a verification event on the item reviewed
+            node.metadata["verified"] = [*node.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
             message = format_commit(
                 "confirm",
                 f"{node.title}: reviewed against changes",

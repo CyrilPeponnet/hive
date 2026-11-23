@@ -29,7 +29,6 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +37,7 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX
     fcntl = None  # type: ignore[assignment]
 
-from hive import git
+from hive import git, okf
 from hive.frontmatter import load_node, parse_node, save_node
 from hive.keywords import extract_keywords
 
@@ -53,7 +52,6 @@ FILES = "_files"  # files kept with items
 
 _ADDRESS = re.compile(r"^(?!_files(/|$))[a-z0-9_][a-z0-9._-]*(/[a-z0-9_][a-z0-9._-]*)*$")
 _SKIP_DIRS = {FILES}
-_RESERVED = {"id", "title", "description", "hot", "keywords", "tags", "links"}
 
 
 class HiveError(Exception):
@@ -72,27 +70,49 @@ def require_hive(root: Path) -> Path:
     return root
 
 
-_README = """# A hive
+_ABOUT = """A notebook shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive) as an
+[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) bundle.
 
-A notebook shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive).
-
-- Each folder is a subject; each markdown file in it is an item: a note, a link or a to-do.
+- Each folder is a subject; each Markdown file in it is an item: a note, a link or a to-do.
 - `_subjects/` holds one file per subject, `_projects/` one per project, `_files/` the files
   kept with items.
 - Every change is a commit saying who made it and why: `git log` is the history of why.
 
-Read it with `hive about`, or open it in the browser with `hive graph`.
-"""
+Read it with `hive about`, or open it in the browser with `hive graph`."""
 
 
 def init_hive(root: Path) -> None:
-    """Create the repository, with a README for whoever browses it."""
+    """Create the repository, with its bundle-root `index.md` (OKF §8.1)."""
     if git.is_repo(root):
         raise HiveError(f"a hive already exists at {root}")
     root.mkdir(parents=True, exist_ok=True)
     git.init(root)
-    (root / "README.md").write_text(_README)
+    write_index(root, [])
     commit(root, format_commit("init", "new hive", trigger="operator"))
+
+
+def write_index(root: Path, subjects: list[tuple[str, str]]) -> None:
+    """The bundle-root `index.md`: `okf_version`, the hive's name, and its subjects (OKF §8).
+
+    Its frontmatter is kept as it is (§8.1): only `okf_version`, `title` and
+    `description` are filled in when missing. The body lists each subject with
+    its one line, linked to the subject's item.
+
+    Args:
+        root: The hive.
+        subjects: (name, one line) for each subject.
+    """
+    path = root / okf.INDEX
+    meta, _ = parse_node(path.read_text()) if path.exists() else ({}, "")
+    meta = dict(meta)
+    meta.setdefault("okf_version", okf.OKF_VERSION)
+    meta.setdefault("title", root.resolve().name)
+    meta.setdefault("description", "A notebook shared by people and their agents.")
+    lines = [f"# {meta['title']}", "", _ABOUT, ""]
+    if subjects:
+        lines += ["## Subjects", ""]
+        lines += [f"- [{name}](/{SUBJECTS}/{name}.md)" + (f" — {line}" if line else "") for name, line in subjects]
+    save_node(path, meta, "\n".join(lines).rstrip() + "\n")
 
 
 def valid_address(address: str) -> bool:
@@ -101,13 +121,14 @@ def valid_address(address: str) -> bool:
 
 
 def now() -> str:
-    """The time to stamp on a change: $HIVE_NOW when set (imports, examples), else now."""
-    return os.environ.get("HIVE_NOW") or datetime.now().isoformat(timespec="seconds")
+    """The time to stamp on a change, RFC 3339 in UTC: $HIVE_NOW when set (imports, examples), else now."""
+    given = os.environ.get("HIVE_NOW")
+    return okf.instant(given) if given else okf.timestamp()
 
 
 def who(trigger: str = "") -> str:
-    """Who is acting: the trigger given, else $HIVE_TRIGGER, else the operator."""
-    return trigger or os.environ.get("HIVE_TRIGGER") or "operator"
+    """Who is acting, as an OKF actor: the trigger given, else $HIVE_TRIGGER, else the person here."""
+    return okf.actor(trigger or os.environ.get("HIVE_TRIGGER") or "operator")
 
 
 @dataclass
@@ -182,6 +203,7 @@ class Node:
     metadata: dict[str, Any] = field(default_factory=dict)
     described: bool = True  # False → description was derived, not authored
     tags: set[str] = field(default_factory=set)  # authored labels; what `scope` selects on
+    original: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)  # OKF mappings as read
 
     def __post_init__(self) -> None:
         self.links = [Link.parse(link) for link in self.links]
@@ -206,32 +228,37 @@ class Node:
 
     @classmethod
     def _build(cls, address: str, metadata: dict[str, Any], content: str) -> "Node":
+        fields = okf.read(metadata, here=address)
         return cls(
             address=address,
-            title=str(metadata.get("title") or address.rsplit("/", 1)[-1]),
+            title=fields["title"] or address.rsplit("/", 1)[-1],
             content=content,
-            description=str(metadata.get("description") or ""),
-            hot=bool(metadata.get("hot", False)),
-            keywords=set(metadata.get("keywords") or []),
-            links=metadata.get("links") or [],
-            metadata={k: v for k, v in metadata.items() if k not in _RESERVED},
-            tags=set(metadata.get("tags") or []),
+            description=fields["description"],
+            hot=fields["hot"],
+            keywords=set(fields["keywords"]),
+            links=fields["links"],
+            metadata=fields["metadata"],
+            tags=set(fields["tags"]),
+            original=fields["original"],
         )
 
+    @property
+    def kind(self) -> str:
+        """What it is: note, todo, link, subject or project — as its `type` says, else from its fields."""
+        written = okf.KINDS.get(str(self.metadata.get("type") or "").lower())
+        if written:
+            return written
+        if self.metadata.get("subject"):
+            return "subject"
+        if self.address.startswith(PROJECTS + "/"):
+            return "project"
+        if self.metadata.get("url"):
+            return "link"
+        return "todo" if self.metadata.get("status") in ("open", "done") else "note"
+
     def frontmatter(self) -> dict[str, Any]:
-        fields: dict[str, Any] = {"title": self.title}
-        if self.described:
-            # Never persist a derived summary as if it were authored
-            fields["description"] = self.description
-        if self.hot:
-            fields["hot"] = True
-        if self.keywords:
-            fields["keywords"] = sorted(self.keywords)
-        if self.tags:
-            fields["tags"] = sorted(self.tags)
-        if self.links:
-            fields["links"] = [link.to_dict() for link in self.links]
-        return {**fields, **self.metadata}
+        """The item's OKF frontmatter (`hive.okf`)."""
+        return okf.write(self, self.kind)
 
     def link_to(self, target: str, rel: str) -> Link | None:
         return next((link for link in self.links if link.to == target and link.rel == rel), None)
@@ -326,16 +353,18 @@ def scope(nodes: list[Node], tags: set[str]) -> tuple[set[str], set[str], set[st
 
 
 def replacements(nodes: list[Node]) -> dict[str, str]:
-    """Every replaced node, and what replaces it now: the end of the `supersedes` chain.
+    """Every replaced node, and what replaces it now: the end of the `superseded_by` chain (OKF §5.4).
 
     A note that replaces another is itself replaced when a later one
-    supersedes it; what is current is the last one.
+    supersedes it; what is current is the last one. A replacement that is
+    no longer there does not count: its item is current again.
     """
+    present = {node.address for node in nodes}
     direct: dict[str, str] = {}
     for node in nodes:
-        for link in node.links:
-            if link.rel == SUPERSEDES and link.to != node.address:
-                direct.setdefault(link.to, node.address)
+        by = str(node.metadata.get("superseded_by") or "")
+        if by and by != node.address and by in present:
+            direct[node.address] = by
     current: dict[str, str] = {}
     for old in direct:
         at, seen = direct[old], {old}
@@ -350,22 +379,44 @@ def node_path(root: Path, address: str) -> Path:
     return root / f"{address}.md"
 
 
-def iter_nodes(root: Path) -> list[Node]:
-    """Every node, in address order, wherever it sits.
-
-    A node is a markdown file with frontmatter. Hidden folders (`.git`) and
-    the folder of kept files are not looked in; a markdown file with no
-    frontmatter (a README) is not a node.
-    """
+def _markdown(root: Path) -> list[Path]:
+    """Every Markdown file of the bundle that could be an item (OKF §3): not hidden, not reserved."""
     paths: list[Path] = []
     for here, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(".") and not (Path(here) == root and d in _SKIP_DIRS)]
-        paths += [Path(here) / name for name in names if name.endswith(".md")]
-    nodes: list[Node] = []
-    for path in sorted(paths):
+        paths += [
+            Path(here) / name for name in names
+            if name.endswith(".md") and not name.startswith(".") and name not in (okf.INDEX, okf.LOG)
+        ]
+    return sorted(paths)
+
+
+def not_items(root: Path) -> list[str]:
+    """Markdown files that are not items: no frontmatter, or no `type` (OKF §3.2). Worth a warning."""
+    out = []
+    for path in _markdown(root):
         try:
             metadata, _ = _parsed(path)
-            if not metadata:
+        except Exception:  # noqa: BLE001 - unreadable is not an item either
+            metadata = {}
+        if not str(metadata.get("type") or "").strip():
+            out.append(path.relative_to(root).as_posix())
+    return out
+
+
+def iter_nodes(root: Path) -> list[Node]:
+    """Every node, in address order, wherever it sits.
+
+    A node is an OKF concept (§3.2): a Markdown file whose frontmatter has a
+    `type`. Hidden files and folders (`.git`), the folder of kept files and the
+    reserved `index.md` and `log.md` are not looked at; a Markdown file with no
+    `type` (a README, a file from before) is not a node.
+    """
+    nodes: list[Node] = []
+    for path in _markdown(root):
+        try:
+            metadata, _ = _parsed(path)
+            if not str(metadata.get("type") or "").strip():
                 continue
             nodes.append(Node.from_file(root, path))
         except Exception:  # noqa: BLE001 - one unreadable file must not hide the rest
@@ -548,8 +599,8 @@ def format_commit(
     Args:
         commit_type: note, save, todo, done, edit, move, drop, depend, confirm, batch, ...
         summary: One line; truncated to 50 characters.
-        trigger: Who or what caused this (agent, operator, a person's name).
-            Defaults to $HIVE_TRIGGER, then 'operator'.
+        trigger: Who or what caused this, written as an OKF actor (`human:you`,
+            `claude-code/2.1`; see `okf.actor`). Defaults to $HIVE_TRIGGER, then the person here.
         evidence: Why we believe it; truncated to 200 characters.
         details: Lines listed before the trailers: what a batch did, one change each.
     """
@@ -558,7 +609,7 @@ def format_commit(
         "",
         *[f"- {line}" for line in details or []],
         *([""] if details else []),
-        f"Trigger: {trigger or os.environ.get('HIVE_TRIGGER') or 'operator'}",
+        f"Trigger: {who(trigger)}",
         f"Evidence: {(evidence or 'none')[:200]}",
     ])
 

@@ -28,11 +28,10 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from hive import files, notebook, remote
+from hive import files, notebook, okf, remote
 from hive import review as reviewing
 from hive.store import (
     DEPENDS_ON,
-    SUPERSEDES,
     clean_tag,
     handles,
     iter_nodes,
@@ -70,7 +69,7 @@ def graph_data(root: Path) -> dict[str, object]:
                     "seen": dep.seen if dep else "",
                     "diff": dep.diff if dep else "",
                     "reviewed": reviewing.when(dep.reviewed) if dep else "",
-                    "by": dep.by if dep else "",
+                    "by": okf.shown(dep.by) if dep else "",
                     "evidence": dep.evidence if dep else "",
                 }
             )
@@ -123,14 +122,12 @@ def graph_data(root: Path) -> dict[str, object]:
                 "status": str(node.metadata.get("status") or ""),
                 "result": str(node.metadata.get("result") or ""),
                 "agent": notebook.by_agent(node),
+                "by": okf.shown(str(node.metadata.get("by") or "")),
                 # read: something sat under it once, even if that was folded into another note since
                 "read": notebook.is_link(node) and notebook.picked_up(node, under_all),
                 "summary": notebook.summary(node) if notebook.is_subject(node) else "",
                 "sources": notebook.sources(node),
-                "replaces": [
-                    by_address[link.to].title for link in node.links
-                    if link.rel == SUPERSEDES and link.to in by_address
-                ],
+                "replaces": [by_address[a].title for a in notebook.replaces(everything, node.address)],
                 "unsourced": state.unsourced.get(node.address, ""),
                 "upstream": node.address in state.upstream,
                 "files": [
@@ -820,7 +817,7 @@ function fillCard(c, n, role, rel) {
     if (desc) parts.push(el('div', {class: 'd', text: desc}));
     if (n.result) parts.push(el('div', {class: 'res', text: '→ ' + n.result}));
     const meta = n.id === '' ? DATA.path
-      : [KIND_LABEL[n.kind], n.ref, n.when, n.agent ? 'by agent' : '', files].filter(Boolean).join(' · ');
+      : [KIND_LABEL[n.kind], n.ref, n.when, n.agent ? 'by ' + (n.by || 'agent') : '', files].filter(Boolean).join(' · ');
     parts.push(el('div', {class: 'm mono', text: meta}));
     if (n.section !== 'subject' && n.tags.length) {
       const tags = el('div', {class: 'm'}); n.tags.forEach(t => tags.append(el('span', {class: 'tag', text: '#' + t}))); parts.push(tags);

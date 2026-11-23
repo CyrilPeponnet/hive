@@ -88,7 +88,7 @@ def resolve(root: Path, since: str) -> tuple[str, str, str]:
     except HiveError:
         node = None
     if node is not None:
-        created = str(node.metadata.get("created") or node.metadata.get("summarized") or "")
+        created = str(node.metadata.get("created") or "")
         if not created:
             raise HiveError(f"{node.title} does not say when it was written; give a date instead")
         return git.last_before(created, root), f"{node.title} ({created[:10]})", node.address
@@ -99,12 +99,12 @@ def resolve(root: Path, since: str) -> tuple[str, str, str]:
 
 
 def _then(root: Path, base: str, path: str) -> Node | None:
-    """The item at `path` as it was at `base`; None if it was not there, or was not an item (a README)."""
+    """The item at `path` as it was at `base`; None if it was not there, or was not an item (no `type`)."""
     text = git.show(base, path, cwd=root)
     if text is None:
         return None
     try:
-        if not parse_node(text)[0]:
+        if not str(parse_node(text)[0].get("type") or "").strip():
             return None
         return Node.from_text(path.removesuffix(".md"), text)
     except Exception:  # noqa: BLE001 - a file that cannot be read as an item was not one
@@ -203,7 +203,7 @@ def _line(names: "brief.Brief", change: Change) -> str:
     line = names.line(node, subjects=True)
     if change.kind == "moved" and change.before is not None and change.before.tags != node.tags:
         line += " — was #" + " #".join(sorted(change.before.tags))
-    replaced = [link.to for link in node.links if link.rel == "supersedes"]
+    replaced = notebook.replaces(names.nodes, node.address)
     if change.kind == "added" and replaced:
         line += " — replaces " + " ".join(names.ref(a) for a in replaced)
     return line + tail
