@@ -41,7 +41,7 @@ except ImportError:  # pragma: no cover - non-POSIX
 
 from hive import git, okf
 from hive.frontmatter import load_node, parse_node, save_node
-from hive.keywords import extract_keywords
+from hive.keywords import extract_keywords, folded
 
 DEPENDS_ON = "depends-on"
 SUPERSEDES = "supersedes"
@@ -725,7 +725,7 @@ def search(
         limit: Maximum results.
         keep: Only the nodes it says yes to (default: all).
     """
-    terms = extract_keywords(query)
+    terms = folded(extract_keywords(query))
     if not terms:
         return []
     results: list[tuple[Node, float]] = []
@@ -733,7 +733,7 @@ def search(
         if keep is not None and not keep(node):
             continue
         text = f"{node.address} {node.title} {node.description} {node.content}"
-        have = extract_keywords(text, max_keywords=100_000)
+        have = folded(extract_keywords(text, max_keywords=100_000))
         score = len(terms & have) / len(terms)
         if score > 0:
             results.append((node, score))

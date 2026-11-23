@@ -1549,3 +1549,16 @@ def test_evidence_and_supersedes_links_are_written_as_okf(root: Path, cli) -> No
     assert load(root, new.address).metadata["evidence"] == f"/{dates.address}.md"  # type: ignore[union-attr]
     assert all(link.rel not in ("supersedes", "evidence") for node in iter_nodes(root) for link in node.links)
 
+
+
+def test_search_folds_plurals_and_a_title_follows_its_text(root: Path) -> None:
+    from hive import notebook
+    from hive.store import search
+
+    notebook.note(root, "Ferries leave at 8:00 and 14:00 on Saturdays.", ["weekend"], name="ferries")
+    assert [node.address for node, _ in search(root, "ferry")] == ["weekend/ferries"]
+    actions.edit(root, "ferries", content="Ferries leave at 9:30 on Saturdays.")
+    assert load(root, "weekend/ferries").title == "Ferries leave at 9:30 on Saturdays."  # type: ignore[union-attr]
+    titled = notebook.note(root, "Out 3 April.", ["trip"], title="Dates and flights")
+    actions.edit(root, titled.address, content="Out 4 April.")
+    assert load(root, titled.address).title == "Dates and flights"  # type: ignore[union-attr]  # given: kept

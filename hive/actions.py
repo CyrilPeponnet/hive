@@ -132,6 +132,8 @@ def edit(
     follows_first_line = bool(old_first) and node.description.rstrip("…") and old_first.startswith(
         node.description.rstrip("…")
     )
+    # A note's title is its first line unless someone gave it one: it follows the text
+    title_follows = bool(old_first) and node.title.rstrip("…") and old_first.startswith(node.title.rstrip("…"))
     if title is not None:
         node.title = title
     if description is not None:
@@ -146,6 +148,9 @@ def edit(
     if content is not None and description is None and follows_first_line and content.strip():
         first = content.strip().splitlines()[0].strip()
         node.description = first if len(first) <= 200 else first[:199].rstrip() + "…"
+    if content is not None and title is None and title_follows and content.strip():
+        first = content.strip().splitlines()[0].strip()
+        node.title = first if len(first) <= 80 else first[:79].rstrip() + "…"
     if pin and not node.pinned:
         check_pin(iter_nodes(root), node.address)
     if pin is not None:

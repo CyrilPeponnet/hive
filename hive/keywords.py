@@ -176,6 +176,11 @@ def _fold(word: str) -> str:
     return word
 
 
+def folded(words: set[str]) -> set[str]:
+    """Words with their plurals folded, so `ferry` finds `ferries` and the other way round."""
+    return {_fold(word) for word in words}
+
+
 def terms(text: str) -> set[str]:
     """What a text is about, for telling whether two texts say the same thing.
 
