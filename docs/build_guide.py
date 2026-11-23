@@ -7,8 +7,9 @@
     python3 docs/build_guide.py --screenshots    # also retake its pictures, from the example built
                                                  # in your home (examples/trip.sh ~/hive-trip, …)
 
-Two guides, each with its example (see GUIDES): docs/GUIDE.md from
-examples/trip.sh, and docs/DEVELOPERS.md from examples/dev.sh.
+The guides, each with its example (see GUIDES): the beginner series in
+docs/learn/ from examples/learn/, docs/GUIDE.md from examples/trip.sh, and
+docs/DEVELOPERS.md from examples/dev.sh.
 
 The commands in the guide are written by hand; what they print is not. A marker
 right before a fenced block says what goes in it:
@@ -54,9 +55,18 @@ class Guide:
     # pictures: (file name, `hive graph` options, what the page opens on); `{item:WORDS}`
     # in the last is replaced by the address of the item those words find
     shots: tuple[tuple[str, tuple[str, ...], str], ...] = ()
+    after: str = ""  # the page before it in a series: typed first, into the same home
 
 
 GUIDES = {
+    # The beginner series: four short pages, one story and one notebook
+    "1-start": Guide("learn/1-start.md", "learn/move.sh", "hive-move", "", "Done: Tell the bank the new address"),
+    "2-assistant": Guide("learn/2-assistant.md", "learn/move.sh", "hive-move", "", "Swift Movers is cheapest",
+                         after="1-start"),
+    "3-relies": Guide("learn/3-relies.md", "learn/move.sh", "hive-move", "",
+                      "None of the 2 dependencies changed since they were reviewed", after="2-assistant"),
+    "4-tidy": Guide("learn/4-tidy.md", "learn/move.sh", "hive-move", "", "This week: pack the kitchen",
+                    after="3-relies"),
     "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "None of the 5 dependencies changed since they were reviewed",
                   (("notebook", ("--about", "getting-around"), ""),
                    ("needs-review", (), "#tab=changes"),
@@ -272,6 +282,16 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
     shutil.copytree(ROOT / "examples" / "files", home, dirs_exist_ok=True)   # what the guide attaches
     typed = home / "typed.jsonl"
     script = [SHIM]
+    before: list[str] = []  # the pages before it, typed first and not compared
+    name = spec_guide.after
+    while name:
+        before.insert(0, (ROOT / "docs" / GUIDES[name].doc).read_text(encoding="utf-8"))
+        name = GUIDES[name].after
+    for page in before:
+        for block in BASH_BLOCK.findall(page):
+            lines = [line for line in block.splitlines() if not SETUP.match(line)]
+            body = "\n".join(lines).replace("hive graph", 'hive graph --no-open --out "$HOME/graph.html"')
+            script.append("export BLOCK=-1\n" + body)
     for i, block in enumerate(BASH_BLOCK.findall(guide)):
         lines = [line for line in block.splitlines() if not SETUP.match(line)]
         body = "\n".join(lines).replace("hive graph", 'hive graph --no-open --out "$HOME/graph.html"')
@@ -280,7 +300,11 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
     env.update(HOME=str(home), HIVE_TYPED=str(typed), HIVE_PLAIN="0", HIVE_WIDTH="96")
     result = subprocess.run(["bash", "-c", "\n".join(script)], env=env, cwd=home, text=True, capture_output=True)
     problems = []
+    # A refusal the guide shows on purpose (writing the same note twice) is not a problem
+    shown = {r["output"][:40] for label in sum(shows.values(), []) for r in [records[label]]}
     for line in result.stderr.splitlines():
+        if line.startswith("✗") and line[:40] in shown:
+            continue
         if line.startswith("✗") or "Traceback" in line or "command not found" in line or "syntax error" in line:
             problems.append(f"error while typing the guide: {line}")
     problems += [f"an agent call failed: {line}" for line in result.stdout.splitlines() if line.startswith("error:")]
@@ -350,7 +374,10 @@ def main() -> int:
         text, shows = fill(guide, path.read_text(encoding="utf-8"), records)
         path.write_text(text, encoding="utf-8")
         print(f"wrote docs/{guide.doc}: {len(MARKER.findall(text))} blocks from {len(records)} steps")
-        shown = {options(token)[0] for _, spec, _, _ in MARKER.findall(text) for token in spec.split()}
+        # pages that share an example show its steps between them
+        pages = [text] + [(ROOT / "docs" / other.doc).read_text(encoding="utf-8")
+                          for other in GUIDES.values() if other.script == guide.script and other is not guide]
+        shown = {options(token)[0] for page in pages for _, spec, _, _ in MARKER.findall(page) for token in spec.split()}
         unused = [label for label, record in records.items() if record["kind"] in ("do", "agent") and label not in shown]
         if unused:
             print(f"  steps the guide does not show: {', '.join(unused)}")
@@ -362,7 +389,8 @@ def main() -> int:
                 print(problem, file=sys.stderr)
             failed = failed or bool(problems)
             if not problems:
-                print(f"  checked: its commands run from an empty home, match the example, and reach {guide.final!r}")
+                start = f"after the pages before it ({guide.after} and earlier)" if guide.after else "from an empty home"
+                print(f"  checked: its commands run {start}, match the example, and reach {guide.final!r}")
     return 1 if failed else 0
 
 

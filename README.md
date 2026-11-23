@@ -1,8 +1,10 @@
 # Hive
 
-> **New here? Read [the guide](docs/GUIDE.md)** — one trip, planned with an assistant over three
-> months, showing every feature with real output. Working with coding agents? [The developer
-> guide](docs/DEVELOPERS.md) follows research, a feature and a bug fix across two repositories.
+> **New here? Start with [Learn Hive](docs/learn/1-start.md)**: four short pages, one story
+> (moving house), with your assistant doing the legwork. Then [the guide](docs/GUIDE.md): one trip,
+> planned with an assistant over three months, showing every feature with real output. Working
+> with coding agents? [The developer guide](docs/DEVELOPERS.md) follows research, a feature and a
+> bug fix across two repositories.
 
 A notebook you share with your agents. It lives outside any one conversation, so an agent
 with an empty context — or you, three weeks later — can see what is known about a subject,
@@ -399,10 +401,11 @@ survive as long as history is not rewritten.
 uv pip install -e ".[dev,mcp]"
 pytest
 ruff check .
-python3 docs/build_guide.py --check   # rewrite the guide's output from examples/trip.sh, then type
-                                      # every command of the guide into an empty home to check it
+python3 docs/build_guide.py --check   # rewrite each guide's output from its example, then type
+                                      # every command of it into an empty home to check it
 ```
 
-The commands in the guides (`docs/GUIDE.md`, `docs/DEVELOPERS.md`) are written by hand; everything
-they print is generated from their examples (`examples/trip.sh`, `examples/dev.sh`). Change a story
+The commands in the guides (`docs/learn/`, `docs/GUIDE.md`, `docs/DEVELOPERS.md`) are written by
+hand; everything they print is generated from their examples (`examples/learn/`,
+`examples/trip.sh`, `examples/dev.sh`). Change a story
 and its guide together, and `--check` tells you if they disagree.
