@@ -45,6 +45,7 @@ from hive.keywords import extract_keywords
 
 DEPENDS_ON = "depends-on"
 SUPERSEDES = "supersedes"
+PART_OF = "part-of"
 # Labels Hive acts on; any other `@word` is a person's own
 PINNED, DONE = "pinned", "done"
 
@@ -233,16 +234,22 @@ class Node:
 
     @classmethod
     def _build(cls, address: str, metadata: dict[str, Any], content: str) -> "Node":
-        fields = okf.read(metadata, here=address)
+        fields = okf.read(metadata, here=address, body=content)
+        links = fields["links"]
+        subjects = {clean for clean in map(clean_tag, fields["tags"]) if clean}
+        is_subject = okf.KINDS.get(str(fields["metadata"].get("type") or "").lower()) == "subject"
+        if not is_subject and not any(link["rel"] == PART_OF for link in links):
+            # Not written down, since its tags say it: an item sits under its subjects
+            links += [{"to": f"{SUBJECTS}/{name}", "rel": PART_OF} for name in sorted(subjects)]
         return cls(
             address=address,
             title=fields["title"] or address.rsplit("/", 1)[-1],
             content=content,
             description=fields["description"],
             pinned=fields["pinned"],
-            links=fields["links"],
+            links=links,
             metadata=fields["metadata"],
-            tags=set(fields["tags"]),
+            tags=subjects,
             labels=set(fields["labels"]),
             original=fields["original"],
         )

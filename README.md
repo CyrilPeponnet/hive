@@ -334,29 +334,36 @@ ignored, since a shell that signs your own commands passes it on to the agents i
 ## On disk
 
 A hive is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
-v0.3 bundle. Each item is an OKF concept:
+v0.3 bundle. Each item is an OKF concept; this one is a to-do an agent closed:
 
 ```markdown
 ---
-type: Note
-title: Flow temperature must stay under 50C.
-description: Flow temperature must stay under 50C.
+type: To-do
+title: Book the four shinkansen legs on smartEX
+description: Book the four shinkansen legs on smartEX
 tags:
-- heating
+- getting-around
+- '@done'
+- '@urgent'
 generated:
   by: human:you
-  at: '2026-11-23T09:00:00Z'
+  at: '2026-11-02T09:00:00Z'
 sources:
-- resource: installer manual, p.4
-- resource: https://example.com/heat-pumps
-  x-hive-added-by: claude-code/2.1
-  x-hive-added-at: '2026-11-24T10:12:00Z'
-x-hive-handle: 31f9
-x-hive-links:
-- to: /_subjects/heating.md
-  rel: part-of
+- resource: /trip/dates.md
+  x-hive-relies:
+    seen: f30e366f060d
+    reviewed: '2026-11-02T09:00:00Z'
+    by: human:you
+x-hive-handle: c31c
+x-hive-closed:
+  by: claude-code/2.1
+  at: '2026-11-05T10:12:00Z'
+x-hive-under:
+- /getting-around/smartex-shinkansen-tickets-online.md
 ---
-Flow temperature must stay under 50C.
+Book the four shinkansen legs on smartEX
+
+**Result.** Booked all four; confirmations in the email
 ```
 
 - `type`: `Note`, `To-do`, `Link`, `Subject` or `Project`. A concept another tool wrote with
@@ -364,14 +371,18 @@ Flow temperature must stay under 50C.
 - `tags`: its subjects, then its labels, which start with `@` (see *Labels*). `resource`: a
   link's URL.
 - `generated`: who wrote what it says, and when. Changing its text renews it.
-- `sources`: its evidence first, then each source that corroborates it, and what it relies on
-  (`x-hive-relies: true`, with the version it was last reviewed against).
+- `sources`: its evidence first, then each source that corroborates it (with
+  `x-hive-added-by` and `x-hive-added-at`), then what it relies on (`x-hive-relies`: the
+  version it was last reviewed against, when, by whom and why).
 - `verified`: each review recorded with `hive confirm`.
-- `status: deprecated` and `superseded_by`: a note another one replaced (`--replaces`).
+- `status: deprecated` and `superseded_by`: an item another one replaced (`--replaces`).
 - Who: `human:<name>` for a person (git's `user.name`, or `HIVE_TRIGGER`),
   `<client>/<version>` for an agent. Times are UTC.
-- Hive's own fields are `x-hive-` keys: the short id, a to-do's result and who closed it when,
-  links between items, attached files. Whatever else a file holds, Hive keeps as it is.
+- Hive's own fields are `x-hive-` keys: the short id (`x-hive-handle`), who closed a to-do or
+  a link and when (`x-hive-closed`; what came of it is written under its text), the items it
+  sits under (`x-hive-under`), other typed links (`x-hive-links`) and attached files
+  (`x-hive-files`). A plain note has only its short id. Whatever else a file holds, Hive keeps
+  as it is.
 - `index.md` at the top says what the bundle is (`okf_version: "0.3"`) and lists the subjects.
   It is never an item, and neither is `log.md`.
 

@@ -7,9 +7,9 @@ bundle-root `index.md` declaring `okf_version`. Every item says what it is
 reviewed it (`verified`), and what replaced it (`status: deprecated`,
 `superseded_by`). Its `tags` are its subjects, and, starting with `@`, its
 labels: `@pinned`, `@done` and a person's own. What only Hive needs — short
-ids, a to-do's result, typed links, dependency pins, kept files — is under
-`x-hive-` keys, which the spec leaves to producers; keys Hive does not know
-are kept as they are, at every level.
+ids, who closed a to-do, where an item sits, typed links, dependency pins,
+kept files — is under `x-hive-` keys, which the spec leaves to producers;
+keys Hive does not know are kept as they are, at every level.
 
 The rest of Hive works with the same fields it always had; this module is
 the one place that turns them into OKF and back:
@@ -19,10 +19,15 @@ the one place that turns them into OKF and back:
     resource                a link's URL
     generated {by, at}      `by` (an actor) and `created` (the last meaningful change)
     sources [{resource}]    `evidence`, then each source that corroborated it,
-                            then each item it relies on (with its pin)
+                            then each item it relies on (`x-hive-relies`: its pin)
     status, superseded_by   `superseded_by`, for a replaced item
     verified [{by, at}]     reviews recorded with `hive confirm`
-    x-hive-*                handle, result, done, done-by, files, links
+    x-hive-handle           the short id, kept across moves
+    x-hive-closed {by, at}  who closed a to-do or a link, and when (the result
+                            is written under its text)
+    x-hive-under            the items it sits under
+    x-hive-links            other typed links (related, uses...), with their pins
+    x-hive-files            the files kept with it
 """
 
 import contextlib
@@ -144,16 +149,15 @@ def address(value: str, here: str = "") -> str:
 
 # --- reading and writing ----------------------------------------------------
 
-_DEPENDS = "depends-on"
+_DEPENDS, _PART_OF = "depends-on", "part-of"
+_SUBJECTS = "_subjects/"  # `store.SUBJECTS`: an item's link to its subject is not written; its tags say it
 LABEL = "@"  # a tag starting with it is a label, not a subject
 PINNED, DONE = "pinned", "done"  # the labels Hive acts on
+_PIN_KEYS = ("seen", "reviewed", "by", "evidence")  # what a pinned link records, with `seen-path`
+_RESULT = re.compile(r"(?:^|\n\n)\*\*Result\.\*\* (.+)\Z", re.S)
 
 
-#: Hive fields written as `x-hive-<name>` with their value as it is
-_PLAIN = {"handle": "handle", "result": "result", "done": "done", "done_by": "done-by", "files": "files"}
-
-
-def read(raw: dict[str, Any], here: str = "") -> dict[str, Any]:
+def read(raw: dict[str, Any], here: str = "", body: str = "") -> dict[str, Any]:
     """OKF frontmatter as Hive's fields: title, description, tags, labels, pinned, links, metadata, original.
 
     `tags` are the subjects; those starting with `@` are labels: `@pinned`,
@@ -191,14 +195,9 @@ def read(raw: dict[str, Any], here: str = "") -> dict[str, Any]:
         if not isinstance(entry, dict) or not entry.get("resource"):
             continue
         resource = _text(entry["resource"])
-        if entry.get(f"{X}relies"):
-            link = {"to": address(resource, here), "rel": _DEPENDS}
-            for key in ("seen", "reviewed", "by", "evidence", "seen-path"):
-                if entry.get(f"{X}{key}"):
-                    link[key] = address(_text(entry[f"{X}{key}"]), here) if key == "seen-path" else _text(
-                        entry[f"{X}{key}"]
-                    )
-            links.append(link)
+        relies = entry.get(f"{X}relies")
+        if isinstance(relies, dict):
+            links.append({"to": address(resource, here), "rel": _DEPENDS, **_pins(relies, here)})
         elif "evidence" not in meta:
             meta["evidence"] = resource
         else:
@@ -236,16 +235,28 @@ def read(raw: dict[str, Any], here: str = "") -> dict[str, Any]:
             subjects.append(text)
     if known == "todo" or done:
         meta["status"] = DONE if done else "open"
+    closed = raw.pop(f"{X}closed", None)
+    if isinstance(closed, dict):
+        if closed.get("at"):
+            meta["done"] = _text(closed["at"])
+        if closed.get("by"):
+            meta["done_by"] = _text(closed["by"])
+    said = _RESULT.search(body.strip()) if done else None
+    if said:
+        meta["result"] = said.group(1).strip()  # written under the text by `done`
 
-    for key, name in _PLAIN.items():
-        if raw.get(f"{X}{name}") not in (None, ""):
-            value = raw.pop(f"{X}{name}")
-            meta[key] = value if key == "files" else _text(value)
-        else:
-            raw.pop(f"{X}{name}", None)
+    if raw.get(f"{X}handle") not in (None, ""):
+        meta["handle"] = _text(raw.pop(f"{X}handle"))
+    if raw.get(f"{X}files"):
+        meta["files"] = raw.pop(f"{X}files")
+    under = raw.pop(f"{X}under", None) or []
+    for target in [under] if isinstance(under, str) else under:
+        if target:
+            links.append({"to": address(_text(target), here), "rel": _PART_OF})
     for link in raw.pop(f"{X}links", None) or []:
         if isinstance(link, dict) and link.get("to"):
-            links.append({**link, "to": address(_text(link["to"]), here)})
+            entry = {k: v for k, v in link.items() if k not in _PIN_KEYS and k != "seen-path"}
+            links.append({**entry, "to": address(_text(link["to"]), here), **_pins(link, here)})
 
     title = raw.pop("title", None)
     description = raw.pop("description", None)
@@ -260,6 +271,21 @@ def read(raw: dict[str, Any], here: str = "") -> dict[str, Any]:
         "metadata": meta,
         "original": original,
     }
+
+
+def _pins(entry: dict[str, Any], here: str) -> dict[str, str]:
+    """What a pinned link records: the version it was reviewed against, when, by whom, why, and where it was."""
+    out = {key: _text(entry[key]) for key in _PIN_KEYS if entry.get(key)}
+    if entry.get("seen-path"):
+        out["seen-path"] = address(_text(entry["seen-path"]), here)
+    return out
+
+
+def _pinned(link: Any) -> dict[str, str]:
+    out = {key: getattr(link, key) for key in _PIN_KEYS if getattr(link, key)}
+    if link.seen_path:
+        out["seen-path"] = path(link.seen_path)
+    return out
 
 
 #: Hive fields that are written as OKF or `x-hive-` keys, never as themselves
@@ -307,18 +333,18 @@ def write(node: Any, kind: str) -> dict[str, Any]:
             if c.get("at"):
                 entry[f"{X}added-at"] = c["at"]
             sources.append(entry)
-    others = []
+    under: list[str] = []
+    others: list[dict[str, Any]] = []
     for link in node.links:
+        pins = _pinned(link)
         if link.rel == _DEPENDS:
-            entry = {**kept.get(path(link.to), {}), "resource": path(link.to), f"{X}relies": True}
-            for key in ("seen", "reviewed", "by", "evidence"):
-                if getattr(link, key):
-                    entry[f"{X}{key}"] = getattr(link, key)
-            if link.seen_path:
-                entry[f"{X}seen-path"] = path(link.seen_path)
-            sources.append(entry)
+            sources.append({**kept.get(path(link.to), {}), "resource": path(link.to), f"{X}relies": pins})
+        elif link.rel == _PART_OF and link.to.startswith(_SUBJECTS):
+            continue  # its tags say it
+        elif link.rel == _PART_OF and not pins:
+            under.append(path(link.to))
         else:
-            others.append({"to": path(link.to), "rel": link.rel})
+            others.append({"to": path(link.to), "rel": link.rel, **pins})
     if sources:
         out["sources"] = sources
 
@@ -335,11 +361,14 @@ def write(node: Any, kind: str) -> dict[str, Any]:
 
     if meta.get("handle"):
         out[f"{X}handle"] = meta["handle"]
-    for key, name in _PLAIN.items():
-        if key != "handle" and meta.get(key):
-            out[f"{X}{name}"] = meta[key]
+    if done and (meta.get("done_by") or meta.get("done")):
+        out[f"{X}closed"] = {k: v for k, v in (("by", meta.get("done_by")), ("at", meta.get("done"))) if v}
+    if under:
+        out[f"{X}under"] = under
     if others:
         out[f"{X}links"] = others
+    if meta.get("files"):
+        out[f"{X}files"] = meta["files"]
     for key, value in meta.items():  # what Hive does not know
         if key not in OWN and key not in out:
             out[key] = value

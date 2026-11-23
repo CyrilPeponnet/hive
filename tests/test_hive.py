@@ -1393,12 +1393,15 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
     planned = on_disk(plan.address)
     assert planned["generated"]["by"] == "claude-code/2.1"  # an agent: <producer>/<version>
     relied = planned["sources"][0]
-    assert relied["resource"] == f"/{fact.address}.md" and relied["x-hive-relies"] is True
+    assert relied["resource"] == f"/{fact.address}.md" and set(relied["x-hive-relies"]) == {"seen", "reviewed", "by", "evidence"}
     assert planned["status"] == "deprecated" and planned["superseded_by"] == f"/{better.address}.md"
     assert [event["by"] for event in planned["verified"]] == ["human:t"]
 
     done = on_disk(task.address)
-    assert done["type"] == "To-do" and done["tags"] == ["heating", "@done"] and done["x-hive-done-by"] == "human:t"
+    assert done["type"] == "To-do" and done["tags"] == ["heating", "@done"]
+    assert done["x-hive-closed"]["by"] == "human:t" and "x-hive-result" not in done  # the result is in its text
+    assert load(root, task.address).metadata["result"] == "GreenHeat, £6,400"  # type: ignore[union-attr]
+    assert "x-hive-links" not in said and "x-hive-under" not in said  # its subject: its tags say it
     saved = on_disk(link.address)
     assert saved["type"] == "Link" and saved["resource"] == "https://example.com/guide"
     assert on_disk("_subjects/heating")["type"] == "Subject"
