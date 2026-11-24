@@ -61,9 +61,6 @@ Notes 1
       · It remembers between sessions, so your assistant never starts from zero. [6e35]
     · What goes in it [cca5]
       · A note: something worth remembering. Like this one. [3aba]
-      ○ A to-do: something left to do. Like this one: try Hive. [983a]
-      ↗ A link: a page to read later. This one is Hive's home. unread [8065]
-        https://github.com/CyrilPeponnet/hive
       · A subject: what it's about. Everything here is under #hive. [4466]
     · Who wrote what [fef9]
       · Your assistant writes here too. This note was written by one, and says so. · agent [2e3d]
@@ -73,7 +70,6 @@ Notes 1
       · Plan: read all five parts. It relies on the fact above. [e3af]
     · Keeping it tidy [2d9d]
       · Pinned: your assistant sees it in every session. The top line is pinned. [d434]
-      ○ A label starts with @, like the one on this to-do. @try-it [5898]
       · A label also stands for every item with it: one command can move, tag or close them all. [78d5]
       · A summary says where things stand. It shows first, like the one at the top. [f466]
       ✓ Close what's done, saying what came of it. [c73c]

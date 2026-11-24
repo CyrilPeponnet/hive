@@ -126,8 +126,6 @@ Links 1
 Notes 5
   · Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swift. [b503]
   · The last week before the move [1e82]
-    ○ Cancel the internet @this-week [f04b]
-    ○ Pack the kitchen @this-week [f66c]
   · Parking permit for the van on Saturday 21 March. · agent [4660]
   · Moving day: Saturday 21 March. pinned [8703]
   · Swift Movers booked for Saturday 21 March, 8am. [d292]

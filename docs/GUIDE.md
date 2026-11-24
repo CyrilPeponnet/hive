@@ -493,7 +493,6 @@ Links 3
 Done 1
   ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? @ask-sam [ffcb]
     → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our dates would need. Book on smartEX.
-    ○ Book the four shinkansen legs on smartEX, each one month before · agent [c31c]
     · Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000. · agent [043c]
 
 Indented: sits under the item above · [id]: use it in any command
