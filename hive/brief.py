@@ -256,6 +256,9 @@ def read_text(root: Path, ref: str) -> str:
             dep = next((d for d in brief.review.for_item(other.address) if d.target == node.address), None)
             behind = dep is not None and dep.state != deps.FRESH
             parts.append(brief.name(other.address) + (" (needs review against this version)" if behind else ""))
+        further = [address for address, depth in deps.impact(root, node.address) if depth > 1]
+        if further:
+            parts.append("and through them: " + "; ".join(brief.name(address) for address in further))
         head.append("relied on by: " + "; ".join(parts))
     return "\n".join(head) + "\n\n" + body
 

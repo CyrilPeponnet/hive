@@ -289,7 +289,7 @@ def test_cli_overview_says_where_it_stands(cli, root: Path) -> None:
     code, out, _ = cli()
     assert code == 0
     assert "3 items · 1 subject · 0 to do · 1 needs review · 2 without a source" in out
-    assert "Notebook" in out and "about" in out and "Dependencies" in out and "Change" in out
+    assert "Write" in out and "about" in out and "Plans that rely on facts" in out and "Rearrange" in out
 
 
 def test_cli_map_is_a_tree_and_marks_what_is_stale(cli, root: Path) -> None:
@@ -1620,3 +1620,22 @@ def test_use_with_a_label_on_either_side(root: Path, cli) -> None:  # noqa: ANN0
     assert cli("use", "gpu", "--for", "@models")[0] == 0
     assert all(gpu.address in {d.target for d in deps.check(root, load(root, m.address))} for m in models)  # type: ignore[arg-type]
     assert "one side at a time" in cli("use", "@models", "--for", "@models")[2]
+
+
+def test_help_shows_the_everyday_commands_and_two_old_ones_live_on_elsewhere(root: Path, cli) -> None:  # noqa: ANN001
+    from hive import notebook
+
+    code, out, _ = cli()
+    assert code == 0 and "  note " in out and "  status " in out and "hive help" in out
+    assert "batch" not in out and "View all commands: hive help" in out
+    code, out, _ = cli("help")
+    assert code == 0 and "  batch " in out and "  usage " in out and "--attach" in out
+    assert "  changes " not in out and "  impact " not in out
+
+    fact = notebook.note(root, "Moving day: 14 March.", ["move"], name="moving-day")
+    booking = notebook.note(root, "Movers on the 14th.", ["move"], name="booking", depends_on=[fact.address])
+    notebook.note(root, "Day off on the 14th.", ["move"], name="dayoff", depends_on=[booking.address])
+    code, out, _ = cli("read", "moving-day")
+    assert code == 0 and "Movers on the 14th." in out and "and through them: Day off on the 14th." in out
+    assert "Moving day" in cli("about", "move", "--since", "7d")[1]
+    assert cli("changes", "--since", "7d")[0] == 0 and cli("impact", "moving-day")[0] == 0  # still there for scripts

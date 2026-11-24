@@ -22,7 +22,7 @@ with Hive (`examples/trip.sh`); the short ids will be the same on your machine.
 | [2. Tidy up](#2-the-next-day-you-tidy-up) | You file things properly | `move` `tag` `search` `map` · everything has a place |
 | [3. Hand it over](#3-october-your-assistant-takes-a-turn) | Your assistant reads the links, answers, drafts a plan | the agent tools · *unread* · results · sources |
 | [4. Review](#4-a-week-later-you-review-and-decide) | You check its work and plan the hotels on top | `read` `use` `status` `edit` `link` `drop` · *no source* · files |
-| [5. Something changes](#5-november-the-airline-moves-your-flight) | The airline moves your flight | `status` `impact` `confirm` · chains · what "reviewed" means |
+| [5. Something changes](#5-november-the-airline-moves-your-flight) | The airline moves your flight | `status` `read` `confirm` · chains · what "reviewed" means |
 | [6. A friend's notes](#6-a-friends-notes) | You rely on a note in a friend's hive | linking to another hive |
 | [7. Today](#7-today-the-whole-picture) | You look at the whole thing | `graph`: the map · history · sharing |
 
@@ -245,6 +245,41 @@ hive save https://www.ghibli-museum.jp/en/ --about tokyo
 - `tag` adds or removes subjects; an item can sit in several. That dinner will happen in Kyoto.
 - Saving a link twice doesn't create a second copy.
 
+Three things are for Sam to decide with you. Mark them with a **label**: a tag that starts with
+`@`. It isn't a subject, and you can make up any you like:
+
+```bash
+hive tag "maybe skip hiroshima" --add @ask-sam
+hive tag "rail pass or single" --add @ask-sam
+hive tag "ryokan with an onsen" --add @ask-sam
+```
+<!-- out: ask-skip ask-rail ask-ryokan -->
+```
+✓ Maybe skip Hiroshima to save a day? [6005] #trip @ask-sam
+✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka →… [ffcb] #getting-around
+  @ask-sam
+✓ I would love one night in a ryokan with an onsen, somewhere near Kyot… [0410] #kyoto @ask-sam
+```
+
+Whatever their subject, they're together now:
+
+```bash
+hive about @ask-sam
+```
+<!-- out: ask -->
+```
+@ask-sam
+
+To do 1
+  ○ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? #getting-around @ask-sam [ffcb]
+
+Notes 2
+  · Maybe skip Hiroshima to save a day? #trip @ask-sam [6005]
+  · I would love one night in a ryokan with an onsen, somewhere near Kyoto. #kyoto @ask-sam [0410]
+
+Indented: sits under the item above · [id]: use it in any command
+```
+
 All the subjects at once:
 
 ```bash
@@ -273,7 +308,7 @@ hive map --about kyoto
 <!-- out: search map -->
 ```
 1 result for 'onsen'
-  · I would love one night in a ryokan with an onsen, somewhere near Kyoto. #kyoto [0410]
+  · I would love one night in a ryokan with an onsen, somewhere near Kyoto. #kyoto @ask-sam [0410]
 
 ~/hive-trip 3 items
 ├── food/ 1
@@ -319,7 +354,7 @@ Here is what the assistant then did, call by call. **It starts by looking:**
 hive_about(subject="getting-around")
 → # getting-around
   To do (1)
-  [ ] Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [ffcb]
+  [ ] Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? @ask-sam [ffcb]
   Links (3)
   link: japan-guide.com <https://www.japan-guide.com/> UNREAD [d7b4]
   link: Japan Rail Pass (official) <https://japanrailpass.net/en/> UNREAD [b86c]
@@ -456,7 +491,7 @@ Links 3
     · smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one month before the day. · agent [513a]
 
 Done 1
-  ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [ffcb]
+  ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? @ask-sam [ffcb]
     → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our dates would need. Book on smartEX.
     ○ Book the four shinkansen legs on smartEX, each one month before · agent [c31c]
     · Single tickets for our route cost about ¥51,000 each; the pass we would need costs ¥80,000. · agent [043c]
@@ -663,6 +698,21 @@ The ryokan's dinner can be the kaiseki. The Hiroshima question leaves every list
 is not lost: `hive read 6005` still shows it, marked as replaced by the answer, and the answer says
 what it replaced. (`hive drop` is for what is not worth keeping at all.)
 
+Sam agreed to the rest. A label also stands for every item that has it, so one command takes it
+off them all (the Hiroshima question is replaced, so it is left alone):
+
+```bash
+hive tag @ask-sam --remove @ask-sam
+```
+<!-- out: asked -->
+```
+✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka →… [ffcb] #getting-around
+✓ I would love one night in a ryokan with an onsen, somewhere near Kyot… [0410] #kyoto
+› 2 items with @ask-sam tagged, in one commit
+```
+
+`move`, `link`, `done`, `edit`, `drop` and `use` take a label the same way, as one change.
+
 Everything still open, across all subjects:
 
 ```bash
@@ -703,22 +753,23 @@ Review, bring in line, then: hive confirm --for <item> --evidence '<what you che
 ```
 
 You didn't have to remember that the itinerary assumed Saturday, or that the hotels follow the
-itinerary. Hive did. To see the whole chain, and exactly what changed:
+itinerary. Hive did. `hive read` shows what relies on the dates, and what relies on those in turn;
+`hive status --diff` shows exactly what changed:
 
 ```bash
-hive impact dates
+hive read dates
 hive status --all --diff
 ```
-<!-- out: impact status-chain -->
+<!-- out: impact:from=Relied:head=3 status-chain -->
 ```
-Dates and flights [2ea8] is relied on by
-└── ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
-    └── ✓ Hotels [1b58]
-2 items would need a look if it changed
+Relied on by:
+  ✗ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — needs review against this version
+  and through them: Hotels [1b58]
+…
 
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c]
   ✗ changed        Dates and flights [2ea8] — changed since reviewed 2026-10-04 by agent
-      --- trip/dates @ b066e033d576
+      --- trip/dates @ 6726e1d0b93b
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -800,7 +851,7 @@ hive status --all --diff
 Hotels [1b58]
   ✗ changed        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka [077c] — changed since
                    reviewed 2026-10-11 by you
-      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ 444ffc6ca4aa
+      --- trip/itinerary-draft-tokyo-kyoto-hiroshima @ 3b347ac43be9
       +++ trip/itinerary-draft-tokyo-kyoto-hiroshima @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -982,7 +1033,7 @@ hive — a shared notebook for you and your agents
 What happened since you decided, on 11 October?
 
 ```bash
-hive changes --since 2026-10-12
+hive about --since 2026-10-12
 ```
 <!-- out: changes-today -->
 ```
@@ -1108,11 +1159,11 @@ git -C ~/.hive log --format='%ad  %s' --date=short
 2026-11-02  confirm: Itinerary (draft): Tokyo, Kyoto, Hiroshima…
 2026-11-02  edit: Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 2026-11-02  edit: Dates and flights
+2026-10-11  batch: tag @ask-sam
 2026-10-11  replace: Keep Hiroshima: one night on Mon 12 April, for…
 2026-10-11  edit: Budget
 2026-10-11  link: I would love one night in a ryokan with an…
 2026-10-11  edit: Dates and flights
-2026-10-11  depend: Hotels relies on Itinerary (draft): Tokyo…
 …
 2026-09-06  init: new hive
 ```
@@ -1147,18 +1198,21 @@ relied on Mika's.
 | **Source** | What backs an item: `--evidence`, a file kept with it, the item it sits under, or what it relies on. |
 | **File** | A document kept with an item (`--attach`): copied into the hive, versioned with it, and a source. |
 | **No source** | A claim with none of those, that something relies on or an assistant wrote. Nobody can check it until it gets one. |
-| **Hot** | Shown in full to every assistant session. |
+| **Pinned** | Shown in full to every assistant session (`--pin`; up to five). |
+| **Label** | A tag starting with `@` (`@ask-sam`): not a subject, a mark. It stands for every item with it, in `about` and in the commands that change things. |
 | **Summary** | Where things stand in a subject (`hive summary`): shown first wherever the subject is. |
 | **Sources** | A note's evidence, and any found since: another source adds to the note it repeats (`corroborate`). |
 | **Replaces** | A note that settles or folds others (`--replaces`): they leave every list and stay readable. |
-| **Changes** | What changed since a date, a span or an item (`hive changes --since`). |
+| **Changes** | What changed since a date, a span or an item (`hive about --since`). |
 | **Another hive** | Any item, anywhere, by URL: read it, rely on it, be told when it changes. |
 
 **The commands** — `hive <command> --help` shows each one's options and examples.
 
-| Notebook | Find | Change | Dependencies | Set up |
-|---|---|---|---|---|
-| `note` `save` `todo` `done` `about` `summary` | `search` `read` `changes` `map` `graph` | `edit` `move` `tag` `link` `drop` | `use` `status` `confirm` `impact` | `init` `project` `context` `mcp` `completion` |
+| Write | Look | Rearrange | Plans that rely on facts | Upkeep | Set up |
+|---|---|---|---|---|---|
+| `note` `todo` `save` `done` `summary` | `about` `read` `search` `graph` | `edit` `move` `tag` `link` `drop` `batch` | `use` `status` `confirm` | `map` `usage` | `init` `project` `context` `mcp` `completion` `help` |
+
+`hive` on its own lists the everyday ones; `hive help` lists them all.
 
 **The assistant's tools** — the same notebook, in compact text:
 `hive_about` · `hive_search` · `hive_read` · `hive_note` · `hive_save` · `hive_todo` · `hive_done` ·
@@ -1168,7 +1222,7 @@ relied on Mika's.
 
 - In your terminal you get colour, trees and tables. When an assistant runs `hive` through a
   shell, it gets the same compact text as its tools (`HIVE_PLAIN=1` or `0` forces either).
-- `--json` on `about`, `todo`, `search`, `read`, `map`, `status` and `impact`, for scripts.
+- `--json` on `about`, `todo`, `search`, `read`, `map` and `status`, for scripts.
 - Exit codes: 0 done, 1 something needs review (`status`), 2 error — always one line saying what to do.
 - What Hive checks is what was recorded. A ✓ means nothing recorded changed since someone reviewed
   it; it can't see a basis nobody recorded, or a change in the world nobody wrote down.
@@ -1178,6 +1232,6 @@ relied on Mika's.
   assistant is named by its MCP client, never by your `HIVE_TRIGGER`.
 - `hive about @todo` lists every to-do whatever its subject; so do `@link`, `@note`, `@project`,
   and labels: `@pinned`, `@done`, or one of your own such as `@urgent` (give it with
-  `--about @urgent`, or `hive tag <item> --add @urgent`). They work with `--about` on `map` and
-  `changes` too.
+  `--about @urgent`, or `hive tag <item> --add @urgent`). They work with `--about` on `map`, and
+  with `hive about @urgent --since 7d` too.
 - `eval "$(hive completion zsh)"` completes commands, ids and subjects.

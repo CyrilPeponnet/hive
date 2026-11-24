@@ -179,7 +179,7 @@ do_ edit-dates edit dates --description "Out Sun 4 April (land Haneda 22:50), ho
 - Home: Saturday 17 April 2027 from Haneda at 11:20.
 - Booked with Sky Airways, reference KX7Q2P.
 MD
-show impact impact dates
+show impact read dates
 show status-chain status --all --diff
 
 # You ask: "The airline moved our flight. Update the itinerary."
@@ -245,7 +245,7 @@ MD
 # ── 7. Today ─────────────────────────────────────────────────────────────────
 at 2026-11-20 you
 show overview-today
-show changes-today changes --since 2026-10-12
+show changes-today about --since 2026-10-12
 show status-today status --all --diff
 
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER

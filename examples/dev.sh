@@ -128,7 +128,7 @@ agent d-done hive_done item="northwind" result="Burst raised to 60 (PR #231); No
 agent d-summary hive_edit item="#rate-limiting" content="Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88)."
 
 at 2026-11-04 you
-show impact impact rate limits
+show impact read rate limits
 
 # ── 4. A fresh session catches up ────────────────────────────────────────────
 # A new session in the web repository, two weeks later

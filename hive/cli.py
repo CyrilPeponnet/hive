@@ -69,35 +69,32 @@ from hive.store import (
 TAGLINE = "a shared notebook for you and your agents"
 
 # The commands, in the order and the groups a person meets them. The parser's
-# help strings, the examples under `--help`, and the overview `hive` prints on
-# its own all come from here.
+# help strings, the examples under `--help`, `hive help` and the overview `hive`
+# prints on its own all come from here.
 GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     (
-        "Notebook",
+        "Write",
         [
-            ("note", "write something down"),
-            ("save", "keep a link to read later"),
+            ("note", "write something down; --attach FILE keeps a file with it"),
             ("todo", "add something to do; on its own, list what is open and unread"),
+            ("save", "keep a link to read later"),
             ("done", "close a to-do or a link, saying what came of it"),
-            ("about", "a subject as a map; on its own, list the subjects"),
             ("summary", "say where things stand in a subject; shown first wherever it is"),
         ],
     ),
     (
-        "Find",
+        "Look",
         [
+            ("about", "a subject as a map; on its own, the subjects; --since 7d: what changed"),
+            ("read", "one item in full, with what relies on it; also a URL into another hive"),
             ("search", "find items by the words they contain"),
-            ("read", "show one item in full: here, or a URL into another hive"),
-            ("changes", "what changed since a date, a span or an item (the last report)"),
-            ("map", "every item as a tree by address"),
-            ("usage", "what was shown and read lately, and what nobody looks at"),
             ("graph", "open the hive in the browser"),
         ],
     ),
     (
-        "Change",
+        "Rearrange",
         [
-            ("edit", "change an item; says what now needs review"),
+            ("edit", "change an item (--attach FILE adds a file); says what now needs review"),
             ("move", "put an item under another subject or parent"),
             ("tag", "add or remove an item's subjects and labels (@urgent, @pinned)"),
             ("link", "add a typed link between two items"),
@@ -106,12 +103,18 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ],
     ),
     (
-        "Dependencies",
+        "Plans that rely on facts",
         [
             ("use", "record that something relies on an item as it is now"),
             ("status", "what needs review, and what cannot be checked (exit 1 if anything needs review)"),
             ("confirm", "record that you reviewed something against what changed, and why"),
-            ("impact", "everything that relies on an item, directly or not"),
+        ],
+    ),
+    (
+        "Upkeep",
+        [
+            ("map", "every item as a tree by address, and what needs tidying"),
+            ("usage", "what was shown and read lately, and what nobody looks at"),
         ],
     ),
     (
@@ -122,10 +125,18 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
             ("context", "the text an agent is given at the start of a session"),
             ("mcp", "run the MCP server agents connect to"),
             ("completion", "print shell completion setup"),
+            ("help", "every command, by what it is for"),
         ],
     ),
 ]
-HELP = {name: text for _, commands in GROUPS for name, text in commands}
+# What `hive` on its own lists: enough for every day; `hive help` has the rest
+EVERYDAY = {"note", "todo", "save", "done", "about", "read", "search", "graph", "edit", "move", "status"}
+# Still there for scripts, not listed: each is part of another command now
+HIDDEN = {
+    "changes": "what changed since a date, a span or an item: now `hive about --since`",
+    "impact": "everything that relies on an item, directly or not: now part of `hive read`",
+}
+HELP = {name: text for _, commands in GROUPS for name, text in commands} | HIDDEN
 
 EXAMPLES = {
     "note": [
@@ -141,7 +152,10 @@ EXAMPLES = {
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
     "done": ["hive done three quotes --result 'Going with GreenHeat, £6,400'"],
-    "about": ["hive about", "hive about heating", "hive about @todo   # every to-do, whatever its subject"],
+    "about": [
+        "hive about", "hive about heating", "hive about @todo   # every to-do, whatever its subject",
+        "hive about heating --since 7d   # what changed", "hive about --since 'weekly report'",
+    ],
     "search": ["hive search heat pump grant"],
     "read": ["hive read budget", "hive read https://github.com/o/r/blob/main/heating/sizing.md"],
     "map": ["hive map", "hive map --about heating --links", "hive map --about @project"],
@@ -202,9 +216,10 @@ def build_parser() -> argparse.ArgumentParser:
     def command(name: str) -> argparse.ArgumentParser:
         text = HELP[name]
         examples = EXAMPLES.get(name)
+        listed = {} if name in HIDDEN else {"help": text}  # a parser given no help is not listed
         return sub.add_parser(
             name,
-            help=text,
+            **listed,
             description=text[0].upper() + text[1:] + ".",
             epilog=("Examples:\n" + "\n".join(f"  {e}" for e in examples)) if examples else None,
         )
@@ -305,8 +320,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = command("about")
     p.add_argument(
-        "subject", nargs="?", help="leave empty to list the subjects; @todo, @link, @note, @project: every item of that kind"
+        "subject", nargs="?",
+        help="leave empty to list the subjects; @todo, @urgent…: every item of that kind or with that label",
     ).completer = _complete_tag  # type: ignore[attr-defined]
+    p.add_argument(
+        "--since", metavar="WHEN",
+        help="only what changed since then: a date (2026-11-14), a span (7d, 2w), an item (the last report) "
+        "or a commit",
+    )
     as_json(p)
 
     p = command("summary")
@@ -446,6 +467,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("completion")
     p.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"], help="default: your $SHELL")
 
+    p = command("help")
+    p.add_argument("topic", nargs="?", metavar="COMMAND", help="one command's help instead")
+
     _style_help(parser)
     return parser
 
@@ -549,11 +573,31 @@ def cmd_overview(root: Path) -> int:
         if state.unsourced:
             line += f" [dim]·[/dim] [warn]{len(state.unsourced)} without a source[/warn]"
         console.print(line)
+    _print_commands(everyday=True)
+    console.print()
+    console.print("[dim]View all commands:[/dim] hive help")
+    return 0
+
+
+def _print_commands(everyday: bool = False) -> None:
+    """The commands by group: the everyday ones only, or all of them."""
     for title, commands in GROUPS:
+        shown = [(name, text) for name, text in commands if not everyday or name in EVERYDAY]
+        if not shown:
+            continue
         console.print()
         console.print(f"[heading]{title}[/heading]")
-        for name, text in commands:
+        for name, text in shown:
             console.print(f"  [info]{name:<11}[/info] [dim]{text}[/dim]")
+
+
+def cmd_help(args: argparse.Namespace, root: Path) -> int:
+    """`hive help`: every command; `hive help <command>`: that command's own help."""
+    if args.topic:
+        build_parser().parse_args([args.topic, "--help"])
+        return 0
+    console.print(f"[heading]hive[/heading] [dim]— {TAGLINE}[/dim]")
+    _print_commands()
     console.print()
     console.print("[dim]Details for any command:[/dim] hive <command> --help")
     return 0
@@ -852,6 +896,8 @@ def cmd_drop(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_about(args: argparse.Namespace, root: Path) -> int:
+    if args.since:  # what changed: in this subject, with this label, or everywhere
+        return cmd_changes(argparse.Namespace(**{**vars(args), "about": [args.subject] if args.subject else []}), root)
     if plain() and not args.json:
         text = brief.about_text(root, args.subject)
         usage.shown_in(root, text, "about")
@@ -1306,6 +1352,9 @@ def _render_node(root: Path, node: Node) -> None:
                 else f" [dim]— {escape(reviewing.reviewed_by(dep))} against this version[/dim]"
             )
             hang(f"  {state_markup(dep.state, label=False)} ", f"{_name(names, dependent.address)}{note}")
+        further = [address for address, depth in deps.impact(root, node.address) if depth > 1]
+        if further:
+            hang("  [dim]and through them:[/dim] ", ", ".join(_name(names, address) for address in further))
 
 
 def _render_body(node: Node) -> None:
@@ -1359,6 +1408,7 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
                 "links": [link.to_dict() for link in node.links],
                 "under_it": [child.address for child in below],
                 "relied_on_by": [d.address for d in deps.dependents(root, node.address)],
+                "relied_on_through_them": [a for a, depth in deps.impact(root, node.address) if depth > 1],
                 **node.metadata,
                 "content": node.content.strip(),
             }
@@ -1796,6 +1846,8 @@ def run(args: argparse.Namespace) -> int:
         return cmd_overview(root)
     if args.command == "init":
         return cmd_init(args, root)
+    if args.command == "help":
+        return cmd_help(args, root)
     if args.command == "completion":
         return cmd_completion(args, root)
     if args.command == "mcp":

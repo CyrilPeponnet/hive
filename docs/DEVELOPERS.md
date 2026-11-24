@@ -389,17 +389,17 @@ hive_done(item="northwind",
 ```
 
 A review records who looked, when, and at what; it does not prove the code is right. And web still
-relies on a burst of 20, which nobody has told it about. You can see the whole chain:
+relies on a burst of 20, which nobody has told it about. `hive read` shows what relies on it:
 
 ```bash
-hive impact rate limits
+hive read rate limits
 ```
-<!-- out: impact -->
+<!-- out: impact:from=Relied:head=3 -->
 ```
-Rate limits for the public API [9914] is relied on by
-├── ✓ api [be03]
-└── ✗ web [64e4]
-2 items would need a look if it changed
+Relied on by:
+  ✓ api [be03] — reviewed 2026-11-03 by agent against this version
+  ✗ web [64e4] — needs review against this version
+…
 ```
 
 **Last, it says where things stand**, at the top of the subject, so the next session does not have
@@ -605,7 +605,7 @@ last reviewed it, and the work under it:
 | `hive_use(item)` · `hive_status()` · `hive_confirm(evidence)` | This repository relies on it; what changed since; reviewed, and how |
 
 And from the terminal: `hive project init` once per repository, `hive context` from a session-start
-hook, and `hive impact`, `hive about`, `hive status`, `hive graph` to see where things stand.
+hook, and `hive about`, `hive read`, `hive status`, `hive graph` to see where things stand.
 
 **Good to know**
 
