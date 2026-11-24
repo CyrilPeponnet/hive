@@ -10,6 +10,7 @@ import argparse
 import os
 import shlex
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -374,7 +375,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     p = command("move")
-    item(p)
+    item(p, help="the item: its address, its name, a few words of it; or @label for every item with it")
     about(p, "its new subjects (they replace the old ones)")
     under(p)
 
@@ -387,7 +388,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--trigger", default="", help=argparse.SUPPRESS)
 
     p = command("link")
-    one_item(p, "source", "the item the link starts from (quote several words)")
+    one_item(p, "source", "the item the link starts from (quote several words), or @label for every item with it")
     one_item(p, "target", "the item it points to, or a URL into another hive")
     p.add_argument(
         "--rel",
@@ -797,7 +798,30 @@ def cmd_todo(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _each(
+    args: argparse.Namespace, root: Path, handler: Callable[[argparse.Namespace, Path], int], verb: str,
+    keep: Callable[[Node], bool] | None = None,
+) -> int:
+    """Run a change command on every item `@<label>` picks, as one commit, or none if one fails."""
+    name = args.item.strip()
+    addresses = notebook.picked_items(root, name, verb.split()[0], keep=keep)
+    with batch(root, f"{args.command} {name}", getattr(args, "trigger", "")):
+        for address in addresses:
+            handler(argparse.Namespace(**{**vars(args), "item": address}), root)
+    info(f"{plural(len(addresses), 'item')} with {escape(name)} {verb.split()[-1]}, in one commit")
+    return 0
+
+
+def _many(args: argparse.Namespace) -> bool:
+    """True when the item given is `@<label>`: every item with it."""
+    return str(args.item).strip().startswith("@")
+
+
 def cmd_done(args: argparse.Namespace, root: Path) -> int:
+    if _many(args):  # every open to-do and unread link with it
+        args.result = _body(args.result) or ""
+        return _each(args, root, cmd_done, "close closed",
+                     keep=lambda n: n.metadata.get("status") != notebook.DONE and (notebook.is_todo(n) or notebook.is_link(n)))
     node = notebook.done(root, args.item, _body(args.result) or "", args.trigger)
     ok(f"Done: {_name(_names(root), node.address)}")
     if not args.result:
@@ -806,6 +830,12 @@ def cmd_done(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_move(args: argparse.Namespace, root: Path) -> int:
+    if args.item.strip().startswith("@"):  # every item with that label (or of that kind)
+        moved = notebook.move_all(root, args.item, args.about, args.under)
+        for node, _ in moved:
+            ok(f"Moved{_filed(node, args)}")
+        info(f"{plural(len(moved), 'item')} with {escape(args.item.strip())} moved, in one commit")
+        return 0
     node, renamed = notebook.move(root, args.item, args.about, args.under)
     ok(f"Moved{_filed(node, args)}")
     if renamed:
@@ -814,6 +844,8 @@ def cmd_move(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_drop(args: argparse.Namespace, root: Path) -> int:
+    if _many(args):
+        return _each(args, root, cmd_drop, "drop dropped")
     node = notebook.drop(root, args.item, args.force)
     ok(f"Dropped {escape(node.title)}")
     return 0
@@ -1355,6 +1387,13 @@ def cmd_graph(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_edit(args: argparse.Namespace, root: Path) -> int:
+    if _many(args):
+        if any(v is not None for v in (args.title, args.description, args.content, args.append)) or args.editor:
+            raise HiveError("one text for many items is rarely right: with @<label>, edit gives --pin, --no-pin, "
+                            "--evidence or --attach; change their text one at a time")
+        if args.pin is None and not (args.evidence or args.attach):
+            raise HiveError("change what? With @<label>: --pin, --no-pin, --evidence or --attach")
+        return _each(args, root, cmd_edit, "edit edited")
     node = must_load(root, args.item)
     given = any(v is not None for v in (args.title, args.description, args.content, args.append, args.pin))
     given = given or bool(args.evidence or args.attach or args.detach)
@@ -1428,6 +1467,10 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_tag(args: argparse.Namespace, root: Path) -> int:
+    if _many(args):
+        if not (args.add or args.remove):
+            raise HiveError(f"tag them how? Give --add or --remove; hive about {args.item.strip()} lists them")
+        return _each(args, root, cmd_tag, "tag tagged")
     node = must_load(root, args.item)
     if args.add or args.remove:
         actions.tag(root, node.address, args.add, args.remove, args.trigger)
@@ -1440,7 +1483,27 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _address_of(root: Path, ref: str) -> str:
+    return ref if remote.is_external(ref) else must_load(root, ref).address
+
+
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
+    if args.source.strip().startswith("@"):  # every item with that label (or of that kind)
+        texts = actions.link_all(root, args.source, args.target, args.rel)
+        names = _names(root)
+        for text in texts:
+            source = text.split(" ", 1)[0].rstrip(":")
+            mark = info if text.endswith("(already)") or "already a source" in text else ok
+            mark(f"{_name(names, source)} [dim]{escape(args.rel)} →[/dim] {_name(names, _address_of(root, args.target))}")
+        already = sum(1 for text in texts if text.endswith("(already)") or "already a source" in text)
+        label = escape(args.source.strip())
+        if already == len(texts):
+            info(f"{plural(already, 'item')} with {label} already linked: nothing changed")
+            return 0
+        done = f"{plural(len(texts) - already, 'item')} with {label} linked"
+        done += ", one commit each" if args.rel == "depends-on" else ", in one commit"
+        info(done + (f"; {already} already were" if already else ""))
+        return 0
     source = must_load(root, args.source).address
     text = actions.link(root, source, args.target, args.rel)
     names = _names(root)
@@ -1467,6 +1530,20 @@ def cmd_link(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_use(args: argparse.Namespace, root: Path) -> int:
+    if args.item.strip().startswith("@") or str(getattr(args, "for_node", "") or "").strip().startswith("@"):
+        for_node = args.for_node or _dependent(args, root)
+        done = actions.use_all(root, args.item, for_node, args.trigger, args.evidence)
+        names = _names(root)
+        for dependent, target, created in done:
+            line = f"{_name(names, dependent)} [dim]relies on[/dim] {_name(names, target)}"
+            if created:
+                ok(line)
+            else:
+                info(line + " [dim](already)[/dim]")
+        new = sum(1 for *_, created in done if created)
+        info(f"{new} {'dependency' if new == 1 else 'dependencies'} recorded, one commit each" if new
+             else "Already recorded: nothing changed")
+        return 0
     dependent = _dependent(args, root)
     if remote.is_external(args.item):
         created = deps.depend(root, dependent, args.item, args.trigger, args.evidence)

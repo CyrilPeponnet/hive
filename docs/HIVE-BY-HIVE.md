@@ -28,6 +28,7 @@ hive note "Plan: read all five parts. It relies on the fact above." --under fact
 hive note "Keeping it tidy" --under explained --name tidy
 hive note "Pinned: your assistant sees it in every session. The top line is pinned." --under tidy
 hive todo "A label starts with @, like the one on this to-do." --under tidy --about @try-it
+hive note "A label also stands for every item with it: one command can move, tag or close them all." --under tidy
 hive note "A summary says where things stand. It shows first, like the one at the top." --under tidy
 hive todo "Close what's done, saying what came of it." --under tidy
 hive done "close what's done" --result "Like this: closed, with what came of it underneath."
@@ -73,6 +74,7 @@ Notes 1
     · Keeping it tidy [2d9d]
       · Pinned: your assistant sees it in every session. The top line is pinned. [d434]
       ○ A label starts with @, like the one on this to-do. @try-it [5898]
+      · A label also stands for every item with it: one command can move, tag or close them all. [78d5]
       · A summary says where things stand. It shows first, like the one at the top. [f466]
       ✓ Close what's done, saying what came of it. [c73c]
         → Like this: closed, with what came of it underneath.

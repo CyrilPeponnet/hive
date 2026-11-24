@@ -83,6 +83,10 @@ at 2026-09-07 you
 do_ move move tell the bank --about trip
 do_ tag tag kaiseki --add kyoto
 do_ dedupe save https://www.ghibli-museum.jp/en/ --about tokyo
+do_ ask-skip tag "maybe skip hiroshima" --add @ask-sam
+do_ ask-rail tag "rail pass or single" --add @ask-sam
+do_ ask-ryokan tag "ryokan with an onsen" --add @ask-sam
+show ask about @ask-sam
 show subjects about
 show search search onsen
 show map map --about kyoto
@@ -164,6 +168,7 @@ do_ link link "ryokan with an onsen" "kaiseki" --rel related
 do_ append edit budget --append "Trains: about £600 for two in single tickets (October)."
 do_ settle note "Keep Hiroshima: one night on Mon 12 April, for the Peace Memorial and the okonomiyaki." \
   --about trip --name hiroshima --replaces "maybe skip hiroshima"
+do_ asked tag @ask-sam --remove @ask-sam
 show todo todo
 
 # ── 5. November: the airline moves your flight ───────────────────────────────

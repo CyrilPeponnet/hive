@@ -1562,3 +1562,61 @@ def test_search_folds_plurals_and_a_title_follows_its_text(root: Path) -> None:
     titled = notebook.note(root, "Out 3 April.", ["trip"], title="Dates and flights")
     actions.edit(root, titled.address, content="Out 4 April.")
     assert load(root, titled.address).title == "Dates and flights"  # type: ignore[union-attr]  # given: kept
+
+
+def test_a_label_stands_for_every_item_with_it_in_change_commands(root: Path, cli) -> None:  # noqa: ANN001
+    """`hive move @models --under inference`, and link, tag, done, edit, drop: one commit, or none."""
+    from hive import mcp_server, notebook
+
+    def commits() -> int:
+        return int(subprocess.run(["git", "rev-list", "--count", "HEAD"], cwd=root, capture_output=True, text=True).stdout)
+
+    hub = notebook.note(root, "Inference", ["ml"], name="inference")
+    bench = notebook.note(root, "Benchmarks: tokens per second.", ["ml"], name="benchmarks")
+    llama = notebook.note(root, "Llama 3 runs well on a 24 GB GPU.", ["ml", "@models"])
+    qwen = notebook.note(root, "Qwen 2.5 is strong at code.", ["ml", "@models"])
+    before = commits()
+    code, out, _ = cli("move", "@models", "--under", "inference")
+    assert code == 0 and "2 items with @models moved, in one commit" in out and commits() == before + 1
+    assert all(notebook.parents_of(load(root, n.address)) == [hub.address] for n in (llama, qwen))  # type: ignore[arg-type]
+
+    code, out, _ = cli("link", "@models", "benchmarks", "--rel", "related")
+    assert code == 0 and commits() == before + 2
+    assert all(load(root, n.address).link_to(bench.address, "related") for n in (llama, qwen))  # type: ignore[union-attr]
+    assert "already linked: nothing changed" in cli("link", "@models", "benchmarks")[1]
+    assert "one at a time" in cli("link", "@models", "benchmarks", "--rel", "supersedes")[2]
+
+    code, out, _ = cli("tag", "@models", "--add", "@to-try")
+    assert code == 0 and all("to-try" in load(root, n.address).labels for n in (llama, qwen))  # type: ignore[union-attr]
+    assert "rarely right" in cli("edit", "@models", "--content", "x")[2]
+    assert cli("edit", "@models", "--evidence", "meetup notes")[0] == 0
+    assert load(root, llama.address).metadata["evidence"] == "meetup notes"  # type: ignore[union-attr]
+
+    notebook.todo(root, "Try Llama locally", ["ml", "@this-week"])
+    notebook.todo(root, "Try Qwen locally", ["ml", "@this-week"])
+    assert cli("done", "@this-week", "--result", "Both run")[0] == 0
+    assert not notebook.todos(root, "ml")
+    assert "is left to close" in cli("done", "@this-week", "--result", "again")[2]
+
+    # one that cannot go (something links to it) and nothing goes
+    notebook.note(root, "Compare the two.", ["ml"], links=[f"{qwen.address}:related"])
+    before = commits()
+    code, _, err = cli("drop", "@models")
+    assert code == 2 and commits() == before and load(root, llama.address) is not None
+    assert mcp_server.call(root, "hive_move", {"item": "@models", "about": "research"}).startswith("moved 2:")
+    assert "Nothing is labelled @nope. Nothing to move." in cli("move", "@nope", "--about", "x")[2]
+
+
+def test_use_with_a_label_on_either_side(root: Path, cli) -> None:  # noqa: ANN001
+    from hive import deps, notebook
+
+    plan = notebook.note(root, "Plan: pick one model for the demo.", ["ml"], name="demo-plan")
+    gpu = notebook.note(root, "GPU: 24 GB.", ["ml"], name="gpu")
+    models = [notebook.note(root, f"Model {n} fits.", ["ml", "@models"]) for n in ("one", "two")]
+    code, out, _ = cli("use", "@models", "--for", "demo-plan")
+    assert code == 0 and "2 dependencies recorded" in out
+    assert {d.target for d in deps.check(root, load(root, plan.address))} == {m.address for m in models}  # type: ignore[arg-type]
+    assert "nothing changed" in cli("use", "@models", "--for", "demo-plan")[1]
+    assert cli("use", "gpu", "--for", "@models")[0] == 0
+    assert all(gpu.address in {d.target for d in deps.check(root, load(root, m.address))} for m in models)  # type: ignore[arg-type]
+    assert "one side at a time" in cli("use", "@models", "--for", "@models")[2]

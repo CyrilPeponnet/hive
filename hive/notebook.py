@@ -848,6 +848,52 @@ def move(
     return node, renamed
 
 
+def picked_items(
+    root: Path, name: str, verb: str, leave_out: set[str] | None = None, keep: Callable[[Node], bool] | None = None
+) -> list[str]:
+    """The addresses of every current item `@<word>` picks, for a command that changes them all.
+
+    Raises:
+        HiveError: `name` is not `@<word>`, or it picks nothing (`verb` says what was not done).
+    """
+    pick = picked(name)
+    if pick is None:
+        raise HiveError(f"{name!r} is not a label or a kind: give @<label>, or one item")
+    nodes = iter_nodes(root)
+    replaced = replacements(nodes)
+    candidates = [
+        n for n in nodes
+        if pick(n) and not is_subject(n) and n.address not in replaced and n.address not in (leave_out or set())
+    ]
+    found = sorted(n.address for n in candidates if keep is None or keep(n))
+    if not found:
+        said = f"Nothing with {name.strip()} is left to {verb}." if candidates else f"{none_picked(name)} Nothing to {verb}."
+        raise HiveError(said)
+    return found
+
+
+def move_all(
+    root: Path, name: str, about: list[str] | None = None, under: list[str] | None = None, trigger: str = ""
+) -> list[tuple[Node, bool]]:
+    """Move every item `@<word>` picks (`@models`, `@todo`) the same way, as one commit, or none.
+
+    The item they go under is left where it is, even when it carries the label
+    too: it cannot sit under itself.
+
+    Returns:
+        (node, renamed) for each item moved, as `move` gives them.
+    """
+    from hive.store import batch
+
+    if not about and not under:
+        raise HiveError("move them where? Give --about <subject> and/or --under <item>")
+    staying = {find_item(root, ref).address for ref in under or []}
+    chosen = picked_items(root, name, "move", staying)
+    where = " ".join([*(f"under {ref}" for ref in under or []), *(f"#{clean_tag(s)}" for s in about or [])])
+    with batch(root, f"move {name.strip()} {where}".strip(), trigger):
+        return [move(root, address, about, under, trigger) for address in chosen]
+
+
 def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:
     """Remove an item for good.
 

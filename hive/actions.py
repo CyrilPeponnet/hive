@@ -273,6 +273,52 @@ def link(root: Path, source: str, target: str, rel: str = "related", trigger: st
     return f"{source_address} {rel} → {target_address}"
 
 
+def use_all(
+    root: Path, item: str, for_node: str, trigger: str = "", evidence: str = ""
+) -> list[tuple[str, str, bool]]:
+    """`use` with a label on one side: rely on every item with it, or make every item with it rely on one.
+
+    `hive use @models --for plan`: the plan relies on each @models item.
+    `hive use dates --for @bookings`: each @bookings item relies on the dates.
+    Each dependency is pinned to a commit of its own, so they are recorded one by one.
+
+    Returns:
+        (dependent, target, created) for each.
+    """
+    from hive import notebook
+
+    many_items, many_for = item.strip().startswith("@"), for_node.strip().startswith("@")
+    if many_items and many_for:
+        raise HiveError("a label on one side at a time: --for one item, or one item for @<label>")
+    if many_items:
+        dependent = _address(root, for_node)
+        pairs = [(dependent, target) for target in notebook.picked_items(root, item, "rely on", {dependent})]
+    else:
+        target = item if remote.is_external(item) else _address(root, item)
+        pairs = [(dependent, target) for dependent in notebook.picked_items(root, for_node, "make rely on it", {target})]
+    return [(dependent, target, deps.depend(root, dependent, target, trigger, evidence)) for dependent, target in pairs]
+
+
+def link_all(root: Path, name: str, target: str, rel: str = "related", trigger: str = "") -> list[str]:
+    """Link every item `@<word>` picks (`@models`) to `target`: one commit, or none.
+
+    `depends-on` links are recorded one by one, since each is pinned to a
+    commit of its own. Several items cannot all replace one, so `supersedes`
+    is refused.
+    """
+    from hive import notebook
+    from hive.store import batch
+
+    if rel == SUPERSEDES:
+        raise HiveError("one item replaces another: link them one at a time")
+    target_address = target if remote.is_external(target) else _address(root, target)
+    chosen = notebook.picked_items(root, name, "link", {target_address})
+    if rel == DEPENDS_ON:
+        return [link(root, address, target, rel, trigger) for address in chosen]
+    with batch(root, f"link {name.strip()} {rel} → {target}", trigger):
+        return [link(root, address, target, rel, trigger) for address in chosen]
+
+
 def _as_okf(root: Path, source: str, target: str, rel: str, trigger: str) -> str:
     """`evidence` as a source of the item, `supersedes` as the target's `superseded_by`."""
     from hive import notebook, okf

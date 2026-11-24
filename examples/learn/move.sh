@@ -72,6 +72,8 @@ do_ t-pin edit moving-day --pin
 do_ t-kitchen todo "Pack the kitchen" --about move --about @this-week
 do_ t-internet todo "Cancel the internet" --about move --about @this-week
 show t-week about @this-week
+do_ t-last note "The last week before the move" --about move --name last-week
+do_ t-move move @this-week --under last-week
 do_ t-fold note "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swift." --about move \
   --replaces "swift movers £850" --replaces "box & co" --replaces vango
 do_ t-summary summary move "Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet."

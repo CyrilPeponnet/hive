@@ -297,9 +297,15 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES)
     def hive_move(item: str, under: str = "", about: str = "") -> str:
-        """Refile an item: under another item, or under other subjects (comma-separated)."""
+        """Refile an item: under another item, or under other subjects (comma-separated).
+
+        item=@<label> moves every item with that label, in one go.
+        """
 
         def run() -> str:
+            if item.strip().startswith("@"):
+                moved = notebook.move_all(root, item, _subjects(about), _one(under), trigger=caller())
+                return f"moved {len(moved)}: " + "; ".join(placed(node) for node, _ in moved)
             node, _ = notebook.move(root, item, _subjects(about), _one(under), trigger=caller())
             return f"moved {placed(node)}"
 
@@ -309,9 +315,16 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES_OUTSIDE)
     def hive_use(item: str, for_item: str = "") -> str:
-        """Record that for_item (default: this project) relies on item as it is now. Item may be a URL."""
+        """Record that for_item (default: this project) relies on item as it is now. Item may be a URL.
+
+        Either side may be @<label>: every item with it.
+        """
 
         def run() -> str:
+            if item.strip().startswith("@") or for_item.strip().startswith("@"):
+                done = actions.use_all(root, item, for_item or here("") or "", trigger=caller())
+                new = [f"{ref(d)} relies on {ref(t)}" for d, t, created in done if created]
+                return ("recorded: " + "; ".join(new)) if new else "already recorded: nothing changed"
             dependent = here(for_item)
             if not dependent:
                 raise HiveError(

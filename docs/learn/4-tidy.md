@@ -53,7 +53,24 @@ To do 2
 Indented: sits under the item above · [id]: use it in any command
 ```
 
-`hive tag <item> --add @urgent` labels something later; `--remove` takes it off.
+A label also stands for everything that has it. Put this week's to-dos under one note, in one
+command:
+
+```bash
+hive note "The last week before the move" --about move --name last-week
+hive move @this-week --under last-week
+```
+<!-- out: t-last t-move -->
+```
+✓ Noted [1e82] in #move
+✓ Moved [f04b] under The last week before the move [1e82]
+✓ Moved [f66c] under The last week before the move [1e82]
+› 2 items with @this-week moved, in one commit
+```
+
+The same works with `tag`, `link`, `done`, `edit`, `drop` and `use`: `hive done @this-week
+--result "…"` closes them all at once. `hive tag <item> --add @urgent` labels one thing later;
+`--remove` takes it off.
 
 ---
 
@@ -106,8 +123,11 @@ Links 1
     https://www.example.com/moving-checklist
     A checklist to go through
 
-Notes 4
+Notes 5
   · Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swift. [b503]
+  · The last week before the move [1e82]
+    ○ Cancel the internet @this-week [f04b]
+    ○ Pack the kitchen @this-week [f66c]
   · Parking permit for the van on Saturday 21 March. · agent [4660]
   · Moving day: Saturday 21 March. pinned [8703]
   · Swift Movers booked for Saturday 21 March, 8am. [d292]

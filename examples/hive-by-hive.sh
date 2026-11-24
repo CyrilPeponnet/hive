@@ -42,6 +42,7 @@ step; do_ b-plan note "Plan: read all five parts. It relies on the fact above." 
 step; do_ b-tidy note "Keeping it tidy" --under explained --name tidy
 step; do_ b-pin note "Pinned: your assistant sees it in every session. The top line is pinned." --under tidy
 step; do_ b-label todo "A label starts with @, like the one on this to-do." --under tidy --about @try-it
+step; do_ b-bulk note "A label also stands for every item with it: one command can move, tag or close them all." --under tidy
 step; do_ b-summary-note note "A summary says where things stand. It shows first, like the one at the top." --under tidy
 step; do_ b-close todo "Close what's done, saying what came of it." --under tidy
 step; do_ b-done done "close what's done" --result "Like this: closed, with what came of it underneath."
