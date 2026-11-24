@@ -790,9 +790,11 @@ def _print_item(
 ) -> None:
     for line in _item_lines(node, page, indent, with_subject, names):
         console.print(line, soft_wrap=True)
-    if node.address in seen or (indent > 1 and page.listed_at_top(node)):
-        return  # an open to-do or a link is shown in full in its own section
+    if node.address in seen:
+        return
     for child in page.under.get(node.address, []):
+        if page.listed_at_top(child):
+            continue  # an open to-do or a link is shown in full in its own section, not nested here
         _print_item(child, page, names, indent + 1, seen | {node.address}, with_subject)
 
 

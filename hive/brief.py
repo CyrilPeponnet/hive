@@ -141,6 +141,8 @@ def about_text(root: Path, subject: str | None = None) -> str:
         if node.address in seen or (depth and page.listed_at_top(node)):
             return
         for child in page.under.get(node.address, []):
+            if page.listed_at_top(child):
+                continue  # an open to-do or link has its own top-level entry; not nested twice
             emit(child, depth + 1, seen | {node.address})
 
     for key, nodes in page.sections.items():

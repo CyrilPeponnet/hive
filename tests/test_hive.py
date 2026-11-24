@@ -484,7 +484,9 @@ def test_notebook_everything_has_a_parent_and_unread_follows_from_it(cli, root: 
     at = next(i for i, line in enumerate(lines) if "example.com/beads" in line)
     assert "(1 under it)" in lines[at] and "(agent)" not in lines[at]
     assert lines[at + 1].startswith("  - beads claims a task atomically.") and "(agent)" in lines[at + 1]
-    assert lines[at + 2].startswith("    [ ] What happens to a stale claim?")
+    # an open to-do is listed once, at the top — not nested under its parent note as well
+    claim = [line for line in lines if "What happens to a stale claim?" in line]
+    assert len(claim) == 1 and claim[0].startswith("[ ]")
     assert "(read) → Read it; nothing about claiming." in text
     # every line names its item by a handle, and the handle works as a reference
     handle = lines[at + 1].rsplit("[", 1)[1].rstrip("]")
@@ -499,6 +501,23 @@ def test_notebook_everything_has_a_parent_and_unread_follows_from_it(cli, root: 
     assert "by agent:test" in out
     _, out, _ = cli("about")
     assert "tools" in out
+
+
+def test_about_lists_a_nested_to_do_and_link_once(cli, root: Path) -> None:
+    """An open to-do or link that sits under another item is listed at the top, not nested twice."""
+    cli("todo", "Compare the poolers", "--about", "pooler")
+    cli("todo", "Benchmark pgbouncer", "--about", "pooler", "--under", "compare the poolers")
+    cli("save", "https://github.com/pgbouncer/pgbouncer", "--about", "pooler", "--under", "compare the poolers")
+    cli("note", "a finding under the compare todo", "--about", "pooler", "--under", "compare the poolers")
+    _, out, _ = cli("about", "pooler")
+    lines = out.splitlines()
+    # the nested to-do and link each appear exactly once, at the top of their section
+    assert sum("Benchmark pgbouncer" in line for line in lines) == 1
+    assert out.count("https://github.com/pgbouncer/pgbouncer") == 1
+    todo_block = out[: out.index("Links")]
+    assert "Compare the poolers" in todo_block and "Benchmark pgbouncer" in todo_block
+    # a note keeps nesting under its parent (notes are not listed at the top)
+    assert any(line.lstrip().startswith(("-", "·")) and "a finding under the compare todo" in line for line in lines)
 
 
 def test_notebook_refuses_swallowed_options_and_can_move_and_drop(cli, root: Path) -> None:
@@ -551,7 +570,7 @@ def test_under_matches_words_anywhere_and_suggests_near_misses(root: Path) -> No
     page = notebook.about(root, "tools")
     assert {n.address for n in page.sections["links"]} == {ref.address, source.address}
     text = notebook.about_text(root, "tools")
-    assert text.count("<https://example.com/coordination>") == 2  # under Links, and under its to-do
+    assert text.count("<https://example.com/coordination>") == 1  # under Links, not nested under its to-do too
 
 
 def test_remote_urls_are_parsed_without_the_network() -> None:
