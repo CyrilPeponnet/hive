@@ -23,6 +23,21 @@ hive about                    # every subject
 hive todo                     # everything open, and every link still unread
 ```
 
+## What it is, in one breath
+
+- A **notebook** for you and your agents: subjects, notes, to-dos and links, written as markdown.
+- **Everything has a parent** — under a subject, or under the item it came from — so you can always see what was picked up.
+- **It is a git repository of markdown files** (Open Knowledge Format), readable by any OKF tool; `git log` is the history of why things changed.
+- **Change propagation**: record that a project relies on a piece of knowledge, and be told — with the diff — when it changes and needs review.
+- **For agents**: the same verbs as MCP tools, plus `hive context` to put the map in front of an agent at the start of a session.
+
+## Install
+
+```bash
+uv pip install -e ".[mcp]"     # or: pip install -e ".[mcp]"
+hive init                      # creates ~/.hive (override with $HIVE_HOME or --hive)
+```
+
 **Everything has a parent.** An item sits under its subject, or under the item it came
 from, with `--under`:
 
@@ -64,8 +79,8 @@ lists say how many sources an item has.
 To catch up, ask what changed since a date, a span or an item, such as the last report:
 
 ```bash
-hive changes --since 7d
-hive changes --since 'weekly report' --about engines   # added, done, edited, corroborated, moved, dropped
+hive about --since 7d
+hive about engines --since 'weekly report'   # added, done, edited, corroborated, moved, dropped
 ```
 
 Agents ask the same with `hive_about(subject, since="…")`. It reads git history, so it sees every
@@ -108,13 +123,6 @@ files follow the [Open Knowledge Format](https://github.com/open-knowledge-forma
 
 For knowledge that several projects depend on, there is a second, optional layer: record
 that a project relies on a node, and be told when that node changes (see *Dependencies*).
-
-## Install
-
-```bash
-uv pip install -e ".[mcp]"     # or: pip install -e ".[mcp]"
-hive init                      # creates ~/.hive (override with $HIVE_HOME or --hive)
-```
 
 ## Dependencies
 
@@ -160,29 +168,27 @@ What this can and cannot tell you:
 
 ## Commands
 
-Run `hive` on its own for where the hive stands and the list below; `hive <command> --help`
-shows each command's options and examples. Wherever a command takes an item, give its
-address, its name, or a few words of it.
+Run `hive` on its own for where the hive stands and the everyday commands; `hive help` lists
+them all, and `hive <command> --help` shows each one's options and examples. Wherever a command
+takes an item, give its address, its name, or a few words of it; a change command also takes
+`@label`, for every item that has it (see *Labels*).
 
-| Notebook | |
+| Write | |
 |---|---|
-| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor). `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--pin`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it; `--corroborate` to add your source to the note it repeats) |
-| `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
+| `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor); `--attach` keeps a file with it. `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--pin`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it; `--corroborate` to add your source to the note it repeats) |
 | `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
+| `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
-| `hive about [<subject>\|@kind\|@label]` | A subject as a map; with no subject, the subjects and their counts; `@todo`, `@pinned`, `@urgent`…: every item of that kind or with that label |
 | `hive summary <subject> [<text>]` | Say where things stand in a subject (no text: in your editor, or print it when piped) |
 
-| Find | |
+| Look | |
 |---|---|
-| `hive changes [--since WHEN] [--about S\|@kind\|@label]` | What changed since a date, a span (`7d`) or an item (the last report) |
+| `hive about [<subject>\|@kind\|@label] [--since WHEN]` | A subject as a map; with no subject, the subjects and their counts; `@todo`, `@pinned`, `@urgent`…: every item of that kind or with that label. `--since` (a date, `7d`, an item such as the last report): only what changed since |
+| `hive read <item>` | One item in full, with what relies on it, directly or through others; also a URL into another hive |
 | `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
-| `hive read <item>` | One item in full; also a URL into another hive |
-| `hive map [--about S\|@kind\|@label] [--links]` | Every item as a tree by address, plus what needs tidying |
-| `hive usage [<subject>] [--days N]` | What was shown and read lately, and what nobody has looked at |
 | `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
 
-| Change | |
+| Rearrange | |
 |---|---|
 | `hive edit <item> --content …\|--append …\|--evidence …\|--attach FILE\|--detach NAME` | Change an item, give its source, keep a file with it; on its own, in a terminal: in your editor. Lists what now needs review |
 | `hive move <item> [--about S] [--under ITEM]` | Put it under another subject or parent |
@@ -191,12 +197,16 @@ address, its name, or a few words of it.
 | `hive drop <item> [--force]` | Remove an item |
 | `hive batch [-m …] < file` | Several commands, one per line, as one commit (none if one fails) |
 
-| Dependencies | |
+| Plans that rely on facts | |
 |---|---|
 | `hive use <item> [--for ITEM]` | Record that a plan or project relies on it, as it is now |
 | `hive status [--for ITEM] [--all] [--diff]` | What needs review, and what has no source; exits 1 if anything needs review |
 | `hive confirm [<item>] [--for ITEM] --evidence …` | Record that you reviewed it against what changed, and why |
-| `hive impact <item>` | Everything that relies on it, directly or not |
+
+| Upkeep | |
+|---|---|
+| `hive map [--about S\|@kind\|@label] [--links]` | Every item as a tree by address, plus what needs tidying |
+| `hive usage [<subject>] [--days N]` | What was shown and read lately, and what nobody has looked at |
 
 | Set up | |
 |---|---|
@@ -205,9 +215,10 @@ address, its name, or a few words of it.
 | `hive context [--goal …] [--budget CHARS]` | The text an agent is given at the start of a session, most important first, under 4,000 characters |
 | `hive mcp` | The MCP server agents connect to |
 | `hive completion [bash\|zsh\|fish]` | Shell completion, including addresses and subjects |
+| `hive help [<command>]` | Every command, by what it is for; or one command's help |
 
 Output is coloured in a terminal and plain when piped. `--json` (on `about`, `todo`, `search`,
-`read`, `map`, `status`, `impact`) and `--raw` (on `map`, `read`) are for scripts. Exit codes:
+`read`, `map`, `status`) and `--raw` (on `map`, `read`) are for scripts. Exit codes:
 0 done, 1 something needs attention (`status`), 2 error — always one line saying what to do.
 
 An item's address is its path without the extension (`trip/dates`); a bare name works
@@ -227,9 +238,19 @@ is a to-do or a link that was closed (`hive done`). Any other is yours: `--about
 `note`, `todo` or `save`, or `hive tag <item> --add @urgent`. An agent labels an item with
 `hive_edit(item, label="@urgent")` and takes it off with `unlabel`.
 
+A label also stands for every item that has it, in the commands that change things:
+`hive move @models --under inference` puts them all under one note, and so do
+`hive link @models benchmarks`, `hive tag @models --add ml`, `hive done @this-week --result …`,
+`hive edit @models --evidence …` (or `--pin`) and `hive drop @old`. Each lists what it changed and
+is one commit, or none if one of them cannot change. `use` takes a label on either side:
+`hive use @models --for plan` (the plan relies on each of them) or `hive use dates --for @bookings`
+(each relies on the dates); dependencies, like `depends-on` links, are one commit each, since each
+is pinned to its own. An agent does the same with `hive_move(item="@models", under=…)` and
+`hive_use(item="@models", for_item=…)`.
+
 `@` works wherever a subject does, for a kind as well as a label, across all subjects:
 `hive about @todo` (every to-do, open and done), `hive about @pinned`, `hive map --about @project`,
-`hive changes --about @urgent`.
+`hive about @urgent --since 7d`.
 
 You can also edit the files directly in any editor. Uncommitted edits are seen by
 `hive status` and committed by the next write.
