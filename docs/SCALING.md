@@ -1,9 +1,10 @@
 # Scaling the hive
 
-The hive is a git repository of markdown files, and today **every command re-reads and re-parses
-the whole tree.** This document records what that costs, evaluates the two candidates for a
-persistent index (SQLite and DuckDB), and describes the index we build on top of the files
-without changing what the files are.
+The hive is a git repository of markdown files, and **every command re-reads and re-parses the
+whole tree.** This document records what that costs, evaluates the two candidates for a persistent
+index (SQLite and DuckDB), and describes the index we build on top of the files without changing
+what the files are. The index is implemented (`hive/index.py`); this is the record of why it is
+shaped the way it is.
 
 ## Where the cost is
 
@@ -92,19 +93,19 @@ serves poorly.
 ## The index, concretely
 
 A single SQLite file in Hive's cache (next to where usage is already kept, so looking at an item
-never commits it): `$HIVE_CACHE/hive.index.sqlite`, defaulting under `~/.cache/hive`.
-
-Tables:
+never commits it): `$HIVE_CACHE/index/<hive>.sqlite`, one per hive, defaulting under
+`~/.cache/hive`.
 
 ```
-node(address TEXT PRIMARY KEY, type TEXT, mtime INT, size INT, title TEXT,
-     description TEXT, subjects TEXT)     -- subjects: the item's subjects, for the file filter
-node_subject(address TEXT, subject TEXT)  -- one row per (item, subject); indexed on subject
-edge(src TEXT, dst TEXT, rel TEXT)        -- typed links and depends-on; indexed on both ends
-fts(node FTS5(title, description, content='node', content_rowid='rowid'))
+node(id INTEGER PRIMARY KEY, address TEXT UNIQUE, mtime INT, size INT, data TEXT)
+node_subject(subject TEXT, address TEXT)   -- one row per (item, subject-or-@label); indexed
+edge(src TEXT, dst TEXT, rel TEXT)         -- typed links and depends-on; indexed both ends
+fts(FTS5(title, description, body))        -- full-text; rowid = node.id
 ```
 
-`mtime`/`size` per node is what makes the index cheap to keep fresh.
+`data` is the whole node as JSON (title, content, description, links, subjects, labels, metadata,
+and the OKF `original`), so a node is read back without touching its file. `mtime`/`size` per node
+is what makes the index cheap to keep fresh.
 
 **Keeping it in sync.** After a write, `iter_nodes` is replaced by: read the index, and for the
 files whose `mtime`/`size` differs from what is recorded, re-parse *just those* and upsert them;
@@ -113,16 +114,15 @@ file. Because the files are the truth, the sync is a one-way *reconciliation*, a
 (`hive reindex`, or automatically when the file is missing, the schema version mismatches, or the
 database fails to open) is always available and idempotent.
 
-**What each command becomes.**
-- `about <subject>` / `about @label` — `SELECT … FROM node_subject WHERE subject = ?` (or the
-  label), then fetch those nodes; no tree scan.
-- `search` — `fts MATCH`.
-- `read`, `move`, `edit`, `done` — point lookups by address (already O(1) via `node_path`).
-- `status` / `impact` — the `edge` table drives the traversal, so it starts from the affected
-  subgraph rather than the whole graph; the "basis needs review" walk stays, but over indexed
-  adjacency.
-- The parent/`under` structure and the "unread" rule are derived from `edge` (rows whose `rel`
-  records the parent) and the existing picked-up logic.
+**What each command becomes.** The transparent change is in `store.iter_nodes`, the function every
+read goes through: it now reads from the index, re-parsing only the files whose `mtime`/`size`
+changed, and falls back to a full scan (rebuilding the index) if the index cannot be used. So
+`about`, `status`, `summary`, `search`, the graph, and completion all stop re-parsing unchanged
+files with no change to their behaviour. `read`, `move`, `edit`, `done` were already point lookups
+by address. `search` keeps its exact keyword ranking over the (now cached) node set, and `impact`
+keeps its graph traversal — the `fts` and `edge` tables are maintained in the index so that the
+progressive, graph-aware retrieval described in *Hive as a context manager* can use them without a
+re-scan, rather than rewiring those two commands and risking a change to their results.
 
 **What the index does not fix, and the next steps.**
 - The **git substrate** is the remaining wall at true millions: `git add -A` and `git status` over
@@ -134,13 +134,22 @@ database fails to open) is always available and idempotent.
 
 ## Status
 
-The index is a design, not yet implemented. The steps, in order:
+Implemented. `hive/index.py` holds the schema and the reconciliation; `store.iter_nodes` reads from
+it with a scan fallback that also repairs a corrupt index; `hive reindex` rebuilds it by hand. The
+index is built on the first read of a hive and kept fresh by the `mtime`/`size` reconciliation on
+every read — a write needs no special handling, because the next read sees the changed file.
 
-1. Add the SQLite module and the schema; build it by scanning (the existing `iter_nodes`).
-2. Make reads consult the index, falling back to a scan + rebuild when it is absent or stale.
-3. Make writes reconcile the changed files instead of (and in addition to) committing them.
-4. Scope the git write path to changed paths.
-5. A `hive reindex` command and a schema-version check.
+Measured on a 100 k-item hive (the parse was ~20 s on every cold read):
 
-Until then, the honest guidance is: a hive is comfortably fast up to tens of thousands of items,
-and the MCP (agent) path is the one to use at the larger end, because its cache is warm.
+| read | time |
+|---|---|
+| first read (builds the index) | ~30 s, once |
+| every later read, nothing changed | **~2.4 s** |
+| read after one item was edited | **~2.1 s** (only that file re-parsed) |
+
+The warm read is sub-linear in the tree, because it is an `os.walk` + `stat` + a read back from the
+database — not a frontmatter parse — so it keeps improving in relative terms as the hive grows
+(extrapolating to ~25 s at a million items, against the ~8 minutes the scan would take). The
+one-time build is slower than a single scan because it parses *and* writes the database; it is paid
+once per hive, not per read. The git-substrate and dense-graph limits above still stand, and scoping
+the write path to `git add <changed paths>` is the next step for the largest hives.

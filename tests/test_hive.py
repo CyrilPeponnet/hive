@@ -62,6 +62,52 @@ def test_search_finds_nested_nodes_by_content(root: Path) -> None:
     assert "Nothing matches" in actions.find(root, "kubernetes")
 
 
+def test_index_is_built_and_kept_in_sync_with_the_files(root: Path) -> None:
+    from hive import index
+
+    _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
+    _add(root, "entities/scheduler", "Dispatches inference jobs.")
+
+    # a read builds the index and returns the same nodes as a scan, in address order
+    assert [n.address for n in index.read_nodes(root)] == ["entities/scheduler", "patterns/api/retry-policy"]
+    assert index.path(root).exists()
+
+    # a new item is picked up on the next read, without a rebuild being asked for
+    _add(root, "projects/demo/plan", "The plan for the demo.")
+    assert "projects/demo/plan" in [n.address for n in index.read_nodes(root)]
+
+    # and a file that is gone from disk disappears from the index
+    node_path(root, "entities/scheduler").unlink()
+    assert "entities/scheduler" not in [n.address for n in index.read_nodes(root)]
+
+
+def test_index_falls_back_to_the_files_when_it_cannot_be_used(root: Path) -> None:
+    from hive import index
+
+    _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
+    assert [n.address for n in iter_nodes(root)] == ["patterns/api/retry-policy"]
+
+    # a corrupt index: the read still works, from the files, and the index is rebuilt
+    index.path(root).write_bytes(b"this is not a sqlite database, just junk bytes")
+    assert [n.address for n in iter_nodes(root)] == ["patterns/api/retry-policy"]
+    # and a follow-up read comes from the rebuilt index, not the scan
+    assert [n.address for n in index.read_nodes(root)] == ["patterns/api/retry-policy"]
+
+
+def test_index_answers_search_and_subject_queries(root: Path) -> None:
+    from hive import index
+
+    _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
+    actions.add(
+        root, "entities/scheduler", "scheduler", "about entities/scheduler",
+        "Dispatches inference jobs to workers.", tags=["entities"],
+    )
+
+    assert "patterns/api/retry-policy" in index.fts_addresses(root, "backoff", 10)
+    assert index.subject_addresses(root, "entities") == ["entities/scheduler"]
+    assert index.count(root) == 2
+
+
 def test_dependency_goes_stale_when_target_body_changes(root: Path) -> None:
     _add(root, "patterns/retry", "Retry 3 times.")
     _add(root, "entities/client", depends_on=["patterns/retry"])

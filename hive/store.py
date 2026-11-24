@@ -418,13 +418,15 @@ def not_items(root: Path) -> list[str]:
     return out
 
 
-def iter_nodes(root: Path) -> list[Node]:
-    """Every node, in address order, wherever it sits.
+def _scan_nodes(root: Path) -> list[Node]:
+    """Every node, in address order: a full walk and parse of the files.
 
     A node is an OKF concept (§3.2): a Markdown file whose frontmatter has a
     `type`. Hidden files and folders (`.git`), the folder of kept files and the
     reserved `index.md` and `log.md` are not looked at; a Markdown file with no
-    `type` (a README, a file from before) is not a node.
+    `type` (a README, a file from before) is not a node. This is the slow path:
+    it is what `iter_nodes` falls back to when the index cannot be used, and what
+    the index is built from.
     """
     nodes: list[Node] = []
     for path in _markdown(root):
@@ -437,6 +439,42 @@ def iter_nodes(root: Path) -> list[Node]:
             continue
     nodes.sort(key=lambda node: node.address)
     return nodes
+
+
+def iter_nodes(root: Path) -> list[Node]:
+    """Every node, in address order, wherever it sits.
+
+    Reads from the cache index when it can (`hive.index`): a read then re-parses
+    only the files that changed since the last read, instead of the whole tree on
+    every cold process. The index is disposable — when it is missing, stale,
+    corrupt, or the cache is not writable, this falls back to scanning the files.
+    """
+    try:
+        from hive import index
+
+        return index.read_nodes(root)
+    except Exception:  # noqa: BLE001 - the index is a cache, never a reason a read fails
+        nodes = _scan_nodes(root)
+        _heal_index(root)
+        return nodes
+
+
+def _heal_index(root: Path) -> None:
+    """After a read fell back to the files: drop the index it cannot use and rebuild it.
+
+    Best-effort, and quiet — a read that just now got its answer from the files must
+    not fail, slow down, or print because the cache is in a place it cannot reach.
+    """
+    try:
+        from hive import index
+
+        target = index.path(root)
+        for side in (target, Path(str(target) + "-wal"), Path(str(target) + "-shm")):
+            if side.exists():
+                side.unlink()
+        index.rebuild(root)
+    except Exception:  # noqa: BLE001 - nothing to do if the cache is not writable
+        pass
 
 
 def resolve(root: Path, ref: str) -> str | None:

@@ -115,6 +115,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             ("map", "every item as a tree by address, and what needs tidying"),
             ("usage", "what was shown and read lately, and what nobody looks at"),
+            ("reindex", "rebuild the cache index from the files (it is rebuilt on its own when stale)"),
         ],
     ),
     (
@@ -147,6 +148,7 @@ EXAMPLES = {
     ],
     "summary": ["hive summary heating 'Going with GreenHeat; installed in May; grant approved'", "hive summary heating   # in your editor"],
     "usage": ["hive usage", "hive usage heating --days 30"],
+    "reindex": ["hive reindex"],
     "changes": ["hive changes", "hive changes --since 2026-11-14 --about heating", "hive changes --since 'weekly report'"],
     "batch": ["hive batch -m 'tidy heating' < changes.txt   # one hive command per line"],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
@@ -370,6 +372,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("subject", nargs="?", help="only this subject").completer = _complete_tag  # type: ignore[attr-defined]
     p.add_argument("--days", type=int, default=usage.DAYS, help=f"how far back to look (default {usage.DAYS})")
     as_json(p)
+
+    p = command("reindex")
 
     p = command("graph")
     p.add_argument("--about", "--tag", dest="about", default="", metavar="SUBJECT", help="open on this subject").completer = _complete_tag  # type: ignore[attr-defined]
@@ -1013,6 +1017,14 @@ def cmd_summary(args: argparse.Namespace, root: Path) -> int:
         return raw_out(current) if current else nothing(f"No summary of #{name} yet.", f"Write one: hive summary {name} '<where things stand>'")
     notebook.summarize(root, name, text, args.trigger, evidence)
     ok(f"Summary of [accent]#{escape(name)}[/accent] written; it comes first wherever #{escape(name)} is shown")
+    return 0
+
+
+def cmd_reindex(args: argparse.Namespace, root: Path) -> int:
+    from hive import index
+
+    count = index.rebuild(root)
+    ok(f"index rebuilt: {count} item{'s' if count != 1 else ''} in {index.path(root)}")
     return 0
 
 
@@ -1838,6 +1850,7 @@ HANDLERS = {
     "summary": cmd_summary,
     "changes": cmd_changes,
     "usage": cmd_usage,
+    "reindex": cmd_reindex,
     "batch": cmd_batch,
 }
 
