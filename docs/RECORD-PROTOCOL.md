@@ -141,7 +141,89 @@ eviction policy are the two knobs to tune per task.
 - **The floor, not the ceiling:** the capture records the files touched, with resolvable evidence,
   so `verify` passes them. The INTERPRET step — the model stating the exact value and the claim,
   not just the file — is the refinement on top, and is not yet wired. The deterministic capture is
-  the part that cannot be skipped.
+  the part that cannot be skipped. The plan to move the write from the boundary to a **background
+  consolidation** (two tiers, cadence, supersession, trust boundary) is in
+  [Background consolidation](#background-consolidation-as-we-go-not-only-at-the-boundary) below.
 
 That split is by design — the protocol (records, schema, `verify`, `flush`) is portable; the
 triggers (which hooks fire them) are per-harness.
+
+## Background consolidation (as-we-go, not only at the boundary)
+
+The compaction flush writes at the boundary — the worst moment, when the context is about to be
+lost. OpenCode's background compaction inverts this: **do the work ahead of time, in the
+background, and make the boundary a cheap swap.** We generalize that from "summarize the transcript"
+to "consolidate the hive." This is the design for that.
+
+**The Pi constraint that shapes everything:** a Pi extension's typed API has **no "run a model
+call" method** — `ExtensionContext` exposes `executeTool`, `compact`, `appendEntry`, `setModel`,
+not a completion — and there is **no timer hook**. So a *background* pass cannot be a background
+*model* call *through* Pi. It must be **deterministic** (the harness runs verify+write) or
+**Pi-external** (the extension makes its own model call, e.g. over HTTP). This splits the design
+into two tiers.
+
+### The two tiers
+
+- **Tier 1 — deterministic consolidation (background, Pi-native, no model).** The captures we
+  already accumulate in `tool_execution_end` are drained and written on a cadence: `verify` →
+  upgrade → **supersede** → `hive flush`. No model. This is the OpenCode background-compaction
+  analog and the steady state.
+- **Tier 2 — INTERPRET (model; in-path or external).** Upgrading a capture from "file X touched"
+  to "the value in X is Y, because Z" needs a model. Two honest options: **(a) as-we-go, in the
+  main agent's path** — a registered `hive_extract` tool the agent calls right after learning a
+  fact (cheap, one finding, the model is already there); or **(b) Pi-external** — the extension
+  makes one bounded small-model call (as the `flint` experiments did): the harness gathers the
+  captures + source snippets, the model returns findings-JSON, `hive flush` verifies + writes.
+  Not Pi-native, but harness-independent in spirit, and the closest to "a prompt with tools,
+  called periodically."
+
+Tier 1 is the backbone; Tier 2 makes records *richer*, it is not a prerequisite for them to exist.
+
+### Cadence (the "periodic" trigger)
+
+Pi has **no timer hook**, so "periodic" is one of:
+
+- **Capture-count (primary):** in `tool_execution_end`, when `captures` reaches N (or a size
+  threshold), fire a background consolidation. Responsive; no work when idle. This is OpenCode's
+  "halfway / size signal" implemented as "every N captures."
+- **Timer (backstop):** a `setInterval` in the extension (it is Node) sweeps captures older than T.
+  Catches slow sessions that never hit N.
+- **Boundary (safety net):** `session_before_compact` flushes the *remaining* tail so nothing is
+  lost to compaction. In the common case (Tier 1 kept up) it is a no-op.
+
+### Step by step (how it hooks into Pi)
+
+1. `tool_execution_start` — store the tool's `args` by `toolCallId` **(built)**.
+2. `tool_execution_end` — **capture** resolvable evidence into `state.captures` **(built)**; **if
+   `captures.length ≥ N`, fire `void consolidate()`** (new).
+3. `consolidate()` — background, fire-and-forget, guarded by a `state.consolidating` flag so runs
+   don't overlap: drain `captures`; (Tier 2: optional interpret); call **`hive flush`** (verify +
+   write + **supersede**); log the report. Never awaited in the agent's path; `hive flush` is a
+   child process, so it is non-blocking.
+4. `session_before_compact` — flush the **remaining** tail captures (safety net), then return the
+   compaction summary **(built; now a smaller job)**.
+5. *(Tier 2, optional)* `pi.registerTool("hive_extract", …)` — the main agent records a finding as
+   it works; the tool runs `hive flush` for that one finding.
+6. *(optional)* `setInterval` — the timer backstop.
+
+### Supersession (the one real hive-side change)
+
+A periodic writer runs many times, so it must **update, not duplicate**. `hive flush` gains an
+upsert key (e.g. `subject` + a hash of the claim): if a prior record matches, the new one links
+`replaces` and the old is marked superseded (the checkpoint is already replaced in place). Recall
+then returns only the live record. This is the store change Tier 1 depends on; the rest is wiring
+over what exists.
+
+### Trust boundary (the load-bearing invariant)
+
+A consolidation pass that reads tool outputs and writes to a **shared, persistent** hive is a
+**prompt-injection surface** — a documented, live vector (compaction summaries are a known channel;
+a poisoned tool output extracted into a record is later acted on by *other* agents). Two defenses,
+both already architectural:
+
+1. **`hive flush` only writes verified records** — `verify` checks each value against its source, so
+   a fabricated value fails.
+2. **Records are data, not instructions.** A `claim` is free text; downstream consumers (`recall`)
+   must treat record content as *quoted data*, never as instructions to execute. This invariant —
+   not `verify` — closes the loop, because `verify` can check a value against a source but cannot
+   judge a claim's intent.
