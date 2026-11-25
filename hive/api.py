@@ -20,6 +20,7 @@ Read (the page table and the page fault):
 Write (the exceptions):
     save_checkpoint       — replace the active plane for a project
     add                   — record a finding (the `remember` path)
+    verify                — is a record trustworthy? (slots + evidence + values)
 
 Index (keep it warm out of band, never on the hot path):
     warm, count           — `warm` reconciles the index so the first read is fast
@@ -36,6 +37,7 @@ from hive.checkpoint import read as checkpoint
 from hive.checkpoint import text as checkpoint_text
 from hive.checkpoint import write as save_checkpoint
 from hive.recall import RecallItem, recall, recall_text
+from hive.record import verify
 
 __all__ = [
     "RecallItem",
@@ -53,6 +55,8 @@ __all__ = [
     # write
     "save_checkpoint",
     "add",
+    # the checkable record (forced-record protocol, docs/RECORD-PROTOCOL.md)
+    "verify",
     # index
     "warm",
     "count",

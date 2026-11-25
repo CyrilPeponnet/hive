@@ -33,7 +33,7 @@ reliability. Split them:
 |---|---|---|
 | **CAPTURE** the evidence (the value seen, the file read, the diff made, the error) | the harness, mechanically | can't be skipped; can't be wrong about *what happened* |
 | **INTERPRET** it into a claim + next action | the model, in a rigid schema | fallible — the only soft step |
-| **VERIFY** the record against its evidence | a checkable function (`record.py`) | catches the fallibility; yields a quality metric |
+| **VERIFY** the record against its evidence | a checkable function (`hive/record.py`) | catches the fallibility; yields a quality metric |
 
 The capture can't be skipped (the harness does it); the interpretation is constrained (slots, not
 freeform) and *checked*; the bad ones are re-prompted or flagged. You never trust the model's
@@ -87,7 +87,7 @@ paraphrase it.
 
 ## 3. VERIFY — the checkable kernel (the part that makes it *forced*)
 
-`context-manager/record.py:verify(record, root)` returns the failures (empty = trustworthy). It
+`hive/record.py:verify(record, root)` returns the failures (empty = trustworthy). It
 checks:
 - **schema** — required slots present and non-empty (a claim with no text is rejected);
 - **evidence resolves** — every `evidence` ref loads (a claim with no resolvable proof is a flag,
@@ -130,11 +130,18 @@ eviction policy are the two knobs to tune per task.
 
 ## Mapping to code
 
-- **Exists:** `add`, `save_checkpoint`, `recall`, `checkpoint` (the rigid schema), the index.
-- **New:** `context-manager/record.py:verify` (the checkable kernel — **implemented and tested**);
-  the **trigger wiring** (harness hooks → record calls) and the **deterministic capture** (snapshot
-  the working set before compaction) — both harness-specific, both live in the context manager (the
-  Pi extension), not in hive.
-- **Harness-independent:** everything in hive (the records, the schema, `verify`). **Harness-
-  specific:** the triggers (which hooks fire them). That split is by design — the protocol is
-  portable; the trigger wiring is per-harness.
+- **In hive (harness-independent):** `add`, `save_checkpoint`, `recall`, `checkpoint` (the rigid
+  schema), the index, and `hive/record.py:verify` (the checkable kernel — implemented and tested).
+  Plus the **`hive flush`** command: the write path that takes a record (checkpoint + findings) as
+  JSON, verifies each finding, writes the ones that pass, and reports the rest.
+- **In the Pi extension (harness-specific):** the trigger wiring is **built**. The tool hooks
+  capture resolvable file evidence deterministically (the CAPTURE step); `session_before_compact`
+  builds the record and pipes it to `hive flush` (record → verify → write) before returning the
+  compaction summary. The extension type-checks against the real Pi types.
+- **The floor, not the ceiling:** the capture records the files touched, with resolvable evidence,
+  so `verify` passes them. The INTERPRET step — the model stating the exact value and the claim,
+  not just the file — is the refinement on top, and is not yet wired. The deterministic capture is
+  the part that cannot be skipped.
+
+That split is by design — the protocol (records, schema, `verify`, `flush`) is portable; the
+triggers (which hooks fire them) are per-harness.

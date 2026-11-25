@@ -15,10 +15,11 @@
  * provider. That is the 1-day spike (see README): confirm the prefix stays
  * byte-stable and the provider's cache actually hits.
  */
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ContextEventResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // ── configuration ────────────────────────────────────────────────────────────
 const HIVE = process.env.HIVE_PATH ?? ".";        // the hive this agent reads/writes
+const HIVE_CWD = process.env.HIVE_CWD ?? ".";     // the codebase root, for file evidence
 const BUDGET = 16_384;                             // the window, in tokens (illustrative)
 const HIGH = Math.round(BUDGET * 0.75);            // evict when the paged part crosses this
 const LOW = Math.round(BUDGET * 0.5);              // evict down to this
@@ -36,17 +37,33 @@ const state = {
   log: [] as [number, "load" | "evict", string][],
   step: 0,
   lastEmitted: "",        // for the stability assertion below
+  // the forced-record captures (docs/RECORD-PROTOCOL.md): evidence that is resolvable,
+  // so `verify` can check it. Populated deterministically by the tool hooks.
+  captures: [] as { claim: string; evidence: string[]; values: { key: string; value: string; source: string }[] }[],
+  argMap: new Map<string, Record<string, unknown>>(),  // toolCallId -> args (from start, used at end)
 };
 
 // Call the hive (CLI). The stable surface is hive.api (docs/CONTEXT-MANAGER.md).
+// HIVE_HOME is pinned so the hive is found regardless of the working directory.
+const HIVE_ENV = { ...process.env, HIVE_HOME: HIVE };
+
 async function hive(args: string[]): Promise<string> {
-  const { stdout } = await import("node:child_process").then(({ execFile }) =>
-    new Promise<{ stdout: string }>((res, rej) =>
-      execFile("hive", args, { cwd: HIVE, maxBuffer: 1 << 24 }, (e, stdout) =>
-        e ? rej(e) : res({ stdout }))),
-    ),
+  const { execFile } = await import("node:child_process");
+  return new Promise<string>((res, rej) =>
+    execFile("hive", args, { cwd: HIVE, env: HIVE_ENV, maxBuffer: 1 << 24 }, (e, stdout) =>
+      e ? rej(e) : res(stdout)),
   );
-  return stdout;
+}
+
+// The compaction-flush write path (docs/RECORD-PROTOCOL.md): pipe a record to
+// `hive flush`, which verifies it and writes what passes, returning a JSON report.
+async function hiveFlush(record: unknown): Promise<string> {
+  const { execFile } = await import("node:child_process");
+  const json = JSON.stringify(record);
+  return new Promise<string>((res, rej) =>
+    execFile("hive", ["flush", "--cwd", HIVE_CWD], { cwd: HIVE, env: HIVE_ENV, maxBuffer: 1 << 24, input: json }, (e, stdout) =>
+      e ? rej(e) : res(stdout)),
+  );
 }
 
 function emit(): string {
@@ -76,7 +93,16 @@ export default function contextManager(pi: ExtensionAPI) {
     state.lastEmitted = text;
     // Inject the manager's context as a leading system message; leave the
     // conversation (assistant/tool/user) untouched so Pi keeps its cached prefix.
-    return { messages: [{ role: "system", content: text }, ...event.messages] };
+    const messages: NonNullable<ContextEventResult["messages"]> = [
+      { role: "system", content: text, timestamp: Date.now() },
+      ...event.messages,
+    ];
+    return { messages };
+  });
+
+  pi.on("tool_execution_start", async (event) => {
+    // Keep the args so tool_execution_end can turn them into resolvable evidence.
+    if (event.args) state.argMap.set(event.toolCallId, event.args as Record<string, unknown>);
   });
 
   pi.on("tool_execution_end", async (event) => {
@@ -84,6 +110,16 @@ export default function contextManager(pi: ExtensionAPI) {
     const handle = `call:${event.toolName}:${event.toolCallId}`;
     state.touches.push(handle);
     state.log.push([++state.step, "load", handle]);
+    // CAPTURE (deterministic, docs/RECORD-PROTOCOL.md): a read/write/edit names a file,
+    // and that file is resolvable evidence for a finding, so it passes `verify`. The
+    // INTERPRET step (the exact value, the claim) is the model's job — a refinement. The
+    // capture here is the part that cannot be skipped.
+    const args = state.argMap.get(event.toolCallId);
+    state.argMap.delete(event.toolCallId);
+    const path = args && typeof args.path === "string" ? args.path : undefined;
+    if (path) {
+      state.captures.push({ claim: `${event.toolName} ${path}`, evidence: [path], values: [] });
+    }
     // Batch-archive the raw result to the hive so it is addressable, not just summarized away.
     if (!event.isError) {
       void hive(["note", `tool ${event.toolName}`, String(event.result).slice(0, 4000), "--under", handle]);
@@ -106,6 +142,32 @@ export default function contextManager(pi: ExtensionAPI) {
         state.log.push([++state.step, "evict", entry.handle]);
       }
     }
+    // FLUSH (docs/RECORD-PROTOCOL.md): capture → record → verify → write, exactly when
+    // detail would be lost. The checkpoint is the active plane; the captures are findings
+    // with resolvable evidence, so `verify` checks them before anything is written.
+    const workingSet = working.filter((e) => !e.text.startsWith("[")).map((e) => e.handle);
+    const record = {
+      project: process.env.HIVE_PROJECT ?? "default",
+      checkpoint: {
+        objective: state.objective,
+        current_state: `working set: ${workingSet.join(", ") || "(empty)"}`,
+        next_action: state.activity.slice(-1)[0] ?? "",
+        tried: [],
+        open_questions: [],
+        working_set: workingSet,
+      },
+      findings: state.captures,
+    };
+    try {
+      const report = (JSON.parse(await hiveFlush(record)) as {
+        verified: number; failed: number; checkpoint: string | null;
+      });
+      console.error(
+        `[hive-cm] flush: ${report.verified} verified, ${report.failed} failed, checkpoint ${report.checkpoint ?? "(none)"}`,
+      );
+    } catch (e) {
+      console.error(`[hive-cm] flush failed (the compaction still proceeds): ${e}`);
+    }
     // A custom summary so compaction keeps the checkpoint, not a lossy transcript.
     return {
       compaction: {
@@ -116,19 +178,22 @@ export default function contextManager(pi: ExtensionAPI) {
     };
   });
 
-  // The two metrics, on demand (a `hive cm stats` command would call this).
-  pi.registerCommand("cm-stats", async () => {
-    const faults = state.log.filter(([, k]) => k === "load");
-    const evicted = new Set(state.log.filter(([, k]) => k === "evict").map(([, , h]) => h));
-    const reloads = faults.filter(([, , h]) => evicted.has(h)).length;
-    const forgetting = faults.length ? reloads / faults.length : 0;
-    let churn = 0;
-    const at = new Map<string, number>();
-    for (const [step, kind, h] of state.log) {
-      if (kind === "evict") at.set(h, step);
-      else if (kind === "load" && at.has(h) && step - (at.get(h) as number) <= THRASH_WINDOW) churn++;
-    }
-    const thrash = faults.length ? churn / faults.length : 0;
-    return `forgetting ${forgetting.toFixed(2)} · thrash ${thrash.toFixed(2)} · ${state.log.length} events`;
+  // The two metrics, on demand (`/cm-stats`).
+  pi.registerCommand("cm-stats", {
+    description: "Show the context manager's paging log and forget/thrash metrics",
+    handler: async (_args, ctx) => {
+      const faults = state.log.filter(([, k]) => k === "load");
+      const evicted = new Set(state.log.filter(([, k]) => k === "evict").map(([, , h]) => h));
+      const reloads = faults.filter(([, , h]) => evicted.has(h)).length;
+      const forgetting = faults.length ? reloads / faults.length : 0;
+      let churn = 0;
+      const at = new Map<string, number>();
+      for (const [step, kind, h] of state.log) {
+        if (kind === "evict") at.set(h, step);
+        else if (kind === "load" && at.has(h) && step - (at.get(h) as number) <= THRASH_WINDOW) churn++;
+      }
+      const thrash = faults.length ? churn / faults.length : 0;
+      ctx.ui.notify(`forgetting ${forgetting.toFixed(2)} · thrash ${thrash.toFixed(2)} · ${state.log.length} events`);
+    },
   });
 }

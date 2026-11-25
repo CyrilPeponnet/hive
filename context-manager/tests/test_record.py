@@ -4,14 +4,13 @@ Honest scope: `verify` catches the *mechanical* failures — a missing slot, dan
 evidence, a value that doesn't match its source. It does NOT catch a
 confidently-wrong claim with valid evidence (the semantic limit, noted in
 docs/RECORD-PROTOCOL.md). These tests pin the mechanical contract.
+
+`verify` lives in hive (it validates *hive* records); the context manager consumes it.
 """
 import os
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from record import verify  # noqa: E402
+from hive.record import verify
 
 VALUE = "cache-02.payments.internal:6381"
 

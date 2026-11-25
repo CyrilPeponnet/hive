@@ -184,6 +184,63 @@ def test_a_second_agent_resumes_from_the_firsts_checkpoint(root: Path) -> None:
     assert "100k items" in api.read_text(root, "perf/fts-speed")
 
 
+def _record(tmp_path: Path) -> Path:
+    import json
+
+    (tmp_path / "config.yaml").write_text("CACHE_HOST: cache-02.payments.internal:6381\n")
+    record = {
+        "project": "payments",
+        "checkpoint": {"objective": "fix the cache", "current_state": "found the host",
+                       "next_action": "repoint CACHE_HOST"},
+        "findings": [
+            {"claim": "cache host is cache-02", "description": "the live cache endpoint",
+             "evidence": ["config.yaml"],
+             "values": [{"key": "CACHE_HOST", "value": "cache-02.payments.internal:6381",
+                         "source": "config.yaml"}]},
+            {"claim": "cache host is WRONG", "description": "bad", "evidence": ["config.yaml"],
+             "values": [{"key": "CACHE_HOST", "value": "cache-99.wrong", "source": "config.yaml"}]},
+        ],
+    }
+    p = tmp_path / "record.json"
+    p.write_text(json.dumps(record))
+    return p
+
+
+def test_flush_verifies_writes_and_reports(root: Path, tmp_path: Path,
+                                            monkeypatch: pytest.MonkeyPatch,
+                                            capsys: pytest.CaptureFixture) -> None:
+    import json
+
+    from hive import api
+
+    record = _record(tmp_path)
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    assert main(["flush", "--json", str(record), "--cwd", str(tmp_path)]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["verified"] == 1 and report["failed"] == 1
+    assert report["written"] == ["captures/payments/0"]
+    assert any("value not in source" in e for e in report["failures"][0]["errors"])
+    assert report["checkpoint"] == "_checkpoints/payments"
+    # the verified finding is in the hive; the failed one is not
+    assert "cache-02.payments.internal:6381" in api.read_text(root, "captures/payments/0")
+    assert api.checkpoint(root, "payments").next_action == "repoint CACHE_HOST"
+
+
+def test_flush_dry_run_verifies_without_writing(root: Path, tmp_path: Path,
+                                                 monkeypatch: pytest.MonkeyPatch,
+                                                 capsys: pytest.CaptureFixture) -> None:
+    import json
+
+    from hive import api
+
+    record = _record(tmp_path)
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    assert main(["flush", "--json", str(record), "--cwd", str(tmp_path), "--dry-run"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["verified"] == 1 and report["written"] == [] and report["checkpoint"] is None
+    assert api.checkpoint(root, "payments") is None  # nothing was written
+
+
 def test_dependency_goes_stale_when_target_body_changes(root: Path) -> None:
     _add(root, "patterns/retry", "Retry 3 times.")
     _add(root, "entities/client", depends_on=["patterns/retry"])

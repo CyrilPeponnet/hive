@@ -136,6 +136,7 @@ EVERYDAY = {"note", "todo", "save", "done", "about", "read", "search", "graph", 
 HIDDEN = {
     "changes": "what changed since a date, a span or an item: now `hive about --since`",
     "impact": "everything that relies on an item, directly or not: now part of `hive read`",
+    "flush": "verify and write a record (checkpoint + findings) from JSON: the compaction-flush path",
 }
 HELP = {name: text for _, commands in GROUPS for name, text in commands} | HIDDEN
 
@@ -374,6 +375,11 @@ def build_parser() -> argparse.ArgumentParser:
     as_json(p)
 
     p = command("reindex")
+
+    p = command("flush")
+    p.add_argument("--json", metavar="FILE", help="read the record from a file (default: stdin)")
+    p.add_argument("--cwd", metavar="PATH", help="codebase root for file evidence (default: the working directory)")
+    p.add_argument("--dry-run", action="store_true", help="verify the record without writing it")
 
     p = command("graph")
     p.add_argument("--about", "--tag", dest="about", default="", metavar="SUBJECT", help="open on this subject").completer = _complete_tag  # type: ignore[attr-defined]
@@ -1025,6 +1031,101 @@ def cmd_reindex(args: argparse.Namespace, root: Path) -> int:
 
     count = index.rebuild(root)
     ok(f"index rebuilt: {count} item{'s' if count != 1 else ''} in {index.path(root)}")
+    return 0
+
+
+def cmd_flush(args: argparse.Namespace, root: Path) -> int:
+    """Verify and write a record (checkpoint + findings) from JSON.
+
+    The compaction-flush write path (docs/RECORD-PROTOCOL.md): the harness captures the
+    working set, the model shapes it into a record, `verify` checks it, and what passes is
+    written. Findings that fail verification are reported, not written. The checkpoint is
+    replaced in place (one per project), so a re-flush never bloats.
+    """
+    import json
+    import re
+
+    from hive import actions
+    from hive import checkpoint as cp
+    from hive import project as proj
+    from hive import record as rec
+
+    raw = Path(args.json).read_text() if args.json else sys.stdin.read()
+    if not raw.strip():
+        raise HiveError("no record: pipe JSON on stdin or give --json <file>")
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise HiveError(f"the record is not valid JSON: {e}") from None
+
+    project = doc.get("project") or proj.current_node() or "default"
+    cwd = Path(args.cwd) if args.cwd else Path.cwd()
+    cpdoc = doc.get("checkpoint", {}) or {}
+    findings = doc.get("findings", []) or []
+
+    def slug(name: str) -> str:
+        return re.sub(r"[^a-z0-9._-]+", "-", str(name).lower()).strip("-") or "project"
+
+    report: dict = {
+        "project": project,
+        "dry_run": bool(args.dry_run),
+        "verified": 0,
+        "failed": 0,
+        "failures": [],
+        "written": [],
+        "checkpoint": None,
+    }
+
+    for i, f in enumerate(findings):
+        address = f.get("address") or f"captures/{slug(project)}/{i}"
+        failures = rec.verify(f, cwd, hive=root)
+        if failures:
+            report["failed"] += 1
+            report["failures"].append({"address": address, "errors": failures})
+            continue
+        report["verified"] += 1
+        if args.dry_run:
+            continue
+        values_txt = "\n".join(
+            f"- {v.get('key')}: {v.get('value')} (from {v.get('source')})" for v in f.get("values", [])
+        )
+        claim = (f.get("claim") or "").strip()
+        content = claim + (("\n\nvalues:\n" + values_txt) if values_txt else "")
+        title = claim[:60] or address.rsplit("/", 1)[-1]
+        try:
+            actions.add(
+                root,
+                address,
+                title,
+                f.get("description") or title,
+                content,
+                tags=[project],
+                trigger="flush",
+                evidence="; ".join(f.get("evidence", [])),
+            )
+            report["written"].append(address)
+        except HiveError as e:
+            if "already exists" in str(e):
+                report["written"].append(address)  # idempotent: a re-flush
+            else:
+                report["verified"] -= 1
+                report["failed"] += 1
+                report["failures"].append({"address": address, "errors": [str(e)]})
+
+    if not args.dry_run and (cpdoc.get("objective") or cpdoc.get("current_state") or cpdoc.get("next_action")):
+        report["checkpoint"] = cp.write(
+            root,
+            project,
+            objective=cpdoc.get("objective", ""),
+            current_state=cpdoc.get("current_state", ""),
+            next_action=cpdoc.get("next_action", ""),
+            tried=cpdoc.get("tried", []),
+            open_questions=cpdoc.get("open_questions", []),
+            working_set=cpdoc.get("working_set", []),
+            who="flush",
+        )
+
+    raw_out(json.dumps(report, indent=2))
     return 0
 
 
@@ -1851,6 +1952,7 @@ HANDLERS = {
     "changes": cmd_changes,
     "usage": cmd_usage,
     "reindex": cmd_reindex,
+    "flush": cmd_flush,
     "batch": cmd_batch,
 }
 

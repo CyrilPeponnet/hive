@@ -175,8 +175,10 @@ current graph plus the last checkpoint, within a token budget.
 - **What forces a record?** A small model will not spontaneously decide a finding is worth keeping.
   Answered structurally in [RECORD-PROTOCOL.md](RECORD-PROTOCOL.md): recording becomes a step, not a
   choice — event triggers (harness-driven, the compaction flush as the anchor), a rigid schema, and
-  `verify` as the quality bar. The open part is the per-harness **trigger wiring** and the semantic
-  limit `verify` can't reach (a confidently-wrong claim with valid evidence).
+  `verify` as the quality bar. The Pi trigger wiring is now **built** (the compaction hook captures
+  resolvable evidence and pipes it to `hive flush` → verify → write); what's left is the INTERPRET
+  refinement (the model stating the value, not just the file) and the semantic limit `verify` can't
+  reach (a confidently-wrong claim with valid evidence).
 - **What is the quality bar?** How do we decide a note is worth consolidating into a `summary` or
   `replaces`-ing, versus dropping? Likely a periodic review pass, not a per-write judgement.
 - **How small a model can run the loop?** The checkpoint schema is the limit: it has to be rigid

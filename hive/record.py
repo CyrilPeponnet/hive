@@ -12,6 +12,10 @@ evidence, value that doesn't match its source). It does NOT catch a
 confidently-wrong claim that happens to have valid evidence — that is the semantic
 limit noted in the doc, and it is why record quality is a measured rate, not a
 guarantee.
+
+It lives in hive (not the context manager) because it validates *hive* records, so
+the `hive flush` command (the compaction-flush write path) can call it. The context
+manager is a consumer, not the owner.
 """
 from __future__ import annotations
 
