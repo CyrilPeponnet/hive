@@ -86,7 +86,10 @@ thing, or to *recall before starting*. Every shared-memory system dies here. Wor
 quality bar the hive fills with low-value notes and retrieval precision **collapses** — which is
 worse than no memory, because the agent now filters noise. Hive already has the anti-entropy tools
 (`replaces` to consolidate, `summary` to make one item stand for many); they only work if
-something *invokes* them.
+something *invokes* them. **This is now designed, not just named: [RECORD-PROTOCOL.md](RECORD-PROTOCOL.md).**
+The crux is solved by splitting recording into a deterministic **capture** (the harness), a
+constrained **interpretation** (the model, in a rigid schema), and a checkable **verification**
+(`record.py:verify`, implemented and tested); the **compaction flush** is the anchor trigger.
 
 ## The checkpoint is the cross-agent API
 
@@ -170,8 +173,10 @@ current graph plus the last checkpoint, within a token budget.
 ## Open questions
 
 - **What forces a record?** A small model will not spontaneously decide a finding is worth keeping.
-  The answer is probably structural (the protocol makes recording a step, not a choice) — the
-  experiment exists to find out.
+  Answered structurally in [RECORD-PROTOCOL.md](RECORD-PROTOCOL.md): recording becomes a step, not a
+  choice — event triggers (harness-driven, the compaction flush as the anchor), a rigid schema, and
+  `verify` as the quality bar. The open part is the per-harness **trigger wiring** and the semantic
+  limit `verify` can't reach (a confidently-wrong claim with valid evidence).
 - **What is the quality bar?** How do we decide a note is worth consolidating into a `summary` or
   `replaces`-ing, versus dropping? Likely a periodic review pass, not a per-write judgement.
 - **How small a model can run the loop?** The checkpoint schema is the limit: it has to be rigid
