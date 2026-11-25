@@ -114,6 +114,12 @@ try {
   check("returns a compaction summary", comp && comp.compaction && comp.compaction.firstKeptEntryId === "entry-1");
   check("safety net flushed the remaining tail capture", await until(() => existsSync(capFile("tail.py"))));
   check("wrote the checkpoint", existsSync(join(HIVE, "_checkpoints", "payments.md")));
+
+  console.log("(g) timer backstop (setInterval) flushes a lone capture (separate process, short interval)");
+  const probe = await new Promise((res) =>
+    execFile("node", [join(here, "timer-probe.mjs"), join(out, "context-manager.js"), HIVE_BIN], { cwd: here, env: { ...process.env } },
+      (e, so) => { process.stdout.write(so); res(e ? (e.code ?? 1) : 0); }));
+  check("timer backstop flushed the lone capture", probe === 0);
 } finally {
   // best-effort: a `hive` child may still be writing to the temp dir
   try { rmSync(base, { recursive: true, force: true }); } catch { /* leave it in $TMPDIR */ }

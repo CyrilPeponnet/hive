@@ -29,6 +29,7 @@ const WORKING_SET = 12;                            // distinct recent loads the 
 const THRASH_WINDOW = 8;                           // steps, for the thrash metric
 const CAPTURE_BATCH = 8;                           // consolidate after this many captures
 const FILL_PERCENT = 70;                           // ...or when context usage crosses this %
+const CONSOLIDATE_INTERVAL_MS = Number(process.env.HIVE_CM_INTERVAL_MS) || 60_000; // timer backstop (env-overridable for tests)
 
 // ── the per-agent state (RAM: ephemeral, never committed to the hive) ────────
 const state = {
@@ -47,6 +48,7 @@ const state = {
   argMap: new Map<string, Record<string, unknown>>(),  // toolCallId -> args (from start, used at end)
   consolidating: false,   // guard: one consolidation pass at a time
   consolidateAgain: false, // a trigger arrived mid-pass; run a follow-up so no batch is dropped
+  timer: null as ReturnType<typeof setInterval> | null, // the timer backstop handle
 };
 
 // Call the hive (CLI). The stable surface is hive.api (docs/CONTEXT-MANAGER.md).
@@ -116,10 +118,24 @@ function emit(): string {
 
 export default function contextManager(pi: ExtensionAPI) {
   pi.on("session_start", async () => {
-    // Warm the index out of band so the first hot-path read is fast.
-    await hive(["index", "sync"]);
-    state.objective = await hive(["checkpoint", "text", process.env.HIVE_PROJECT ?? ""]);
-    state.index = await hive(["about"]); // the resident page table: subjects + counts
+    // Warm the resident state out of band so the first `context` is fast. Every step is
+    // best-effort: a warm failure must never break a session start (the data is
+    // re-fetched on demand).
+    try { await hive(["reindex"]); } catch { /* the cache rebuilds on its own when stale */ }
+    const project = process.env.HIVE_PROJECT ?? "";
+    state.objective = project
+      ? await hive(["read", `_checkpoints/${project}`]).catch(() => "")
+      : "";
+    state.index = await hive(["about"]).catch(() => ""); // the resident page table
+    // Timer backstop (docs/RECORD-PROTOCOL.md): sweep captures that never hit the
+    // capture-count or size-signal trigger (slow sessions). `consolidate()` is a no-op
+    // when idle, so this is cheap. `unref()` keeps it from holding the process open.
+    state.timer = setInterval(() => { void consolidate(); }, CONSOLIDATE_INTERVAL_MS);
+    state.timer.unref?.();
+  });
+
+  pi.on("session_shutdown", () => {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
   });
 
   pi.on("context", async (event) => {

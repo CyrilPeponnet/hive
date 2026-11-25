@@ -193,9 +193,11 @@ Pi has **no timer hook**, so "periodic" is one of:
   proactive "ahead of the compaction" trigger — Pi's compaction itself fires at `window − reserveTokens`
   (default 16384), so consolidating at ~70% runs ahead of it. `getContextUsage()` returns
   `{ tokens, contextWindow, percent }`; `tokens` is `null` briefly right after a compaction.
-- **Timer (backstop, not built):** a `setInterval` in the extension (it is Node) would sweep captures
-  older than T, catching slow sessions that never hit N. Deferred — the two built triggers cover the
-  common case.
+- **Timer (backstop, built):** a `setInterval` in the extension (it is Node) fires `consolidate()`
+  every `CONSOLIDATE_INTERVAL_MS` (default 60s, env-overridable via `HIVE_CM_INTERVAL_MS`), started
+  at `session_start` and cleared at `session_shutdown`. `consolidate()` is a no-op when idle, so it
+  is cheap; it catches slow sessions that never hit the capture-count or size-signal trigger.
+  `unref()` keeps it from holding the process open.
 - **Boundary (safety net, built):** `session_before_compact` flushes the *remaining* tail + the
   checkpoint so nothing is lost to compaction. In the common case (Tier 1 kept up) it is a no-op.
   Bonus: `event.preparation.messagesToSummarize` is exactly the content about to be discarded, so the
@@ -218,7 +220,8 @@ Pi has **no timer hook**, so "periodic" is one of:
    compaction summary **(built; now a smaller job)**.
 6. *(Tier 2, optional)* `pi.registerTool("hive_extract", …)` — the main agent records a finding as
    it works; the tool runs `hive flush` for that one finding.
-7. *(optional, not built)* `setInterval` — the timer backstop.
+7. **`setInterval` (started at `session_start`, cleared at `session_shutdown`)** — the timer
+   backstop, every `CONSOLIDATE_INTERVAL_MS` **(built)**.
 
 ### Supersession (the one real hive-side change)
 
