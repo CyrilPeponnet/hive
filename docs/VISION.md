@@ -130,9 +130,13 @@ recorded note is reliable (root cause 10/10), and a cold agent resumes from it; 
 brought **no correctness gain** and the "small model on a note matches a 27B on the source" line was
 an over-claim. The **real, measured payoff is economic**: the note cuts context ~70%/query, hive is
 *net-negative for a single query* (you pay to make the record), and it breaks even at ~2–3 queries
-and saves 20–34% of tokens by ten. The open Phase-0 questions sharpen accordingly: find a task where
-the small model *fails* on the source but *succeeds* on the note (that is where compression's
-correctness value would show), and build the forced-record protocol.
+and saves 20–34% of tokens by ten. I then tried to find compression's *correctness* value — a task
+where the small model fails on the source but succeeds on the note (a binding discount cap). It
+didn't discriminate: the small int4 model derived the cap interaction 10/10 from the raw rules. So
+**compression's value is economic and durability (surviving compaction), not capability-enabling** —
+the small model is more competent than the narrative assumed. The open Phase-0 work is the
+forced-record protocol (what makes agents record the right things), which every one of these tests
+still assumes away.
 
 **Phase 1 — the active plane + `checkpoint`.** The smallest piece that unblocks the rest: a
 `type: checkpoint` item under a reserved subject (`_checkpoints/<project>`), one active checkpoint
