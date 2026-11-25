@@ -115,7 +115,8 @@ try {
   check("safety net flushed the remaining tail capture", await until(() => existsSync(capFile("tail.py"))));
   check("wrote the checkpoint", existsSync(join(HIVE, "_checkpoints", "payments.md")));
 } finally {
-  rmSync(base, { recursive: true, force: true });
+  // best-effort: a `hive` child may still be writing to the temp dir
+  try { rmSync(base, { recursive: true, force: true }); } catch { /* leave it in $TMPDIR */ }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

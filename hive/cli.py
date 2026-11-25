@@ -22,6 +22,7 @@ from hive import (
     deps,
     editor,
     files,
+    interpret,
     notebook,
     okf,
     project,
@@ -137,6 +138,7 @@ HIDDEN = {
     "changes": "what changed since a date, a span or an item: now `hive about --since`",
     "impact": "everything that relies on an item, directly or not: now part of `hive read`",
     "flush": "verify and write a record (checkpoint + findings) from JSON: the compaction-flush path",
+    "interpret": "Tier 2b: the model refines captures into findings, then writes what verifies",
 }
 HELP = {name: text for _, commands in GROUPS for name, text in commands} | HIDDEN
 
@@ -380,6 +382,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", metavar="FILE", help="read the record from a file (default: stdin)")
     p.add_argument("--cwd", metavar="PATH", help="codebase root for file evidence (default: the working directory)")
     p.add_argument("--dry-run", action="store_true", help="verify the record without writing it")
+
+    p = command("interpret")
+    p.add_argument("--json", metavar="FILE", help="read the captures from a file (default: stdin)")
+    p.add_argument("--cwd", metavar="PATH", help="codebase root for file evidence (default: the working directory)")
+    p.add_argument("--model-url", default=interpret.DEFAULT_URL, metavar="URL", help=f"OpenAI-compatible base URL (default {interpret.DEFAULT_URL})")
+    p.add_argument("--model", default=interpret.DEFAULT_MODEL, metavar="NAME", help=f"model name (default {interpret.DEFAULT_MODEL})")
+    p.add_argument("--max-bytes", type=int, default=8000, metavar="N", help="cap each evidence file at this many chars (default 8000)")
+    p.add_argument("--dry-run", action="store_true", help="verify the findings without writing them")
 
     p = command("graph")
     p.add_argument("--about", "--tag", dest="about", default="", metavar="SUBJECT", help="open on this subject").completer = _complete_tag  # type: ignore[attr-defined]
@@ -1034,52 +1044,32 @@ def cmd_reindex(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def cmd_flush(args: argparse.Namespace, root: Path) -> int:
-    """Verify and write a record (checkpoint + findings) from JSON.
+def _write_record(doc: dict, root: Path, cwd: Path, *, dry_run: bool = False) -> dict:
+    """Verify and write a record (checkpoint + findings) — the shared write path.
 
-    The compaction-flush write path (docs/RECORD-PROTOCOL.md): the harness captures the
-    working set, the model shapes it into a record, `verify` checks it, and what passes is
-    written. Findings that fail verification are reported, not written. The checkpoint is
-    replaced in place (one per project), so a re-flush never bloats.
+    Used by both `flush` (harness-shaped records) and `interpret` (model-refined
+    findings). Findings that fail `verify` are reported, not written. Findings carry a
+    stable `key`/`address`, so a re-write supersedes in place. The checkpoint is
+    replaced in place (one per project), so a re-write never bloats.
     """
-    import json
     import re
 
     from hive import actions
     from hive import checkpoint as cp
-    from hive import project as proj
     from hive import record as rec
 
-    raw = Path(args.json).read_text() if args.json else sys.stdin.read()
-    if not raw.strip():
-        raise HiveError("no record: pipe JSON on stdin or give --json <file>")
-    try:
-        doc = json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise HiveError(f"the record is not valid JSON: {e}") from None
-
-    project = doc.get("project") or proj.current_node() or "default"
-    cwd = Path(args.cwd) if args.cwd else Path.cwd()
-    cpdoc = doc.get("checkpoint", {}) or {}
-    findings = doc.get("findings", []) or []
+    project = doc.get("project") or "default"
 
     def slug(name: str) -> str:
         return re.sub(r"[^a-z0-9._-]+", "-", str(name).lower()).strip("-") or "project"
 
     report: dict = {
-        "project": project,
-        "dry_run": bool(args.dry_run),
-        "verified": 0,
-        "failed": 0,
-        "failures": [],
-        "written": [],
-        "updated": [],
-        "checkpoint": None,
+        "project": project, "dry_run": bool(dry_run), "verified": 0, "failed": 0,
+        "failures": [], "written": [], "updated": [], "checkpoint": None,
     }
-
-    for i, f in enumerate(findings):
+    for i, f in enumerate(doc.get("findings", []) or []):
         # Stable identity: an explicit `key` (or `address`) is the finding's id across
-        # flushes, so a re-flush supersedes in place instead of duplicating.
+        # writes, so a re-write supersedes in place instead of duplicating.
         address = f.get("key") or f.get("address") or f"captures/{slug(project)}/{i}"
         failures = rec.verify(f, cwd, hive=root)
         if failures:
@@ -1087,7 +1077,7 @@ def cmd_flush(args: argparse.Namespace, root: Path) -> int:
             report["failures"].append({"address": address, "errors": failures})
             continue
         report["verified"] += 1
-        if args.dry_run:
+        if dry_run:
             continue
         values_txt = "\n".join(
             f"- {v.get('key')}: {v.get('value')} (from {v.get('source')})" for v in f.get("values", [])
@@ -1097,14 +1087,8 @@ def cmd_flush(args: argparse.Namespace, root: Path) -> int:
         title = claim[:60] or address.rsplit("/", 1)[-1]
         try:
             _, created = actions.upsert(
-                root,
-                address,
-                title,
-                f.get("description") or title,
-                content,
-                tags=[project],
-                trigger="flush",
-                evidence="; ".join(f.get("evidence", [])),
+                root, address, title, f.get("description") or title, content,
+                tags=[project], trigger="flush", evidence="; ".join(f.get("evidence", [])),
             )
             report["written"].append(address)
             if not created:
@@ -1114,20 +1098,74 @@ def cmd_flush(args: argparse.Namespace, root: Path) -> int:
             report["failed"] += 1
             report["failures"].append({"address": address, "errors": [str(e)]})
 
-    if not args.dry_run and (cpdoc.get("objective") or cpdoc.get("current_state") or cpdoc.get("next_action")):
+    cpdoc = doc.get("checkpoint", {}) or {}
+    if not dry_run and (cpdoc.get("objective") or cpdoc.get("current_state") or cpdoc.get("next_action")):
         report["checkpoint"] = cp.write(
-            root,
-            project,
-            objective=cpdoc.get("objective", ""),
-            current_state=cpdoc.get("current_state", ""),
-            next_action=cpdoc.get("next_action", ""),
-            tried=cpdoc.get("tried", []),
-            open_questions=cpdoc.get("open_questions", []),
-            working_set=cpdoc.get("working_set", []),
+            root, project,
+            objective=cpdoc.get("objective", ""), current_state=cpdoc.get("current_state", ""),
+            next_action=cpdoc.get("next_action", ""), tried=cpdoc.get("tried", []),
+            open_questions=cpdoc.get("open_questions", []), working_set=cpdoc.get("working_set", []),
             who="flush",
         )
+    return report
 
-    raw_out(json.dumps(report, indent=2))
+
+def cmd_flush(args: argparse.Namespace, root: Path) -> int:
+    """Verify and write a record (checkpoint + findings) from JSON.
+
+    The compaction-flush write path (docs/RECORD-PROTOCOL.md): the harness captures the
+    working set, the model shapes it into a record, `verify` checks it, and what passes is
+    written. Findings that fail verification are reported, not written.
+    """
+    import json
+
+    from hive import project as proj
+
+    raw = Path(args.json).read_text() if args.json else sys.stdin.read()
+    if not raw.strip():
+        raise HiveError("no record: pipe JSON on stdin or give --json <file>")
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise HiveError(f"the record is not valid JSON: {e}") from None
+
+    doc.setdefault("project", proj.current_node() or "default")
+    cwd = Path(args.cwd).resolve() if args.cwd else Path.cwd()
+    raw_out(json.dumps(_write_record(doc, root, cwd, dry_run=bool(args.dry_run)), indent=2))
+    return 0
+
+
+def cmd_interpret(args: argparse.Namespace, root: Path) -> int:
+    """Tier 2b INTERPRET (docs/RECORD-PROTOCOL.md): the model refines captures into
+    checkable findings, then the same verify + write path stores what passes.
+
+    Reads a record of deterministic captures (the ones the harness flushes) on stdin or
+    via --json, reads their evidence files (bounded), asks a small model to state the
+    exact values + claims, and writes the findings that `verify` accepts. Harness-
+    independent: a plain `hive interpret`, the model via an OpenAI-compatible endpoint
+    (defaults to the local llama-swap `flint`).
+    """
+    import json
+
+    from hive import interpret
+    from hive import project as proj
+
+    raw = Path(args.json).read_text() if args.json else sys.stdin.read()
+    if not raw.strip():
+        raise HiveError("no captures: pipe JSON on stdin or give --json <file>")
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise HiveError(f"the record is not valid JSON: {e}") from None
+
+    doc.setdefault("project", proj.current_node() or "default")
+    cwd = Path(args.cwd).resolve() if args.cwd else Path.cwd()
+    call = interpret.openai_call_model(args.model_url, args.model)
+    findings = interpret.interpret(
+        doc.get("findings", []) or [], cwd, call_model=call, max_bytes=args.max_bytes
+    )
+    doc["findings"] = findings
+    raw_out(json.dumps(_write_record(doc, root, cwd, dry_run=bool(args.dry_run)), indent=2))
     return 0
 
 
@@ -1955,6 +1993,7 @@ HANDLERS = {
     "usage": cmd_usage,
     "reindex": cmd_reindex,
     "flush": cmd_flush,
+    "interpret": cmd_interpret,
     "batch": cmd_batch,
 }
 

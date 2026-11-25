@@ -61,15 +61,18 @@ async function hive(args: string[]): Promise<string> {
   );
 }
 
-// The compaction-flush write path (docs/RECORD-PROTOCOL.md): pipe a record to
-// `hive flush`, which verifies it and writes what passes, returning a JSON report.
-// Uses spawn + an explicit stdin write (execFile's `input` option is ignored, which
-// leaves the child's stdin open and makes `hive flush` block forever on EOF).
+// The record write path (docs/RECORD-PROTOCOL.md): pipe a record to hive, which
+// verifies it and writes what passes, returning a JSON report. Two backends take the
+// same record and report: `flush` (Tier 1, deterministic — the floor) and `interpret`
+// (Tier 2b, the model refines the captures first — the ceiling). `HIVE_CM_INTERPRET`
+// selects interpret. Uses spawn + an explicit stdin write (execFile's `input` option
+// is ignored, which leaves the child's stdin open and blocks `hive flush` on EOF).
 async function hiveFlush(record: unknown): Promise<string> {
   const { spawn } = await import("node:child_process");
   const json = JSON.stringify(record);
+  const cmd = process.env.HIVE_CM_INTERPRET ? "interpret" : "flush";
   return new Promise<string>((res, rej) => {
-    const child = spawn("hive", ["flush", "--cwd", HIVE_CWD], { cwd: HIVE, env: HIVE_ENV });
+    const child = spawn("hive", [cmd, "--cwd", HIVE_CWD], { cwd: HIVE, env: HIVE_ENV });
     let out = "", err = "";
     child.stdout.on("data", (d: Buffer) => { out += d; });
     child.stderr.on("data", (d: Buffer) => { err += d; });

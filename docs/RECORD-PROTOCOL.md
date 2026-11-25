@@ -140,9 +140,10 @@ eviction policy are the two knobs to tune per task.
   compaction summary. The extension type-checks against the real Pi types.
 - **The floor, not the ceiling:** the capture records the files touched, with resolvable evidence,
   so `verify` passes them. The INTERPRET step — the model stating the exact value and the claim,
-  not just the file — is the refinement on top, and is not yet wired. The deterministic capture is
-  the part that cannot be skipped. The plan to move the write from the boundary to a **background
-  consolidation** (two tiers, cadence, supersession, trust boundary) is in
+  not just the file — is the refinement on top, and is **built** as `hive interpret` (Tier 2b,
+  below). The deterministic capture is the part that cannot be skipped. The plan to move the write
+  from the boundary to a **background consolidation** (two tiers, cadence, supersession, trust
+  boundary) is in
   [Background consolidation](#background-consolidation-as-we-go-not-only-at-the-boundary) below.
 
 That split is by design — the protocol (records, schema, `verify`, `flush`) is portable; the
@@ -171,11 +172,12 @@ into two tiers.
 - **Tier 2 — INTERPRET (model; in-path or external).** Upgrading a capture from "file X touched"
   to "the value in X is Y, because Z" needs a model. Two honest options: **(a) as-we-go, in the
   main agent's path** — a registered `hive_extract` tool the agent calls right after learning a
-  fact (cheap, one finding, the model is already there); or **(b) Pi-external** — the extension
-  makes one bounded small-model call (as the `flint` experiments did): the harness gathers the
-  captures + source snippets, the model returns findings-JSON, `hive flush` verifies + writes.
-  Not Pi-native, but harness-independent in spirit, and the closest to "a prompt with tools,
-  called periodically."
+  fact (cheap, one finding, the model is already there) — *not built*; or **(b) Pi-external —
+  BUILT** as `hive interpret`: the harness gathers the captures + their capped source snippets,
+  a bounded small-model call (an OpenAI-compatible endpoint, default the local `flint`) returns
+  findings-JSON, and the *same* verify + upsert write path stores what passes. Harness-
+  independent: a plain `hive interpret`, not a Pi feature. The extension selects it with
+  `HIVE_CM_INTERPRET=1` (otherwise it stays on the deterministic `hive flush` floor).
 
 Tier 1 is the backbone; Tier 2 makes records *richer*, it is not a prerequisite for them to exist.
 
@@ -206,11 +208,12 @@ Pi has **no timer hook**, so "periodic" is one of:
    `state.captures`; **if `captures.length ≥ CAPTURE_BATCH`, fire `void consolidate()`** **(built)**.
 3. `agent_settled` — read `ctx.getContextUsage().percent`; **if ≥ FILL_PERCENT, `void consolidate()`**
    **(built)**.
-4. `consolidate()` — background, fire-and-forget, guarded by a `state.consolidating` flag so runs
-   don't overlap: **drain** `captures` (synchronously, so a concurrent compaction sees only the tail);
-   call **`hive flush`** (verify + write + **supersede in place**); log the report; on a hard failure,
-   put the captures back for the next pass. Never awaited in the agent's path; `hive flush` is a child
-   process, so it is non-blocking **(built)**. *(Tier 2: an optional interpret step before the flush.)*
+4. `consolidate()` — background, fire-and-forget, guarded by a `state.consolidating` flag (a trigger
+   mid-pass is coalesced into a follow-up, so no batch is dropped): **drain** `captures`
+   (synchronously, so a concurrent compaction sees only the tail); call **`hive flush`** (Tier 1) or
+   **`hive interpret`** (Tier 2b, when `HIVE_CM_INTERPRET=1`) — verify + write + **supersede in place**;
+   log the report; on a hard failure, put the captures back for the next pass. Never awaited in the
+   agent's path; the child process is non-blocking **(built)**.
 5. `session_before_compact` — flush the **remaining** tail + checkpoint (safety net), then return the
    compaction summary **(built; now a smaller job)**.
 6. *(Tier 2, optional)* `pi.registerTool("hive_extract", …)` — the main agent records a finding as
