@@ -46,6 +46,7 @@ const state = {
   captures: [] as { key: string; claim: string; evidence: string[]; values: { key: string; value: string; source: string }[] }[],
   argMap: new Map<string, Record<string, unknown>>(),  // toolCallId -> args (from start, used at end)
   consolidating: false,   // guard: one consolidation pass at a time
+  consolidateAgain: false, // a trigger arrived mid-pass; run a follow-up so no batch is dropped
 };
 
 // Call the hive (CLI). The stable surface is hive.api (docs/CONTEXT-MANAGER.md).
@@ -62,22 +63,32 @@ async function hive(args: string[]): Promise<string> {
 
 // The compaction-flush write path (docs/RECORD-PROTOCOL.md): pipe a record to
 // `hive flush`, which verifies it and writes what passes, returning a JSON report.
+// Uses spawn + an explicit stdin write (execFile's `input` option is ignored, which
+// leaves the child's stdin open and makes `hive flush` block forever on EOF).
 async function hiveFlush(record: unknown): Promise<string> {
-  const { execFile } = await import("node:child_process");
+  const { spawn } = await import("node:child_process");
   const json = JSON.stringify(record);
-  return new Promise<string>((res, rej) =>
-    execFile("hive", ["flush", "--cwd", HIVE_CWD], { cwd: HIVE, env: HIVE_ENV, maxBuffer: 1 << 24, input: json }, (e, stdout) =>
-      e ? rej(e) : res(stdout)),
-  );
+  return new Promise<string>((res, rej) => {
+    const child = spawn("hive", ["flush", "--cwd", HIVE_CWD], { cwd: HIVE, env: HIVE_ENV });
+    let out = "", err = "";
+    child.stdout.on("data", (d: Buffer) => { out += d; });
+    child.stderr.on("data", (d: Buffer) => { err += d; });
+    child.on("error", (e: Error) => rej(e));
+    child.on("close", (code) =>
+      code === 0 ? res(out) : rej(new Error(err || `hive flush exited ${code}`)));
+    child.stdin.write(json);
+    child.stdin.end();
+  });
 }
 
 // Tier 1 consolidation (docs/RECORD-PROTOCOL.md): drain the captures and verify +
 // write them via `hive flush`. Deterministic — no model (the model is Tier 2). Drains
 // synchronously so a concurrent compaction flush sees only the tail, not the batch.
 async function consolidate(): Promise<void> {
-  if (state.consolidating || state.captures.length === 0) return;
-  state.consolidating = true;
+  if (state.consolidating) { state.consolidateAgain = true; return; } // coalesce: a follow-up pass picks up what's new
   const findings = state.captures.splice(0, state.captures.length); // drain now
+  if (findings.length === 0) { state.consolidateAgain = false; return; }
+  state.consolidating = true;
   try {
     const report = (JSON.parse(await hiveFlush({ project: process.env.HIVE_PROJECT ?? "default", findings })) as {
       verified: number; failed: number; updated: string[];
@@ -88,6 +99,7 @@ async function consolidate(): Promise<void> {
     console.error(`[hive-cm] consolidate failed (captures kept): ${e}`);
   } finally {
     state.consolidating = false;
+    if (state.consolidateAgain) { state.consolidateAgain = false; void consolidate(); }
   }
 }
 
@@ -148,9 +160,13 @@ export default function contextManager(pi: ExtensionAPI) {
       state.captures.push({ key: path, claim: `${event.toolName} ${path}`, evidence: [path], values: [] });
       if (state.captures.length >= CAPTURE_BATCH) void consolidate(); // consolidate as-we-go
     }
-    // Batch-archive the raw result to the hive so it is addressable, not just summarized away.
+    // Archive the raw result to the hive so it is addressable, not just summarized
+    // away. Best-effort: a valid `--at` address (the `handle` is internal, not a hive
+    // address), and a failure is logged, not thrown — archiving must never break a turn.
     if (!event.isError) {
-      void hive(["note", `tool ${event.toolName}`, String(event.result).slice(0, 4000), "--under", handle]);
+      const addr = "notes/tool-" + String(event.toolCallId).toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+      void hive(["note", "--at", addr, "--trigger", "flush", `tool ${event.toolName}`, String(event.result).slice(0, 4000)])
+        .catch((e) => console.error(`[hive-cm] archive failed (non-fatal): ${e}`));
     }
   });
 
