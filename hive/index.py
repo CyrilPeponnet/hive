@@ -256,6 +256,33 @@ def fts_addresses(root: Path, query: str, limit: int) -> list[str] | None:
         con.close()
 
 
+def fts_scored(root: Path, query: str, limit: int) -> list[tuple[str, float]]:
+    """`(address, score)` for what matches `query`, most relevant first.
+
+    The score is BM25, sign-flipped so **higher is better** and comparable across
+    one call. Empty when nothing matches, or when the query cannot be run (the
+    caller then falls back to keyword ranking) — the two are indistinguishable on
+    purpose: a miss and an unavailable index both mean "no FTS signal".
+    """
+    terms = [t for t in query.split() if t]
+    if not terms:
+        return []
+    match = " OR ".join('"' + t.replace('"', '') + '"' for t in terms)
+    con = connect(root)
+    try:
+        _reconcile(con, root)
+        rows = con.execute(
+            "SELECT n.address, -bm25(fts) AS score FROM fts JOIN node n ON n.id = fts.rowid "
+            "WHERE fts MATCH ? ORDER BY score DESC LIMIT ?",
+            (match, max(limit, 1)),
+        ).fetchall()
+        return [(str(address), float(score)) for address, score in rows]
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        con.close()
+
+
 def edges(root: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """The links, as forward and reverse adjacency: {node: [targets]}, {node: [sources]}."""
     con = connect(root)

@@ -108,6 +108,82 @@ def test_index_answers_search_and_subject_queries(root: Path) -> None:
     assert index.count(root) == 2
 
 
+def test_recall_ranks_the_relevant_items_and_keeps_them_within_budget(root: Path) -> None:
+    from hive import api
+
+    _add(root, "perf/fts-speed", "retrieval is fast with the index")
+    _add(root, "perf/scan-cost", "scanning is slow without the index")
+    _add(root, "design/dedup", "titles are deduplicated, newest copy wins")
+
+    items = api.recall(root, "index retrieval scanning")
+    addresses = [item.address for item in items]
+    assert "perf/fts-speed" in addresses and "perf/scan-cost" in addresses
+    # the dedup note shares only the word 'index'; the perf notes share the goal's terms
+    assert addresses.index("perf/fts-speed") < addresses.index("design/dedup")
+    assert items[0].score >= items[-1].score  # most useful first
+
+    text = api.recall_text(root, "index retrieval scanning", budget=400)
+    assert "perf/fts-speed" in text and "perf/scan-cost" in text
+    # a tight budget truncates and says how much was left out
+    tight = api.recall_text(root, "index retrieval scanning", budget=80)
+    assert len(tight) <= 80 + 60
+
+
+def test_recall_omits_the_active_plane(root: Path) -> None:
+    from hive import api
+
+    _add(root, "perf/fts-speed", "retrieval is fast with the index")
+    api.save_checkpoint(root, "scaling", objective="make retrieval fast",
+                        current_state="the retrieval index is the path", next_action="wire recall")
+    # the checkpoint is the resident objective section, not a finding in the recall set
+    assert "_checkpoints/scaling" not in [item.address for item in api.recall(root, "retrieval index")]
+
+
+def test_recall_falls_back_to_keywords_when_fts_is_silent(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import api, index
+
+    _add(root, "perf/fts-speed", "retrieval is fast with the index")
+    monkeypatch.setattr(index, "fts_scored", lambda *a, **k: [])
+    assert any(item.address == "perf/fts-speed" for item in api.recall(root, "retrieval fast index"))
+
+
+def test_checkpoint_round_trips_and_is_replaced_in_place(root: Path) -> None:
+    from hive import api
+
+    api.save_checkpoint(root, "scaling", objective="go fast", current_state="day one", next_action="build index",
+                        tried=["duckdb: needs a network install"], working_set=["perf/a"], who="agent")
+    ck = api.checkpoint(root, "scaling")
+    assert ck is not None and ck.objective == "go fast" and ck.next_action == "build index"
+    assert ck.working_set == ["perf/a"] and ck.tried == ["duckdb: needs a network install"]
+
+    # a new checkpoint replaces the old one at the same address; git keeps the history
+    api.save_checkpoint(root, "scaling", objective="go fast", current_state="day two", next_action="wire recall")
+    ck2 = api.checkpoint(root, "scaling")
+    assert ck2.address == ck.address and ck2.current_state == "day two" and ck2.next_action == "wire recall"
+
+    text = api.checkpoint_text(root, "scaling")
+    assert "Objective: go fast" in text and "Next action: wire recall" in text
+    assert api.checkpoint(root, "other") is None
+
+
+def test_a_second_agent_resumes_from_the_firsts_checkpoint(root: Path) -> None:
+    from hive import api
+
+    # agent A investigates and leaves the active plane
+    _add(root, "perf/fts-speed", "retrieval is fast with the index at 100k items")
+    _add(root, "design/sqlite", "sqlite is the index store, stdlib and offline")
+    api.save_checkpoint(root, "scaling", objective="make retrieval fast",
+                        current_state="benchmarked: fts is the path", next_action="wire recall into the manager",
+                        working_set=["perf/fts-speed", "design/sqlite"], who="agent-a")
+
+    # agent B starts cold: reads the plane, recalls, and pages the working set in
+    assert "wire recall into the manager" in api.checkpoint_text(root, "scaling")
+    recalled = {item.address for item in api.recall(root, "retrieval fast index", subjects=["perf"])}
+    assert "perf/fts-speed" in recalled
+    # B pages a working-set item in by address — no conversation replayed
+    assert "100k items" in api.read_text(root, "perf/fts-speed")
+
+
 def test_dependency_goes_stale_when_target_body_changes(root: Path) -> None:
     _add(root, "patterns/retry", "Retry 3 times.")
     _add(root, "entities/client", depends_on=["patterns/retry"])
