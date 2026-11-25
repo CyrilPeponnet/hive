@@ -123,6 +123,12 @@ recall-then-record protocol, and measure: (a) did B find A's work? (b) what got 
 (c) was it *useful*? (d) small model vs. big model. The output decides what the protocol must
 **force**, which then shapes `remember` / `checkpoint` / refresh — instead of guessing.
 
+*Ran it* ([details and the measured numbers in CONTEXT-MANAGER.md](CONTEXT-MANAGER.md)): on a
+real 12-file codebase, a cold small local model answering from the compact checkpoint+recall
+**matched a 27B model answering from the whole codebase** — same correct answer (including a
+computed dollar total), at ~80% less context. So the loop holds and the context-usage payoff is
+real; the remaining Phase-0 work is a bigger/cloud model and the forced-record protocol.
+
 **Phase 1 — the active plane + `checkpoint`.** The smallest piece that unblocks the rest: a
 `type: checkpoint` item under a reserved subject (`_checkpoints/<project>`), one active checkpoint
 per project, using the rigid schema above, with an expected-revision check so two agents don't
