@@ -123,11 +123,16 @@ recall-then-record protocol, and measure: (a) did B find A's work? (b) what got 
 (c) was it *useful*? (d) small model vs. big model. The output decides what the protocol must
 **force**, which then shapes `remember` / `checkpoint` / refresh — instead of guessing.
 
-*Ran it* ([details and the measured numbers in CONTEXT-MANAGER.md](CONTEXT-MANAGER.md)): on a
-real 12-file codebase, a cold small local model answering from the compact checkpoint+recall
-**matched a 27B model answering from the whole codebase** — same correct answer (including a
-computed dollar total), at ~80% less context. So the loop holds and the context-usage payoff is
-real; the remaining Phase-0 work is a bigger/cloud model and the forced-record protocol.
+*Ran it, properly* (10 runs/cell, agent-generated recordings, lifecycle tokens — numbers in
+[CONTEXT-MANAGER.md](CONTEXT-MANAGER.md)). Two honest findings: **(1)** the loop holds and the
+recorded note is reliable (root cause 10/10), and a cold agent resumes from it; **(2)** on this
+*easy* task every cell — small or big, compact note or full source — scored 100%, so compression
+brought **no correctness gain** and the "small model on a note matches a 27B on the source" line was
+an over-claim. The **real, measured payoff is economic**: the note cuts context ~70%/query, hive is
+*net-negative for a single query* (you pay to make the record), and it breaks even at ~2–3 queries
+and saves 20–34% of tokens by ten. The open Phase-0 questions sharpen accordingly: find a task where
+the small model *fails* on the source but *succeeds* on the note (that is where compression's
+correctness value would show), and build the forced-record protocol.
 
 **Phase 1 — the active plane + `checkpoint`.** The smallest piece that unblocks the rest: a
 `type: checkpoint` item under a reserved subject (`_checkpoints/<project>`), one active checkpoint
