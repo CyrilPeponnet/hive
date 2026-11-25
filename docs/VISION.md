@@ -1,0 +1,165 @@
+# Hive as shared intellectual state
+
+> Agents become disposable computation. Hive becomes the persistent intellectual state.
+> Every agent can benefit from the work of every previous agent; the context window is a
+> temporary view into that collective knowledge.
+
+This is the direction the project is aiming at, and the plan for getting there. It supersedes
+the narrower framing of "help one agent's context window": the goal is a **shared body of
+knowledge that outlives any single agent, session, model, or harness.**
+
+## The reframe
+
+An agent should be able to start with an **empty context** and benefit from an investigation
+another agent performed three weeks ago — without replaying that agent's conversation.
+
+Three agents work on inference optimisation, on different models, weeks apart:
+
+- **Agent A** benchmarks speculative decoding and records *why* a particular approach failed.
+- **Agent B**, two weeks later, investigates GPU memory and **discovers A's experiments** through
+  Hive.
+- **Agent C** evaluates alternative architectures using **both** agents' findings, without
+  repeating their work.
+
+None of them shares a conversation. None uses the same model. The only thing they share is the
+hive.
+
+This is not unique — Letta's newer architecture is moving the same way (shared Git-backed memory
+repositories of research, plans and knowledge across agents). What could differentiate Hive is
+what it is already built from.
+
+## Why Hive fits this better than a vector store
+
+Four properties do the heavy lifting, and all four already exist:
+
+1. **Harness independence is the moat.** The three agents are *heterogeneous*. Letta's managed
+   shared memory wins by *being* the platform — it controls the agent loop, so it can enforce the
+   recording protocol. Hive cannot control the loop; it has to win by making the protocol simple
+   enough that **any** harness follows it — Claude Code, Codex, a custom loop, a small local model
+   with no framework at all. That is harder and more open, and it is exactly where the "does it
+   work with small models?" question lives.
+2. **Git is the substrate, not a storage detail.** "Benefit from an investigation three weeks
+   ago" is, in Hive, literally `git log` / `git blame`: content-addressed, append-only, auditable,
+   mergeable, with an author and a timestamp on every finding. Provenance is not a feature bolted
+   on; it is the medium. A managed cloud memory hands you a blob store; Hive hands you a history
+   you own.
+3. **A graph, not a bag of chunks.** Vector retrieval gives Agent C "similar things." Hive gives it
+   "B's finding **depends-on** A's benchmark, which was **replaced-by** this; here is the
+   **evidence**." That is the difference between a transcript archive and a *citation network*, and
+   it is what makes findings **composable** across agents.
+4. **Dependency tracking is an error-propagation system.** When A's benchmark later turns out to
+   have been wrong, everything C built on it is flagged stale — automatically, across agents,
+   weeks later. The existing `depends-on` / `status` / needs-review machinery does this today. No
+   shared-memory system we know of gives it for free, and it is the reason Hive is a knowledge
+   graph rather than a store.
+
+## The capabilities, and how much is new
+
+Most of this is an extension of primitives that already exist. The honest map:
+
+| Capability | Purpose | Status in Hive |
+|---|---|---|
+| **Artifact capture** | Preserve original tool results before the context evicts them | `--attach` / `_files/` / `evidence` exist; add a content-hashed, **deduped** `remember --artifact` that drops raw output into `_files/` and links it as `evidence` |
+| **Budget-aware retrieval** (`recall`) | Return knowledge within a fixed token allowance | **New.** The index (`fts` + `edge` + `node_subject`) makes it cheap; the ranking is the work |
+| **Task checkpoints** | Let another agent resume an investigation | **New, and the most important** — see below |
+| **Context refresh** | Replace the active working set | Thin: a `refresh` over the existing `context`, once the working set lives in Hive |
+| **Task claiming** | Stop agents repeating concurrent work | **New, and the hardest** — see below |
+
+`hive_about`, `hive_search` and `hive_read` stay the primary retrieval interface. No complicated
+memory API.
+
+## The two hard parts
+
+These are where the plan is most likely to be wrong, so they get named up front.
+
+**Task claiming is a distributed-systems problem in a notebook's clothes.** "Stop agents repeating
+concurrent work" needs a claim with a **lease** (an agent dies mid-task — who releases it?), a
+state machine (in-progress vs done), and a collision rule. Git gives atomic commits and an audit
+log but **no locking and no compare-and-swap**. The classic failure is the **stale claim**: an
+agent crashes and its claim is never released, so the task is stuck. This needs its own careful
+design (a `claimed-by` / `claimed-at` / `lease-expires` on a task item, checked before start, with
+a lease the next agent can steal) — not a row in a table.
+
+**The consistency problem is the crux, and it is behavioural, not architectural.** The index makes
+*retrieval cheap*. It does nothing to make an agent *remember to record*, to record the *right*
+thing, or to *recall before starting*. Every shared-memory system dies here. Worse, without a
+quality bar the hive fills with low-value notes and retrieval precision **collapses** — which is
+worse than no memory, because the agent now filters noise. Hive already has the anti-entropy tools
+(`replaces` to consolidate, `summary` to make one item stand for many); they only work if
+something *invokes* them.
+
+## The checkpoint is the cross-agent API
+
+If agents are disposable and the working set lives in Hive, then **the last agent's checkpoint is
+the entire quality of the next agent's start** — and the next agent may be *smaller*. So the
+checkpoint schema is the single most important design decision in the system, more so than the
+index or the ranking. It must be **rigid and complete, not freeform**, because a weaker model has
+to resume from it cold with no judgment:
+
+```
+objective:        what this task is trying to establish
+current_state:    what is true now, as far as is known
+tried:            what was attempted, and *why it failed* (the valuable part)
+open_questions:   what is still unknown
+next_action:      the concrete next step for whoever resumes
+working_set:      the handles of the items this task is built on
+meta:             agent, model, timestamp, previous checkpoint
+```
+
+This is where "disposable agents" and "small models" meet. A freeform "here's where I got to"
+note is useless to a smaller model; a rigid record is a resumable program.
+
+## The plan
+
+The risk is not the plumbing — `recall`, artifact capture, and refresh are low-risk extensions of
+existing primitives. The risk is the **behavioural loop**: do agents reliably record the right
+things and recall before starting, across model sizes? Building the tools first and hoping agents
+use them well is the classic failure mode. So the plan spends its first phase on evidence, not
+features.
+
+**Phase 0 — the experiment (before more tooling).** Give two (or three) agents a real sequential
+task — A investigates, B must build on A *without replaying* — run it with a minimal
+recall-then-record protocol, and measure: (a) did B find A's work? (b) what got recorded?
+(c) was it *useful*? (d) small model vs. big model. The output decides what the protocol must
+**force**, which then shapes `remember` / `checkpoint` / refresh — instead of guessing.
+
+**Phase 1 — the active plane + `checkpoint`.** The smallest piece that unblocks the rest: a
+`type: checkpoint` item under a reserved subject (`_checkpoints/<project>`), one active checkpoint
+per project, using the rigid schema above, with an expected-revision check so two agents don't
+clobber it. This makes "disposable agent" literal: a new agent calls `hive context <project>` and
+gets the working set cold.
+
+**Phase 2 — `recall`.** Budget-aware, progressive retrieval (L0 subjects → L1 titles/handles →
+L2 findings + links → L3 full evidence), ranked by relevance (FTS) + provenance/proximity (edges)
++ freshness + evidence + confidence + usage. Returns handles so the agent `read`s only what it
+wants. This is the payoff, and it leans entirely on the index.
+
+**Phase 3 — `remember`'s finding shape + artifact capture.** A finding as *claim + evidence link +
+confidence + date*, filed under the right subject and auto-linked to the working set; raw tool
+output content-hashed into `_files/` and linked as `evidence`.
+
+**Phase 4 — task claiming.** The distributed piece, designed on its own: a leased claim on a task
+item, checked before start, stealable when the lease expires.
+
+**Phase 5 — `refresh` + `context` checkpoint-awareness.** The working set is re-assembled from the
+current graph plus the last checkpoint, within a token budget.
+
+## What this does not change
+
+- The files and git remain the **source of truth**; the index remains a disposable cache.
+- The CLI stays one dependency; the MCP server stays an optional extra. Harness independence is
+  the point, so nothing here may require a particular harness, cloud, or account.
+- `about` / `search` / `read` stay the interface. The memory model grows underneath them; it does
+  not replace them.
+
+## Open questions
+
+- **What forces a record?** A small model will not spontaneously decide a finding is worth keeping.
+  The answer is probably structural (the protocol makes recording a step, not a choice) — the
+  experiment exists to find out.
+- **What is the quality bar?** How do we decide a note is worth consolidating into a `summary` or
+  `replaces`-ing, versus dropping? Likely a periodic review pass, not a per-write judgement.
+- **How small a model can run the loop?** The checkpoint schema is the limit: it has to be rigid
+  enough that a small model resumes it without judgment.
+- **Coordination at scale.** Leased claims work for a handful of concurrent agents. Beyond that,
+  Hive needs a real coordination story, and git alone will not provide it.
