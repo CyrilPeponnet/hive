@@ -183,36 +183,49 @@ Tier 1 is the backbone; Tier 2 makes records *richer*, it is not a prerequisite 
 
 Pi has **no timer hook**, so "periodic" is one of:
 
-- **Capture-count (primary):** in `tool_execution_end`, when `captures` reaches N (or a size
-  threshold), fire a background consolidation. Responsive; no work when idle. This is OpenCode's
-  "halfway / size signal" implemented as "every N captures."
-- **Timer (backstop):** a `setInterval` in the extension (it is Node) sweeps captures older than T.
-  Catches slow sessions that never hit N.
-- **Boundary (safety net):** `session_before_compact` flushes the *remaining* tail so nothing is
-  lost to compaction. In the common case (Tier 1 kept up) it is a no-op.
+- **Capture-count (primary, built):** in `tool_execution_end`, when `captures` reaches N
+  (`CAPTURE_BATCH = 8`), fire `void consolidate()`. Responsive; no work when idle. This is
+  OpenCode's "halfway / size signal" implemented as "every N captures."
+- **Size-signal (built):** in `agent_settled` (a clean once-per-turn point), read
+  `ctx.getContextUsage().percent` and consolidate when it crosses `FILL_PERCENT = 70`. This is the
+  proactive "ahead of the compaction" trigger — Pi's compaction itself fires at `window − reserveTokens`
+  (default 16384), so consolidating at ~70% runs ahead of it. `getContextUsage()` returns
+  `{ tokens, contextWindow, percent }`; `tokens` is `null` briefly right after a compaction.
+- **Timer (backstop, not built):** a `setInterval` in the extension (it is Node) would sweep captures
+  older than T, catching slow sessions that never hit N. Deferred — the two built triggers cover the
+  common case.
+- **Boundary (safety net, built):** `session_before_compact` flushes the *remaining* tail + the
+  checkpoint so nothing is lost to compaction. In the common case (Tier 1 kept up) it is a no-op.
+  Bonus: `event.preparation.messagesToSummarize` is exactly the content about to be discarded, so the
+  safety net can extract from precisely what's being lost.
 
 ### Step by step (how it hooks into Pi)
 
 1. `tool_execution_start` — store the tool's `args` by `toolCallId` **(built)**.
-2. `tool_execution_end` — **capture** resolvable evidence into `state.captures` **(built)**; **if
-   `captures.length ≥ N`, fire `void consolidate()`** (new).
-3. `consolidate()` — background, fire-and-forget, guarded by a `state.consolidating` flag so runs
-   don't overlap: drain `captures`; (Tier 2: optional interpret); call **`hive flush`** (verify +
-   write + **supersede**); log the report. Never awaited in the agent's path; `hive flush` is a
-   child process, so it is non-blocking.
-4. `session_before_compact` — flush the **remaining** tail captures (safety net), then return the
+2. `tool_execution_end` — **capture** resolvable evidence (with a stable `key`) into
+   `state.captures`; **if `captures.length ≥ CAPTURE_BATCH`, fire `void consolidate()`** **(built)**.
+3. `agent_settled` — read `ctx.getContextUsage().percent`; **if ≥ FILL_PERCENT, `void consolidate()`**
+   **(built)**.
+4. `consolidate()` — background, fire-and-forget, guarded by a `state.consolidating` flag so runs
+   don't overlap: **drain** `captures` (synchronously, so a concurrent compaction sees only the tail);
+   call **`hive flush`** (verify + write + **supersede in place**); log the report; on a hard failure,
+   put the captures back for the next pass. Never awaited in the agent's path; `hive flush` is a child
+   process, so it is non-blocking **(built)**. *(Tier 2: an optional interpret step before the flush.)*
+5. `session_before_compact` — flush the **remaining** tail + checkpoint (safety net), then return the
    compaction summary **(built; now a smaller job)**.
-5. *(Tier 2, optional)* `pi.registerTool("hive_extract", …)` — the main agent records a finding as
+6. *(Tier 2, optional)* `pi.registerTool("hive_extract", …)` — the main agent records a finding as
    it works; the tool runs `hive flush` for that one finding.
-6. *(optional)* `setInterval` — the timer backstop.
+7. *(optional, not built)* `setInterval` — the timer backstop.
 
 ### Supersession (the one real hive-side change)
 
-A periodic writer runs many times, so it must **update, not duplicate**. `hive flush` gains an
-upsert key (e.g. `subject` + a hash of the claim): if a prior record matches, the new one links
-`replaces` and the old is marked superseded (the checkpoint is already replaced in place). Recall
-then returns only the live record. This is the store change Tier 1 depends on; the rest is wiring
-over what exists.
+A periodic writer runs many times, so it must **update, not duplicate**. **Built:** `hive flush`
+upserts by a stable **`key`** per finding (the capture's `key` is the file the fact lives in).
+`actions.upsert` creates the node if the address is new and **rewrites it in place** if it exists
+(preserving the `handle` and `created`), so a refined finding supersedes the stored one and `recall`
+returns the current version — one item per key, no duplicates. Git keeps every prior version, so the
+"chain" is in history, not the store. (Hive's richer OKF `replaces`/`superseded_by` chain is available
+if the store ever needs first-class versioned records; the in-place upsert is the right Tier 1 scope.)
 
 ### Trust boundary (the load-bearing invariant)
 

@@ -95,6 +95,60 @@ def add(
     return f"added {address}" + (f" (depends on {', '.join(targets)})" if targets else "")
 
 
+def upsert(
+    root: Path,
+    address: str,
+    title: str,
+    description: str,
+    content: str,
+    *,
+    tags: list[str] | None = None,
+    trigger: str = "",
+    evidence: str = "",
+) -> tuple[str, bool]:
+    """Create a node, or update it in place if the address already exists.
+
+    Stable identity: the same address across flushes is the *same* record. When it
+    exists, the node is rewritten in place (git keeps the prior version) so a refined
+    finding supersedes the stored one rather than duplicating it. Returns
+    ``(address, created)`` — ``created`` is False on an in-place update. The node's
+    ``handle`` and ``created`` are preserved, so its identity does not change.
+    """
+    if not valid_address(address):
+        raise HiveError(
+            f"bad address {address!r} — a path such as trip/budget: lowercase letters, digits, '.', '_' and '-'"
+        )
+    if not description.strip():
+        raise HiveError("a description is required: it is the line the map shows")
+    existing = load(root, address)
+    if existing is None:
+        add(
+            root,
+            address,
+            title,
+            description,
+            content,
+            tags=tags,
+            trigger=trigger,
+            evidence=evidence,
+        )
+        return address, True
+    meta = dict(existing.metadata)
+    meta["updated"] = now()
+    node = Node(
+        address=address,
+        title=title or existing.title,
+        content=content,
+        description=description.strip(),
+        links=list(existing.links),
+        tags=set(tags) if tags is not None else set(existing.tags),
+        metadata=meta,
+    )
+    node.pinned = existing.pinned
+    save(root, node, format_commit("update", title or existing.title, trigger, evidence))
+    return address, False
+
+
 def edit(
     root: Path,
     ref: str,

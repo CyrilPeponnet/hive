@@ -241,6 +241,64 @@ def test_flush_dry_run_verifies_without_writing(root: Path, tmp_path: Path,
     assert api.checkpoint(root, "payments") is None  # nothing was written
 
 
+def _keyed_record(tmp_path: Path, value: str) -> Path:
+    import json
+
+    (tmp_path / "config.yaml").write_text(f"CACHE_HOST: {value}\n")
+    record = {
+        "project": "payments",
+        "findings": [
+            {"key": "captures/payments/cache-host", "claim": "cache host",
+             "description": "the live cache endpoint", "evidence": ["config.yaml"],
+             "values": [{"key": "CACHE_HOST", "value": value, "source": "config.yaml"}]},
+        ],
+    }
+    p = tmp_path / "keyed.json"
+    p.write_text(json.dumps(record))
+    return p
+
+
+def test_flush_upsert_supersedes_by_key(root: Path, tmp_path: Path,
+                                         monkeypatch: pytest.MonkeyPatch,
+                                         capsys: pytest.CaptureFixture) -> None:
+    import json
+
+    from hive import api
+
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    assert main(["flush", "--json", str(_keyed_record(tmp_path, "cache-02.payments.internal:6381")),
+                 "--cwd", str(tmp_path)]) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["written"] == ["captures/payments/cache-host"] and first["updated"] == []
+
+    # the cache moves: refine the finding under the SAME key -> in-place supersede
+    assert main(["flush", "--json", str(_keyed_record(tmp_path, "cache-03.payments.internal:6381")),
+                 "--cwd", str(tmp_path)]) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["updated"] == ["captures/payments/cache-host"]
+    text = api.read_text(root, "captures/payments/cache-host")
+    assert "cache-03.payments.internal:6381" in text and "cache-02." not in text
+    # no index-based duplicate was created
+    assert api.load(root, "captures/payments/0") is None
+
+
+def test_flush_upsert_same_content_is_idempotent(root: Path, tmp_path: Path,
+                                                  monkeypatch: pytest.MonkeyPatch,
+                                                  capsys: pytest.CaptureFixture) -> None:
+    import json
+
+    from hive import api
+
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    rec = _keyed_record(tmp_path, "cache-02.payments.internal:6381")
+    assert main(["flush", "--json", str(rec), "--cwd", str(tmp_path)]) == 0
+    capsys.readouterr()
+    assert main(["flush", "--json", str(rec), "--cwd", str(tmp_path)]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["updated"] == ["captures/payments/cache-host"]
+    assert "cache-02.payments.internal:6381" in api.read_text(root, "captures/payments/cache-host")
+
+
 def test_dependency_goes_stale_when_target_body_changes(root: Path) -> None:
     _add(root, "patterns/retry", "Retry 3 times.")
     _add(root, "entities/client", depends_on=["patterns/retry"])

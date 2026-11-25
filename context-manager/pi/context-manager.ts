@@ -1,19 +1,21 @@
 /**
  * Hive context manager — a Pi extension.
  *
- * The thin adapter over `../policy.py`. It owns four hooks and nothing else:
+ * The thin adapter over `../policy.py`. It owns five hooks and nothing else:
  *
  *   session_start          warm the hive index (out of band, not on the hot path)
  *   context                what the model sees, every request — a STABLE PREFIX
- *   tool_execution_end     observe every finalized call; archive + log the touch
- *   session_before_compact the eviction policy, at the watermark
+ *   tool_execution_end     observe every finalized call; capture + archive + log
+ *   agent_settled          size-signal trigger: consolidate when the context fills
+ *   session_before_compact eviction policy + the consolidation safety net
  *
  * The load-bearing rule (docs/CONTEXT-MANAGER.md, invariant 1): `context` must
  * return an *append-only* list between evictions. Pi says so explicitly — "an
  * unchanged list … retain their cached prefix" — so the KV cache survives. This
- * file is a skeleton: it is correct in shape but has NOT been run against a live
- * provider. That is the 1-day spike (see README): confirm the prefix stays
- * byte-stable and the provider's cache actually hits.
+ * file is type-checked (capture → verify → write, compaction-flush and Tier 1
+ * background consolidation) but has NOT been run against a live provider. That is
+ * the 1-day spike (see README): confirm the prefix stays byte-stable and the
+ * provider's cache actually hits.
  */
 import type { ContextEventResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -25,6 +27,8 @@ const HIGH = Math.round(BUDGET * 0.75);            // evict when the paged part 
 const LOW = Math.round(BUDGET * 0.5);              // evict down to this
 const WORKING_SET = 12;                            // distinct recent loads the policy keeps hot
 const THRASH_WINDOW = 8;                           // steps, for the thrash metric
+const CAPTURE_BATCH = 8;                           // consolidate after this many captures
+const FILL_PERCENT = 70;                           // ...or when context usage crosses this %
 
 // ── the per-agent state (RAM: ephemeral, never committed to the hive) ────────
 const state = {
@@ -39,8 +43,9 @@ const state = {
   lastEmitted: "",        // for the stability assertion below
   // the forced-record captures (docs/RECORD-PROTOCOL.md): evidence that is resolvable,
   // so `verify` can check it. Populated deterministically by the tool hooks.
-  captures: [] as { claim: string; evidence: string[]; values: { key: string; value: string; source: string }[] }[],
+  captures: [] as { key: string; claim: string; evidence: string[]; values: { key: string; value: string; source: string }[] }[],
   argMap: new Map<string, Record<string, unknown>>(),  // toolCallId -> args (from start, used at end)
+  consolidating: false,   // guard: one consolidation pass at a time
 };
 
 // Call the hive (CLI). The stable surface is hive.api (docs/CONTEXT-MANAGER.md).
@@ -64,6 +69,26 @@ async function hiveFlush(record: unknown): Promise<string> {
     execFile("hive", ["flush", "--cwd", HIVE_CWD], { cwd: HIVE, env: HIVE_ENV, maxBuffer: 1 << 24, input: json }, (e, stdout) =>
       e ? rej(e) : res(stdout)),
   );
+}
+
+// Tier 1 consolidation (docs/RECORD-PROTOCOL.md): drain the captures and verify +
+// write them via `hive flush`. Deterministic — no model (the model is Tier 2). Drains
+// synchronously so a concurrent compaction flush sees only the tail, not the batch.
+async function consolidate(): Promise<void> {
+  if (state.consolidating || state.captures.length === 0) return;
+  state.consolidating = true;
+  const findings = state.captures.splice(0, state.captures.length); // drain now
+  try {
+    const report = (JSON.parse(await hiveFlush({ project: process.env.HIVE_PROJECT ?? "default", findings })) as {
+      verified: number; failed: number; updated: string[];
+    });
+    console.error(`[hive-cm] consolidate: ${report.verified} verified, ${report.failed} failed, ${report.updated.length} updated`);
+  } catch (e) {
+    state.captures.unshift(...findings); // the write failed; keep them for the next pass
+    console.error(`[hive-cm] consolidate failed (captures kept): ${e}`);
+  } finally {
+    state.consolidating = false;
+  }
 }
 
 function emit(): string {
@@ -118,12 +143,23 @@ export default function contextManager(pi: ExtensionAPI) {
     state.argMap.delete(event.toolCallId);
     const path = args && typeof args.path === "string" ? args.path : undefined;
     if (path) {
-      state.captures.push({ claim: `${event.toolName} ${path}`, evidence: [path], values: [] });
+      // `key` is the finding's stable identity (the fact lives in this file), so
+      // `hive flush` supersedes in place instead of duplicating across passes.
+      state.captures.push({ key: path, claim: `${event.toolName} ${path}`, evidence: [path], values: [] });
+      if (state.captures.length >= CAPTURE_BATCH) void consolidate(); // consolidate as-we-go
     }
     // Batch-archive the raw result to the hive so it is addressable, not just summarized away.
     if (!event.isError) {
       void hive(["note", `tool ${event.toolName}`, String(event.result).slice(0, 4000), "--under", handle]);
     }
+  });
+
+  // The size-signal trigger (docs/RECORD-PROTOCOL.md): when the context is filling up,
+  // consolidate ahead of the compaction that would follow. `agent_settled` is a clean,
+  // once-per-turn sampling point; `getContextUsage().percent` is the live gauge.
+  pi.on("agent_settled", async (_event, ctx) => {
+    const usage = ctx.getContextUsage();
+    if (usage && typeof usage.percent === "number" && usage.percent >= FILL_PERCENT) void consolidate();
   });
 
   pi.on("session_before_compact", async (event) => {
@@ -142,9 +178,9 @@ export default function contextManager(pi: ExtensionAPI) {
         state.log.push([++state.step, "evict", entry.handle]);
       }
     }
-    // FLUSH (docs/RECORD-PROTOCOL.md): capture → record → verify → write, exactly when
-    // detail would be lost. The checkpoint is the active plane; the captures are findings
-    // with resolvable evidence, so `verify` checks them before anything is written.
+    // FLUSH — the safety net (docs/RECORD-PROTOCOL.md). Tier 1 consolidation already
+    // drained most captures as-we-go; this writes the remaining tail + the checkpoint
+    // right when detail would be lost, so nothing is lost to compaction.
     const workingSet = working.filter((e) => !e.text.startsWith("[")).map((e) => e.handle);
     const record = {
       project: process.env.HIVE_PROJECT ?? "default",

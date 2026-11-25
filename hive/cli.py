@@ -1073,11 +1073,14 @@ def cmd_flush(args: argparse.Namespace, root: Path) -> int:
         "failed": 0,
         "failures": [],
         "written": [],
+        "updated": [],
         "checkpoint": None,
     }
 
     for i, f in enumerate(findings):
-        address = f.get("address") or f"captures/{slug(project)}/{i}"
+        # Stable identity: an explicit `key` (or `address`) is the finding's id across
+        # flushes, so a re-flush supersedes in place instead of duplicating.
+        address = f.get("key") or f.get("address") or f"captures/{slug(project)}/{i}"
         failures = rec.verify(f, cwd, hive=root)
         if failures:
             report["failed"] += 1
@@ -1093,7 +1096,7 @@ def cmd_flush(args: argparse.Namespace, root: Path) -> int:
         content = claim + (("\n\nvalues:\n" + values_txt) if values_txt else "")
         title = claim[:60] or address.rsplit("/", 1)[-1]
         try:
-            actions.add(
+            _, created = actions.upsert(
                 root,
                 address,
                 title,
@@ -1104,13 +1107,12 @@ def cmd_flush(args: argparse.Namespace, root: Path) -> int:
                 evidence="; ".join(f.get("evidence", [])),
             )
             report["written"].append(address)
+            if not created:
+                report["updated"].append(address)
         except HiveError as e:
-            if "already exists" in str(e):
-                report["written"].append(address)  # idempotent: a re-flush
-            else:
-                report["verified"] -= 1
-                report["failed"] += 1
-                report["failures"].append({"address": address, "errors": [str(e)]})
+            report["verified"] -= 1
+            report["failed"] += 1
+            report["failures"].append({"address": address, "errors": [str(e)]})
 
     if not args.dry_run and (cpdoc.get("objective") or cpdoc.get("current_state") or cpdoc.get("next_action")):
         report["checkpoint"] = cp.write(
