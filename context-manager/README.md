@@ -21,7 +21,7 @@ says what is here.
   working-set eviction, the forgetting and thrash metrics. Kept as the record of that design;
   nothing new builds on it.
 - **`tests/test_record.py`** — the record kernel (`verify`, `flush`).
-- **`fold/`** — the folded-context prototype ([docs/FOLDED-CONTEXT.md](../docs/FOLDED-CONTEXT.md)): an
+- **`fold/`** — the folded-context prototype ([docs/CONTEXT-EVIDENCE.md](../docs/CONTEXT-EVIDENCE.md)): an
   agent loop outside any harness (`agent.py`), its task (`shop_task.py`: planted bugs caught by tests),
   the report (`report.py`), and the runs (`results/`).
 - **`spikes/`** — experiments, each a self-contained script:
@@ -44,7 +44,7 @@ lm python3 home/ornith-9b -- context-manager/spikes/staleness.py --key-env OPENA
   --finding context-manager/spikes/results/finding.json --out results/staleness-ornith.jsonl
 python3 context-manager/spikes/staleness_report.py context-manager/spikes/results/staleness-*.jsonl
 
-# the folded context (docs/FOLDED-CONTEXT.md): one agent, four ways of building its context
+# the context policies (docs/CONTEXT-EVIDENCE.md): one agent, four ways of building its context
 cd context-manager/fold
 lm python3 home/swift-27b-fast -- agent.py --mode sawtooth --model swift-27b-fast \
   --temperature 0.3 --runs 3 --large --out results/large-swift-27b-fast-sawtooth.jsonl
