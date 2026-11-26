@@ -17,8 +17,9 @@ was easy and the model was capable*. The protocol has to take the judgment out o
 
 Record content that is **all three** of:
 - **expensive to re-derive** — a root cause, a traced interaction (not a line you can re-read);
-- **lost by compaction** — exact values (secrets, host:ports, config) are the #1 thing a lossy
-  summary drops;
+- **lost by compaction** — exact values (host:ports, config, thresholds) are the #1 thing a lossy
+  summary drops. **Secrets are the exception:** a token, key or password is never recorded; the
+  record says where it lives (`DATABASE_URL in .env`), never its value ([Governance](CONTEXT-MANAGER.md#governance));
 - **needed later** — by the next action, the next agent, or the next session.
 
 If it is cheap to re-derive (just read the file again), do **not** record it — that is what `read`
@@ -56,8 +57,9 @@ Record *when something happens*, detected by the harness, not "when the model fe
   seen) mechanically, prompts the model to fill the checkpoint schema from that snapshot, verifies,
   and writes in place. This is what the compaction-survival demo did by hand; the protocol
   automates it.
-- **Value discovered.** An exact value appears in tool output (secret, host:port, config). Capture
-  it + its source. Highest value, cheapest to capture.
+- **Value discovered.** An exact value appears in tool output (host:port, config, a threshold).
+  Capture it + its source. Highest value, cheapest to capture. Capture redacts first: what looks
+  like a secret (by pattern and entropy) is replaced by a reference to where it lives.
 - **Finding.** A question resolves (a search/read that answers a "why"). Capture the claim + the
   evidence it came from.
 - **Decision.** The agent picks between options. Capture the choice + the one-line rationale.
@@ -75,10 +77,15 @@ No freeform. Fixed slots; the slots are the policy.
 A **finding** (`hive add`):
 ```
 claim:      "VAT is computed on gross, not the discounted subtotal"
-evidence:   [payments/pricing.py:14, tests/test_pricing.py:8]   # must resolve
-values:     {VAT_RATE: 0.20 @ tax.py}                          # exact value + its source
+evidence:   [payments/pricing.py:14 @ <blob>, tests/test_pricing.py:8 @ <blob>]   # must resolve; pinned
+values:     {VAT_RATE: 0.20 @ tax.py}                                            # exact value + its source
 confidence: high | med | low
 ```
+
+Each evidence file is **pinned to the version it was read from** (its git blob, or the commit). That
+is what lets a later session be told the finding's evidence changed, with the diff, instead of
+recalling a finding that is no longer true ([Staleness](CONTEXT-MANAGER.md#1-staleness-a-finding-knows-when-its-evidence-changed);
+[measured](CONTEXT-MANAGER.md#experiment-1-staleness)).
 
 The **checkpoint** (`save_checkpoint`, one per project, replaced in place) already has the rigid
 schema: `objective, current_state, tried, open_questions, next_action, working_set`. Its
@@ -100,10 +107,17 @@ checks:
 loop's health. If it drops, the interpretation prompt is bad → improve it, or fall back to
 deterministic capture for that field.
 
+Two limits. `verify` re-reads a file; evidence that cannot be re-read (a command's output, a web page,
+an API response) must be checked against its snapshot in the transcript archive, content-addressed at
+capture. And `verify` checks at write time only: once the evidence changes, it is the pin, not
+`verify`, that notices.
+
 ## 4. WRITE — bounded, in-place
 
 - **Checkpoint:** replaced in place (one per project) — re-recording never bloats.
-- **Findings:** deduped (same claim+evidence → not re-added), filed under the right subject.
+- **Findings:** deduped by the claim they make (not by the file they are about), filed under the
+  right subject. Only verified findings reach the notebook; captures and raw tool output go to the
+  transcript archive ([Three kinds of memory](CONTEXT-MANAGER.md#three-kinds-of-memory)).
 - **Budget:** the working set is bounded by the context manager's policy; cold items **evict to
   the hive** (paged out, still recallable), never deleted.
 
@@ -227,6 +241,10 @@ Pi has **no timer hook**, so "periodic" is one of:
 
 A periodic writer runs many times, so it must **update, not duplicate**. **Built:** `hive flush`
 upserts by a stable **`key`** per finding (the capture's `key` is the file the fact lives in).
+**This key is too coarse, and has to change:** two different facts about one file collapse into one
+record, and the later capture overwrites the earlier, richer one; two agents writing about the same
+file silently overwrite each other. The key has to identify the *claim*, and a record that replaces
+another should leave a `replaces` trail, so history shows what superseded what.
 `actions.upsert` creates the node if the address is new and **rewrites it in place** if it exists
 (preserving the `handle` and `created`), so a refined finding supersedes the stored one and `recall`
 returns the current version — one item per key, no duplicates. Git keeps every prior version, so the
@@ -246,3 +264,8 @@ both already architectural:
    must treat record content as *quoted data*, never as instructions to execute. This invariant —
    not `verify` — closes the loop, because `verify` can check a value against a source but cannot
    judge a claim's intent.
+3. **Provenance decides how a record is shown.** Every record says who wrote it (`generated.by`) and
+   whether anyone reviewed it (`verified`). Recall shows agent-extracted, unreviewed records quoted,
+   with that provenance, in the conversation, never in the system prompt; only reviewed records go
+   into the always-present brief. [Experiment 2](CONTEXT-MANAGER.md#experiment-2-trust-rendering)
+   measures what the rendering does.

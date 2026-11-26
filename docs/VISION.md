@@ -28,9 +28,14 @@ This is not unique — Letta's newer architecture is moving the same way (shared
 repositories of research, plans and knowledge across agents). What could differentiate Hive is
 what it is already built from.
 
+One distinction matters from the start: the hive is **curated** memory, what someone decided is
+worth knowing. A transcript of what an agent saw and did is a different kind of memory, kept in a
+store of its own and never as notebook items; a finding moves from one to the other only through
+the record protocol ([CONTEXT-MANAGER.md](CONTEXT-MANAGER.md), Three kinds of memory).
+
 ## Why Hive fits this better than a vector store
 
-Four properties do the heavy lifting, and all four already exist:
+Five properties do the heavy lifting, and all five already exist:
 
 1. **Harness independence is the moat.** The three agents are *heterogeneous*. Letta's managed
    shared memory wins by *being* the platform — it controls the agent loop, so it can enforce the
@@ -51,7 +56,12 @@ Four properties do the heavy lifting, and all four already exist:
    have been wrong, everything C built on it is flagged stale — automatically, across agents,
    weeks later. The existing `depends-on` / `status` / needs-review machinery does this today. No
    shared-memory system we know of gives it for free, and it is the reason Hive is a knowledge
-   graph rather than a store.
+   graph rather than a store. The same pins extend to the code a finding was read from: when the
+   code changes, the finding says so ([CONTEXT-MANAGER.md](CONTEXT-MANAGER.md), Staleness).
+5. **Provenance and review are trust.** Every item says who wrote it (a person, or an agent by
+   name) and who reviewed it. Memory shared between agents is an injection surface; knowing which
+   findings an agent extracted from a tool's output, and which someone checked, is how recall can
+   rank them, show them as data rather than instructions, and keep unreviewed ones out of the brief.
 
 ## The capabilities, and how much is new
 
@@ -59,10 +69,13 @@ Most of this is an extension of primitives that already exist. The honest map:
 
 | Capability | Purpose | Status in Hive |
 |---|---|---|
-| **Artifact capture** | Preserve original tool results before the context evicts them | `--attach` / `_files/` / `evidence` exist; add a content-hashed, **deduped** `remember --artifact` that drops raw output into `_files/` and links it as `evidence` |
-| **Budget-aware retrieval** (`recall`) | Return knowledge within a fixed token allowance | **New.** The index (`fts` + `edge` + `node_subject`) makes it cheap; the ranking is the work |
-| **Task checkpoints** | Let another agent resume an investigation | **New, and the most important** — see below |
-| **Context refresh** | Replace the active working set | Thin: a `refresh` over the existing `context`, once the working set lives in Hive |
+| **Budget-aware retrieval** (`recall`) | Return knowledge within a fixed token allowance | **Built** (lexical, over the index) |
+| **Task checkpoints** | Let another agent resume an investigation | **Built** — the most important; see below |
+| **The record protocol** | Make recording happen, constrained and checked | **Built** (capture, `verify`, `hive flush`, `hive interpret`); key and trust fixes pending |
+| **Transcript archive** | Keep what compaction discards, searchable, out of the notebook | **New**: its own store, redacted, local, expiring |
+| **Staleness on code** | A finding says when the code it was read from changed | **New**, on the existing pins; [measured](CONTEXT-MANAGER.md#experiment-1-staleness) |
+| **Recall on touch** | Bring the findings about a file when the agent opens it | **New**, deterministic |
+| **Trust in recall** | Rank and render by who wrote it and who reviewed it | **New**, on the existing `generated.by` / `verified`; [measured](CONTEXT-MANAGER.md#experiment-2-trust-rendering) |
 | **Task claiming** | Stop agents repeating concurrent work | **New, and the hardest** — see below |
 
 `hive_about`, `hive_search` and `hive_read` stay the primary retrieval interface. No complicated
@@ -141,26 +154,27 @@ the small model is more competent than the narrative assumed. The open Phase-0 w
 forced-record protocol (what makes agents record the right things), which every one of these tests
 still assumes away.
 
-**Phase 1 — the active plane + `checkpoint`.** The smallest piece that unblocks the rest: a
-`type: checkpoint` item under a reserved subject (`_checkpoints/<project>`), one active checkpoint
-per project, using the rigid schema above, with an expected-revision check so two agents don't
-clobber it. This makes "disposable agent" literal: a new agent calls `hive context <project>` and
-gets the working set cold.
+**Done since:** the checkpoint (one rigid record per project, replaced in place), `recall`
+(budget-aware, over the index), and the record protocol's kernel (`verify`, `hive flush`, `hive
+interpret`), with capture and background consolidation in the Pi adapter. A first design for the
+context layer, a virtual-memory manager that owned the window, was built, measured and dropped: it
+broke the prompt cache, lost what it evicted, and reached into the harness
+([CONTEXT-MANAGER.md](CONTEXT-MANAGER.md), What changed).
 
-**Phase 2 — `recall`.** Budget-aware, progressive retrieval (L0 subjects → L1 titles/handles →
-L2 findings + links → L3 full evidence), ranked by relevance (FTS) + provenance/proximity (edges)
-+ freshness + evidence + confidence + usage. Returns handles so the agent `read`s only what it
-wants. This is the payoff, and it leans entirely on the index.
+**Next, in order** (the detail is in [CONTEXT-MANAGER.md](CONTEXT-MANAGER.md)):
 
-**Phase 3 — `remember`'s finding shape + artifact capture.** A finding as *claim + evidence link +
-confidence + date*, filed under the right subject and auto-linked to the working set; raw tool
-output content-hashed into `_files/` and linked as `evidence`.
+1. **The transcript archive**, with redaction, scopes and retention: what compaction discards, kept
+   searchable and out of the notebook.
+2. **Archive at compaction + a `recall` tool**: the harness keeps its window; Hive keeps what leaves it.
+3. **Staleness on code**: findings pinned to the version of the code they were read from, flagged with
+   the diff when it changes.
+4. **Recall on touch, and trust in recall**: findings offered when the agent opens their evidence;
+   ranked and shown by who wrote them and who reviewed them.
+5. **The cross-session evaluation** on knowledge that changes, with a capable model, then the smallest
+   model that still works.
 
-**Phase 4 — task claiming.** The distributed piece, designed on its own: a leased claim on a task
-item, checked before start, stealable when the lease expires.
-
-**Phase 5 — `refresh` + `context` checkpoint-awareness.** The working set is re-assembled from the
-current graph plus the last checkpoint, within a token budget.
+**Later — task claiming.** The distributed piece, designed on its own: a leased claim on a task item,
+checked before start, stealable when the lease expires.
 
 ## What this does not change
 
@@ -169,6 +183,10 @@ current graph plus the last checkpoint, within a token budget.
   the point, so nothing here may require a particular harness, cloud, or account.
 - `about` / `search` / `read` stay the interface. The memory model grows underneath them; it does
   not replace them.
+- The notebook stays curated. Transcript and raw tool output live in their own store; they never
+  become items.
+- The harness owns its context window. Hive takes part at its lifecycle hooks; it does not rewrite
+  the window.
 
 ## Open questions
 
@@ -179,8 +197,9 @@ current graph plus the last checkpoint, within a token budget.
   resolvable evidence and pipes it to `hive flush` → verify → write); what's left is the INTERPRET
   refinement (the model stating the value, not just the file) and the semantic limit `verify` can't
   reach (a confidently-wrong claim with valid evidence).
-- **What is the quality bar?** How do we decide a note is worth consolidating into a `summary` or
-  `replaces`-ing, versus dropping? Likely a periodic review pass, not a per-write judgement.
+- **What is the quality bar?** A review: agents write findings, and a person or a reviewing agent
+  confirms them (`verified`). Recall ranks reviewed findings first and keeps unreviewed ones out of
+  the brief. What stays open is how often to review, and who reviews when nobody is watching.
 - **How small a model can run the loop?** The checkpoint schema is the limit: it has to be rigid
   enough that a small model resumes it without judgment.
 - **Coordination at scale.** Leased claims work for a handful of concurrent agents. Beyond that,
