@@ -1,59 +1,56 @@
 # Hive context manager
 
-The context manager from [docs/CONTEXT-MANAGER.md](../docs/CONTEXT-MANAGER.md), built as a
-**separate consumer of hive** — not part of it. Hive is the disk (shared persistent memory);
-this is the per-agent runtime (RAM + the virtual-memory manager). It keeps its own state in
-memory (the working set, the paging log) and never commits that state to the hive; it only
-reads and writes *knowledge* through hive's stable API.
+The layer from [docs/CONTEXT-MANAGER.md](../docs/CONTEXT-MANAGER.md) that connects a harness to
+Hive at the moments that matter: session start, each turn, when the agent touches a file, at
+compaction, and at session end. It is a **separate consumer of hive**, not part of it: Hive is the
+shared, harness-independent memory; this folder holds what is specific to one harness, and the
+experiments that measure the whole.
 
-Keeping it here, out of `hive/`, is the point: the harness-specific adapter (a Pi extension,
-later others) does not bloat the harness-independent notebook.
+The design changed on 2026-11-25: the harness owns its context window, and Hive takes part at its
+lifecycle hooks, instead of managing the window itself. Read the design doc first; this file only
+says what is here.
 
-## What is built, and what is a skeleton
+## What is here
 
-- **`policy.py` — built and tested.** The eviction and retrieval policy, in pure logic with no
-  model and no harness: the window's sections, the **stable-prefix** rule, working-set eviction,
-  and the **two metrics** (forgetting rate, thrash rate). `tests/test_policy.py` validates it on
-  synthetic paging logs. This is the "hardest open problem" and the part that can be checked
-  without a model in the loop.
-- **`pi/context-manager.ts` — a skeleton.** The Pi extension: the four hooks
-  (`session_start`, `context`, `tool_execution_end`, `session_before_compact`), wired to hive's
-  CLI and shaped to keep the prefix stable. It is correct in shape but **has not been run
-  against a live provider**.
+- **`pi/context-manager.ts`** — the Pi extension. Built: capture on tool use (the record protocol's
+  CAPTURE step), background consolidation into `hive flush` / `hive interpret`, the compaction
+  safety net, the session brief. Not built yet: the transcript archive at compaction, the `recall`
+  tool, recall on touch, staleness and trust in recall (the order is in the design doc).
+  `integration-test.mjs` drives the compiled extension against a real hive.
+- **`policy.py`** (with `tests/test_policy.py`) — the eviction policy of the first design: watermarks,
+  working-set eviction, the forgetting and thrash metrics. Kept as the record of that design;
+  nothing new builds on it.
+- **`tests/test_record.py`** — the record kernel (`verify`, `flush`).
+- **`fold/`** — the folded-context prototype ([docs/FOLDED-CONTEXT.md](../docs/FOLDED-CONTEXT.md)): an
+  agent loop outside any harness (`agent.py`), its task (`shop_task.py`: planted bugs caught by tests),
+  the report (`report.py`), and the runs (`results/`).
+- **`spikes/`** — experiments, each a self-contained script:
+  - `kvcache_spike.py` — a byte-stable prefix is re-served from the provider's cache (~88%, ~8× faster).
+  - `e2e.mjs` — the with-Hive vs without-Hive harness on the Pi SDK. Earlier runs measured nothing
+    (the extension was not loading); fixed, and waiting on the hooks above.
+  - `staleness.py` — does memory hurt when the code changes, do pins fix it, and does quoting an
+    unreviewed record defuse an injected instruction? Results in the design doc; raw rows in
+    `spikes/results/`.
 
-## The one thing to verify before building more: the stable-prefix spike
+## Running the experiments
 
-The whole local-inference benefit rests on the KV cache staying warm, which rests on `context`
-returning an **append-only** list between evictions. Pi's docs say an unchanged list retains the
-cached prefix — but that has to be *observed*, not assumed. The spike (roughly a day):
+Both run against any OpenAI-compatible endpoint; through an `lm` profile, the endpoint and the key
+come from `lm`'s environment and never appear on the command line:
 
-1. Load `pi/context-manager.ts` as an extension in a pi session against a provider that reports
-   cache stats.
-2. Run a short task; on each request, check that the provider's **cache-read tokens rise and
-   cache-write tokens stay flat** turn-to-turn (the prefix is stable).
-3. Trigger an eviction at the watermark; confirm the cache busts **once**, then goes flat again.
+```bash
+# staleness and trust (docs/CONTEXT-MANAGER.md, Evaluation)
+lm python3 home/ornith-9b -- context-manager/spikes/staleness.py --key-env OPENAI_API_KEY \
+  --models ornith-9b --no-thinking ornith-9b --temperature 0 \
+  --finding context-manager/spikes/results/finding.json --out results/staleness-ornith.jsonl
+python3 context-manager/spikes/staleness_report.py context-manager/spikes/results/staleness-*.jsonl
 
-If the prefix is not staying stable, the extension is reordering or rewriting something — find
-what, and the policy is not worth building on until it is fixed. If it is stable, build the rest.
+# the folded context (docs/FOLDED-CONTEXT.md): one agent, four ways of building its context
+cd context-manager/fold
+lm python3 home/swift-27b-fast -- agent.py --mode sawtooth --model swift-27b-fast \
+  --temperature 0.3 --runs 3 --large --out results/large-swift-27b-fast-sawtooth.jsonl
+python3 report.py results/*.jsonl
+```
 
-## The two metrics
-
-Read from the paging log (`/cm-stats` in the skeleton, `PagingLog` in `policy.py`):
-
-- **Forgetting rate** — the share of loads that re-load a handle evicted earlier. High = the
-  policy evicts things the task then needs (it keeps the wrong items resident).
-- **Thrash rate** — the share of loads that re-fault a handle evicted within the last *N* steps.
-  High = the working set is larger than the resident allowance, so the same hot items churn.
-
-Both are computed from events the *model* produces (what it loaded and evicted); the policy
-decides and is measured. That split is what makes the policy testable without a model.
-
-## Building on it
-
-The natural next step, once the spike passes, is to run a **real task** end-to-end (a model in
-the loop) and read the two metrics — the synthetic tests prove the logic, the real task proves
-the policy is *good*. Then the phase-aware budget (the sections shift between execute and
-recall) and the cross-agent freshness of the resident index.
-
-Cross-machine sync and task claiming are deliberately out of scope here: they are properties of
-the *hive substrate* (git has no distributed lock, no leases), not of the context manager.
+`--finding` reuses the session-1 finding, so every model answers from the same note; `--no-thinking`
+switches a model's thinking off through its chat template; `--trace FILE` (agent.py) records what the
+model saw and replied each turn.
