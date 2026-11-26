@@ -330,13 +330,18 @@ def corroborate(root: Path, ref: str, evidence: str, trigger: str = "") -> tuple
     Returns:
         (item, added) — added is False when it already gave this source.
     """
+    from hive import evidence as evidence_files
+
     evidence = evidence.strip()
     if not evidence:
         raise HiveError("corroborate with what? Give the evidence: a URL, a file, a measurement")
+    pinned_files = evidence_files.pin([evidence], trigger=trigger)
     with writer(root):
         node = find(root, ref)
         if evidence in sources(node):
             return node, False
+        evidence_files.merge(node, pinned_files)
+        evidence_files.admit(node)
         if not node.metadata.get("evidence"):
             node.metadata["evidence"] = evidence
         else:
@@ -515,6 +520,7 @@ def note(
         AlreadySaidError: an existing note says what this one says (unless `new`).
     """
     from hive import deps
+    from hive import evidence as evidence_files
     from hive import files as kept
 
     if not text.strip():
@@ -541,6 +547,8 @@ def note(
     if not new:
         _refuse_if_said(root, f"{title}\n{text}", skip={old.address for old in folded})
     head = title or _first_line(text)
+    # The files its evidence names, pinned as they are now: read again later, a change shows
+    pinned_files = evidence_files.pin([evidence], trigger=trigger) if evidence.strip() else []
     if at and not valid_address(at):
         raise HiveError(
             f"bad address {at!r} — a path such as trip/budget: lowercase letters, digits, '.', '_', '-' and '/'"
@@ -558,6 +566,8 @@ def note(
             metadata["evidence"] = said[0]
         if said[1:]:
             metadata["corroborated"] = [{"evidence": source, "by": _by(trigger), "at": _now()} for source in said[1:]]
+        if pinned_files:
+            metadata[evidence_files.KEY] = pinned_files
         node = Node(
             address=address,
             title=_short(head, 80),
@@ -568,6 +578,7 @@ def note(
             metadata=metadata,
         )
         _labelled(root, node, labels, pin)
+        evidence_files.admit(node)  # values it quotes that the files it names do not contain are marked
         if files:
             kept.attach(root, node, files)
         for old in folded:  # OKF §5.4: the old ones say what replaced them

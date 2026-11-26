@@ -249,6 +249,10 @@ def read(raw: dict[str, Any], here: str = "", body: str = "") -> dict[str, Any]:
         meta["handle"] = _text(raw.pop(f"{X}handle"))
     if raw.get(f"{X}files"):
         meta["files"] = raw.pop(f"{X}files")
+    if raw.get(f"{X}evidence-files"):
+        meta["evidence_files"] = raw.pop(f"{X}evidence-files")  # see hive.evidence
+    if raw.get(f"{X}not-in-evidence"):
+        meta["not_in_evidence"] = raw.pop(f"{X}not-in-evidence")
     under = raw.pop(f"{X}under", None) or []
     for target in [under] if isinstance(under, str) else under:
         if target:
@@ -290,7 +294,7 @@ def _pinned(link: Any) -> dict[str, str]:
 
 #: Hive fields that are written as OKF or `x-hive-` keys, never as themselves
 OWN = {"type", "subject", "url", "resource", "by", "created", "evidence", "corroborated", "superseded_by",
-       "verified", "handle", "status", "result", "done", "done_by", "files"}
+       "verified", "handle", "status", "result", "done", "done_by", "files", "evidence_files", "not_in_evidence"}
 
 
 def write(node: Any, kind: str) -> dict[str, Any]:
@@ -369,6 +373,10 @@ def write(node: Any, kind: str) -> dict[str, Any]:
         out[f"{X}links"] = others
     if meta.get("files"):
         out[f"{X}files"] = meta["files"]
+    if meta.get("evidence_files"):
+        out[f"{X}evidence-files"] = meta["evidence_files"]
+    if meta.get("not_in_evidence"):
+        out[f"{X}not-in-evidence"] = meta["not_in_evidence"]
     for key, value in meta.items():  # what Hive does not know
         if key not in OWN and key not in out:
             out[key] = value

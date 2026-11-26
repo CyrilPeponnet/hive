@@ -63,8 +63,11 @@ def add(
     depends_on: list[str] | None = None,
     trigger: str = "",
     evidence: str = "",
+    start: Path | None = None,
 ) -> str:
-    """Create a node."""
+    """Create a node; its evidence is its source, and the files it names are pinned (hive.evidence)."""
+    from hive import evidence as evidence_files
+
     if not valid_address(address):
         raise HiveError(
             f"bad address {address!r} — a path such as trip/budget: lowercase letters, digits, '.', '_', '-' and '/'"
@@ -86,6 +89,10 @@ def add(
         tags=set(tags or []),
         metadata={"handle": new_handle(root, address), "created": now(), "by": who(trigger)},
     )
+    if evidence.strip():
+        node.metadata["evidence"] = evidence.strip()
+        evidence_files.merge(node, evidence_files.pin([evidence], start, trigger))
+        evidence_files.admit(node)
     if pin:
         check_pin(iter_nodes(root), address)
         node.pinned = True
@@ -105,6 +112,7 @@ def upsert(
     tags: list[str] | None = None,
     trigger: str = "",
     evidence: str = "",
+    start: Path | None = None,
 ) -> tuple[str, bool]:
     """Create a node, or update it in place if the address already exists.
 
@@ -131,6 +139,7 @@ def upsert(
             tags=tags,
             trigger=trigger,
             evidence=evidence,
+            start=start,
         )
         return address, True
     meta = dict(existing.metadata)
@@ -145,6 +154,16 @@ def upsert(
         metadata=meta,
     )
     node.pinned = existing.pinned
+    if evidence.strip():  # a refined record: its evidence, pinned as it says it read it
+        from hive import evidence as evidence_files
+        from hive import notebook
+
+        node.metadata["evidence"] = evidence.strip()
+        evidence_files.merge(node, evidence_files.pin([evidence], start, trigger))
+        evidence_files.prune(node, notebook.sources(node))
+    from hive import evidence as checking
+
+    checking.admit(node)
     save(root, node, format_commit("update", title or existing.title, trigger, evidence))
     return address, False
 
@@ -174,6 +193,7 @@ def edit(
     with it (`attach`), and labels (`label`, `unlabel`: `urgent` or `@urgent`;
     `@pinned` pins it): none of them makes anything need review.
     """
+    from hive import evidence as evidence_files
     from hive import notebook
 
     added = {notebook.label_named("@" + name.strip().lstrip("@")) for name in label or [] if name.strip()}
@@ -214,8 +234,13 @@ def edit(
         notebook.mark_summarized(node, trigger)  # a subject's text is its summary
     if evidence.strip():
         node.metadata["evidence"] = evidence.strip()
+        # The files it names are pinned as they are now; those no source names any more are let go
+        evidence_files.merge(node, evidence_files.pin([evidence], trigger=trigger))
+        evidence_files.prune(node, notebook.sources(node))
     elif drop_evidence:
         node.metadata.pop("evidence", None)
+        evidence_files.prune(node, notebook.sources(node))
+    evidence_files.admit(node)
     if attach:
         files.attach(root, node, attach)
     if detach:
@@ -225,6 +250,9 @@ def edit(
     if not commit:
         return f"{node.address}: nothing changed"
     lines = [f"updated {node.address}"]
+    if node.metadata.get(evidence_files.NOT_FOUND):
+        lines.append("not in the files its evidence names: "
+                     f"{', '.join(map(str, node.metadata[evidence_files.NOT_FOUND]))} (check them)")
     stale = stale_dependents(root, node.address)
     if stale:
         lines.append(f"{len(stale)} item(s) relied on the previous version and now need review:")
@@ -512,7 +540,24 @@ def context(
             parts.append((["## Out of date in this project", *text.splitlines()], "hive status"))
     for node in pinned_nodes(names.nodes):
         ref = names.ref(node.address)
-        lines = [f"## Always relevant: {node.title} {ref}", *node.content.strip().splitlines()]
+        behind = node.address in names.review.needs
+        lines = [f"## Always relevant: {node.title} {ref}" + (" (needs review)" if behind else "")]
+        # What it rests on that changed since, with the diff, as `read` shows it: a stale claim shown in
+        # full with no warning was answered wrong 40 times in 40 (docs/CONTEXT-MANAGER.md, Experiment 1),
+        # and a one-line summary of the change above a note that lists its values was ignored
+        # (docs/CONTEXT-EVIDENCE.md §1): the explicit sentence and the diff are what worked
+        moved = [line for line in brief.evidence_lines(node) if not line.startswith("evidence files:")]
+        others = [line for line in names.what_changed(node.address, limit=12) if "(evidence file)" not in line]
+        lines += moved + others
+        said_by = brief.provenance(node)
+        if said_by:
+            # An agent's note no person reviewed is not shown in full here: only reviewed knowledge goes
+            # into the brief. Quoted under "Always relevant", an injected instruction in one was still
+            # followed 3 times in 50; a model took the heading as authority (docs/CONTEXT-EVIDENCE.md §2)
+            lines = [f"## Pinned by an agent, not reviewed: {node.title} {ref}" + (" (needs review)" if behind else ""),
+                     f"{said_by} Not shown here until a person reviews it; hive_read {ref} shows it, as data."]
+        else:
+            lines += node.content.strip().splitlines()
         parts.append((lines, f"hive read {ref.strip('[]')}"))
     wanted = sorted(_tag_set(tags) or ({notebook.default_subject()} if for_node else set()))
     pages = [subject for subject in wanted if notebook.about(root, subject)]

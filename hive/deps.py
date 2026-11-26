@@ -24,6 +24,7 @@ import difflib
 from dataclasses import dataclass
 from pathlib import Path
 
+from hive import evidence as evidence_files
 from hive import git, remote
 from hive.store import (
     DEPENDS_ON,
@@ -158,6 +159,14 @@ def check(root: Path, node: Node, replaced: dict[str, str] | None = None) -> lis
         dep = _check_link(root, node.address, link, replaced)
         dep.reviewed, dep.by, dep.evidence = link.reviewed, link.by, link.evidence
         found.append(dep)
+    # The files its evidence names: a dependency on each, pinned when it was written. One
+    # in a repository that is not on this machine is not checked here (hive.evidence).
+    for item in evidence_files.check(node):
+        if item.state:
+            found.append(Dependency(
+                node.address, item.name, str(item.pin["blob"])[:12], item.state, diff=item.diff,
+                reviewed=str(item.pin.get("at", "")), by=str(item.pin.get("by", "")),
+            ))
     return found
 
 
@@ -308,6 +317,8 @@ def confirm(
         if node is None:
             raise HiveError(f"no node {dependent}")
         found = {dep.target: dep for dep in check(root, node)}
+        if target is not None and target not in found and evidence_files.target(target) in found:
+            target = evidence_files.target(target)  # a file its evidence names, given by its path
         if target is not None and not any(target in (t, d.replaced_by) for t, d in found.items()):
             raise HiveError(f"{dependent} does not depend on {target}")
         pin = git.head(root)[:12]
@@ -323,6 +334,12 @@ def confirm(
                 version = remote.head(remote.parse(link.to)[0]) if remote.is_external(link.to) else pin
                 link.mark_reviewed(version, trigger, evidence)
                 repinned.append(link.to)
+        # The files its evidence names, pinned again as they are now (a file that is gone loses its pin)
+        repinned += evidence_files.repin(node, {
+            name for name, dep in found.items()
+            if evidence_files.is_target(name) and dep.state in (STALE, MISSING) and target in (None, name)
+        }, trigger)
+        evidence_files.admit(node)  # what it quotes, against the versions it was just reviewed against
         # Moving onto a replacement it already relied on leaves two links to it: keep the one just reviewed
         node.links = [
             link for link in node.links

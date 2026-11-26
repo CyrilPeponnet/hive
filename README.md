@@ -165,6 +165,11 @@ What this can and cannot tell you:
 - **No source**: a claim with nothing behind it — no `--evidence`, no item it came from, nothing
   it relies on — when something relies on it or an agent wrote it. `hive status` lists these;
   `hive edit <item> --evidence '…'` gives one without changing the text.
+- **Evidence files**: a note whose evidence names files in a git repository
+  (`--evidence "src/pricing.py:14"`) relies on them as they were when it was written. When one
+  changes, the note needs review, and `hive read` shows the diff before the note; a deleted file
+  counts as a change. `hive confirm` pins the files again. A repository that is not on this
+  machine is not checked there, and reading the note says so.
 
 ## Commands
 

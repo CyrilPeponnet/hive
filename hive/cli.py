@@ -1088,7 +1088,7 @@ def _write_record(doc: dict, root: Path, cwd: Path, *, dry_run: bool = False) ->
         try:
             _, created = actions.upsert(
                 root, address, title, f.get("description") or title, content,
-                tags=[project], trigger="flush", evidence="; ".join(f.get("evidence", [])),
+                tags=[project], trigger="flush", evidence="; ".join(f.get("evidence", [])), start=cwd,
             )
             report["written"].append(address)
             if not created:
@@ -1341,11 +1341,12 @@ def cmd_map(args: argparse.Namespace, root: Path) -> int:
 
     all_deps = deps.check_all(root)
     states = {(d.dependent, d.target): d.state for d in all_deps}
+    behind = {d.dependent for d in all_deps if d.state != deps.FRESH}  # an item, or a file its evidence names
     resolve_link = link_resolver(nodes)
 
     def leaf(node: Node) -> str:
         label = f"[info]{escape(node.address.rsplit('/', 1)[-1])}[/info]"
-        if any(states.get((node.address, link.to), deps.FRESH) != deps.FRESH for link in node.links):
+        if node.address in behind:
             label += f" {state_markup(deps.STALE, label=False)}"
         if node.pinned:
             label += " [warn]pinned[/warn]"
@@ -1472,6 +1473,7 @@ def _render_node(root: Path, node: Node) -> None:
     elif node.address in names.review.unsourced:
         why = names.review.unsourced[node.address]
         hang("[dim]Source:[/dim]    ", f"[warn]none recorded[/warn] [dim]({escape(why)}; add one with --evidence)[/dim]")
+    _render_evidence_files(node)
     for i, (name, size, where) in enumerate(files.listing(root, node)):
         hang("[dim]Files:[/dim]     " if i == 0 else " " * 11, f"{escape(name)} [dim]· {size} · {escape(_home(where))}[/dim]")
     if meta.get("status"):
@@ -1778,6 +1780,30 @@ def cmd_use(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _render_evidence_files(node: Node) -> None:
+    """Each file its evidence names: unchanged, changed (with the difference), gone, or not here."""
+    from hive import evidence as evidence_files
+
+    checked = evidence_files.check(node)
+    for i, item in enumerate(checked):
+        path, when = escape(item.pin["path"]), str(item.pin.get("at", ""))[:10]
+        standing = {
+            deps.FRESH: f"[dim]unchanged since {when}[/dim]",
+            deps.STALE: f"[stale]changed since {when}[/stale]",
+            deps.MISSING: f"[stale]gone[/stale] [dim](pinned {when})[/dim]",
+        }.get(item.state, f"[dim]not checked: {escape(str(item.pin.get('repo', '?')))} is not on this machine[/dim]")
+        hang("[dim]Read from:[/dim] " if i == 0 else " " * 11, f"{path} {standing}")
+        if item.state == deps.STALE and item.diff:
+            _print_diff(item.diff)
+    if any(item.state in (deps.STALE, deps.MISSING) for item in checked):
+        console.print("           [dim]Written from an earlier version: check it, fix it if needed, "
+                      "then hive confirm.[/dim]")
+    missing = node.metadata.get(evidence_files.NOT_FOUND)
+    if missing:
+        hang("[dim]Check:[/dim]     ", f"[warn]not in its evidence:[/warn] {escape(', '.join(map(str, missing)))} "
+             "[dim](the files it names do not contain these values)[/dim]")
+
+
 def _print_diff(diff: str) -> None:
     for line in diff.splitlines():
         style = "added" if line.startswith("+") else "removed" if line.startswith("-") else "dim"
@@ -1832,6 +1858,15 @@ def cmd_status(args: argparse.Namespace, root: Path) -> int:
             console.print(f"  [dim]{state_markup(deps.FRESH, label=False)} {quiet} unchanged since reviewed[/dim]")
         console.print()
 
+    from hive import evidence as evidence_files
+
+    quoted = [n for n in names.nodes if n.metadata.get(evidence_files.NOT_FOUND) and n.address not in names.replaced
+              and (scope is None or n.address in scope)]
+    if quoted:
+        console.print("[warn]Not in their evidence[/warn] [dim]— values the files they name do not contain[/dim]")
+        for n in quoted:
+            hang("  [warn]![/warn] ", f"{_name(names, n.address)} [dim]— "
+                 f"{escape(', '.join(map(str, n.metadata[evidence_files.NOT_FOUND])))}[/dim]")
     gaps = {a: why for a, why in state.unsourced.items() if scope is None or a in scope}
     if gaps:
         console.print("[warn]No source recorded[/warn] [dim]— Hive cannot check these[/dim]")
