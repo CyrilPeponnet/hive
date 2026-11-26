@@ -84,7 +84,8 @@ try {
   console.log("(a) prefix byte-stability (the KV-cache-relevant invariant)");
   const c1 = await hooks.context({ messages: [] });
   const c2 = await hooks.context({ messages: [] });
-  check("context() returns a leading system message", c1.messages[0].role === "system");
+  check("context() leads with Hive's notes in the conversation, not the system prompt",
+    c1.messages[0].role === "custom" && c1.messages[0].customType === "hive");
   check("prefix is byte-identical across calls", c2.messages[0].content === c1.messages[0].content);
 
   console.log("(b) capture-count trigger (8) -> consolidate() -> hive flush -> writes");
