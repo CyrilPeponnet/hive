@@ -333,3 +333,22 @@ def test_only_values_the_file_held_are_said_to_be_gone(root: Path, shop: Path) -
     assert "src/rates.py (evidence file) changed" in about and "(no longer there: 0.2)" in about
     assert "no longer there: 50" not in about  # 50 was never in rates.py, and is still in pricing.py
     assert load(root, both).address
+
+
+def test_a_number_with_thousands_separators_is_one_value(root: Path, shop: Path) -> None:
+    assert evidence.values("transcript 147,876 vs bounded 154,354 and 0.2") == ["147,876", "154,354", "0.2"]
+    (shop / "src" / "totals.py").write_text("TRANSCRIPT = 147876\nBOUNDED = 154354\n")
+    same = _note(root, "Transcript 147,876; bounded 154,354.", "src/totals.py")
+    assert "not_in_evidence" not in load(root, same).metadata
+
+
+def test_status_lists_changes_that_removed_a_quoted_value_first(root: Path, shop: Path) -> None:
+    (shop / "src" / "rates.py").write_text("VAT = 0.2\n")
+    edited = _note(root, "Free shipping starts at $50.", "src/pricing.py")
+    changed = _note(root, "VAT is 0.2.", "src/rates.py")
+    (shop / "src" / "pricing.py").write_text(PRICING + "\n# a comment\n")
+    (shop / "src" / "rates.py").write_text("VAT = 0.25\n")
+    text = brief.status_text(root)[0]
+    assert "(no longer there: 0.2)" in text and "(every value it quotes is still there)" in text
+    assert text.index("(no longer there: 0.2)") < text.index("(every value it quotes is still there)")
+    assert edited != changed

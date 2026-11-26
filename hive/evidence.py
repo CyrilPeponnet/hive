@@ -253,8 +253,15 @@ def prune(node: Node, sources: list[str]) -> None:
 # ── the admission check ──────────────────────────────────────────────────────
 
 _QUOTED = re.compile(r"`([^`]{2,60})`")
-_NUMBER = re.compile(r"(?<![\w.])(\d+\.\d+|\d{2,})(?!\w|\.\d)")  # a sentence's last word too: `$75.`
-_ANY_NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\d])")
+# A decimal, a number of two digits or more, or one written with thousands separators (`147,876`);
+# a sentence's last word too (`$75.`)
+_NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,})(?!\w|[.,]\d)")
+_ANY_NUMBER = re.compile(r"(?<![\w.,])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d]|,\d{3})")
+
+
+def _value(text: str) -> float:
+    """A number as written, as a value: `147,876` is 147876."""
+    return float(text.replace(",", ""))
 _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?\b")
 
 
@@ -296,8 +303,8 @@ def gone(node: Node, item: "Checked") -> list[str] | None:
         return None
 
     def holds(text: str) -> "Callable[[str], bool]":
-        numbers = {float(n) for n in _ANY_NUMBER.findall(text)}
-        return lambda v: float(v) in numbers if _NUMBER.fullmatch(v) else v in text
+        numbers = {_value(n) for n in _ANY_NUMBER.findall(text)}
+        return lambda v: _value(v) in numbers if _NUMBER.fullmatch(v) else v in text
 
     was = holds(old.decode(errors="replace"))
     held = [v for v in values(f"{node.title}\n{node.content}") if was(v)]
@@ -322,10 +329,10 @@ def admit(node: Node) -> list[str]:
     texts = [t for t in texts if t]
     # A number is the same value however it is written (`50` is `50.00`), and a whole number in the
     # file, never a piece of a longer one (`40` is not in `1405`); code in backticks is matched as written
-    numbers = {float(n) for t in texts for n in _ANY_NUMBER.findall(t)}
+    numbers = {_value(n) for t in texts for n in _ANY_NUMBER.findall(t)}
     missing = [
         v for v in values(f"{node.title}\n{node.content}")
-        if (float(v) not in numbers if _NUMBER.fullmatch(v) else not any(v in t for t in texts))
+        if (_value(v) not in numbers if _NUMBER.fullmatch(v) else not any(v in t for t in texts))
     ] if texts else []
     if missing:
         node.metadata[NOT_FOUND] = missing

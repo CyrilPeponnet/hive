@@ -409,8 +409,12 @@ def status_text(root: Path, for_node: str | None = None, diff: bool = True) -> t
         scope, found = None, state.found
     lines = []
     attention = [dep for dep in found if dep.state != deps.FRESH]
+    # What a change took away first: a file whose change removed a value the note quotes is where to look;
+    # one that left every value there is more likely an edit elsewhere in it
+    attention.sort(key=lambda dep: "still there" in brief._values_left(dep.dependent, dep.target))
     for dep in attention:
-        lines.append(f"{brief.name(dep.dependent)} relies on {brief.name(dep.target)}: {_standing(brief, dep)}")
+        lines.append(f"{brief.name(dep.dependent)} relies on {brief.name(dep.target)}: {_standing(brief, dep)}"
+                     + brief._values_left(dep.dependent, dep.target))
         if dep.state == deps.UNREACHABLE and dep.diff:
             lines.append(f"  {dep.diff}")
         elif diff and dep.diff:
