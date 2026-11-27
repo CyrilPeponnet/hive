@@ -319,3 +319,10 @@ def test_an_agent_writes_a_plan_in_one_call(root: Path, capsys: pytest.CaptureFi
     assert failed.startswith("error: line 2 (done): nothing matches") and "nothing was changed" in failed
     bad = mcp_server.call(root, "hive_batch", {"commands": "note 'x' --no-such-option\n"})
     assert "line 1: hive note cannot take these arguments (unrecognized arguments: --no-such-option)" in bad
+
+
+def test_an_item_under_another_lands_in_its_parent_s_folder(root: Path) -> None:
+    parent = notebook.note(root, "Register D44: compare quoted values on change.", ["memory", "context"], evidence="review")
+    assert parent.address.startswith("memory/")  # its first subject, though `context` sorts first
+    child = notebook.note(root, "The audit of the marks.", under=[parent.address], evidence="status")
+    assert child.address.startswith("memory/") and child.tags == {"memory", "context"}

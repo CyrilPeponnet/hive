@@ -501,8 +501,8 @@ def _place(
     """
     parents = [find_item(root, ref) for ref in under or []]
     subjects = list(dict.fromkeys(tag for tag in map(clean_tag, about or []) if tag))
-    if not subjects and parents:
-        subjects = sorted(parents[0].tags)
+    if not subjects and parents:  # the parent's, its folder first: the item sits where its parent is
+        subjects = _subjects_of(parents[0])
     if not subjects:
         subjects = [default_subject()]
     if parents:
