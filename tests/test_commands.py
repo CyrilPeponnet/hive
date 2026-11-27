@@ -102,6 +102,38 @@ def test_a_batch_writes_a_note_of_several_paragraphs_and_names_the_line_that_fai
     assert not any("nara" in n.address for n in iter_nodes(root))
 
 
+# ── use and done: several ids, or an id and words ─────────────────────────────
+
+
+def test_several_ids_are_several_items_and_plain_words_one_phrase(cli, root: Path) -> None:
+    rate = notebook.note(root, "Rate limits: 100 a minute.", ["limits"], evidence="design")
+    burst = notebook.note(root, "Bursts of 20.", ["limits"], evidence="design")
+    plan = notebook.note(root, "Plan: a token bucket in front of the API.", ["plans"], evidence="design")
+    code, _, error = cli("use", _id(root, rate.address), f"[{_id(root, burst.address)}]", "--for", plan.address)
+    assert code == 0, error
+    assert _relies_on(root, plan.address) == {rate.address, burst.address}
+    runbook = notebook.note(root, "Runbook: when the API says 429.", ["ops"], evidence="design")
+    code, _, error = cli("use", "token", "bucket", "--for", runbook.address)  # the words of one item
+    assert code == 0, error
+    assert _relies_on(root, runbook.address) == {plan.address}
+
+
+def test_done_takes_the_words_after_an_id_as_its_result(cli, root: Path) -> None:
+    task, _ = notebook.todo(root, "Build the middleware", ["limits"])
+    code, out, _ = cli("done", _id(root, task.address), "shipped", "in", "PR", "214")
+    assert code == 0 and "No --result" not in out
+    done = load(root, task.address)
+    assert done.metadata["status"] == notebook.DONE and done.metadata["result"] == "shipped in PR 214"  # type: ignore[union-attr]
+    a, _ = notebook.todo(root, "Book Kyoto", ["trip"])
+    b, _ = notebook.todo(root, "Book Osaka", ["trip"])
+    code, _, _ = cli("done", _id(root, a.address), b.address, "--result", "both booked")
+    assert code == 0
+    assert {load(root, x.address).metadata["result"] for x in (a, b)} == {"both booked"}  # type: ignore[union-attr]
+    c, _ = notebook.todo(root, "Book Nara", ["trip"])
+    assert cli("done", "book", "nara", "--result", "booked")[0] == 0  # words, as before: one item
+    assert load(root, c.address).metadata["status"] == notebook.DONE  # type: ignore[union-attr]
+
+
 # ── an option written about, not swallowed ────────────────────────────────────
 
 

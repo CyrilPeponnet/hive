@@ -619,6 +619,20 @@ def find(root: Path, ref: str, pool: list[Node] | None = None) -> Node:
     raise HiveError(f"nothing matches {ref!r}" + (f" — closest: {hint}" if hint else ""))
 
 
+def exact_item(root: Path, ref: str) -> str | None:
+    """The address `ref` names exactly, as an address with its folder or as an [id]; None otherwise.
+
+    Not a bare name nor words: those may be part of a phrase.
+    """
+    ref = ref.strip().removesuffix(".md")
+    if "/" in ref and valid_address(ref) and node_path(root, ref).exists():
+        return ref
+    short = _HANDLE.match(ref.lower())
+    if short is None:
+        return None
+    return {handle: address for address, handle in handles(iter_nodes(root)).items()}.get(short.group(1))
+
+
 def must_load(root: Path, ref: str) -> Node:
     """Load by address, unique bare name, or a few words — or fail saying what was close."""
     return find(root, ref)

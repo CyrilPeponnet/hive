@@ -320,7 +320,8 @@ def build_parser() -> argparse.ArgumentParser:
     as_json(p)
 
     p = command("done")
-    item(p, help="the to-do or link: its address, or a few words of it")
+    item(p, help="the to-do or link: its address, or a few words of it; after its id, the words that follow "
+         "are the result; several ids close each")
     p.add_argument("--result", default="", help="what came of it, for whoever reads this next ('-' reads stdin)")
     p.add_argument("--trigger", default="", help=argparse.SUPPRESS)
 
@@ -449,7 +450,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Dependencies
     p = command("use")
-    item(p, help="what is relied on: its address, a few words of it, or a URL into another hive")
+    item(p, help="what is relied on: its address, a few words of it, or a URL into another hive; "
+         "several ids or addresses are several items")
     for_item(p)
     provenance(p)
 
@@ -522,6 +524,23 @@ def _style_help(parser: argparse.ArgumentParser) -> None:
 def _body(value: str | None) -> str | None:
     """An option's text, read from stdin when it is '-'."""
     return sys.stdin.read() if value == "-" else value
+
+
+def _words(args: argparse.Namespace) -> list[str]:
+    """The item argument as it was typed, word by word (one word when it came another way)."""
+    words = getattr(args, "item_words", None) or []
+    return words if " ".join(words).strip() == args.item else [args.item]
+
+
+def _exact(root: Path, words: list[str]) -> list[str | None]:
+    """For each word, the item it names exactly — an [id], an address, a URL into another hive — or None.
+
+    `hive use 3f2a 9c1d` is two items, `hive use rate limits` the words of one: only exact
+    names are taken one by one, so words that happen to name an item are still read as a phrase.
+    """
+    from hive.store import exact_item
+
+    return [word.strip() if remote.is_external(word.strip()) else exact_item(root, word) for word in words]
 
 
 def _dependent(args: argparse.Namespace, root: Path) -> str:
@@ -893,6 +912,15 @@ def cmd_done(args: argparse.Namespace, root: Path) -> int:
         args.result = _body(args.result) or ""
         return _each(args, root, cmd_done, "close closed",
                      keep=lambda n: n.metadata.get("status") != notebook.DONE and (notebook.is_todo(n) or notebook.is_link(n)))
+    words = _words(args)
+    exact = _exact(root, words)
+    if len(words) > 1 and all(exact):  # `hive done 3f2a 9c1d`: each of them
+        args.result = _body(args.result) or ""
+        for address in exact:
+            cmd_done(argparse.Namespace(**{**vars(args), "item": address, "item_words": [address]}), root)
+        return 0
+    if len(words) > 1 and exact[0] and not args.result:  # `hive done 3f2a shipped in PR 214`: the rest is the result
+        args.item, args.result = exact[0], " ".join(words[1:])
     node = notebook.done(root, args.item, _body(args.result) or "", args.trigger)
     ok(f"Done: {_name(_names(root), node.address)}")
     if not args.result:
@@ -1783,6 +1811,12 @@ def cmd_link(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_use(args: argparse.Namespace, root: Path) -> int:
+    words = _words(args)
+    exact = _exact(root, words)
+    if len(words) > 1 and all(exact):  # `hive use 3f2a 9c1d`: each of them, not one phrase
+        for address in exact:
+            cmd_use(argparse.Namespace(**{**vars(args), "item": address, "item_words": [address]}), root)
+        return 0
     if args.item.strip().startswith("@") or str(getattr(args, "for_node", "") or "").strip().startswith("@"):
         for_node = args.for_node or _dependent(args, root)
         done = actions.use_all(root, args.item, for_node, args.trigger, args.evidence)
@@ -2105,8 +2139,9 @@ def run(args: argparse.Namespace) -> int:
         return 0
     require_hive(root)
     args.root = root
-    # Item arguments may be typed as several words: they are one reference
+    # Item arguments may be typed as several words: they are one reference (`use` and `done` look closer)
     if isinstance(getattr(args, "item", None), list):
+        args.item_words = [word for word in args.item if word.strip()]
         args.item = " ".join(args.item).strip()
     return HANDLERS[args.command](args, root)
 

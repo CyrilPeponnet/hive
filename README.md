@@ -190,8 +190,8 @@ takes an item, give its address, its name, or a few words of it; a change comman
 | `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor); `--attach` keeps a file with it. `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--pin`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it; `--corroborate` to add your source to the note it repeats) |
 | `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
 | `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
-| `hive done <item> --result …` | Close a to-do or a link, saying what came of it |
-| `hive summary <subject> [<text>]` | Say where things stand in a subject (no text: in your editor, or print it when piped) |
+| `hive done <item> --result …` | Close a to-do or a link, saying what came of it; after an `[id]`, the words that follow are the result (`hive done 3f2a shipped in PR 214`), and several ids close each |
+| `hive summary <subject> [<text>\|-]` | Say where things stand in a subject (`-` reads stdin; no text: in your editor, or print it when piped) |
 
 | Look | |
 |---|---|
@@ -211,7 +211,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 
 | Plans that rely on facts | |
 |---|---|
-| `hive use <item> [--for ITEM]` | Record that a plan or project relies on it, as it is now |
+| `hive use <item>… [--for ITEM]` | Record that a plan or project relies on it, as it is now; several `[id]`s or addresses are several items, plain words one |
 | `hive status [--for ITEM] [--all] [--diff]` | What needs review, and what has no source; exits 1 if anything needs review |
 | `hive confirm [<item>] [--for ITEM] --evidence …` | Record that you reviewed it against what changed, and why |
 
