@@ -164,8 +164,13 @@ def now() -> str:
 
 
 def who(trigger: str = "") -> str:
-    """Who is acting, as an OKF actor: the trigger given, else $HIVE_TRIGGER, else the person here."""
-    return okf.actor(trigger or os.environ.get("HIVE_TRIGGER") or "operator")
+    """Who is acting, as an OKF actor: the trigger given, else $HIVE_TRIGGER, else the agent whose
+    shell this is (`okf.environment_agent`), else the person here.
+
+    An agent using the CLI is recorded as itself, not as the person: what it writes stays
+    "not reviewed by a person" until one does.
+    """
+    return okf.actor(trigger or os.environ.get("HIVE_TRIGGER") or okf.environment_agent() or "operator")
 
 
 @dataclass

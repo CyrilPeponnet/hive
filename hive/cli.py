@@ -263,7 +263,8 @@ def build_parser() -> argparse.ArgumentParser:
     def provenance(p: argparse.ArgumentParser) -> None:
         p.add_argument("--evidence", default="", help="how this is known: a URL, a file, a measurement")
         p.add_argument(
-            "--trigger", default="", help="who or what is writing (env: HIVE_TRIGGER; default operator)"
+            "--trigger", default="", help="who or what is writing (env: HIVE_TRIGGER; default: the agent whose shell this is, else operator, "
+        "the person here)"
         )
 
     def as_json(p: argparse.ArgumentParser) -> None:
@@ -415,7 +416,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--detach", action="append", default=[], metavar="NAME", help="stop keeping the file of this name with it")
     p.add_argument("-e", "--editor", action="store_true", help="change it in $VISUAL / $EDITOR (the default in a terminal when nothing else is given)")
     p.add_argument(
-        "--trigger", default="", help="who or what is writing (env: HIVE_TRIGGER; default operator)"
+        "--trigger", default="", help="who or what is writing (env: HIVE_TRIGGER; default: the agent whose shell this is, else operator, "
+        "the person here)"
     )
 
     p = command("move")

@@ -374,6 +374,9 @@ What an agent writes is signed with its client's name and version, as the client
 when it connects: `claude-code/2.1`. Lists mark it `(agent)`. To name one differently, set
 `HIVE_TRIGGER` in the server's environment (`process:nightly-scout`); a person's name there is
 ignored, since a shell that signs your own commands passes it on to the agents it starts.
+An agent that uses the command line instead is signed the same way when its shell says
+which agent it is (`AI_AGENT=claude-code_2-1-332_agent`, or Claude Code's `CLAUDECODE`), so
+what it writes is not taken for yours; `--trigger operator` says a command is yours.
 
 ## On disk
 

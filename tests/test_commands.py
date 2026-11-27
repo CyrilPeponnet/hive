@@ -236,3 +236,21 @@ def test_a_dependency_left_marked_reads_as_not_reviewed_and_confirming_pins_it(r
     assert deps.check(root, load(root, plan))[0].state == deps.UNPINNED  # type: ignore[arg-type]
     assert deps.confirm(root, plan, trigger="you", evidence="looked") == [fact]
     assert deps.check(root, load(root, plan))[0].state == deps.FRESH  # type: ignore[arg-type]
+
+
+# ── who writes, and with what code ────────────────────────────────────────────
+
+
+def test_an_agent_using_the_cli_is_recorded_as_itself(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive import okf
+
+    assert okf.environment_agent({"AI_AGENT": "claude-code_2-1-332_agent"}) == "claude-code/2.1.332"
+    assert okf.environment_agent({"CLAUDECODE": "1"}) == "claude-code/unknown"
+    assert okf.environment_agent({}) == ""
+    monkeypatch.setenv("AI_AGENT", "claude-code_2-1-332_agent")
+    by_agent = notebook.note(root, "Bursts of 20.", ["limits"], evidence="design")
+    assert by_agent.metadata["by"] == "claude-code/2.1.332"
+    by_person = notebook.note(root, "Refill every second.", ["limits"], evidence="design", trigger="operator")
+    assert okf.is_human(str(by_person.metadata["by"]))  # a person in that shell says so
+    monkeypatch.setenv("HIVE_TRIGGER", "pi/0.9")
+    assert notebook.note(root, "Keys per tenant.", ["limits"], evidence="design").metadata["by"] == "pi/0.9"

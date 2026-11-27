@@ -34,6 +34,7 @@ import contextlib
 import os
 import re
 import subprocess
+from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -67,6 +68,24 @@ def actor(who: str) -> str:
     if who == "agent":
         return "agent/unknown"
     return f"human:{_slug(who)}"
+
+
+def environment_agent(env: Mapping[str, str] | None = None) -> str:
+    """The agent whose shell this is, as an actor, when its environment says so ('' when it does not).
+
+    `AI_AGENT` names one as `<name>_<version, dashed>_<role>` (`claude-code_2-1-332_agent` is
+    `claude-code/2.1.332`); Claude Code also sets `CLAUDECODE`. A person typing in that shell
+    is taken for the agent, which errs on the side of "not reviewed"; `--trigger operator` says otherwise.
+    """
+    env = os.environ if env is None else env
+    named = str(env.get("AI_AGENT", "")).strip()
+    if named:
+        name, _, rest = named.partition("_")
+        version = rest.split("_")[0].replace("-", ".")
+        return f"{_slug(name) or 'agent'}/{version or 'unknown'}"
+    if env.get("CLAUDECODE"):
+        return "claude-code/unknown"
+    return ""
 
 
 def is_human(who: str) -> bool:
