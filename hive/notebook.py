@@ -46,7 +46,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import okf, project
+from hive import okf, project, textlinks
 from hive.keywords import likeness, terms
 from hive.remote import is_external
 from hive.store import (
@@ -857,9 +857,15 @@ def move(
             if load(root, target) is not None:
                 target = _free_address(root, subjects[0], old.rsplit("/", 1)[-1])
             node.address = target
+            # Its text's own links were written from where it was: write them from where it is
+            node.content = textlinks.retarget(node.content, old, {}, now=target)
             for other in nodes:
-                if other.address == old or not any(link.to == old for link in other.links):
+                replaced = other.metadata.get("superseded_by") == old
+                if other.address == old or not (replaced or any(link.to == old for link in other.links)):
                     continue
+                if replaced:  # what it replaced still says by what, where that is now
+                    other.metadata["superseded_by"] = target
+                other.content = textlinks.retarget(other.content, other.address, {old: target})
                 for link in other.links:
                     if link.to == old:
                         if link.rel == DEPENDS_ON and link.seen and not link.seen_path:

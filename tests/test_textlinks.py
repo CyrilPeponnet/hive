@@ -6,7 +6,7 @@ import pytest
 
 from hive import actions, brief, deps, notebook, textlinks
 from hive.map import map_health
-from hive.store import handles, init_hive, iter_nodes, load, node_path, save
+from hive.store import handles, init_hive, iter_nodes, load, node_path, replacements, save
 
 
 @pytest.fixture
@@ -136,3 +136,41 @@ def test_saving_an_item_read_from_the_index_does_not_copy_its_text_links(root: P
     save(root, node, "resave")
     assert "x-hive-links" not in node_path(root, other).read_text()
     assert any(link.to == target for link in load(root, other).links)
+
+
+def test_moving_an_item_keeps_the_text_links_to_it_and_from_it(root: Path) -> None:
+    target, other = _two(root)
+    handle = handles(iter_nodes(root))[target]
+    actions.edit(root, other, append=f"See [[{handle}|the rule]].")
+    moved, _ = notebook.move(root, target, about=["archive"])  # the item linked to changes folder
+    assert map_health(root).dead_links == []
+    assert any(link.to == moved.address for link in load(root, other).links)
+    mover, _ = notebook.move(root, other, about=["elsewhere"])  # the item linking changes folder
+    assert map_health(root).dead_links == []
+    assert f"({textlinks.href(mover.address, moved.address)})" in node_path(root, mover.address).read_text()
+
+
+def test_moving_a_replacement_keeps_what_it_replaced_out_of_view(root: Path) -> None:
+    old = notebook.note(root, "Bounded is cheapest.", about=["context"]).address
+    new = notebook.note(root, "Compaction is cheapest.", about=["context"], replaces=[old]).address
+    moved, _ = notebook.move(root, new, about=["policies"])
+    assert load(root, old).metadata["superseded_by"] == moved.address
+    assert replacements(iter_nodes(root)).get(old) == moved.address  # still history, not current
+
+
+def test_moving_what_a_note_links_to_does_not_make_its_dependents_stale(root: Path) -> None:
+    target, other = _two(root)
+    plan = notebook.note(root, "Plan: compact at the threshold.", about=["plans"]).address
+    actions.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}).")
+    actions.use(root, other, plan)  # the plan relies on `other`, which links to `target`
+    notebook.move(root, target, about=["archive"])  # rewrites the path in `other`'s text
+    assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.FRESH
+    actions.edit(root, other, append="A real change.")
+    assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.STALE
+
+
+def test_a_title_that_writes_about_the_syntax_keeps_it(root: Path) -> None:
+    target, _ = _two(root)
+    handle = handles(iter_nodes(root))[target]
+    node = notebook.note(root, "How links work.", about=["tools"], title=f"[[id|label]] and `[[{handle}]]` stay; [[{handle}|this]] reads")
+    assert node.title == f"[[id|label]] and `[[{handle}]]` stay; this reads"

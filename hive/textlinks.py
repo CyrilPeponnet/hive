@@ -124,9 +124,41 @@ def plain(text: str, resolve: Callable[[str], tuple[str, str] | None]) -> str:
 
     def words(match: re.Match[str]) -> str:
         parts = [part.strip() for part in match.group(1).split("|")]
-        if len(parts) > 1 and parts[1]:
-            return parts[1]
         hit = resolve(parts[0])
-        return hit[1] if hit else parts[0]
+        if hit is None:  # not a link to anything here (someone writing about the syntax): as written
+            return match.group(0)
+        return parts[1] if len(parts) > 1 and parts[1] else hit[1]
 
-    return _SHORT.sub(words, text)
+    return "".join(piece if is_code else _SHORT.sub(words, piece) for is_code, piece in segments(text))
+
+
+def retarget(body: str, here: str, moved: dict[str, str], now: str = "") -> str:
+    """The text with its links following moved items: a link to an address in `moved` points to where it went,
+    and, when the item itself moved from `here` to `now`, every relative link is written from `now`."""
+    where = now or here
+
+    def rewrite(match: re.Match[str]) -> str:
+        target = to_address(match.group(2), here)
+        if target is None:
+            return match.group(0)
+        new = moved.get(target, target)
+        if new == target and where == here:
+            return match.group(0)
+        fragment = "#" + match.group(2).split("#", 1)[1] if "#" in match.group(2) else ""
+        title = f' "{match.group(3)}"' if match.group(3) is not None else ""
+        return f"[{match.group(1)}]({href(where, new)}{fragment}{title})"
+
+    return "".join(text if is_code else _LINK.sub(rewrite, text) for is_code, text in segments(body))
+
+
+def without_paths(body: str) -> str:
+    """The text with each link to an item reduced to its words and its type: where it points is left out,
+    so moving the item it points to, which rewrites the path, does not change what the text says."""
+
+    def words(match: re.Match[str]) -> str:
+        path = match.group(2).split("#", 1)[0].split("?", 1)[0]
+        if _SCHEME.match(match.group(2)) or match.group(2).startswith(("#", "/")) or not path.endswith(".md"):
+            return match.group(0)
+        return f"[{match.group(1)}]" + (f'("{match.group(3)}")' if match.group(3) else "")
+
+    return "".join(text if is_code else _LINK.sub(words, text) for is_code, text in segments(body))

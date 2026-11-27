@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hive import evidence as evidence_files
-from hive import git, remote
+from hive import git, remote, textlinks
 from hive.store import (
     DEPENDS_ON,
     HiveError,
@@ -143,7 +143,8 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
         # history). Not knowing is not the same as agreeing.
         return Dependency(dependent, link.to, link.seen, STALE, diff="(pinned version not found)")
     old, new = _body(then), target.content.strip()
-    if old == new:
+    if old == new or textlinks.without_paths(old) == textlinks.without_paths(new):
+        # The same words: a link's path changes when what it points to moves, and that says nothing new
         return Dependency(dependent, link.to, link.seen, FRESH)
     return Dependency(dependent, link.to, link.seen, STALE, diff=_diff(link.to, old, new, link.seen, "now"))
 
