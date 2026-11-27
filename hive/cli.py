@@ -1876,14 +1876,14 @@ def _render_evidence_files(node: Node) -> None:
 
     checked = evidence_files.check(node)
     for i, item in enumerate(checked):
-        path, when = escape(item.pin["path"]), str(item.pin.get("at", ""))[:10]
+        path, when = escape(evidence_files.label(item.pin)), str(item.pin.get("at", ""))[:10]
         standing = {
             deps.FRESH: f"[dim]unchanged since {when}[/dim]",
             deps.STALE: f"[stale]changed since {when}[/stale]",
             deps.MISSING: f"[stale]gone[/stale] [dim](pinned {when})[/dim]",
         }.get(item.state, f"[dim]not checked: {escape(str(item.pin.get('repo', '?')))} is not on this machine[/dim]")
         hang("[dim]Read from:[/dim] " if i == 0 else " " * 11, f"{path} {standing}")
-        if item.state == deps.STALE and item.diff:
+        if item.state in (deps.STALE, deps.MISSING) and item.diff:  # a part that is gone shows what it held
             _print_diff(item.diff)
     if any(item.state in (deps.STALE, deps.MISSING) for item in checked):
         console.print("           [dim]Written from an earlier version: check it, fix it if needed, "

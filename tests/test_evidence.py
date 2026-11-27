@@ -352,3 +352,81 @@ def test_status_lists_changes_that_removed_a_quoted_value_first(root: Path, shop
     assert "(no longer there: 0.2)" in text and "(every value it quotes is still there)" in text
     assert text.index("(no longer there: 0.2)") < text.index("(every value it quotes is still there)")
     assert edited != changed
+
+
+# ── a part of a file ─────────────────────────────────────────────────────────
+
+DESIGN = (
+    "# Design\n\nIntro.\n\n## Costs\n\nReads cost 0.05.\n\n### Writes\n\nWrites cost 1.25.\n\n"
+    "```\n# not a heading\n```\n\n## Rules\n\nReset past B*.\n"
+)
+
+
+def _design(shop: Path) -> Path:
+    (shop / "docs").mkdir()
+    path = shop / "docs" / "design.md"
+    path.write_text(DESIGN)
+    _git(shop, "add", "-A")
+    _git(shop, "commit", "-m", "design")
+    return path
+
+
+def test_the_part_of_a_file_a_source_names() -> None:
+    assert evidence.cited("docs/design.md#costs, src/pricing.py:14-20 @ 3f2a9c1 and src/pricing.py:14") == [
+        ("docs/design.md", "#costs", ""), ("src/pricing.py", ":14-20", "3f2a9c1"), ("src/pricing.py", "", ""),
+    ]
+    lines = DESIGN.splitlines()
+    start, end = evidence.span(lines, "#costs")  # type: ignore[misc]
+    assert lines[start] == "## Costs" and lines[end] == "## Rules"  # its subsection and its code with it
+    assert evidence.span(lines, "#not-a-heading") is None and evidence.span(lines, ":2-3") == (1, 3)
+    assert evidence.slug("The cost law (J), again") == "the-cost-law-j-again"
+
+
+def test_a_heading_pin_needs_review_only_when_its_part_changes(root: Path, shop: Path) -> None:
+    path = _design(shop)
+    address = _note(root, "Reads cost 0.05.", "docs/design.md#costs")
+    target = "file:docs/design.md#costs"
+    assert _states(root, address) == {target: deps.FRESH}
+    path.write_text("# Moved down\n\n" + DESIGN.replace("Reset past B*.", "Reset past 20k.") + "\n## Later\n\nMore.\n")
+    assert _states(root, address) == {target: deps.FRESH}  # changes elsewhere, and the part moved: not this note
+
+    path.write_text(path.read_text().replace("Writes cost 1.25.", "Writes cost 2.50."))  # in its subsection
+    dep = deps.check(root, load(root, address))[0]
+    assert dep.state == deps.STALE and "-Writes cost 1.25." in dep.diff and "Reset past" not in dep.diff
+    text = brief.read_text(root, address)
+    assert "docs/design.md#costs CHANGED since" in text and "+Writes cost 2.50." in text
+
+    assert deps.confirm(root, address) == [target]
+    assert _states(root, address) == {target: deps.FRESH}
+    path.write_text(path.read_text().replace("## Costs", "## Prices"))  # the heading is gone
+    assert _states(root, address) == {target: deps.MISSING}
+    assert "docs/design.md#costs is gone" in brief.read_text(root, address)
+    assert deps.confirm(root, address) == [target] and evidence.pins_of(load(root, address)) == []
+
+
+def test_a_range_of_lines_is_unchanged_wherever_it_moves(root: Path, shop: Path) -> None:
+    address = _note(root, "Free shipping starts at $50.", "src/pricing.py:1-2")
+    target = "file:src/pricing.py:1-2"
+    pricing = shop / "src" / "pricing.py"
+    filler = "".join(f"# note {n}\n" for n in range(8))
+    pricing.write_text("# Prices\n\n" + PRICING + filler + "\ndef tax(goods):\n    return goods\n")
+    assert _states(root, address) == {target: deps.FRESH}
+    pricing.write_text(pricing.read_text().replace("= 50", "= 75"))
+    dep = deps.check(root, load(root, address))[0]
+    assert dep.state == deps.STALE and "+FREE_SHIPPING_OVER = 75" in dep.diff and "def tax" not in dep.diff
+    assert "the values it quotes no longer there: 50" in brief.read_text(root, address)
+
+
+def test_a_part_the_file_does_not_have_pins_the_whole_file(root: Path, shop: Path) -> None:
+    _design(shop)
+    address = _note(root, "Reads cost 0.05.", "docs/design.md#no-such-heading and docs/design.md:400-410")
+    assert _states(root, address) == {"file:docs/design.md": deps.FRESH}
+
+
+def test_a_new_source_naming_another_part_lets_go_of_the_old_one(root: Path, shop: Path) -> None:
+    from hive import actions
+
+    _design(shop)
+    address = _note(root, "Reads cost 0.05.", "docs/design.md")
+    actions.edit(root, address, evidence="docs/design.md#costs")
+    assert [evidence.label(p) for p in evidence.pins_of(load(root, address))] == ["docs/design.md#costs"]

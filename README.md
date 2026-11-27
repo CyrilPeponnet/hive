@@ -177,7 +177,10 @@ What this can and cannot tell you:
   (`--evidence "src/pricing.py:14"`) relies on them as they were when it was written. When one
   changes, the note needs review, and `hive read` shows the diff before the note; a deleted file
   counts as a change. `hive confirm` pins the files again. A repository that is not on this
-  machine is not checked there, and reading the note says so.
+  machine is not checked there, and reading the note says so. Evidence can name a part of a file,
+  `docs/design.md#the-cost-law` (a heading and what sits under it) or `src/pricing.py:14-20`: only
+  a change to that part counts, wherever in the file it has moved, so a long document cited by
+  many notes does not flag them all on every edit. A single line (`pricing.py:14`) pins the whole file.
 
 ## Commands
 

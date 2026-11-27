@@ -348,7 +348,7 @@ def evidence_lines(node: Node) -> list[str]:
         return []
     parts = []
     for item in checked:
-        path, when = item.pin["path"], str(item.pin.get("at", ""))[:10]
+        path, when = evidence_files.label(item.pin), str(item.pin.get("at", ""))[:10]
         parts.append({
             deps.FRESH: f"{path} unchanged since {when}",
             deps.STALE: f"{path} CHANGED since {when}",
@@ -360,13 +360,14 @@ def evidence_lines(node: Node) -> list[str]:
         lines.append("This was written from an earlier version of its evidence. Check it against what changed, "
                      "fix it if it no longer holds, then confirm it.")
         for item in moved:
+            where = evidence_files.label(item.pin)
             left = evidence_files.gone(node, item)
             if left:
-                lines.append(f"  {item.pin['path']}: the values it quotes no longer there: {', '.join(left)}")
+                lines.append(f"  {where}: the values it quotes no longer there: {', '.join(left)}")
             elif left == []:
-                lines.append(f"  {item.pin['path']}: every value it quotes is still there")
+                lines.append(f"  {where}: every value it quotes is still there")
             if item.diff:
-                lines += [f"  {item.pin['path']}:"] + changed_lines(item.diff)
+                lines += [f"  {where}:"] + changed_lines(item.diff)
     return lines
 
 
