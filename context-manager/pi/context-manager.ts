@@ -1,7 +1,7 @@
 /**
  * Hive context manager — a Pi extension.
  *
- * The thin adapter over `../policy.py`. It owns five hooks and nothing else:
+ * Hive's adapter for Pi (design: docs/CONTEXT-MANAGER.md). It owns five hooks and nothing else:
  *
  *   session_start          warm the hive index (out of band, not on the hot path)
  *   context                what the model sees, every request — a STABLE PREFIX

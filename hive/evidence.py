@@ -319,7 +319,7 @@ def admit(node: Node) -> list[str]:
 
     Measured in the folded-context prototype, a 9B model that trusted a note it had
     invented went wrong; refusing notes whose values no result contained stopped it
-    (docs/CONTEXT-EVIDENCE.md). A note is kept either way, since a person may know what no
+    (hive-research, docs/CONTEXT-EVIDENCE.md). A note is kept either way, since a person may know what no
     file says; the values not found are marked on it, and shown wherever it is.
 
     Returns:

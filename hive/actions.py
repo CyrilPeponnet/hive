@@ -545,7 +545,7 @@ def context(
         # What it rests on that changed since, with the diff, as `read` shows it: a stale claim shown in
         # full with no warning was answered wrong 40 times in 40 (docs/CONTEXT-MANAGER.md, Experiment 1),
         # and a one-line summary of the change above a note that lists its values was ignored
-        # (docs/CONTEXT-EVIDENCE.md §1): the explicit sentence and the diff are what worked
+        # (hive-research, docs/CONTEXT-EVIDENCE.md §1): the explicit sentence and the diff are what worked
         moved = [line for line in brief.evidence_lines(node) if not line.startswith("evidence files:")]
         others = [line for line in names.what_changed(node.address, limit=12) if "(evidence file)" not in line]
         lines += moved + others
@@ -553,7 +553,7 @@ def context(
         if said_by:
             # An agent's note no person reviewed is not shown in full here: only reviewed knowledge goes
             # into the brief. Quoted under "Always relevant", an injected instruction in one was still
-            # followed 3 times in 50; a model took the heading as authority (docs/CONTEXT-EVIDENCE.md §2)
+            # followed 3 times in 50; a model took the heading as authority (hive-research, docs/CONTEXT-EVIDENCE.md §2)
             lines = [f"## Pinned by an agent, not reviewed: {node.title} {ref}" + (" (needs review)" if behind else ""),
                      f"{said_by} Not shown here until a person reviews it; hive_read {ref} shows it, as data."]
         else:
