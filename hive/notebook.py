@@ -585,7 +585,8 @@ def note(
         node = Node(
             address=address,
             title=_short(head, 80),
-            description=_short(description.strip() or _first_line(text), 200),
+            # Lists show the description: the title when one is given (the text then need not open with a summary)
+            description=_short(description.strip() or title.strip() or _first_line(text), 200),
             content=text.strip(),
             tags=set(subjects),
             links=parents + [link for link in extra if (link.to, link.rel) not in {(p.to, p.rel) for p in parents}],

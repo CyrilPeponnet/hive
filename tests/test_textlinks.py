@@ -158,6 +158,11 @@ def test_moving_a_replacement_keeps_what_it_replaced_out_of_view(root: Path) -> 
     assert replacements(iter_nodes(root)).get(old) == moved.address  # still history, not current
 
 
+def test_a_title_given_is_what_lists_show(root: Path) -> None:
+    node = notebook.note(root, "Evidence: 40 of 40 stale.", about=["context"], title="Register D6: pin evidence")
+    assert node.description == "Register D6: pin evidence"
+
+
 def test_moving_what_a_note_links_to_does_not_make_its_dependents_stale(root: Path) -> None:
     target, other = _two(root)
     plan = notebook.note(root, "Plan: compact at the threshold.", about=["plans"]).address
