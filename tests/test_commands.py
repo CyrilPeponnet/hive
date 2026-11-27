@@ -261,3 +261,26 @@ def test_a_server_running_older_code_says_so_in_every_answer(root: Path, monkeyp
     monkeypatch.setattr(mcp_server, "STARTED", "the code of last week")
     assert "older code than the Hive now installed" in mcp_server.call(root, "hive_about", {})
     assert "older code" in mcp_server.call(root, "hive_read", {"item": "no such thing"})  # errors too
+
+
+# ── restating on purpose, naming to-dos, a batch for agents ───────────────────
+
+FINDING = "Starlette, uvicorn and sse-starlette come with the mcp extra; FastAPI is not installed."
+DECISION = "Decided: Starlette for the server, since Starlette, uvicorn and sse-starlette come with the mcp extra."
+
+
+def test_a_note_restating_what_it_relies_on_sits_under_or_links_is_not_a_repeat(root: Path) -> None:
+    finding = notebook.note(root, FINDING, ["web"], name="starlette", evidence="pyproject")
+    with pytest.raises(notebook.AlreadySaidError):
+        notebook.note(root, DECISION, ["web"], evidence="review")  # names nothing: a repeat
+    ways = [  # each names the finding another way; each is dropped before the next, which would repeat it
+        lambda: notebook.note(root, DECISION, ["web"], evidence="review", depends_on=[finding.address]),
+        lambda: notebook.note(root, DECISION, under=[finding.address], evidence="review"),
+        lambda: notebook.note(root, DECISION + f" See [[{_id(root, finding.address)}|the finding]].", ["web"], evidence="review"),
+        lambda: notebook.note(root, DECISION + " See [the finding](starlette.md).", ["web"], evidence="review"),
+    ]
+    for write in ways:
+        notebook.drop(root, write().address, force=True)
+    with pytest.raises(notebook.AlreadySaidError):  # and a note naming something else is still a repeat
+        other = notebook.note(root, "Unrelated: rate limits.", ["web"], name="limits", evidence="design")
+        notebook.note(root, DECISION, ["web"], evidence="review", depends_on=[other.address])

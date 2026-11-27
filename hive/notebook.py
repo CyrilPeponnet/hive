@@ -393,6 +393,43 @@ def similar(root: Path, text: str, todo: bool = False, skip: set[str] | None = N
     return best
 
 
+def _named_by(
+    root: Path, text: str, about: list[str] | None, under: list[str] | None,
+    depends_on: list[str] | None, links: list[Link],
+) -> set[str]:
+    """The items a new note names: what it sits under, relies on or links to, by option or in its text.
+
+    A decision restating the finding it rests on names it; so does a summary of the notes it
+    links. Saying again what one of those says is the point of the note, not a repeat.
+    """
+    found = {link.to for link in links}
+    places: list[str] = [tag for tag in split_about(about)[0] if tag]
+    for ref in [*(under or []), *(depends_on or [])]:
+        if is_external(ref):
+            continue
+        try:
+            item = find(root, ref)
+        except HiveError:
+            continue
+        found.add(item.address)
+        places.append(item.address.rsplit("/", 1)[0])
+    nodes = iter_nodes(root)
+    known = {node.address for node in nodes}
+    by_handle = {handle: address for address, handle in handles(nodes).items()}
+
+    def short(ref: str) -> tuple[str, str] | None:  # [[id]], [[address|label]]
+        key = ref.strip().lstrip("#").removesuffix(".md").strip("[]").lower()
+        address = key if key in known else by_handle.get(key)
+        if address:
+            found.add(address)
+        return (address, "") if address else None
+
+    textlinks.expand(text, "_/_", short)
+    for folder in dict.fromkeys(places):  # a Markdown link is written from where the note will be
+        found |= {address for address, _ in textlinks.links_in(text, f"{folder}/_") if address in known}
+    return found
+
+
 def _refuse_if_said(root: Path, text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
     """Raise AlreadySaidError when `text` says what an item already says; an identical open to-do is returned."""
     same = similar(root, text, todo, skip)
@@ -561,8 +598,9 @@ def note(
     folded = _replaceable(root, replaces or [])
     if folded and not about and not under:
         about = sorted(folded[0].tags)
-    if not new:
-        _refuse_if_said(root, f"{title}\n{text}", skip={old.address for old in folded})
+    if not new:  # restating what it sits under, relies on or links to is deliberate, not a repeat
+        named = _named_by(root, text, about, under, depends_on, extra)
+        _refuse_if_said(root, f"{title}\n{text}", skip={old.address for old in folded} | named)
     head = title or _first_line(text)
     # The files its evidence names, pinned as they are now: read again later, a change shows
     pinned_files = evidence_files.pin([evidence], trigger=trigger) if evidence.strip() else []
