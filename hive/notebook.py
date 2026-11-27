@@ -268,6 +268,20 @@ def parents_of(node: Node) -> list[str]:
     return [link.to for link in node.links if link.rel == PARENT]
 
 
+def linked_from(nodes: list[Node], address: str) -> list[tuple[Node, str]]:
+    """The items that link to `address`, with the link's type: written as a command or in their text.
+
+    Not where an item sits (`part-of`, shown as what is under it) nor what relies on it
+    (`depends-on`, shown with its review state): the other relations, the backlinks.
+    """
+    return [
+        (node, link.rel)
+        for node in nodes if node.address != address
+        for link in node.links
+        if link.to == address and link.rel not in (PARENT, DEPENDS_ON)
+    ]
+
+
 def children_by_parent(nodes: list[Node]) -> dict[str, list[Node]]:
     """For every address, the nodes that sit under it."""
     under: dict[str, list[Node]] = {}

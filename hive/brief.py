@@ -309,6 +309,9 @@ def read_text(root: Path, ref: str) -> str:
             note = f" ({_standing(brief, dep)})" if dep else ""
             parts.append(f"{link.rel} → {brief.name(link.to)}{note}")
         head.append("links: " + "; ".join(parts))
+    backlinks = notebook.linked_from(brief.nodes, node.address)
+    if backlinks:
+        head.append("linked from: " + "; ".join(f"{brief.name(other.address)} ({rel})" for other, rel in backlinks))
     below = notebook.children_by_parent(brief.nodes).get(node.address, [])
     if below:
         head.append(f"under it ({len(below)}): " + "; ".join(brief.name(c.address) for c in below[:10])

@@ -198,7 +198,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 | `hive edit <item> --content …\|--append …\|--evidence …\|--attach FILE\|--detach NAME` | Change an item, give its source, keep a file with it; on its own, in a terminal: in your editor. Lists what now needs review |
 | `hive move <item> [--about S] [--under ITEM]` | Put it under another subject or parent |
 | `hive tag <item> --add S --remove S` | Change an item's subjects and labels (`--add @urgent`, `--add @pinned`) |
-| `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `contradicts`, `depends-on`); `evidence` makes the second a source of the first, `supersedes` replaces the second with the first |
+| `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `contradicts`, `depends-on`); `evidence` makes the second a source of the first, `supersedes` replaces the second with the first. A link can also be written in an item's text: a Markdown link to the other item's file, `[the budget](../trip/budget.md)`, whose title gives its type (`[…](….md "depends-on")`); write `[[2293]]` or `[[2293\|label]]` and Hive turns it into one |
 | `hive drop <item> [--force]` | Remove an item |
 | `hive batch [-m …] < file` | Several commands, one per line, as one commit (none if one fails) |
 
@@ -414,6 +414,15 @@ Book the four shinkansen legs on smartEX
   sits under (`x-hive-under`), other typed links (`x-hive-links`) and attached files
   (`x-hive-files`). A plain note has only its short id. Whatever else a file holds, Hive keeps
   as it is.
+- Links in the text: a Markdown link to another item's file, relative to this one
+  (`[the budget](../trip/budget.md)`), is a typed link, `related` unless its title names
+  another type (`[the rule](reset.md "depends-on")`). Hive reads it with the text, so one added
+  or removed in an editor counts at once, and does not copy it into the frontmatter; only a
+  `depends-on` gets a pin there (`sources`), the version it was written against. A link to a
+  URL, an anchor, an image, or inside code is not a link. `[[ref]]`, `[[ref|label]]` and
+  `[[ref|label|type]]`, with a short id, an address or a name, are rewritten into Markdown
+  links when Hive writes the item. `hive read` lists what links to an item; `hive map` lists a
+  link to an item that does not exist.
 - `index.md` at the top says what the bundle is (`okf_version: "0.3"`) and lists the subjects.
   It is never an item, and neither is `log.md`.
 

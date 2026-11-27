@@ -185,7 +185,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         an existing one is refused with its [id]; new=true writes it anyway; corroborate=true adds
         your evidence to that one instead. replaces: items (comma-separated) this note folds
         together; they leave every list, and stay readable. pin=true shows it in full at the start
-        of every session (refused when 5 are pinned: unpin one with hive_edit pin=false).
+        of every session (refused when 5 are pinned: unpin one with hive_edit pin=false). In the
+        text, [[id]] links another item (both show it); [[id|label|depends-on]] relies on it.
         """
 
         def run() -> str:
@@ -273,7 +274,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         evidence is stored as the item's source; attach keeps files with it (paths, comma-separated).
         pin=true shows it in full at the start of every session, pin=false stops (at most 5 are
         pinned). label / unlabel: labels to add or take off, comma-separated (@urgent, @waiting).
-        item=#<subject> writes that subject's summary. Says what now needs review.
+        item=#<subject> writes that subject's summary. Says what now needs review. [[id]] in the
+        text links another item, as in hive_note.
         """
 
         def run() -> str:

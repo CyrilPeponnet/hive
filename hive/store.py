@@ -39,7 +39,7 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX
     fcntl = None  # type: ignore[assignment]
 
-from hive import git, okf
+from hive import git, okf, textlinks
 from hive.frontmatter import load_node, parse_node, save_node
 from hive.keywords import extract_keywords, folded
 
@@ -158,6 +158,7 @@ class Link:
     by: str = ""  # who
     evidence: str = ""  # what they checked
     seen_path: str = ""  # where the target was at that version, when it has moved since
+    via: str = ""  # "text": written in the item's text as a Markdown link (`hive.textlinks`), not in its frontmatter
 
     @classmethod
     def parse(cls, raw: Any) -> "Link":
@@ -173,6 +174,7 @@ class Link:
                 by=str(raw.get("by", "") or ""),
                 evidence=str(raw.get("evidence", "") or ""),
                 seen_path=str(raw.get("seen-path", "") or ""),
+                via=str(raw.get("via", "") or ""),
             )
         return cls(to=str(raw))
 
@@ -183,6 +185,8 @@ class Link:
                 data[key] = getattr(self, key)
         if self.seen_path:
             data["seen-path"] = self.seen_path
+        if self.via:
+            data["via"] = self.via
         return data
 
     def mark_reviewed(self, version: str, trigger: str = "", evidence: str = "") -> None:
@@ -241,6 +245,11 @@ class Node:
         if not is_subject and not any(link["rel"] == PART_OF for link in links):
             # Not written down, since its tags say it: an item sits under its subjects
             links += [{"to": f"{SUBJECTS}/{name}", "rel": PART_OF} for name in sorted(subjects)]
+        # Links in the text are read with the text, so a hand edit counts at once; one also
+        # in the frontmatter (a pinned dependency) is that one. Not written back: the text has it.
+        held = {(link["to"], link["rel"]) for link in links}
+        links += [{"to": to, "rel": rel, "via": textlinks.TEXT}
+                  for to, rel in textlinks.links_in(content, address) if (to, rel) not in held]
         return cls(
             address=address,
             title=fields["title"] or address.rsplit("/", 1)[-1],
@@ -745,11 +754,48 @@ def save(root: Path, node: Node, message: str | None = None) -> str:
         The commit hash, or '' when nothing was committed.
     """
     with writer(root):
+        _text_links(root, node)
         path = node_path(root, node.address)
         save_node(path, node.frontmatter(), node.content.rstrip() + "\n")
         # Two writes of the same size inside one timestamp tick would look unchanged
         _PARSE_CACHE.pop(path, None)
         return commit(root, message) if message else ""
+
+
+def _text_links(root: Path, node: Node) -> None:
+    """Before a write: rewrite the text's `[[ref]]` short links into Markdown links, take the links
+    the text now has, and pin each `depends-on` among them to the version of its target now, as
+    `hive use` does. A text link to nothing stays as written; `hive map` lists it as a dead link."""
+    if "[[" in node.content or "[[" in node.title or "[[" in node.description:
+        nodes = iter_nodes(root)
+        titles = {n.address: n.title for n in nodes}
+        by_handle = {handle: address for address, handle in handles(nodes).items()}
+        bare: dict[str, str | None] = {}
+        for address in titles:
+            name = address.rsplit("/", 1)[-1]
+            bare[name] = None if name in bare else address
+
+        def resolve_short(ref: str) -> tuple[str, str] | None:
+            key = ref.strip().lstrip("#").removesuffix(".md").strip("[]").lower()
+            address = key if key in titles else by_handle.get(key) or bare.get(key)
+            return (address, titles[address]) if address else None
+
+        node.content, _ = textlinks.expand(node.content, node.address, resolve_short)
+        node.title = textlinks.plain(node.title, resolve_short)
+        node.description = textlinks.plain(node.description, resolve_short)
+    # The links as the text now says: drop those it no longer has, add those it now has
+    written = textlinks.links_in(node.content, node.address)
+    kept = [link for link in node.links if link.via != textlinks.TEXT or (link.to, link.rel) in written]
+    held = {(link.to, link.rel) for link in kept}
+    kept += [Link(to=to, rel=rel, via=textlinks.TEXT) for to, rel in written if (to, rel) not in held]
+    node.links = kept
+    head = ""
+    for link in node.links:
+        if link.rel != DEPENDS_ON or link.seen or link.via != textlinks.TEXT or not node_path(root, link.to).exists():
+            continue
+        head = head or (git.head(root)[:12] if git.is_repo(root) else "")
+        if head:
+            link.mark_reviewed(head, evidence="linked in its text")
 
 
 def search(

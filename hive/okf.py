@@ -340,6 +340,8 @@ def write(node: Any, kind: str) -> dict[str, Any]:
     under: list[str] = []
     others: list[dict[str, Any]] = []
     for link in node.links:
+        if getattr(link, "via", "") == "text" and not link.seen:
+            continue  # it is in the text (hive.textlinks); a pinned dependency is kept here for its pin
         pins = _pinned(link)
         if link.rel == _DEPENDS:
             sources.append({**kept.get(path(link.to), {}), "resource": path(link.to), f"{X}relies": pins})

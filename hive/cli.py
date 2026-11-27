@@ -1494,6 +1494,11 @@ def _render_node(root: Path, node: Node) -> None:
             note = _review_note(dep, shown, names) if dep else ""
             outside = " [dim](another hive)[/dim]" if remote.is_external(link.to) else ""
             hang(f"  {mark} ", f"[dim]{escape(link.rel)} →[/dim] {_name(names, link.to)}{outside}{note}")
+    backlinks = notebook.linked_from(names.nodes, node.address)
+    if backlinks:
+        console.print("[dim]Linked from:[/dim]")
+        for other, rel in backlinks:
+            hang("    ", f"{_name(names, other.address)} [dim]({escape(rel)})[/dim]")
     below = notebook.children_by_parent(names.nodes).get(node.address, [])
     if below:
         console.print(f"[dim]Under it:[/dim]  {len(below)}")
