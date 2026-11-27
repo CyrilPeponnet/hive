@@ -163,6 +163,8 @@ def subjects_text(root: Path) -> str:
         labels = (("todo", "to do", "to do"), ("unread", "unread", "unread"),
                   ("notes", "note", "notes"), ("done", "done", "done"))
         parts = [f"{c[key]} {one if c[key] == 1 else many}" for key, one, many in labels if c[key]]
+        if c["links"] - c["unread"]:  # links already read: a subject of sources is not empty
+            parts.append(f"{c['links'] - c['unread']} read")
         node = load(root, notebook.subject_address(name))
         said = notebook.summary(node).splitlines()[0] if node is not None and notebook.summary(node) else ""
         rows.append(f"- {name}: {', '.join(parts) or 'empty'}" + (f" — {_cut(said, 100)}" if said else ""))
