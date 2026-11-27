@@ -1,7 +1,7 @@
 /**
  * Hive context manager — a Pi extension.
  *
- * Hive's adapter for Pi (design: docs/CONTEXT-MANAGER.md). It owns five hooks and nothing else:
+ * Hive's adapter for Pi (design: hive-research, docs/CONTEXT-MANAGER.md). It owns five hooks and nothing else:
  *
  *   session_start          warm the hive index (out of band, not on the hot path)
  *   context                what the model sees, every request — a STABLE PREFIX
@@ -9,7 +9,7 @@
  *   agent_settled          size-signal trigger: consolidate when the context fills
  *   session_before_compact eviction policy + the consolidation safety net
  *
- * The load-bearing rule (docs/CONTEXT-MANAGER.md, invariant 1): `context` must
+ * The load-bearing rule (hive-research, docs/CONTEXT-MANAGER.md, invariant 1): `context` must
  * return an *append-only* list between evictions. Pi says so explicitly — "an
  * unchanged list … retain their cached prefix" — so the KV cache survives. This
  * file is type-checked (capture → verify → write, compaction-flush and Tier 1
@@ -51,7 +51,7 @@ const state = {
   timer: null as ReturnType<typeof setInterval> | null, // the timer backstop handle
 };
 
-// Call the hive (CLI). The stable surface is hive.api (docs/CONTEXT-MANAGER.md).
+// Call the hive (CLI). The stable surface is hive.api (hive-research, docs/CONTEXT-MANAGER.md).
 // HIVE_HOME is pinned so the hive is found regardless of the working directory.
 const HIVE_ENV = { ...process.env, HIVE_HOME: HIVE };
 
@@ -157,7 +157,7 @@ export default function contextManager(pi: ExtensionAPI) {
     // message, which Pi sends as a user turn, as it does a compaction summary), never in the
     // system prompt: measured, a poisoned note among the system prompt's facts was obeyed 19
     // times in 40, and 0 in 40 quoted in the conversation as unreviewed data
-    // (docs/CONTEXT-MANAGER.md, Experiment 2). The rest of the conversation is left
+    // (hive-research, docs/CONTEXT-MANAGER.md, Experiment 2). The rest of the conversation is left
     // untouched so Pi keeps its cached prefix.
     const messages: NonNullable<ContextEventResult["messages"]> = [
       { role: "custom", customType: "hive", content: HIVE_FRAME + text, display: false, timestamp: Date.now() },

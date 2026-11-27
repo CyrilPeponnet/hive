@@ -1,7 +1,7 @@
 # The forced-record protocol
 
 > The context layer's entire value depends on the **record** being good. Every experiment in
-> [CONTEXT-MANAGER.md](CONTEXT-MANAGER.md) assumed a perfect recording. This is the design for
+> the context-manager design (hive-research, `docs/CONTEXT-MANAGER.md`) assumed a perfect recording. This is the design for
 > making the recording happen reliably — not by asking the model to "remember to note things,"
 > but by making it **concrete, event-triggered, and checkable**.
 
@@ -19,7 +19,7 @@ Record content that is **all three** of:
 - **expensive to re-derive** — a root cause, a traced interaction (not a line you can re-read);
 - **lost by compaction** — exact values (host:ports, config, thresholds) are the #1 thing a lossy
   summary drops. **Secrets are the exception:** a token, key or password is never recorded; the
-  record says where it lives (`DATABASE_URL in .env`), never its value ([Governance](CONTEXT-MANAGER.md#governance));
+  record says where it lives (`DATABASE_URL in .env`), never its value (Governance (hive-research, `docs/CONTEXT-MANAGER.md`));
 - **needed later** — by the next action, the next agent, or the next session.
 
 If it is cheap to re-derive (just read the file again), do **not** record it — that is what `read`
@@ -84,8 +84,8 @@ confidence: high | med | low
 
 Each evidence file is **pinned to the version it was read from** (its git blob, or the commit). That
 is what lets a later session be told the finding's evidence changed, with the diff, instead of
-recalling a finding that is no longer true ([Staleness](CONTEXT-MANAGER.md#1-staleness-a-finding-knows-when-its-evidence-changed);
-[measured](CONTEXT-MANAGER.md#experiment-1-staleness)).
+recalling a finding that is no longer true (Staleness (hive-research, `docs/CONTEXT-MANAGER.md`);
+measured (hive-research, `docs/CONTEXT-MANAGER.md`)).
 
 The **checkpoint** (`save_checkpoint`, one per project, replaced in place) already has the rigid
 schema: `objective, current_state, tried, open_questions, next_action, working_set`. Its
@@ -117,7 +117,7 @@ capture. And `verify` checks at write time only: once the evidence changes, it i
 - **Checkpoint:** replaced in place (one per project) — re-recording never bloats.
 - **Findings:** deduped by the claim they make (not by the file they are about), filed under the
   right subject. Only verified findings reach the notebook; captures and raw tool output go to the
-  transcript archive ([Three kinds of memory](CONTEXT-MANAGER.md#three-kinds-of-memory)).
+  transcript archive (Three kinds of memory (hive-research, `docs/CONTEXT-MANAGER.md`)).
 - **Budget:** the working set is bounded by the context manager's policy; cold items **evict to
   the hive** (paged out, still recallable), never deleted.
 
@@ -267,5 +267,5 @@ both already architectural:
 3. **Provenance decides how a record is shown.** Every record says who wrote it (`generated.by`) and
    whether anyone reviewed it (`verified`). Recall shows agent-extracted, unreviewed records quoted,
    with that provenance, in the conversation, never in the system prompt; only reviewed records go
-   into the always-present brief. [Experiment 2](CONTEXT-MANAGER.md#experiment-2-trust-rendering)
+   into the always-present brief. Experiment 2 (hive-research, `docs/CONTEXT-MANAGER.md`)
    measures what the rendering does.

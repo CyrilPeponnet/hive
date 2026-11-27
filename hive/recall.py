@@ -1,6 +1,6 @@
 """Recall: the knowledge an agent should have in front of it right now.
 
-Recall is the page fault of the context manager (docs/CONTEXT-MANAGER.md). Given
+Recall is the page fault of the context manager (hive-research, docs/CONTEXT-MANAGER.md). Given
 a goal, it pulls the most relevant items out of the hive — ranked by what the
 index knows: full-text relevance, then recency, then the item's subject, then how
 closely it is linked to other things in the set — within a character budget, each

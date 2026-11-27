@@ -543,7 +543,7 @@ def context(
         behind = node.address in names.review.needs
         lines = [f"## Always relevant: {node.title} {ref}" + (" (needs review)" if behind else "")]
         # What it rests on that changed since, with the diff, as `read` shows it: a stale claim shown in
-        # full with no warning was answered wrong 40 times in 40 (docs/CONTEXT-MANAGER.md, Experiment 1),
+        # full with no warning was answered wrong 40 times in 40 (hive-research, docs/CONTEXT-MANAGER.md, Experiment 1),
         # and a one-line summary of the change above a note that lists its values was ignored
         # (hive-research, docs/CONTEXT-EVIDENCE.md §1): the explicit sentence and the diff are what worked
         moved = [line for line in brief.evidence_lines(node) if not line.startswith("evidence files:")]

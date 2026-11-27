@@ -82,7 +82,7 @@ class Brief:
         """Under an item that needs review, what changed in what it rests on: the diff, not only a flag.
 
         Measured, a recalled finding whose evidence had changed was answered right 0 times in 40
-        with a warning alone, and 40 in 40 with the diff (docs/CONTEXT-MANAGER.md, Experiment 1).
+        with a warning alone, and 40 in 40 with the diff (hive-research, docs/CONTEXT-MANAGER.md, Experiment 1).
         """
         out = []
         for dep in self.review.for_item(address):

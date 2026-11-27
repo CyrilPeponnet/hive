@@ -31,7 +31,7 @@ what it is already built from.
 One distinction matters from the start: the hive is **curated** memory, what someone decided is
 worth knowing. A transcript of what an agent saw and did is a different kind of memory, kept in a
 store of its own and never as notebook items; a finding moves from one to the other only through
-the record protocol ([CONTEXT-MANAGER.md](CONTEXT-MANAGER.md), Three kinds of memory).
+the record protocol (the context-manager design (hive-research, `docs/CONTEXT-MANAGER.md`), Three kinds of memory).
 
 ## Why Hive fits this better than a vector store
 
@@ -57,7 +57,7 @@ Five properties do the heavy lifting, and all five already exist:
    weeks later. The existing `depends-on` / `status` / needs-review machinery does this today. No
    shared-memory system we know of gives it for free, and it is the reason Hive is a knowledge
    graph rather than a store. The same pins extend to the code a finding was read from: when the
-   code changes, the finding says so ([CONTEXT-MANAGER.md](CONTEXT-MANAGER.md), Staleness).
+   code changes, the finding says so (the context-manager design (hive-research, `docs/CONTEXT-MANAGER.md`), Staleness).
 5. **Provenance and review are trust.** Every item says who wrote it (a person, or an agent by
    name) and who reviewed it. Memory shared between agents is an injection surface; knowing which
    findings an agent extracted from a tool's output, and which someone checked, is how recall can
@@ -73,9 +73,9 @@ Most of this is an extension of primitives that already exist. The honest map:
 | **Task checkpoints** | Let another agent resume an investigation | **Built** — the most important; see below |
 | **The record protocol** | Make recording happen, constrained and checked | **Built** (capture, `verify`, `hive flush`, `hive interpret`); key and trust fixes pending |
 | **Transcript archive** | Keep what compaction discards, searchable, out of the notebook | **New**: its own store, redacted, local, expiring |
-| **Staleness on code** | A finding says when the code it was read from changed | **New**, on the existing pins; [measured](CONTEXT-MANAGER.md#experiment-1-staleness) |
+| **Staleness on code** | A finding says when the code it was read from changed | **New**, on the existing pins; measured (hive-research, `docs/CONTEXT-MANAGER.md`) |
 | **Recall on touch** | Bring the findings about a file when the agent opens it | **New**, deterministic |
-| **Trust in recall** | Rank and render by who wrote it and who reviewed it | **New**, on the existing `generated.by` / `verified`; [measured](CONTEXT-MANAGER.md#experiment-2-trust-rendering) |
+| **Trust in recall** | Rank and render by who wrote it and who reviewed it | **New**, on the existing `generated.by` / `verified`; measured (hive-research, `docs/CONTEXT-MANAGER.md`) |
 | **Task claiming** | Stop agents repeating concurrent work | **New, and the hardest** — see below |
 
 `hive_about`, `hive_search` and `hive_read` stay the primary retrieval interface. No complicated
@@ -140,7 +140,7 @@ recall-then-record protocol, and measure: (a) did B find A's work? (b) what got 
 **force**, which then shapes `remember` / `checkpoint` / refresh — instead of guessing.
 
 *Ran it, properly* (10 runs/cell, agent-generated recordings, lifecycle tokens — numbers in
-[CONTEXT-MANAGER.md](CONTEXT-MANAGER.md)). Two honest findings: **(1)** the loop holds and the
+the context-manager design (hive-research, `docs/CONTEXT-MANAGER.md`)). Two honest findings: **(1)** the loop holds and the
 recorded note is reliable (root cause 10/10), and a cold agent resumes from it; **(2)** on this
 *easy* task every cell — small or big, compact note or full source — scored 100%, so compression
 brought **no correctness gain** and the "small model on a note matches a 27B on the source" line was
@@ -159,9 +159,9 @@ still assumes away.
 interpret`), with capture and background consolidation in the Pi adapter. A first design for the
 context layer, a virtual-memory manager that owned the window, was built, measured and dropped: it
 broke the prompt cache, lost what it evicted, and reached into the harness
-([CONTEXT-MANAGER.md](CONTEXT-MANAGER.md), What changed).
+(the context-manager design (hive-research, `docs/CONTEXT-MANAGER.md`), What changed).
 
-**Next, in order** (the detail is in [CONTEXT-MANAGER.md](CONTEXT-MANAGER.md)):
+**Next, in order** (the detail is in the context-manager design (hive-research, `docs/CONTEXT-MANAGER.md`)):
 
 1. **The transcript archive**, with redaction, scopes and retention: what compaction discards, kept
    searchable and out of the notebook.

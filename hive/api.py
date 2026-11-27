@@ -1,6 +1,6 @@
 """Hive's stable API for a context manager.
 
-This is the surface a context manager (docs/CONTEXT-MANAGER.md) builds against.
+This is the surface a context manager (hive-research, docs/CONTEXT-MANAGER.md) builds against.
 Hive is the disk; the context manager is the per-agent runtime. The manager
 imports *only* from here, so the contract is explicit and the internals
 (`store`, `okf`, the `_`-prefixed helpers) can change without breaking it.
