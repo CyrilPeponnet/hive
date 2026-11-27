@@ -1059,8 +1059,8 @@ def about(root: Path, subject: str) -> Page:
     return page
 
 
-def about_text(root: Path, subject: str | None = None) -> str:
+def about_text(root: Path, subject: str | None = None, whole: bool = False) -> str:
     """`about`, as compact text for an agent (see `hive.brief`)."""
     from hive import brief
 
-    return brief.about_text(root, subject)
+    return brief.about_text(root, subject, whole)

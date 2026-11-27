@@ -178,8 +178,11 @@ def subjects_text(root: Path) -> str:
     return "\n".join(["Subjects:", *rows, *footer])
 
 
-def about_text(root: Path, subject: str | None = None) -> str:
-    """A subject as a map, the list of subjects, or, for `@todo`, `@urgent`…, every current item it picks."""
+def about_text(root: Path, subject: str | None = None, whole: bool = False) -> str:
+    """A subject as a map, the list of subjects, or, for `@todo`, `@urgent`…, every current item it picks.
+
+    A long section is cut short, saying how many more there are; `whole` lists every item.
+    """
     if not subject or notebook.kind_named(subject) == "subject":
         return subjects_text(root)
     pick = notebook.picked(subject)
@@ -205,12 +208,12 @@ def about_text(root: Path, subject: str | None = None) -> str:
     for key, nodes in page.sections.items():
         if not nodes:
             continue
-        cap = CAPS[key]
+        cap = len(nodes) if whole else CAPS[key]
         lines.append(f"{TITLES[key]} ({len(nodes)})")
         for node in nodes[:cap]:
             emit(node, 0, frozenset())
         if len(nodes) > cap:
-            lines.append(f"  … {len(nodes) - cap} more; hive_search finds them")
+            lines.append(f"  … {len(nodes) - cap} more; all=true lists them (CLI: --all), hive_search finds one")
     lines.append(LEGEND)
     return "\n".join(lines)
 

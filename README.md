@@ -194,7 +194,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 
 | Look | |
 |---|---|
-| `hive about [<subject>\|@kind\|@label] [--since WHEN]` | A subject as a map; with no subject, the subjects and their counts; `@todo`, `@pinned`, `@urgent`…: every item of that kind or with that label. `--since` (a date, `7d`, an item such as the last report): only what changed since |
+| `hive about [<subject>\|@kind\|@label] [--since WHEN] [--all]` | A subject as a map; with no subject, the subjects and their counts; `@todo`, `@pinned`, `@urgent`…: every item of that kind or with that label. `--since` (a date, `7d`, an item such as the last report): only what changed since. For an agent, a long list is cut short; `--all` shows every item |
 | `hive read <item>` | One item in full, with what relies on it, directly or through others; also a URL into another hive |
 | `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
 | `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
@@ -328,7 +328,7 @@ Twelve tools, in the order an agent needs them:
 
 | Tool | |
 |---|---|
-| `hive_about(subject, since)` | Start here: its summary, to do, unread links, notes, done. Empty: the subjects. `since`: only what changed since |
+| `hive_about(subject, since, all)` | Start here: its summary, to do, unread links, notes, done. Empty: the subjects. `since`: only what changed since; `all`: every item, where a long list is cut short |
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
 | `hive_note(text, under, about, evidence, relies_on, attach, new, replaces, corroborate, pin)` | A finding, a decision, a dead end; `about` takes labels too (`@urgent`); `attach` keeps files with it; `replaces` folds others into it; `corroborate` adds its source to the note it repeats; `pin` shows it to every session |
 | `hive_save(url, note, under, about, title)` | A source worth keeping |

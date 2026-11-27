@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from hive import notebook
+from hive import brief, mcp_server, notebook
 from hive.cli import main
 from hive.store import HiveError, handles, init_hive, iter_nodes, load
 
@@ -51,6 +51,23 @@ def _relies_on(root: Path, address: str) -> set[str]:
 
 def _parents(root: Path, address: str) -> list[str]:
     return notebook.parents_of(load(root, address))  # type: ignore[arg-type]
+
+
+# ── about: a subject whole ────────────────────────────────────────────────────
+
+
+def test_a_long_subject_is_cut_short_unless_all_is_asked(cli, root: Path) -> None:
+    for n in range(30):
+        notebook.note(root, f"Finding number {n}.", ["big"], evidence="a run")
+    cut = brief.about_text(root, "big")
+    assert "Finding number 0." not in cut or "Finding number 29." not in cut
+    assert "… 5 more; all=true lists them" in cut
+    whole = brief.about_text(root, "big", whole=True)
+    assert all(f"Finding number {n}." in whole for n in range(30)) and "more;" not in whole
+    assert "Finding number 0." in mcp_server.call(root, "hive_about", {"subject": "big", "all": "true"})
+    assert "Finding number 29." in mcp_server.call(root, "hive_about", {"subject": "big", "all": "true"})
+    code, out, _ = cli("about", "big", "--all")
+    assert code == 0 and "Finding number 0." in out and "Finding number 29." in out
 
 
 # ── an option written about, not swallowed ────────────────────────────────────

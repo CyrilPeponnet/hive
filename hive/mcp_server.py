@@ -135,17 +135,17 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     # ── look ────────────────────────────────────────────────────────────────
 
     @tool(READS)
-    def hive_about(subject: str = "", since: str = "") -> str:
+    def hive_about(subject: str = "", since: str = "", all: bool = False) -> str:  # noqa: A002 - the word agents use
         """Start here. A subject's summary, to do, unread links, notes and done items; empty: all subjects.
 
         since: only what changed since then — a date (2026-11-14), a span (7d), or an item
-        (e.g. the last report's [id]).
+        (e.g. the last report's [id]). all=true: every item, where a long list is cut short.
         """
         from hive import changes
 
         if since.strip():
             return guarded(lambda: _shown(changes.changes_text(root, since, subject.strip() or None), "changes"))
-        return guarded(lambda: _shown(brief.about_text(root, subject.strip() or None), "about"))
+        return guarded(lambda: _shown(brief.about_text(root, subject.strip() or None, whole=all), "about"))
 
     @tool(READS)
     def hive_search(query: str) -> str:

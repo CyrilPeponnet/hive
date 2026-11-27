@@ -334,6 +334,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="only what changed since then: a date (2026-11-14), a span (7d, 2w), an item (the last report) "
         "or a commit",
     )
+    p.add_argument("--all", dest="whole", action="store_true", help="every item, where a long list is cut short")
     as_json(p)
 
     p = command("summary")
@@ -925,7 +926,7 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
     if args.since:  # what changed: in this subject, with this label, or everywhere
         return cmd_changes(argparse.Namespace(**{**vars(args), "about": [args.subject] if args.subject else []}), root)
     if plain() and not args.json:
-        text = brief.about_text(root, args.subject)
+        text = brief.about_text(root, args.subject, args.whole)
         usage.shown_in(root, text, "about")
         return raw_out(text)
     pick = notebook.picked(args.subject) if args.subject else None
