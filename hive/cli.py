@@ -1261,28 +1261,64 @@ def cmd_changes(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def cmd_batch(args: argparse.Namespace, root: Path) -> int:
-    commands: list[list[str]] = []
-    for raw in sys.stdin.read().splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        argv = shlex.split(line)
+def batch_commands(text: str) -> list[tuple[int, list[str]]]:
+    """The commands a batch is given, each with the line it starts on.
+
+    One per line, read as a shell reads them: a quote left open goes on over the next
+    lines, so a text can have several, and a line ending in a backslash goes on too.
+    Blank lines, and lines starting with #, are skipped.
+    """
+    commands: list[tuple[int, list[str]]] = []
+    pending, start, glue = "", 0, "\n"
+    for number, raw in enumerate(text.splitlines(), 1):
+        if not pending:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            pending, start = line, number
+        else:
+            pending += glue + raw
+        try:
+            argv = shlex.split(pending)
+        except ValueError as error:
+            if "closing quotation" in str(error):
+                glue = "\n"  # inside a quote: the text goes on, line break and all
+                continue
+            if "escaped character" in str(error):
+                pending, glue = pending.rstrip()[:-1], ""  # a trailing backslash: the command goes on
+                continue
+            raise HiveError(f"line {start}: {error}") from error
+        first, pending = pending.splitlines()[0], ""
         if argv[:1] == ["hive"]:
             argv = argv[1:]
         if not argv or argv[0] in ("batch", "mcp", "init", "graph", "completion"):
-            raise HiveError(f"not something a batch can do: {line}")
+            raise HiveError(f"line {start}: not something a batch can do: {first}")
         if "-" in argv:
-            raise HiveError(f"a batch reads its commands from stdin, so a command in it cannot: {line}")
-        commands.append(argv)
+            raise HiveError(f"line {start}: a batch reads its commands from stdin, so a command in it cannot: {first}")
+        commands.append((start, argv))
+    if pending:
+        raise HiveError(f"line {start}: a quote opened here is never closed")
+    return commands
+
+
+def cmd_batch(args: argparse.Namespace, root: Path) -> int:
+    commands = batch_commands(sys.stdin.read())
     if not commands:
         return nothing("Nothing to do.", "Give hive commands on stdin, one per line: hive batch -m '<why>' < changes.txt")
     parser = build_parser()
+    parsed = []
+    for number, argv in commands:  # every line understood before anything is changed
+        try:
+            parsed.append((number, argv[0], parser.parse_args(argv)))
+        except SystemExit as error:  # argparse has said what is wrong
+            raise HiveError(f"line {number}: hive {argv[0]} cannot take these arguments; nothing was changed") from error
     with batch(root, args.message, args.trigger, args.evidence) as done:
-        for argv in commands:
-            sub = parser.parse_args(argv)
+        for number, name, sub in parsed:
             sub.hive = str(root)
-            run(sub)  # a failure raises, and the batch puts everything back
+            try:
+                run(sub)  # a failure raises, and the batch puts everything back
+            except HiveError as error:
+                raise HiveError(f"line {number} ({name}): {error}; nothing was changed") from error
     ok(f"{plural(len(done), 'change')} in one commit: {escape(args.message)}")
     return 0
 

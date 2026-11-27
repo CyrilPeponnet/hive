@@ -103,7 +103,8 @@ hive usage heating               # what was shown and read lately, and what nobo
 - **Usage** is kept outside the hive, in Hive's cache, so looking at an item is never a commit. It
   is a signal, not a rule: nothing goes because nobody read it.
 - `hive batch -m '<why>' < changes.txt` runs several commands (one per line) as one commit, or
-  none if any of them fails. Programs get the same with `hive.store.batch`.
+  none if any of them fails, and says which line. A quote left open goes on over the next lines,
+  as in a shell, so a note can have several paragraphs. Programs get the same with `hive.store.batch`.
 
 Underneath, the hive is a git repository of markdown files, one folder per subject:
 
@@ -206,7 +207,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 | `hive tag <item> --add S --remove S` | Change an item's subjects and labels (`--add @urgent`, `--add @pinned`) |
 | `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `contradicts`, `depends-on`); `evidence` makes the second a source of the first, `supersedes` replaces the second with the first. A link can also be written in an item's text: a Markdown link to the other item's file, `[the budget](../trip/budget.md)`, whose title gives its type (`[…](….md "depends-on")`); write `[[2293]]` or `[[2293\|label]]` and Hive turns it into one |
 | `hive drop <item> [--force]` | Remove an item |
-| `hive batch [-m …] < file` | Several commands, one per line, as one commit (none if one fails) |
+| `hive batch [-m …] < file` | Several commands, one per line (a quote may span lines), as one commit (none if one fails, naming its line) |
 
 | Plans that rely on facts | |
 |---|---|

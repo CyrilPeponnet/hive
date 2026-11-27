@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from hive import brief, mcp_server, notebook
-from hive.cli import main
+from hive.cli import batch_commands, main
 from hive.store import HiveError, handles, init_hive, iter_nodes, load
 
 
@@ -68,6 +68,38 @@ def test_a_long_subject_is_cut_short_unless_all_is_asked(cli, root: Path) -> Non
     assert "Finding number 29." in mcp_server.call(root, "hive_about", {"subject": "big", "all": "true"})
     code, out, _ = cli("about", "big", "--all")
     assert code == 0 and "Finding number 0." in out and "Finding number 29." in out
+
+
+# ── batch: a command over several lines ───────────────────────────────────────
+
+
+def test_a_batch_reads_a_quote_over_several_lines_and_a_trailing_backslash() -> None:
+    text = (
+        "# the trip\n"
+        "note 'Kyoto: two nights.\n"
+        "\n"
+        "  Near the station.' --about trip\n"
+        "todo 'Book the trains' \\\n"
+        "  --about trip\n"
+    )
+    assert batch_commands(text) == [
+        (2, ["note", "Kyoto: two nights.\n\n  Near the station.", "--about", "trip"]),
+        (5, ["todo", "Book the trains", "--about", "trip"]),
+    ]
+    with pytest.raises(HiveError, match="line 3: a quote opened here is never closed"):
+        batch_commands("note 'fine' --about trip\n\nnote 'never closed --about trip\n")
+
+
+def test_a_batch_writes_a_note_of_several_paragraphs_and_names_the_line_that_fails(cli, root: Path) -> None:
+    code, out, _ = cli("batch", "-m", "Kyoto", stdin="note 'Kyoto: two nights.\n\nNear the station.' --about trip --name kyoto\n")
+    assert code == 0 and "1 change in one commit" in out
+    assert load(root, "trip/kyoto").content.strip() == "Kyoto: two nights.\n\nNear the station."  # type: ignore[union-attr]
+    code, _, error = cli("batch", "-m", "Osaka", stdin="note 'Osaka.' --about trip\n\ndone 'no such thing'\n")
+    assert code == 2 and "line 3 (done): nothing matches" in error and "nothing was changed" in error
+    assert not any("osaka" in n.address for n in iter_nodes(root))
+    code, _, error = cli("batch", stdin="note 'Nara.' --about trip\nnote --no-such-option x\n")
+    assert code == 2 and "line 2: hive note cannot take these arguments" in error
+    assert not any("nara" in n.address for n in iter_nodes(root))
 
 
 # ── an option written about, not swallowed ────────────────────────────────────
