@@ -233,10 +233,6 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             )
             folded = [ref(a) for a in notebook.replaces(iter_nodes(root), node.address)]
             replaced = f"; it replaces {' '.join(folded)}" if folded else ""
-            missing = node.metadata.get("not_in_evidence")
-            if missing:
-                nudge += (f" — not in the files its evidence names: {', '.join(map(str, missing))}; "
-                          "check them, then fix with hive_edit")
             return f"noted {placed(node)}{replaced}{nudge}"
 
         return guarded(run)

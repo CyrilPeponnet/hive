@@ -273,44 +273,30 @@ def test_flush_pins_the_files_of_what_it_writes(root: Path, shop: Path, tmp_path
 # ── the admission check ──────────────────────────────────────────────────────
 
 
-def test_the_values_a_note_quotes_are_checked_against_its_evidence_files(root: Path, shop: Path) -> None:
+def test_a_note_is_written_as_said_whatever_values_it_quotes(root: Path, shop: Path) -> None:
     assert evidence.values("On 2026-11-25, src/pricing.py:14 says `FREE_SHIPPING_OVER` is 50, VAT 0.2, see a.io/x") \
         == ["FREE_SHIPPING_OVER", "50", "0.2"]
-    fine = _note(root, "Free shipping starts at $50 (`FREE_SHIPPING_OVER`), VAT 0.2.")
-    assert "not_in_evidence" not in load(root, fine).metadata
-
-    wrong = _note(root, "Free shipping starts at $75; tax is 0.25.")
-    assert load(root, wrong).metadata["not_in_evidence"] == ["75", "0.25"]
-    assert "(not in its evidence: 75, 0.25)" in brief.about_text(root, "shop")
-    assert "not in its evidence: 75, 0.25" in brief.read_text(root, wrong)
-    assert "Not in their evidence (check these values)" in brief.status_text(root)[0]
-
+    # 75 and 0.25 are not in the file: a derived or measured number often is not, so nothing marks it
+    derived = _note(root, "Free shipping starts at $75 with tax at 0.25, by our sums.")
+    assert "not in its evidence" not in brief.about_text(root, "shop") + brief.read_text(root, derived)
+    assert "Not in their evidence" not in brief.status_text(root)[0]
+    path = node_path(root, derived)  # a mark the old check wrote is let go on the next save
+    path.write_text(path.read_text().replace("---\n", "---\nx-hive-not-in-evidence:\n- '75'\n", 1))
     from hive import actions
 
-    actions.edit(root, wrong, content="Free shipping starts at $50; tax is 0.2.")
-    assert "not_in_evidence" not in load(root, wrong).metadata  # fixed: the mark goes
+    actions.edit(root, derived, append="Checked.")
+    assert "not-in-evidence" not in path.read_text()
 
 
-def test_a_note_without_evidence_files_is_not_checked(root: Path, shop: Path) -> None:
-    address = notebook.note(root, "The meeting is at 15:30 with 12 people.", about=["shop"],
-                            evidence="the calendar").address
-    assert "not_in_evidence" not in load(root, address).metadata
-
-
-def test_the_agent_is_told_at_once(root: Path, shop: Path) -> None:
-    from hive.mcp_server import call
-
-    said = call(root, "hive_note", {"text": "Free shipping starts at $75.", "about": "shop",
-                                    "evidence": "src/pricing.py:1"})
-    assert "not in the files its evidence names: 75" in said
-
-
-def test_a_number_is_checked_as_a_value_not_as_characters(root: Path, shop: Path) -> None:
-    (shop / "src" / "rates.py").write_text("VAT = 0.20\nLIMIT = 1405\n")
-    same = _note(root, "VAT is 0.2 and the limit is 1405.", "src/rates.py")
-    assert "not_in_evidence" not in load(root, same).metadata  # 0.2 is 0.20
-    piece = _note(root, "The limit is 40.", "src/rates.py")
-    assert load(root, piece).metadata["not_in_evidence"] == ["40"]  # not a piece of 1405
+def test_a_number_is_compared_as_a_value_not_as_characters(root: Path, shop: Path) -> None:
+    rates = shop / "src" / "rates.py"
+    rates.write_text("VAT = 0.20\nLIMIT = 1405\n")
+    note = _note(root, "VAT is 0.2; the limit is 1405, not 40.", "src/rates.py")
+    rates.write_text("VAT = 0.20\nLIMIT = 1405\nBURST = 9\n")
+    assert "every value it quotes is still there" in brief.read_text(root, note)  # 0.2 is 0.20
+    rates.write_text("VAT = 0.20\nLIMIT = 1406\n")
+    # 40 was never held: it is not a piece of 1405, so only 1405 is gone
+    assert "the values it quotes no longer there: 1405\n" in brief.read_text(root, note) + "\n"
 
 
 def test_a_changed_file_says_whether_the_values_the_note_quotes_are_still_there(root: Path, shop: Path) -> None:
@@ -337,9 +323,11 @@ def test_only_values_the_file_held_are_said_to_be_gone(root: Path, shop: Path) -
 
 def test_a_number_with_thousands_separators_is_one_value(root: Path, shop: Path) -> None:
     assert evidence.values("transcript 147,876 vs bounded 154,354 and 0.2") == ["147,876", "154,354", "0.2"]
-    (shop / "src" / "totals.py").write_text("TRANSCRIPT = 147876\nBOUNDED = 154354\n")
-    same = _note(root, "Transcript 147,876; bounded 154,354.", "src/totals.py")
-    assert "not_in_evidence" not in load(root, same).metadata
+    totals = shop / "src" / "totals.py"
+    totals.write_text("TRANSCRIPT = 147876\nBOUNDED = 154354\n")
+    note = _note(root, "Transcript 147,876; bounded 154,354.", "src/totals.py")
+    totals.write_text("TRANSCRIPT = 147876\nBOUNDED = 150000\n")
+    assert "the values it quotes no longer there: 154,354" in brief.read_text(root, note)
 
 
 def test_status_lists_changes_that_removed_a_quoted_value_first(root: Path, shop: Path) -> None:

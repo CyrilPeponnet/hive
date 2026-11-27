@@ -92,7 +92,6 @@ def add(
     if evidence.strip():
         node.metadata["evidence"] = evidence.strip()
         evidence_files.merge(node, evidence_files.pin([evidence], start, trigger))
-        evidence_files.admit(node)
     if pin:
         check_pin(iter_nodes(root), address)
         node.pinned = True
@@ -161,9 +160,6 @@ def upsert(
         node.metadata["evidence"] = evidence.strip()
         evidence_files.merge(node, evidence_files.pin([evidence], start, trigger))
         evidence_files.prune(node, notebook.sources(node))
-    from hive import evidence as checking
-
-    checking.admit(node)
     save(root, node, format_commit("update", title or existing.title, trigger, evidence))
     return address, False
 
@@ -240,7 +236,6 @@ def edit(
     elif drop_evidence:
         node.metadata.pop("evidence", None)
         evidence_files.prune(node, notebook.sources(node))
-    evidence_files.admit(node)
     if attach:
         files.attach(root, node, attach)
     if detach:
@@ -250,9 +245,6 @@ def edit(
     if not commit:
         return f"{node.address}: nothing changed"
     lines = [f"updated {node.address}"]
-    if node.metadata.get(evidence_files.NOT_FOUND):
-        lines.append("not in the files its evidence names: "
-                     f"{', '.join(map(str, node.metadata[evidence_files.NOT_FOUND]))} (check them)")
     stale = stale_dependents(root, node.address)
     if stale:
         lines.append(f"{len(stale)} item(s) relied on the previous version and now need review:")

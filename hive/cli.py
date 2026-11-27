@@ -1922,10 +1922,6 @@ def _render_evidence_files(node: Node) -> None:
     if any(item.state in (deps.STALE, deps.MISSING) for item in checked):
         console.print("           [dim]Written from an earlier version: check it, fix it if needed, "
                       "then hive confirm.[/dim]")
-    missing = node.metadata.get(evidence_files.NOT_FOUND)
-    if missing:
-        hang("[dim]Check:[/dim]     ", f"[warn]not in its evidence:[/warn] {escape(', '.join(map(str, missing)))} "
-             "[dim](the files it names do not contain these values)[/dim]")
 
 
 def _print_diff(diff: str) -> None:
@@ -1982,15 +1978,6 @@ def cmd_status(args: argparse.Namespace, root: Path) -> int:
             console.print(f"  [dim]{state_markup(deps.FRESH, label=False)} {quiet} unchanged since reviewed[/dim]")
         console.print()
 
-    from hive import evidence as evidence_files
-
-    quoted = [n for n in names.nodes if n.metadata.get(evidence_files.NOT_FOUND) and n.address not in names.replaced
-              and (scope is None or n.address in scope)]
-    if quoted:
-        console.print("[warn]Not in their evidence[/warn] [dim]— values the files they name do not contain[/dim]")
-        for n in quoted:
-            hang("  [warn]![/warn] ", f"{_name(names, n.address)} [dim]— "
-                 f"{escape(', '.join(map(str, n.metadata[evidence_files.NOT_FOUND])))}[/dim]")
     gaps = {a: why for a, why in state.unsourced.items() if scope is None or a in scope}
     if gaps:
         console.print("[warn]No source recorded[/warn] [dim]— Hive cannot check these[/dim]")

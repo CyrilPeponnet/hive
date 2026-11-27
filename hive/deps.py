@@ -336,7 +336,6 @@ def confirm(
             name for name, dep in found.items()
             if evidence_files.is_target(name) and dep.state in (STALE, MISSING) and target in (None, name)
         }, trigger)
-        evidence_files.admit(node)  # what it quotes, against the versions it was just reviewed against
         # Moving onto a replacement it already relied on leaves two links to it: keep the one just reviewed
         node.links = [
             link for link in node.links

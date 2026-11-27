@@ -358,7 +358,6 @@ def corroborate(root: Path, ref: str, evidence: str, trigger: str = "") -> tuple
         if evidence in sources(node):
             return node, False
         evidence_files.merge(node, pinned_files)
-        evidence_files.admit(node)
         if not node.metadata.get("evidence"):
             node.metadata["evidence"] = evidence
         else:
@@ -634,7 +633,6 @@ def note(
             metadata=metadata,
         )
         _labelled(root, node, labels, pin)
-        evidence_files.admit(node)  # values it quotes that the files it names do not contain are marked
         if files:
             kept.attach(root, node, files)
         for old in folded:  # OKF §5.4: the old ones say what replaced them

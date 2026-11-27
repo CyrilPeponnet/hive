@@ -57,9 +57,6 @@ class Brief:
             out += " (basis needs review)"
         if address in self.review.unsourced:
             out += " (no source)"
-        missing = self.by_address[address].metadata.get(evidence_files.NOT_FOUND) if address in self.by_address else None
-        if missing:
-            out += f" (not in its evidence: {_cut(', '.join(map(str, missing)), 60)})"
         if address in self.replaced:
             out += f" (replaced by {self.ref(self.replaced[address])})"
         return out
@@ -289,9 +286,6 @@ def read_text(root: Path, ref: str) -> str:
     elif node.address in brief.review.unsourced:
         head.append(f"source: none recorded ({brief.review.unsourced[node.address]})")
     head += evidence_lines(node)
-    if meta.get(evidence_files.NOT_FOUND):
-        head.append(f"not in its evidence: {', '.join(map(str, meta[evidence_files.NOT_FOUND]))} "
-                    "(the files it names do not contain these values: check them)")
     kept = files.listing(root, node)
     if kept:
         head.append("files: " + "; ".join(f"{name} ({size}) {where}" for name, size, where in kept))
@@ -436,11 +430,6 @@ def status_text(root: Path, for_node: str | None = None, diff: bool = True) -> t
     if resting:
         lines.append("Resting on those: " + "; ".join(brief.name(a) for a in resting))
 
-    quoted = [n for n in brief.nodes if n.metadata.get(evidence_files.NOT_FOUND) and n.address not in brief.replaced
-              and (scope is None or n.address in scope)]
-    if quoted:
-        lines.append("Not in their evidence (check these values): " + "; ".join(
-            f"{brief.name(n.address)} ({', '.join(map(str, n.metadata[evidence_files.NOT_FOUND]))})" for n in quoted))
     gaps = {a: why for a, why in state.unsourced.items() if scope is None or a in scope}
     if gaps:
         lines.append("No source (cannot be checked): "

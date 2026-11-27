@@ -41,7 +41,6 @@ from typing import Any
 from hive.store import Node, now, who
 
 KEY = "evidence_files"  # in a node's metadata; written as `x-hive-evidence-files`
-NOT_FOUND = "not_in_evidence"  # values the note quotes that its evidence files do not contain
 PREFIX = "file:"  # a pinned file as the target of a dependency: `file:shop/pricing.py`
 
 FRESH, STALE, MISSING = "fresh", "stale", "missing"  # the same words as hive.deps
@@ -386,7 +385,7 @@ def prune(node: Node, sources: list[str]) -> None:
         node.metadata.pop(KEY, None)
 
 
-# ── the admission check ──────────────────────────────────────────────────────
+# ── the values a note quotes, for when its evidence changes ─────────────────
 
 _QUOTED = re.compile(r"`([^`]{2,60})`")
 # A decimal, a number of two digits or more, or one written with thousands separators (`147,876`);
@@ -412,20 +411,12 @@ def values(text: str) -> list[str]:
     return list(dict.fromkeys(quoted + _NUMBER.findall(plain)))
 
 
-def _pinned_text(p: dict[str, Any]) -> str:
-    """A pinned file's text at its pinned version ('' when it cannot be had here)."""
-    top = locate(str(p.get("repo", "")))
-    if top is None:
-        return ""
-    path = top / p["path"]
-    if path.is_file() and blob_id(path.read_bytes()) == p["blob"]:
-        return path.read_text(errors="replace")
-    old = _version(top, p["blob"])
-    return old.decode(errors="replace") if old is not None else ""
-
-
 def gone(node: Node, item: "Checked") -> list[str] | None:
     """The values a note quotes that this file held when pinned and no longer holds.
+
+    Only values the file held count: a number the note derived, measured or took from elsewhere
+    is not looked for. (Hive once also marked, when a note was written, every value its files did
+    not contain; in practice every mark was such a number, so the check was taken out.)
 
     A change elsewhere in the file leaves them all there ([]); a change to the fact itself takes
     one away (`50.00` after the minimum went to `75.00`), which says where to look first. None when
@@ -448,33 +439,6 @@ def gone(node: Node, item: "Checked") -> list[str] | None:
         return None
     now_holds = holds(part_text(item.pin, (top / item.pin["path"]).read_bytes(), pinned=False))
     return [v for v in held if not now_holds(v)]
-
-
-def admit(node: Node) -> list[str]:
-    """Check what a note quotes against the files its evidence names, and mark what is not there.
-
-    Measured in the folded-context prototype, a 9B model that trusted a note it had
-    invented went wrong; refusing notes whose values no result contained stopped it
-    (hive-research, docs/CONTEXT-EVIDENCE.md). A note is kept either way, since a person may know what no
-    file says; the values not found are marked on it, and shown wherever it is.
-
-    Returns:
-        The values not found ([] when every one is there, or it names no file).
-    """
-    texts = [_pinned_text(p) for p in pins_of(node)]
-    texts = [t for t in texts if t]
-    # A number is the same value however it is written (`50` is `50.00`), and a whole number in the
-    # file, never a piece of a longer one (`40` is not in `1405`); code in backticks is matched as written
-    numbers = {_value(n) for t in texts for n in _ANY_NUMBER.findall(t)}
-    missing = [
-        v for v in values(f"{node.title}\n{node.content}")
-        if (_value(v) not in numbers if _NUMBER.fullmatch(v) else not any(v in t for t in texts))
-    ] if texts else []
-    if missing:
-        node.metadata[NOT_FOUND] = missing
-    else:
-        node.metadata.pop(NOT_FOUND, None)
-    return missing
 
 
 # ── checking ─────────────────────────────────────────────────────────────────
