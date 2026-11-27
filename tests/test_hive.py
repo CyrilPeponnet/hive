@@ -1403,8 +1403,9 @@ def test_a_batch_is_one_commit_or_none(cli, root: Path, monkeypatch: pytest.Monk
         notebook.note(root, "x", ["trip"], name="hotel")  # already exists
     assert log()[0] == head and load(root, "trip/gone") is None
     assert load(root, "trip/dates").content.strip() == "Out on the 4th."  # type: ignore[union-attr]
-    with pytest.raises(HiveError, match="outside a batch"), batch(root, "pins"):
+    with batch(root, "pins") as done:  # a dependency in a batch: pinned to the batch's commit, right after
         deps.depend(root, "trip/hotel", "trip/dates")
+    assert done.pinned == 1 and log()[:2] == ["pin: what relies on what, as of pins", "batch: pins"]
 
     # from the command line: one hive command per line
     monkeypatch.setattr("sys.stdin", io.StringIO(

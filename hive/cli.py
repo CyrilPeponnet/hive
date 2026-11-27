@@ -1358,6 +1358,9 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
             except HiveError as error:
                 raise HiveError(f"line {number} ({name}): {error}; nothing was changed") from error
     ok(f"{plural(len(done), 'change')} in one commit: {escape(args.message)}")
+    if done.pinned:  # a pin cannot name the commit it is part of
+        said = "1 dependency" if done.pinned == 1 else f"{done.pinned} dependencies"
+        info(f"and one more pinning the {said} it recorded to that commit")
     return 0
 
 

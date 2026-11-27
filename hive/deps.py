@@ -28,6 +28,7 @@ from hive import evidence as evidence_files
 from hive import git, remote, textlinks
 from hive.store import (
     DEPENDS_ON,
+    PENDING,
     HiveError,
     Link,
     Node,
@@ -36,6 +37,7 @@ from hive.store import (
     iter_nodes,
     load,
     now,
+    pin_now,
     replacements,
     save,
     settle,
@@ -126,6 +128,8 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
         return Dependency(dependent, link.to, link.seen, MISSING)
     if not link.seen:
         return Dependency(dependent, link.to, "", UNPINNED)
+    if link.seen == PENDING:  # recorded in a batch: as it is now inside it, not reviewed once outside
+        return Dependency(dependent, link.to, "", FRESH if in_batch(root) else UNPINNED)
     # Where the target was at the reviewed version: it may have moved since
     then = git.show(link.seen, f"{link.seen_path or link.to}.md", cwd=root)
     if link.to in replaced:
@@ -178,12 +182,6 @@ def check_all(root: Path) -> list[Dependency]:
     return [dep for node in nodes if node.address not in replaced for dep in check(root, node, replaced)]
 
 
-def _pinning(root: Path) -> None:
-    """Refuse to pin inside a batch: a pin is a commit, and the batch's changes are not one yet."""
-    if in_batch(root):
-        raise HiveError("record what relies on what outside a batch: a pin is a commit, and a batch commits at its end")
-
-
 def dependents(root: Path, target: str) -> list[Node]:
     """Current nodes that declare a dependency on `target` (a replaced one is history)."""
     nodes = iter_nodes(root)
@@ -234,7 +232,6 @@ def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence:
     """
     if dependent == target:
         raise HiveError("a node cannot depend on itself")
-    _pinning(root)
     if remote.is_external(target):
         return _depend_external(root, dependent, target, trigger, evidence)
     with writer(root):
@@ -250,7 +247,7 @@ def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence:
         if any(address == target for address, _ in impact(root, dependent)):
             raise HiveError(f"{target} already depends on {dependent} — that would be a cycle")
         link = Link(to=target, rel=DEPENDS_ON)
-        link.mark_reviewed(git.head(root)[:12], trigger, evidence)
+        link.mark_reviewed(pin_now(root), trigger, evidence)  # in a batch: its commit, once made
         node.links.append(link)
         target_node = load(root, target)
         title = target_node.title if target_node else target
@@ -311,7 +308,6 @@ def confirm(
     Returns:
         The targets it was reviewed against (for a replaced one, its replacement).
     """
-    _pinning(root)
     with writer(root):
         settle(root)
         node = load(root, dependent)
@@ -322,7 +318,7 @@ def confirm(
             target = evidence_files.target(target)  # a file its evidence names, given by its path
         if target is not None and not any(target in (t, d.replaced_by) for t, d in found.items()):
             raise HiveError(f"{dependent} does not depend on {target}")
-        pin = git.head(root)[:12]
+        pin = pin_now(root)
         repinned: list[str] = []
         for link in node.links:
             dep = found.get(link.to)

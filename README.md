@@ -105,7 +105,9 @@ hive usage heating               # what was shown and read lately, and what nobo
   is a signal, not a rule: nothing goes because nobody read it.
 - `hive batch -m '<why>' < changes.txt` runs several commands (one per line) as one commit, or
   none if any of them fails, and says which line. A quote left open goes on over the next lines,
-  as in a shell, so a note can have several paragraphs. Programs get the same with `hive.store.batch`.
+  as in a shell, so a note can have several paragraphs. What relies on what can be recorded in it too
+  (`hive use`, a `depends-on` link): a pin cannot name the commit it is part of, so one more commit,
+  right after, pins those dependencies to the batch's. Programs get the same with `hive.store.batch`.
 
 Underneath, the hive is a git repository of markdown files, one folder per subject:
 

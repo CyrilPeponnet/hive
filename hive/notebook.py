@@ -51,6 +51,7 @@ from hive.keywords import likeness, terms
 from hive.remote import is_external
 from hive.store import (
     DEPENDS_ON,
+    PENDING,
     PINNED,
     SUBJECTS,
     SUPERSEDES,
@@ -886,7 +887,7 @@ def move(
                 other.content = textlinks.retarget(other.content, other.address, {old: target})
                 for link in other.links:
                     if link.to == old:
-                        if link.rel == DEPENDS_ON and link.seen and not link.seen_path:
+                        if link.rel == DEPENDS_ON and link.seen not in ("", PENDING) and not link.seen_path:
                             link.seen_path = old  # the version it was reviewed against is there
                         link.to = target
                 save(root, other)

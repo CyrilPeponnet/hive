@@ -176,3 +176,63 @@ def test_an_option_in_code_is_written_about_and_one_in_prose_was_swallowed(root:
     assert "`--about`" in load(root, node.address).content  # type: ignore[union-attr]
     with pytest.raises(HiveError, match="swallowed"):
         notebook.note(root, "Rate limits --about limits", ["cli"])
+
+
+# ── what relies on what, recorded in a batch ──────────────────────────────────
+
+
+def _log(root: Path) -> list[str]:
+    import subprocess
+
+    return subprocess.run(["git", "log", "--format=%s %h"], cwd=root, capture_output=True, text=True).stdout.splitlines()
+
+
+def test_a_dependency_recorded_in_a_batch_is_pinned_to_the_batch_commit(cli, root: Path) -> None:
+    from hive import actions, deps
+    from hive.store import batch
+
+    with batch(root, "plan") as done:
+        fact = notebook.note(root, "Bursts of 20.", ["limits"], name="burst", evidence="design")
+        plan = notebook.note(root, "Plan: a token bucket.", ["plans"], name="bucket", evidence="design")
+        deps.depend(root, plan.address, fact.address)
+        assert {d.target: d.state for d in deps.check(root, load(root, plan.address))} == {fact.address: deps.FRESH}
+        actions.edit(root, fact.address, content="Bursts of 20, refilled every second.")  # still in the batch
+        moved, _ = notebook.move(root, fact.address, about=["rates"])
+    pin, made = _log(root)[:2]
+    assert done.pinned == 1 and pin.startswith("pin: ") and made.startswith("batch: plan")
+    link = next(x for x in load(root, plan.address).links if x.rel == "depends-on")  # type: ignore[union-attr]
+    assert (link.to, link.seen_path) == (moved.address, "") and link.seen.startswith(made.split()[-1])
+    assert {d.target: d.state for d in deps.check(root, load(root, plan.address))} == {moved.address: deps.FRESH}
+    actions.edit(root, moved.address, content="Bursts of 40.")
+    stale = deps.check(root, load(root, plan.address))[0]
+    assert stale.state == deps.STALE and "-Bursts of 20, refilled every second." in stale.diff
+
+
+def test_a_text_link_and_a_command_in_a_batch_rely_on_items_the_batch_writes(cli, root: Path) -> None:
+    from hive import deps
+
+    code, out, error = cli("batch", "-m", "plan", stdin=(
+        "note 'Bursts of 20.' --about limits --name burst\n"
+        "note 'Plan: see [the burst](../limits/burst.md \"depends-on\").' --about plans --name bucket\n"
+        "todo 'Build the bucket' --about plans\n"
+        "use plans/bucket limits/burst --for 'build the bucket'\n"
+    ))
+    assert code == 0, error
+    assert "and one more pinning the 3 dependencies it recorded to that commit" in out
+    states = [d.state for address in ("plans/bucket", "plans/build-the-bucket") for d in deps.check(root, load(root, address))]
+    assert states == [deps.FRESH] * 3
+
+
+def test_a_dependency_left_marked_reads_as_not_reviewed_and_confirming_pins_it(root: Path) -> None:
+    from hive import deps
+    from hive.store import PENDING, save
+
+    fact = notebook.note(root, "Bursts of 20.", ["limits"], evidence="design").address
+    plan = notebook.note(root, "Plan: a token bucket.", ["plans"], evidence="design").address
+    deps.depend(root, plan, fact)
+    node = load(root, plan)
+    next(x for x in node.links if x.rel == "depends-on").seen = PENDING  # type: ignore[union-attr]  # as if the pin step failed
+    save(root, node, "save")  # type: ignore[arg-type]
+    assert deps.check(root, load(root, plan))[0].state == deps.UNPINNED  # type: ignore[arg-type]
+    assert deps.confirm(root, plan, trigger="you", evidence="looked") == [fact]
+    assert deps.check(root, load(root, plan))[0].state == deps.FRESH  # type: ignore[arg-type]

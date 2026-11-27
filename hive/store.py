@@ -733,7 +733,22 @@ def settle(root: Path) -> None:
 
 
 # Batches in progress, by hive: the first line of every change made inside one
-_batches: dict[Path, list[str]] = {}
+_batches: dict[Path, "Changes"] = {}
+
+#: What a dependency recorded inside a batch is pinned to until the batch has a commit of its own
+PENDING = "batch"
+
+
+class Changes(list[str]):
+    """The first line of each change a batch made, and how many dependencies it pinned to its commit."""
+
+    pinned: int = 0
+
+
+def pin_now(root: Path) -> str:
+    """The version a dependency recorded now is pinned to: the commit at HEAD, or, inside a batch,
+    the batch's own commit once it is made (`PENDING` until then)."""
+    return PENDING if in_batch(root) else git.head(root)[:12]
 
 
 def in_batch(root: Path) -> bool:
@@ -763,9 +778,11 @@ def batch(root: Path, summary: str, trigger: str = "", evidence: str = "") -> It
     inside raises, the tree goes back to what it was before the batch, and
     the error goes on.
 
-    A batch inside a batch is part of the outer one. Recording what relies on
-    what is refused inside a batch: a dependency is pinned to a commit, and
-    the batch's changes are not one yet.
+    A batch inside a batch is part of the outer one. A dependency recorded
+    inside a batch relies on what the batch leaves, so it is pinned to the
+    batch's commit: a pin cannot name the commit it is part of, so a second
+    commit, right after, writes that commit into each one (`pinned` says how
+    many). Should that step fail, they read as not reviewed until confirmed.
 
     Yields:
         The first line of each change, as it is made.
@@ -776,7 +793,7 @@ def batch(root: Path, summary: str, trigger: str = "", evidence: str = "") -> It
         return
     with writer(root):
         settle(root)
-        done: list[str] = []
+        done = Changes()
         _batches[key] = done
         try:
             yield done
@@ -786,7 +803,27 @@ def batch(root: Path, summary: str, trigger: str = "", evidence: str = "") -> It
             raise
         _batches.pop(key, None)
         if done or git.dirty(root):
-            git.commit(format_commit("batch", summary, trigger, evidence, details=done), cwd=root)
+            made = git.commit(format_commit("batch", summary, trigger, evidence, details=done), cwd=root)
+            if made:
+                done.pinned = _pin_to_batch(root, made[:12], summary, trigger)
+
+
+def _pin_to_batch(root: Path, made: str, summary: str, trigger: str) -> int:
+    """Pin the dependencies a batch recorded to the batch's commit, in one more commit; how many."""
+    waiting = [n.address for n in iter_nodes(root) if any(link.seen == PENDING for link in n.links)]
+    pairs: list[str] = []
+    for address in waiting:
+        node = load(root, address)
+        if node is None:
+            continue
+        for link in node.links:
+            if link.seen == PENDING:
+                link.seen = made
+                pairs.append(f"{node.title} relies on {link.to}")
+        save(root, node)
+    if pairs:
+        git.commit(format_commit("pin", f"what relies on what, as of {summary}", trigger, details=pairs), cwd=root)
+    return len(pairs)
 
 
 def save(root: Path, node: Node, message: str | None = None) -> str:
@@ -839,7 +876,7 @@ def _text_links(root: Path, node: Node) -> None:
     for link in node.links:
         if link.rel != DEPENDS_ON or link.seen or link.via != textlinks.TEXT or not node_path(root, link.to).exists():
             continue
-        head = head or git.head(root)[:12]
+        head = head or pin_now(root)  # inside a batch: the batch's own commit, once it is made
         if head:
             link.mark_reviewed(head, evidence="linked in its text")
 
