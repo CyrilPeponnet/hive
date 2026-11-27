@@ -133,9 +133,11 @@ def _check_text(text: str) -> None:
 
     `hive note "$TEXT --about x"` with the quotes in the wrong place files the
     note in the inbox with the option in its body, and says so only in a
-    success line. Stopping is kinder than filing it wrong.
+    success line. Stopping is kinder than filing it wrong. An option named in
+    code (`--about`, or a fenced block) is being written about, not swallowed.
     """
-    found = re.search(r"(?:^|\s)(--(?:about|under|result|note|title)\b)", text)
+    prose = " ".join(part for code, part in textlinks.segments(text) if not code)
+    found = re.search(r"(?:^|\s)(--(?:about|under|result|note|title)\b)", prose)
     if found:
         raise HiveError(
             f"the text contains `{found.group(1)}` — an option was probably swallowed by "
