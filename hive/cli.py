@@ -316,6 +316,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("text", nargs="*", help="what to do; leave empty to list what is open")
     about(p, filed + "; when listing, only this subject")
     under(p)
+    p.add_argument("--name", default="", help="its file name in its subject's folder, so later commands can name it")
+    p.add_argument(
+        "--depends-on", action="append", default=[], metavar="ITEM",
+        help="something it relies on as it is now (repeatable)",
+    ).completer = _complete_address  # type: ignore[attr-defined]
     p.add_argument("--new", action="store_true", help="add it even if an existing to-do, open or done, seems the same")
     p.add_argument("--trigger", default="", help=argparse.SUPPRESS)
     as_json(p)
@@ -854,7 +859,10 @@ def cmd_todo(args: argparse.Namespace, root: Path) -> int:
         usage.shown_in(root, text, "todo")
         return raw_out(text)
     if args.text:
-        node, created = notebook.todo(root, _text(args.text), args.about, args.trigger, args.under, args.new)
+        node, created = notebook.todo(
+            root, _text(args.text), args.about, args.trigger, args.under, args.new,
+            name=args.name, depends_on=args.depends_on,
+        )
         if created:
             ok(f"To do{_filed(node, args)}")
             _warn_if_inbox(node, args)

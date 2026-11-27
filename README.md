@@ -194,7 +194,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 | Write | |
 |---|---|
 | `hive note <text> [--about S] [--under ITEM] [--evidence …] [--attach FILE]` | Write something down (no text, in a terminal: in your editor); `--attach` keeps a file with it. `--name` names its file in its subject's folder (with `--description`, `--depends-on`, `--link`, `--pin`; `--at` for an exact address; `--new` if it is refused as a repeat; `--replaces` to fold others into it; `--corroborate` to add your source to the note it repeats) |
-| `hive todo [<text>] [--about S] [--under ITEM] [--new]` | Add a to-do; with no text, list what is open and unread |
+| `hive todo [<text>] [--about S] [--under ITEM] [--name N] [--depends-on ITEM] [--new]` | Add a to-do; with no text, list what is open and unread. `--name` gives it an address a later command can use; `--depends-on` records what the step relies on |
 | `hive save <url> [--about S] [--under ITEM] [--note …]` | Keep a link; a link already saved is not saved twice |
 | `hive done <item> --result …` | Close a to-do or a link, saying what came of it; after an `[id]`, the words that follow are the result (`hive done 3f2a shipped in PR 214`), and several ids close each |
 | `hive summary <subject> [<text>\|-]` | Say where things stand in a subject (`-` reads stdin; no text: in your editor, or print it when piped) |
@@ -339,7 +339,7 @@ Twelve tools, in the order an agent needs them:
 | `hive_search(query)` · `hive_read(item)` | Find, and read one item in full (also a URL into another hive) |
 | `hive_note(text, under, about, evidence, relies_on, attach, new, replaces, corroborate, pin)` | A finding, a decision, a dead end; `about` takes labels too (`@urgent`); `attach` keeps files with it; `replaces` folds others into it; `corroborate` adds its source to the note it repeats; `pin` shows it to every session |
 | `hive_save(url, note, under, about, title)` | A source worth keeping |
-| `hive_todo(text, under, about, new)` | Something left to do; empty text lists what is open |
+| `hive_todo(text, under, about, new, relies_on)` | Something left to do; empty text lists what is open; `relies_on`: what the step rests on |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
 | `hive_edit(item, content, append, evidence, attach, pin, label, unlabel)` · `hive_move(item, under, about, top, branch)` | Fix the text or the source, pin it, label it (`label="@urgent"`) or take a label off, fix the place; `item="#subject"` writes its summary |
 | `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |

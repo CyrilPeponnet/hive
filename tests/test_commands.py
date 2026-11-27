@@ -284,3 +284,16 @@ def test_a_note_restating_what_it_relies_on_sits_under_or_links_is_not_a_repeat(
     with pytest.raises(notebook.AlreadySaidError):  # and a note naming something else is still a repeat
         other = notebook.note(root, "Unrelated: rate limits.", ["web"], name="limits", evidence="design")
         notebook.note(root, DECISION, ["web"], evidence="review", depends_on=[other.address])
+
+
+def test_a_todo_can_be_named_and_rely_on_what_it_rests_on(cli, root: Path) -> None:
+    from hive import deps
+
+    decision = notebook.note(root, "Decided: Starlette for the server.", ["web"], name="starlette", evidence="review")
+    code, _, error = cli("todo", "Build hive serve", "--about", "web", "--name", "serve", "--depends-on", decision.address)
+    assert code == 0, error
+    assert {d.target: d.state for d in deps.check(root, load(root, "web/serve"))} == {decision.address: deps.FRESH}
+    assert "already exists" in cli("todo", "Build it again", "--about", "web", "--name", "serve")[2]
+    answer = mcp_server.call(root, "hive_todo", {"text": "Make the graph live", "about": "web", "relies_on": decision.address})
+    made = next(n for n in iter_nodes(root) if n.title == "Make the graph live")
+    assert answer.startswith("added") and _relies_on(root, made.address) == {decision.address}

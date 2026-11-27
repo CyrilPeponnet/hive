@@ -766,11 +766,16 @@ def todo(
     trigger: str = "",
     under: list[str] | None = None,
     new: bool = False,
+    *,
+    name: str = "",
+    depends_on: list[str] | None = None,
 ) -> tuple[Node, bool]:
     """Add something to do.
 
     Args:
         new: Add it even if an existing to-do, open or done, seems to be the same.
+        name: Its file name in its subject's folder, so a later command can name it exactly.
+        depends_on: Items, here or in another hive, it relies on as they are now.
 
     Returns:
         (node, created) — created is False when the same open to-do already exists.
@@ -792,7 +797,9 @@ def todo(
         for existing in todos(root, subjects[0]):
             if existing.title.lower() == _short(head, 200).lower():
                 return existing, False
-        address = _free_address(root, subjects[0], _slug(head))
+        address = f"{subjects[0]}/{_slug(name, words=8)}" if name.strip() else _free_address(root, subjects[0], _slug(head))
+        if name.strip() and load(root, address) is not None:
+            raise HiveError(f"{address} already exists — give it another --name")
         node = Node(
             address=address,
             title=_short(head, 200),
@@ -804,7 +811,13 @@ def todo(
         )
         _labelled(root, node, labels)
         save(root, node, format_commit("todo", node.title, trigger))
-    return node, True
+    if depends_on:
+        from hive import deps
+
+        for ref in depends_on:
+            target = ref if is_external(ref) else find(root, ref).address
+            deps.depend(root, node.address, target, trigger)
+    return load(root, node.address) or node, True
 
 
 def todos(root: Path, subject: str | None = None, status: str = OPEN) -> list[Node]:

@@ -256,17 +256,19 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(WRITES)
-    def hive_todo(text: str = "", under: str = "", about: str = "", new: bool = False) -> str:
+    def hive_todo(text: str = "", under: str = "", about: str = "", new: bool = False, relies_on: str = "") -> str:
         """Add something to do, under what raised it. Empty text: list open to-dos and unread links.
 
         One already listed, or already done, is refused with its [id]; new=true adds it anyway.
+        relies_on: items (comma-separated) the step relies on as they are now, e.g. its decisions.
         """
 
         def run() -> str:
             if text.strip():
                 try:
                     node, created = notebook.todo(
-                        root, text, _subjects(about), trigger=caller(), under=_one(under), new=new
+                        root, text, _subjects(about), trigger=caller(), under=_one(under), new=new,
+                        depends_on=_subjects(relies_on),
                     )
                 except notebook.AlreadySaidError as same:
                     return "not added: " + same.advice("new=true", f"hive_edit item={same.ref}")
