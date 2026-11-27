@@ -68,9 +68,23 @@ def hive_root(explicit: str | Path | None = None) -> Path:
     return Path(explicit or os.environ.get("HIVE_HOME") or Path.home() / ".hive").expanduser()
 
 
+def is_hive(root: Path) -> bool:
+    """True when `root` is a hive: a repository of its own, or a folder of a larger one with Hive's `index.md`."""
+    if git.is_repo(root):
+        return True
+    index = root / okf.INDEX
+    if not index.is_file() or git.toplevel(root) is None:
+        return False
+    try:
+        metadata, _ = load_node(index)
+    except Exception:  # noqa: BLE001 - an index.md that is not ours
+        return False
+    return "okf_version" in metadata
+
+
 def require_hive(root: Path) -> Path:
     """Return `root`, or fail with what to do about it."""
-    if not git.is_repo(root):
+    if not is_hive(root):
         raise HiveError(f"no hive at {root} — run `hive init`, or set HIVE_HOME")
     return root
 
@@ -86,12 +100,30 @@ _ABOUT = """A notebook shared by people and their agents, kept by [Hive](https:/
 Read it with `hive about`, or open it in the browser with `hive graph`."""
 
 
-def init_hive(root: Path) -> None:
-    """Create the repository, with its bundle-root `index.md` (OKF §8.1)."""
-    if git.is_repo(root):
-        raise HiveError(f"a hive already exists at {root}")
-    root.mkdir(parents=True, exist_ok=True)
-    git.init(root)
+def init_hive(root: Path, in_repo: bool = False) -> None:
+    """Create the hive with its bundle-root `index.md` (OKF §8.1): a repository of its own, or,
+    with `in_repo`, a folder of the repository it is in, next to whatever else that holds."""
+    if in_repo:
+        made = not root.exists()
+        root.mkdir(parents=True, exist_ok=True)
+        top = git.toplevel(root)
+        problem = (
+            f"{root} is not inside a git repository: create the hive without --in-repo" if top is None
+            else f"{root} is the top of its repository: a hive there is the whole repository"
+            if root.resolve() == top.resolve()
+            else f"a hive already exists at {root}" if is_hive(root)
+            else f"{root} is not empty: give the hive a folder of its own" if any(root.iterdir())
+            else ""
+        )
+        if problem:
+            if made:
+                root.rmdir()
+            raise HiveError(problem)
+    else:
+        if is_hive(root):
+            raise HiveError(f"a hive already exists at {root}")
+        root.mkdir(parents=True, exist_ok=True)
+        git.init(root)
     write_index(root, [])
     commit(root, format_commit("init", "new hive", trigger="operator"))
 
@@ -793,7 +825,7 @@ def _text_links(root: Path, node: Node) -> None:
     for link in node.links:
         if link.rel != DEPENDS_ON or link.seen or link.via != textlinks.TEXT or not node_path(root, link.to).exists():
             continue
-        head = head or (git.head(root)[:12] if git.is_repo(root) else "")
+        head = head or git.head(root)[:12]
         if head:
             link.mark_reviewed(head, evidence="linked in its text")
 

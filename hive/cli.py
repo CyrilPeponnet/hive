@@ -57,6 +57,7 @@ from hive.store import (
     clean_tag,
     hive_root,
     init_hive,
+    is_hive,
     iter_nodes,
     link_resolver,
     load,
@@ -468,7 +469,10 @@ def build_parser() -> argparse.ArgumentParser:
     as_json(p)
 
     # Set up
-    command("init")
+    p = command("init")
+    p.add_argument("--in-repo", action="store_true",
+                   help="make the hive a folder of the git repository it is in, next to code or data, "
+                        "instead of a repository of its own (set HIVE_HOME to that folder)")
     p = command("project")
     psub = p.add_subparsers(dest="project_command", metavar="<command>")
     p = psub.add_parser("init", help="give this directory an item in the hive and a pointer to it")
@@ -573,7 +577,7 @@ def _dependencies(count: int) -> str:
 def cmd_overview(root: Path) -> int:
     """What `hive` prints on its own: where it is, how it stands, what it can do."""
     console.print(f"[heading]hive[/heading] [dim]— {TAGLINE}[/dim]")
-    if not (root / ".git").exists():
+    if not is_hive(root):
         console.print(f"[dim]No hive at {escape(_home(root))} yet. Create one:[/dim] hive init")
     else:
         state = reviewing.review(root)
@@ -1962,9 +1966,11 @@ def cmd_impact(args: argparse.Namespace, root: Path) -> int:
 # ── set up ───────────────────────────────────────────────────────────────────
 
 
-def cmd_init(_: argparse.Namespace, root: Path) -> int:
-    init_hive(root)
-    ok(f"Created a hive at [info]{escape(_home(root))}[/info]")
+def cmd_init(args: argparse.Namespace, root: Path) -> int:
+    in_repo = bool(getattr(args, "in_repo", False))
+    init_hive(root, in_repo=in_repo)
+    where = " [dim](a folder of its repository: it commits only its own files)[/dim]" if in_repo else ""
+    ok(f"Created a hive at [info]{escape(_home(root))}[/info]{where}")
     console.print(
         "[dim]Next: hive note '<something worth keeping>' --about <subject>[/dim]"
     )

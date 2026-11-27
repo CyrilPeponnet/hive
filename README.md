@@ -116,6 +116,12 @@ Underneath, the hive is a git repository of markdown files, one folder per subje
   index.md                 what the hive is, and its subjects
 ```
 
+A hive can also be a folder of a larger repository, next to the code or data it is about:
+`hive init --in-repo` in an empty folder of a repository (then `HIVE_HOME` set to it) makes it
+one. Hive then stages, commits, restores and reads only that folder, so work in progress
+elsewhere in the repository is never swept into a note's commit or undone by a failed batch, and
+a note's evidence pins files of the same repository.
+
 Each file says what it is in its frontmatter, including its short id, which never changes, so
 moving an item to another subject moves its file and everything that links to it follows. The
 files follow the [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)
@@ -215,7 +221,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 
 | Set up | |
 |---|---|
-| `hive init` | Create the hive (`~/.hive`, or `$HIVE_HOME`, or `--hive PATH`) |
+| `hive init [--in-repo]` | Create the hive (`~/.hive`, or `$HIVE_HOME`, or `--hive PATH`); `--in-repo` makes it a folder of the repository it is in |
 | `hive project init [name]` | Tie this directory to an item, so `use` and `status` know which project they are for |
 | `hive context [--goal …] [--budget CHARS]` | The text an agent is given at the start of a session, most important first, under 4,000 characters |
 | `hive mcp` | The MCP server agents connect to |

@@ -2,6 +2,11 @@
 
 Trimmed from LRD's `core/git.py`: the hive commits, reads HEAD and reads a
 file as it was at an older commit. Nothing else.
+
+Every operation is limited to the hive's own folder (`cwd`, with the pathspec
+`.`), so a hive can be a folder inside a larger repository, next to code: it
+stages, commits, restores and reads only its own files. Where the hive is the
+whole repository, `.` is everything, as before.
 """
 
 import subprocess
@@ -22,6 +27,14 @@ def is_repo(path: str | Path) -> bool:
     return (Path(path) / ".git").exists()
 
 
+def toplevel(path: str | Path) -> Path | None:
+    """The top of the repository `path` is in, or None when it is in none."""
+    if not Path(path).is_dir():
+        return None
+    result = _run("rev-parse", "--show-toplevel", cwd=path, check=False)
+    return Path(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip() else None
+
+
 def head(cwd: str | Path) -> str:
     """Current HEAD commit hash, or '' if the repo has no commits."""
     result = _run("rev-parse", "HEAD", cwd=cwd, check=False)
@@ -30,7 +43,7 @@ def head(cwd: str | Path) -> str:
 
 def dirty(cwd: str | Path) -> bool:
     """True when the working tree differs from HEAD (a human mid-edit)."""
-    return bool(_run("status", "--porcelain", cwd=cwd, check=False).stdout.strip())
+    return bool(_run("status", "--porcelain", "--", ".", cwd=cwd, check=False).stdout.strip())
 
 
 def _identity(cwd: str | Path) -> list[str]:
@@ -44,9 +57,13 @@ def _identity(cwd: str | Path) -> list[str]:
 
 
 def discard(cwd: str | Path) -> None:
-    """Put the working tree back as HEAD has it: changed files restored, new ones removed."""
-    _run("reset", "--hard", "HEAD", cwd=cwd)
-    _run("clean", "-fdq", cwd=cwd)
+    """Put the hive's folder back as HEAD has it: changed files restored, new ones removed.
+
+    Only the hive's folder: in a larger repository, the rest of the working tree is someone's work.
+    """
+    _run("reset", "-q", "HEAD", "--", ".", cwd=cwd, check=False)  # unstage what the batch staged
+    _run("checkout", "HEAD", "--", ".", cwd=cwd, check=False)  # tracked files as HEAD has them
+    _run("clean", "-fdq", "--", ".", cwd=cwd)
 
 
 def commit(message: str, cwd: str | Path) -> str:
@@ -55,8 +72,11 @@ def commit(message: str, cwd: str | Path) -> str:
     Returns:
         The new commit hash, or '' when there was nothing to commit.
     """
-    _run("add", "-A", cwd=cwd)
-    result = _run(*_identity(cwd), "commit", "-m", message, cwd=cwd, check=False)
+    _run("add", "-A", "--", ".", cwd=cwd)
+    if _run("diff", "--cached", "--quiet", "--", ".", cwd=cwd, check=False).returncode == 0:
+        return ""  # nothing of the hive's changed (whatever else did)
+    # `-- .` commits the hive's folder only, leaving whatever else is staged in a larger repository
+    result = _run(*_identity(cwd), "commit", "-m", message, "--", ".", cwd=cwd, check=False)
     if result.returncode != 0:
         if "nothing to commit" in result.stdout:
             return ""
@@ -68,7 +88,7 @@ def commit(message: str, cwd: str | Path) -> str:
 
 def show(rev: str, relpath: str, cwd: str | Path) -> str | None:
     """A file's text as of `rev`, or None if the commit or the file is not there."""
-    result = _run("show", f"{rev}:{relpath}", cwd=cwd, check=False)
+    result = _run("show", f"{rev}:./{relpath}", cwd=cwd, check=False)  # `./`: relative to the hive's folder
     return result.stdout if result.returncode == 0 else None
 
 
@@ -77,7 +97,7 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # what a repository hel
 
 def last_before(stamp: str, cwd: str | Path) -> str:
     """The last commit made at or before `stamp` (a date or a time), or the empty tree if none was."""
-    result = _run("rev-list", "-1", f"--before={stamp}", "HEAD", cwd=cwd, check=False)
+    result = _run("rev-list", "-1", f"--before={stamp}", "HEAD", "--", ".", cwd=cwd, check=False)
     return result.stdout.strip() or EMPTY_TREE
 
 
@@ -89,7 +109,7 @@ def commit_of(ref: str, cwd: str | Path) -> str:
 
 def changed(base: str, cwd: str | Path) -> list[tuple[str, str, str]]:
     """What changed from `base` to HEAD, file by file: (status A/M/D/R, old path, new path)."""
-    out = _run("diff", "--name-status", "-M", "-z", base, "HEAD", cwd=cwd, check=False).stdout
+    out = _run("diff", "--name-status", "-M", "-z", "--relative", base, "HEAD", "--", ".", cwd=cwd, check=False).stdout
     fields = out.split("\0")
     found: list[tuple[str, str, str]] = []
     i = 0
@@ -107,7 +127,7 @@ def changed(base: str, cwd: str | Path) -> list[tuple[str, str, str]]:
 def last_changed(base: str, cwd: str | Path) -> dict[str, str]:
     """For every file changed since `base`, when it last changed (its newest commit's date)."""
     rng = "HEAD" if base == EMPTY_TREE else f"{base}..HEAD"
-    out = _run("log", "--format=%x00%cI", "--name-only", rng, cwd=cwd, check=False).stdout
+    out = _run("log", "--format=%x00%cI", "--name-only", "--relative", rng, "--", ".", cwd=cwd, check=False).stdout
     found: dict[str, str] = {}
     for block in out.split("\0")[1:]:
         lines = block.strip("\n").splitlines()

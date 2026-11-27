@@ -1,0 +1,106 @@
+"""A hive as a folder of a larger repository, next to code: it commits, restores and reads only its own files."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from hive import actions, deps, git, notebook
+from hive.map import map_health
+from hive.store import HiveError, batch, init_hive, is_hive, load, node_path
+
+APP = "LIMIT = 50\n\ndef allowed(n):\n    return n <= LIMIT\n"
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A code repository with a README and one module, and work in progress: one change staged, one not."""
+    for key, value in {
+        "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+        "HIVE_CACHE": str(tmp_path / "cache"),
+    }.items():
+        monkeypatch.setenv(key, value)
+    top = tmp_path / "lab"
+    (top / "src").mkdir(parents=True)
+    (top / "README.md").write_text("# The lab\n\nCode and data.\n")
+    (top / "src" / "app.py").write_text(APP)
+    (top / "src" / "other.py").write_text("X = 1\n")
+    _git(top, "init", "-b", "main")
+    _git(top, "add", "-A")
+    _git(top, "commit", "-m", "start")
+    (top / "src" / "other.py").write_text("X = 2\n")
+    _git(top, "add", "src/other.py")  # staged, not committed
+    (top / "src" / "app.py").write_text(APP + "# work in progress\n")  # changed, not staged
+    monkeypatch.chdir(top)
+    return top
+
+
+@pytest.fixture
+def hive(repo: Path) -> Path:
+    root = repo / "notebook"
+    init_hive(root, in_repo=True)
+    return root
+
+
+def _work_in_progress_intact(repo: Path) -> None:
+    status = _git(repo, "status", "--porcelain", "--", "src")
+    assert "M  src/other.py" in status  # still staged
+    assert " M src/app.py" in status  # still changed, unstaged
+    assert (repo / "src" / "app.py").read_text().endswith("# work in progress\n")
+
+
+def test_a_hive_in_a_folder_commits_only_its_own_files(repo: Path, hive: Path) -> None:
+    assert is_hive(hive) and not (hive / ".git").exists()
+    notebook.note(hive, "The limit is 50.", about=["lab"])
+    files = _git(repo, "show", "--name-only", "--format=", "HEAD").split()
+    assert files and all(f.startswith("notebook/") for f in files)
+    _work_in_progress_intact(repo)
+
+
+def test_a_failed_batch_restores_only_the_hive(repo: Path, hive: Path) -> None:
+    kept = notebook.note(hive, "Kept.", about=["lab"]).address
+    with pytest.raises(RuntimeError), batch(hive, "two notes"):
+        notebook.note(hive, "Written in the batch.", about=["lab"])
+        raise RuntimeError("the batch fails")
+    assert [n.address for n in [load(hive, kept)] if n] == [kept]
+    assert not any("written-in-the-batch" in p.name for p in hive.rglob("*.md"))
+    _work_in_progress_intact(repo)
+
+
+def test_the_rest_of_the_repository_is_not_part_of_the_hive(repo: Path, hive: Path) -> None:
+    notebook.note(hive, "A note.", about=["lab"])
+    assert map_health(hive).not_items == []  # the repository's README is not a broken item
+    assert git.changed(git.EMPTY_TREE, hive)  # paths relative to the hive's folder
+    assert all(not path.startswith("notebook/") for _, _, path in git.changed(git.EMPTY_TREE, hive))
+
+
+def test_dependencies_between_items_go_stale_in_a_folder(hive: Path) -> None:
+    fact = notebook.note(hive, "Fact: the limit is 50.", about=["lab"]).address
+    plan = notebook.note(hive, "Plan: allow up to 50.", about=["lab"], depends_on=[fact]).address
+    assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.FRESH
+    actions.edit(hive, fact, content="Fact: the limit is 75.")
+    assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.STALE
+
+
+def test_a_note_pins_code_in_the_same_repository(repo: Path, hive: Path) -> None:
+    _git(repo, "commit", "-m", "wip", "--", "src/app.py", "src/other.py")
+    note = notebook.note(hive, "The limit is 50.", about=["lab"], evidence="src/app.py:1").address
+    assert "src/app.py" in node_path(hive, note).read_text()
+    assert not [d for d in deps.check(hive, load(hive, note)) if d.state != deps.FRESH]
+    (repo / "src" / "app.py").write_text(APP.replace("50", "75"))
+    _git(repo, "commit", "-am", "raise the limit")
+    assert [d.state for d in deps.check(hive, load(hive, note))] == [deps.STALE]
+
+
+def test_init_in_a_repository_refuses_what_would_mix(tmp_path: Path, repo: Path) -> None:
+    with pytest.raises(HiveError, match="not inside a git repository"):
+        init_hive(tmp_path / "elsewhere" / "notebook", in_repo=True)
+    with pytest.raises(HiveError, match="top of its repository"):
+        init_hive(repo, in_repo=True)
+    with pytest.raises(HiveError, match="not empty"):
+        init_hive(repo / "src", in_repo=True)
