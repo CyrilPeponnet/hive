@@ -378,6 +378,9 @@ An agent that uses the command line instead is signed the same way when its shel
 which agent it is (`AI_AGENT=claude-code_2-1-332_agent`, or Claude Code's `CLAUDECODE`), so
 what it writes is not taken for yours; `--trigger operator` says a command is yours.
 
+A hive server runs the code it started with, for as long as its client keeps it. Once Hive's
+code changes under it (an upgrade, an edit), every answer ends by saying so: reconnect it.
+
 ## On disk
 
 A hive is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)

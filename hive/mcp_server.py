@@ -11,6 +11,7 @@ line starting with "error:" that says what to do instead, never an exception
 the agent has to interpret.
 """
 
+import hashlib
 import inspect
 import os
 import re
@@ -61,6 +62,28 @@ TOOLS = (
 # (`process:scout`), unless it names a person: a shell that signs a person's
 # own commands (`export HIVE_TRIGGER=you`) passes it on to the agents it starts.
 _CALLER: ContextVar[str] = ContextVar("hive_caller", default="agent")
+
+
+def code_stamp() -> str:
+    """Hive's code as it is now: when each of its files last changed (a reinstall or an edit changes it)."""
+    here = Path(__file__).parent
+    seen = "|".join(f"{path.name}:{path.stat().st_mtime_ns}" for path in sorted(here.glob("*.py")))
+    return hashlib.sha1(seen.encode()).hexdigest()  # noqa: S324 - a fingerprint, not a secret
+
+
+STARTED = code_stamp()  # what this server is running: the code as it was when it started
+
+
+def outdated() -> str:
+    """A line to add to every answer once Hive's code changed under this server ('' while it has not).
+
+    A server runs the code it started with, for as long as its client keeps it: days, at times.
+    Measured: one reported "nothing to review" while the code installed flagged two notes.
+    """
+    if code_stamp() == STARTED:
+        return ""
+    return ("\n(This hive server runs older code than the Hive now installed: its answers may be out of date "
+            "or missing checks. Reconnect it, in Claude Code with /mcp.)")
 
 
 def caller() -> str:
@@ -115,11 +138,12 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     def guarded(run: Callable[[], str]) -> str:
         try:
-            return run()
+            answer = run()
         except HiveError as error:
-            return f"error: {error}"
+            answer = f"error: {error}"
         except Exception as error:  # noqa: BLE001 - an agent should get a sentence, not a crash
-            return f"error: unexpected {type(error).__name__}: {error}"
+            answer = f"error: unexpected {type(error).__name__}: {error}"
+        return answer + outdated()
 
     def here(for_item: str) -> str | None:
         return for_item.strip() or project.current_node()

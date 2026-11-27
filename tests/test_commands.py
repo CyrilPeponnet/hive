@@ -254,3 +254,10 @@ def test_an_agent_using_the_cli_is_recorded_as_itself(root: Path, monkeypatch: p
     assert okf.is_human(str(by_person.metadata["by"]))  # a person in that shell says so
     monkeypatch.setenv("HIVE_TRIGGER", "pi/0.9")
     assert notebook.note(root, "Keys per tenant.", ["limits"], evidence="design").metadata["by"] == "pi/0.9"
+
+
+def test_a_server_running_older_code_says_so_in_every_answer(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "older code" not in mcp_server.call(root, "hive_about", {})
+    monkeypatch.setattr(mcp_server, "STARTED", "the code of last week")
+    assert "older code than the Hive now installed" in mcp_server.call(root, "hive_about", {})
+    assert "older code" in mcp_server.call(root, "hive_read", {"item": "no such thing"})  # errors too
