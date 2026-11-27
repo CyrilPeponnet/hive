@@ -4,7 +4,7 @@ Run with `hive mcp` (stdio). The client starts it in the directory the agent
 works in, so "this project" and the default subject are resolved from there,
 exactly as the CLI does.
 
-Twelve tools, in the order an agent needs them. Every tool that takes an item
+Thirteen tools, in the order an agent needs them. Every tool that takes an item
 accepts its address, its name, or a few words of it; `read` and `use` also
 accept a URL into another hive. Every tool returns plain text; a failure is a
 line starting with "error:" that says what to do instead, never an exception
@@ -54,6 +54,7 @@ TOOLS = (
     "hive_use",
     "hive_status",
     "hive_confirm",
+    "hive_batch",
 )
 
 # Who is calling: the client's name and version (`claude-code/2.1.3`), set for
@@ -394,6 +395,34 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             if not dependent:
                 raise HiveError("confirm what? Pass for_item")
             return actions.confirm(root, dependent, item.strip() or None, "agent", evidence)
+
+        return guarded(run)
+
+    @tool(WRITES)
+    def hive_batch(commands: str, message: str = "changes made together") -> str:
+        """Several changes as one commit, or none if one fails: hive commands, one per line, as typed
+        in a shell (note '...' --about x --name y; todo '...' --under x/y --depends-on x/z; use a b --for c).
+
+        A quote may span lines. --name gives an item an address a later line can use (subject/name).
+        What relies on what is pinned to the batch's commit. The answer lists what was made, by [id].
+        """
+
+        def run() -> str:
+            import contextlib
+            import io
+
+            from hive.cli import batch_commands, run_batch
+
+            if not batch_commands(commands):
+                return "nothing to do: give hive commands, one per line"
+            before = {node.address for node in iter_nodes(root)}
+            with contextlib.redirect_stdout(io.StringIO()):  # they print for a terminal; here stdout is the protocol
+                done = run_batch(root, commands, message, caller())
+            made = [n for n in iter_nodes(root) if n.address not in before and not notebook.is_subject(n)]
+            lines = [f"{len(done)} change{'' if len(done) == 1 else 's'} in one commit"
+                     + (f", and one more pinning its {done.pinned} dependencies to it" if done.pinned else "")]
+            lines += [f"made {ref(n.address)} {n.address}: {n.title}" for n in made]
+            return "\n".join(lines)
 
         return guarded(run)
 

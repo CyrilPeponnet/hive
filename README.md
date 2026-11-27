@@ -331,7 +331,7 @@ Register the MCP server once (Claude Code shown; any MCP client works):
 claude mcp add --scope user hive -- hive mcp
 ```
 
-Twelve tools, in the order an agent needs them:
+Thirteen tools, in the order an agent needs them:
 
 | Tool | |
 |---|---|
@@ -343,6 +343,7 @@ Twelve tools, in the order an agent needs them:
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
 | `hive_edit(item, content, append, evidence, attach, pin, label, unlabel)` · `hive_move(item, under, about, top, branch)` | Fix the text or the source, pin it, label it (`label="@urgent"`) or take a label off, fix the place; `item="#subject"` writes its summary |
 | `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |
+| `hive_batch(commands, message)` | Several changes as one commit, or none: hive commands one per line, as in `hive batch`. It answers with what was made, by `[id]` |
 
 Everything an agent reads is kept short. Each item is shown with a handle such as `[a3f2]`,
 four characters derived from its address, which every tool and command accepts in place of

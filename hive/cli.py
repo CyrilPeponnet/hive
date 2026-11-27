@@ -51,6 +51,7 @@ from hive.console import (
 from hive.map import PINNED_MAX, build_map, map_health
 from hive.store import (
     DEPENDS_ON,
+    Changes,
     HiveError,
     Node,
     batch,
@@ -1349,24 +1350,44 @@ def batch_commands(text: str) -> list[tuple[int, list[str]]]:
     return commands
 
 
-def cmd_batch(args: argparse.Namespace, root: Path) -> int:
-    commands = batch_commands(sys.stdin.read())
-    if not commands:
-        return nothing("Nothing to do.", "Give hive commands on stdin, one per line: hive batch -m '<why>' < changes.txt")
+def run_batch(root: Path, text: str, message: str, trigger: str = "", evidence: str = "") -> "Changes":
+    """Run hive commands, one per line (`batch_commands`), as one commit, or none if one fails.
+
+    Every line is understood before anything changes, and an error names its line. A
+    command given no writer of its own writes as `trigger`.
+    """
+    import contextlib
+    import io
+
     parser = build_parser()
     parsed = []
-    for number, argv in commands:  # every line understood before anything is changed
+    for number, argv in batch_commands(text):  # every line understood before anything is changed
+        said = io.StringIO()
         try:
-            parsed.append((number, argv[0], parser.parse_args(argv)))
+            with contextlib.redirect_stderr(said):
+                parsed.append((number, argv[0], parser.parse_args(argv)))
         except SystemExit as error:  # argparse has said what is wrong
-            raise HiveError(f"line {number}: hive {argv[0]} cannot take these arguments; nothing was changed") from error
-    with batch(root, args.message, args.trigger, args.evidence) as done:
+            why = (said.getvalue().strip().splitlines() or [""])[-1].split("error: ", 1)[-1]
+            raise HiveError(
+                f"line {number}: hive {argv[0]} cannot take these arguments ({why}); nothing was changed"
+            ) from error
+    with batch(root, message, trigger, evidence) as done:
         for number, name, sub in parsed:
             sub.hive = str(root)
+            if trigger and hasattr(sub, "trigger") and not sub.trigger:
+                sub.trigger = trigger
             try:
                 run(sub)  # a failure raises, and the batch puts everything back
             except HiveError as error:
                 raise HiveError(f"line {number} ({name}): {error}; nothing was changed") from error
+    return done
+
+
+def cmd_batch(args: argparse.Namespace, root: Path) -> int:
+    text = sys.stdin.read()
+    if not batch_commands(text):
+        return nothing("Nothing to do.", "Give hive commands on stdin, one per line: hive batch -m '<why>' < changes.txt")
+    done = run_batch(root, text, args.message, args.trigger, args.evidence)
     ok(f"{plural(len(done), 'change')} in one commit: {escape(args.message)}")
     if done.pinned:  # a pin cannot name the commit it is part of
         said = "1 dependency" if done.pinned == 1 else f"{done.pinned} dependencies"

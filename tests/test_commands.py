@@ -297,3 +297,25 @@ def test_a_todo_can_be_named_and_rely_on_what_it_rests_on(cli, root: Path) -> No
     answer = mcp_server.call(root, "hive_todo", {"text": "Make the graph live", "about": "web", "relies_on": decision.address})
     made = next(n for n in iter_nodes(root) if n.title == "Make the graph live")
     assert answer.startswith("added") and _relies_on(root, made.address) == {decision.address}
+
+
+def test_an_agent_writes_a_plan_in_one_call(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from hive import deps
+
+    plan = (
+        "note 'Every write is a git commit.' --about web --name commits --evidence 'usage.py'\n"
+        "note 'Decided: the live feed is the commits.\n\nNo second log.' --under web/commits --name feed "
+        "--depends-on web/commits\n"
+        "todo 'Build hive serve' --under web/feed --name serve --depends-on web/feed\n"
+    )
+    capsys.readouterr()
+    answer = mcp_server.call(root, "hive_batch", {"commands": plan, "message": "plan the web"})
+    assert capsys.readouterr().out == ""  # stdout is the protocol: the commands' own output stays out of it
+    assert answer.startswith("5 changes in one commit, and one more pinning its 2 dependencies to it")
+    assert "web/serve: Build hive serve" in answer and "(agent)" not in answer
+    assert load(root, "web/serve").metadata["by"] == "agent/unknown"  # type: ignore[union-attr]  # the caller, not the person
+    assert {d.target: d.state for d in deps.check(root, load(root, "web/serve"))} == {"web/feed": deps.FRESH}
+    failed = mcp_server.call(root, "hive_batch", {"commands": "note 'Fine.' --about web\ndone 'no such thing'\n"})
+    assert failed.startswith("error: line 2 (done): nothing matches") and "nothing was changed" in failed
+    bad = mcp_server.call(root, "hive_batch", {"commands": "note 'x' --no-such-option\n"})
+    assert "line 1: hive note cannot take these arguments (unrecognized arguments: --no-such-option)" in bad

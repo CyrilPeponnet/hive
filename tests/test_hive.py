@@ -923,7 +923,7 @@ def test_cli_items_take_words_and_commands_fail_clearly(cli, root: Path) -> None
     assert load(root, n.address).description == "Second version."
 
 
-def test_mcp_server_offers_twelve_simple_tools_that_work(root: Path, tmp_path: Path) -> None:
+def test_mcp_server_offers_thirteen_simple_tools_that_work(root: Path, tmp_path: Path) -> None:
     import asyncio
     import os
     import sys
