@@ -827,6 +827,9 @@ def move(
     about: list[str] | None = None,
     under: list[str] | None = None,
     trigger: str = "",
+    *,
+    top: bool = False,
+    branch: bool = False,
 ) -> tuple[Node, bool]:
     """Put an item somewhere else on the map: other subjects, another parent.
 
@@ -835,19 +838,31 @@ def move(
     handle stays the same. A dependency reviewed against an earlier version
     remembers where the item was then, so what changed since can still be shown.
 
+    Given only subjects, an item under another item stays under it; `top`
+    puts it directly under its subjects instead. `branch` moves what sits under
+    it too, each item keeping its parent, all taking the item's new subjects.
+
     Returns:
         (node, renamed) — renamed is True when the file moved.
     """
-    if not about and not under:
-        raise HiveError("move it where? Give --about <subject> and/or --under <item>")
+    if not about and not under and not top:
+        raise HiveError("move it where? Give --about <subject>, --under <item>, or --top")
+    if top and under:
+        raise HiveError("--top puts it directly under its subjects: give it or --under, not both")
     if split_about(about)[1]:
         raise HiveError("a label is not a place: give it with hive tag <item> --add @<label>")
+    if branch:
+        return _move_branch(root, ref, about, under, trigger, top)
     with writer(root):
         node = find_item(root, ref)
         if is_subject(node):
             raise HiveError("a subject cannot be moved; move the items under it")
         old = node.address
-        subjects, links = _place(root, about, under)
+        kept = [] if under or top else [p for p in parents_of(node) if not is_subject_address(p)]
+        if kept:  # only its subjects change: it stays where it sits
+            subjects, links = _place(root, about, kept)
+        else:
+            subjects, links = _place(root, about or (_subjects_of(node) if top else None), under)
         if any(link.to == old for link in links):
             raise HiveError("an item cannot sit under itself")
         nodes = iter_nodes(root)
@@ -882,6 +897,46 @@ def move(
     return node, renamed
 
 
+def _subjects_of(node: Node) -> list[str]:
+    """An item's subjects, the one its folder is named after first."""
+    folder = node.address.rsplit("/", 1)[0]
+    return sorted(node.tags, key=lambda tag: (tag != folder, tag))
+
+
+def descendants(root: Path, address: str) -> list[str]:
+    """What sits under an item, at any depth, nearest first; each once."""
+    under: dict[str, list[str]] = {}
+    for other in iter_nodes(root):
+        for parent in parents_of(other):
+            under.setdefault(parent, []).append(other.address)
+    found: list[str] = []
+    queue = list(under.get(address, []))
+    while queue:
+        child = queue.pop(0)
+        if child != address and child not in found:
+            found.append(child)
+            queue += under.get(child, [])
+    return found
+
+
+def _move_branch(
+    root: Path, ref: str, about: list[str] | None, under: list[str] | None, trigger: str, top: bool
+) -> tuple[Node, bool]:
+    """Move an item and everything under it, as one commit: each keeps its parent, all take its subjects."""
+    from hive.store import batch
+
+    head = find_item(root, ref)
+    below = descendants(root, head.address)
+    if any(find_item(root, parent).address in below for parent in under or []):
+        raise HiveError("it cannot go under something that sits under it")
+    with batch(root, f"move {head.title} and {len(below)} under it", trigger):
+        moved, renamed = move(root, head.address, about, under, trigger, top=top)
+        subjects = _subjects_of(moved)
+        for address in below:  # nearest first: each one's parent is already in place
+            move(root, address, subjects, None, trigger)
+    return load(root, moved.address) or moved, renamed
+
+
 def picked_items(
     root: Path, name: str, verb: str, leave_out: set[str] | None = None, keep: Callable[[Node], bool] | None = None
 ) -> list[str]:
@@ -907,7 +962,8 @@ def picked_items(
 
 
 def move_all(
-    root: Path, name: str, about: list[str] | None = None, under: list[str] | None = None, trigger: str = ""
+    root: Path, name: str, about: list[str] | None = None, under: list[str] | None = None, trigger: str = "",
+    *, top: bool = False,
 ) -> list[tuple[Node, bool]]:
     """Move every item `@<word>` picks (`@models`, `@todo`) the same way, as one commit, or none.
 
@@ -919,13 +975,13 @@ def move_all(
     """
     from hive.store import batch
 
-    if not about and not under:
-        raise HiveError("move them where? Give --about <subject> and/or --under <item>")
+    if not about and not under and not top:
+        raise HiveError("move them where? Give --about <subject>, --under <item>, or --top")
     staying = {find_item(root, ref).address for ref in under or []}
     chosen = picked_items(root, name, "move", staying)
     where = " ".join([*(f"under {ref}" for ref in under or []), *(f"#{clean_tag(s)}" for s in about or [])])
     with batch(root, f"move {name.strip()} {where}".strip(), trigger):
-        return [move(root, address, about, under, trigger) for address in chosen]
+        return [move(root, address, about, under, trigger, top=top) for address in chosen]
 
 
 def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:

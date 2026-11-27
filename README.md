@@ -48,7 +48,8 @@ hive todo "Check Redis memory at 10k tenants" --under "needs two redis keys"    
 
 That is what makes it a map, and it answers "was this picked up?" with no extra flag: a
 link is **unread** until something sits under it or it is marked done ("read; nothing new").
-`hive move` puts an item somewhere else; `hive drop` removes it.
+`hive move` puts an item somewhere else (an item under another stays under it unless told
+`--under` or `--top`; `--branch` takes what sits under it along); `hive drop` removes it.
 
 **An item can keep files of its own**, and be written in your editor:
 
@@ -203,7 +204,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 | Rearrange | |
 |---|---|
 | `hive edit <item> --content …\|--append …\|--evidence …\|--attach FILE\|--detach NAME` | Change an item, give its source, keep a file with it; on its own, in a terminal: in your editor. Lists what now needs review |
-| `hive move <item> [--about S] [--under ITEM]` | Put it under another subject or parent |
+| `hive move <item> [--about S] [--under ITEM\|--top] [--branch]` | Put it under another subject or parent; with only `--about` it stays under its parent, `--top` takes it out from under it, `--branch` moves what sits under it too |
 | `hive tag <item> --add S --remove S` | Change an item's subjects and labels (`--add @urgent`, `--add @pinned`) |
 | `hive link <item> <item> --rel <rel>` | A typed link (`related`, `part-of`, `uses`, `caused-by`, `contradicts`, `depends-on`); `evidence` makes the second a source of the first, `supersedes` replaces the second with the first. A link can also be written in an item's text: a Markdown link to the other item's file, `[the budget](../trip/budget.md)`, whose title gives its type (`[…](….md "depends-on")`); write `[[2293]]` or `[[2293\|label]]` and Hive turns it into one |
 | `hive drop <item> [--force]` | Remove an item |
@@ -335,7 +336,7 @@ Twelve tools, in the order an agent needs them:
 | `hive_save(url, note, under, about, title)` | A source worth keeping |
 | `hive_todo(text, under, about, new)` | Something left to do; empty text lists what is open |
 | `hive_done(item, result)` | Close a to-do or a link, with what came of it |
-| `hive_edit(item, content, append, evidence, attach, pin, label, unlabel)` · `hive_move(item, under, about)` | Fix the text or the source, pin it, label it (`label="@urgent"`) or take a label off, fix the place; `item="#subject"` writes its summary |
+| `hive_edit(item, content, append, evidence, attach, pin, label, unlabel)` · `hive_move(item, under, about, top, branch)` | Fix the text or the source, pin it, label it (`label="@urgent"`) or take a label off, fix the place; `item="#subject"` writes its summary |
 | `hive_use(item, for_item)` · `hive_status(for_item)` · `hive_confirm(for_item, item)` | What relies on what |
 
 Everything an agent reads is kept short. Each item is shown with a handle such as `[a3f2]`,

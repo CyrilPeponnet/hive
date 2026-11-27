@@ -303,18 +303,23 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(WRITES)
-    def hive_move(item: str, under: str = "", about: str = "") -> str:
+    def hive_move(item: str, under: str = "", about: str = "", top: bool = False, branch: bool = False) -> str:
         """Refile an item: under another item, or under other subjects (comma-separated).
 
+        Given only about, an item under another stays under it; top=true puts it directly under
+        its subjects. branch=true moves what sits under it too, each keeping its parent.
         item=@<label> moves every item with that label, in one go.
         """
 
         def run() -> str:
             if item.strip().startswith("@"):
-                moved = notebook.move_all(root, item, _subjects(about), _one(under), trigger=caller())
+                if branch:
+                    raise HiveError("branch moves one item and what sits under it, not every item with a label")
+                moved = notebook.move_all(root, item, _subjects(about), _one(under), trigger=caller(), top=top)
                 return f"moved {len(moved)}: " + "; ".join(placed(node) for node, _ in moved)
-            node, _ = notebook.move(root, item, _subjects(about), _one(under), trigger=caller())
-            return f"moved {placed(node)}"
+            node, _ = notebook.move(root, item, _subjects(about), _one(under), trigger=caller(), top=top, branch=branch)
+            below = len(notebook.descendants(root, node.address)) if branch else 0
+            return f"moved {placed(node)}" + (f", with the {below} under it" if below else "")
 
         return guarded(run)
 

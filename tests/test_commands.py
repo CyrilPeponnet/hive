@@ -134,6 +134,40 @@ def test_done_takes_the_words_after_an_id_as_its_result(cli, root: Path) -> None
     assert load(root, c.address).metadata["status"] == notebook.DONE  # type: ignore[union-attr]
 
 
+# ── move: keep the parent, detach it, or move the branch ──────────────────────
+
+
+def _branch(root: Path) -> tuple[str, str, str]:
+    plan = notebook.note(root, "Trip plan.", ["trip"], name="plan", evidence="chat")
+    day = notebook.note(root, "Day 1: Kyoto.", under=[plan.address], name="day1", evidence="chat")
+    meal = notebook.note(root, "Breakfast at the hotel.", under=[day.address], name="breakfast", evidence="chat")
+    return plan.address, day.address, meal.address
+
+
+def test_moving_to_another_subject_keeps_the_parent_and_top_detaches(cli, root: Path) -> None:
+    plan, day, _ = _branch(root)
+    moved, _ = notebook.move(root, day, about=["kyoto"])
+    assert moved.tags == {"kyoto"} and _parents(root, moved.address) == [plan]
+    code, _, _ = cli("move", _id(root, moved.address), "--top")
+    assert code == 0 and _parents(root, moved.address) == [notebook.subject_address("kyoto")]
+    with pytest.raises(HiveError, match="not both"):
+        notebook.move(root, moved.address, under=[plan], top=True)
+
+
+def test_a_branch_moves_whole_and_each_item_keeps_its_parent(cli, root: Path) -> None:
+    plan, day, meal = _branch(root)
+    code, out, _ = cli("move", plan, "--about", "japan", "--branch")
+    assert code == 0 and "with the 2 items under it" in out
+    moved = {n.title: n for n in iter_nodes(root) if not notebook.is_subject(n)}
+    assert {n.address for n in moved.values()} == {"japan/plan", "japan/day1", "japan/breakfast"}
+    assert all(n.tags == {"japan"} for n in moved.values())
+    assert _parents(root, "japan/day1") == ["japan/plan"] and _parents(root, "japan/breakfast") == ["japan/day1"]
+    assert notebook.subjects(root).keys() == {"japan"}
+    with pytest.raises(HiveError, match="sits under it"):
+        notebook.move(root, "japan/plan", under=["japan/breakfast"], branch=True)
+    assert load(root, plan) is None and load(root, day) is None and load(root, meal) is None
+
+
 # ── an option written about, not swallowed ────────────────────────────────────
 
 

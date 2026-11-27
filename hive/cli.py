@@ -420,8 +420,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = command("move")
     item(p, help="the item: its address, its name, a few words of it; or @label for every item with it")
-    about(p, "its new subjects (they replace the old ones)")
+    about(p, "its new subjects (they replace the old ones); an item under another stays under it")
     under(p)
+    p.add_argument("--top", action="store_true", help="put it directly under its subjects, out from under its parent")
+    p.add_argument(
+        "--branch", action="store_true", help="move what sits under it too: each keeps its parent, all take its subjects"
+    )
 
     p = command("tag")
     item(p)
@@ -930,13 +934,19 @@ def cmd_done(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_move(args: argparse.Namespace, root: Path) -> int:
     if args.item.strip().startswith("@"):  # every item with that label (or of that kind)
-        moved = notebook.move_all(root, args.item, args.about, args.under)
+        if args.branch:
+            raise HiveError("--branch moves one item and what sits under it, not every item with a label")
+        moved = notebook.move_all(root, args.item, args.about, args.under, top=args.top)
         for node, _ in moved:
             ok(f"Moved{_filed(node, args)}")
         info(f"{plural(len(moved), 'item')} with {escape(args.item.strip())} moved, in one commit")
         return 0
-    node, renamed = notebook.move(root, args.item, args.about, args.under)
+    node, renamed = notebook.move(root, args.item, args.about, args.under, top=args.top, branch=args.branch)
     ok(f"Moved{_filed(node, args)}")
+    if args.branch:
+        below = notebook.descendants(root, node.address)
+        if below:
+            console.print(f"  [dim]with the {plural(len(below), 'item')} under it, each still under its parent[/dim]")
     if renamed:
         console.print(f"  [dim]now at[/dim] {escape(node.address)} [dim]· links to it follow[/dim]")
     return 0
