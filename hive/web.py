@@ -411,6 +411,45 @@ th{font-weight:600;color:var(--muted);font-size:12px;text-align:left;padding:4px
 td{padding:5px 8px;border-bottom:1px solid var(--hairline);vertical-align:top}
 tbody tr{cursor:pointer}tbody tr:hover{background:var(--wash)}
 footer{color:var(--muted);font-size:12px;margin-top:18px}
+/* zoom buttons over the drawing (fingers have no wheel) */
+.graphwrap{position:relative}
+.zoomctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+.zoomctl button{width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface);
+  color:var(--ink);font-size:20px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.zoomctl button:hover{background:var(--wash)}
+/* marks keep a readable size when zoomed out (--ms: how much they are scaled up) */
+#live .node .shape,#live .node .mark,#live .node .hit{transform:scale(var(--ms,1))}
+/* a phone: the map, the notebook and what needs review are three tabs, and the map fills the screen */
+.phonebar{display:none}
+@media (max-width:700px){
+  .page{padding:10px 10px calc(70px + env(safe-area-inset-bottom))}
+  header{margin-bottom:8px;gap:8px;align-items:center}
+  header .sub,header .path{display:none}
+  header .livestate{margin-left:auto}
+  .phonebar{display:flex;gap:4px;position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);
+    border-top:1px solid var(--border);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .phonebar button{flex:1;background:none;border:0;border-radius:10px;padding:10px 4px;font-size:15px;font-weight:650;color:var(--ink-2)}
+  .phonebar button.on{color:var(--ink);background:var(--wash)}
+  .phonebar .count{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--stale);color:#fff;font-size:11px}
+  .phonebar .count:empty{display:none}
+  .cols{display:block}
+  .tabs{display:none}
+  body.ph-map .tiles,body.ph-map .cols>section:first-child,body.ph-map details.all,body.ph-map footer{display:none}
+  body:not(.ph-map) .cols>section.stick{display:none}
+  .tiles{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+  .tile{padding:10px 12px}.tile .value,.tile.hero .value{font-size:22px}
+  .mapcard{padding:8px}
+  .bar{gap:6px;margin-bottom:6px}
+  .bar input{width:auto;min-width:0;flex:1 1 90px;margin-left:0;font-size:16px;padding:6px 8px}
+  #hive{position:relative}
+  .hivebar{position:absolute;top:8px;left:8px;z-index:2;margin:0}   /* over the drawing: one row less above it */
+  .crumbs{order:3;flex-basis:100%}
+  #full,#fit,.legend{display:none}
+  .seg button{padding:7px 12px}
+  #graph{height:calc(100svh - 196px - env(safe-area-inset-bottom));min-height:300px}
+  .hint{font-size:11px}
+  .items li{padding:7px 6px}
+}
 </style></head><body><div class="page">
 <header>
   <h1>Hive</h1><span class="sub">a shared notebook for you and your agents</span>
@@ -459,6 +498,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
           <div class="legend" id="legend"></div>
           <button class="btn" id="fit" style="margin-left:auto">Fit</button>
         </div>
+        <div class="graphwrap">
         <svg id="graph" role="img" aria-label="Every item in the hive and how they connect">
           <defs>
             <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
@@ -467,6 +507,12 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
           <g id="view" class="hide"><g id="hulls"></g><g id="edges"></g><g id="nodes"></g></g>
           <g id="live"><g id="lhulls"></g><g id="ledges"></g><g id="lnodes"></g><g id="lnames"></g></g>
         </svg>
+        <div class="zoomctl">
+          <button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+          <button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+          <button id="zoom-fit" aria-label="Fit everything in view" title="Fit everything in view">⤢</button>
+        </div>
+        </div>
         <div class="hint" id="hivehint"></div>
       </div>
     </div>
@@ -477,6 +523,10 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
   <table><thead><tr><th>State</th><th>Kind</th><th>Node</th><th>Description</th><th>Tags</th></tr></thead><tbody id="rows"></tbody></table>
 </details>
 <footer id="foot"></footer>
+<nav class="phonebar" id="phonebar" aria-label="Show">
+  <button id="ph-map">Map</button><button id="ph-notebook">Notebook</button>
+  <button id="ph-review">Review <span class="count" id="phcount"></span></button>
+</nav>
 </div><div id="tip"></div>
 <script>
 let DATA = /*DATA*/;
@@ -669,7 +719,11 @@ function setTab(name) {
 }
 document.getElementById('tab-notebook').addEventListener('click', () => setTab('notebook'));
 document.getElementById('tab-changes').addEventListener('click', () => setTab('changes'));
-function renderCounts() { document.getElementById('tabcount').textContent = attention.length ? String(attention.length) : ''; }
+function renderCounts() {
+  const said = attention.length ? String(attention.length) : '';
+  document.getElementById('tabcount').textContent = said;
+  document.getElementById('phcount').textContent = said;
+}
 
 // ── the list of changes ──────────────────────────────────────────────────────
 function diffBlock(seen, diff) {
@@ -1089,9 +1143,24 @@ addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && mode === 'brain' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) back();
 });
 
-// The notebook and the list of changes open things here
-function select(id) { state.focus = null; go(id); }
-function focusOn(id) { state.focus = id; if (id) go(id); else markChanges(); }
+// On a phone the map, the notebook and what needs review are three tabs; the map fills the screen
+const phone = matchMedia('(max-width: 700px)');
+function setPhone(tab) {
+  state.phone = tab;
+  for (const t of ['map', 'notebook', 'review']) {
+    document.body.classList.toggle('ph-' + t, t === tab);
+    document.getElementById('ph-' + t).classList.toggle('on', t === tab);
+  }
+  if (tab === 'notebook') setTab('notebook'); else if (tab === 'review') setTab('changes');
+  if (tab === 'map') {   // laid out again for the room it now has
+    if (mode === 'brain' && current !== null) render(null, false); else if (mode === 'hive') { lv.aspect = liveAspect(); showLayout(); }
+  }
+  scrollTo(0, 0);
+}
+for (const t of ['map', 'notebook', 'review']) document.getElementById('ph-' + t).addEventListener('click', () => setPhone(t));
+// The notebook and the list of changes open things here (on a phone, on the map's tab)
+function select(id) { state.focus = null; if (phone.matches && state.phone !== 'map') setPhone('map'); go(id); }
+function focusOn(id) { state.focus = id; if (id) { if (phone.matches && state.phone !== 'map') setPhone('map'); go(id); } else markChanges(); }
 function markChanges() {
   document.querySelectorAll('.change').forEach((c, i) => c.classList.toggle('on', !!changes[i] && changes[i].node.id === state.focus));
 }
@@ -1349,7 +1418,7 @@ const lv = {nodes: [], links: [], hulls: [], alpha: 0, target: 0, raf: 0, built:
 // The layout takes the shape of the window: wider than tall when the window is
 function liveAspect() {
   const box = gsvg.getBoundingClientRect();
-  return box.width && box.height ? Math.max(0.8, Math.min(2.4, box.width / box.height)) : 1.3;
+  return box.width && box.height ? Math.max(0.5, Math.min(2.4, box.width / box.height)) : 1.3;
 }
 const lcam = {x: 0, y: 0, k: 1};
 // The subject an item belongs to on the drawing: the one at the top of its parents.
@@ -1545,6 +1614,7 @@ function heatLive(alpha) {
 }
 function applyLiveCam() {
   gLive.setAttribute('transform', `translate(${lcam.x},${lcam.y}) scale(${lcam.k})`);
+  gLive.style.setProperty('--ms', Math.max(1, 0.85 / lcam.k).toFixed(3));   // a mark is never drawn smaller than about 6px
   lNames.style.fontSize = (14 / lcam.k) + 'px';
   labelsLive();
 }
@@ -1584,11 +1654,11 @@ function labelsLive(near = lastNear) {
   const rank = s => (near && near.has(s.n.id) ? 0 : s.n.stale || s.n.changed ? 1 : 2) * 1000 - s.deg;
   const order = lv.nodes.filter(s => s.n.section !== 'subject').sort((a, b) => rank(a) - rank(b));
   for (const s of order) {
-    const w = s.tw + 6, x = lcam.x + s.x * k - w / 2, y = lcam.y + (s.y + s.r) * k + 2, h = 15;
+    const w = s.tw + 6, x = lcam.x + s.x * k - w / 2, y = lcam.y + (s.y + s.r * Math.max(1, 0.85 / k)) * k + 2, h = 15;
     const free = placed.every(r => x + w < r.x || r.x + r.w < x || y + h < r.y || r.y + r.h < y);
     const show = free || (near && near.has(s.n.id));
     s.el.classList.toggle('named', !!show);
-    if (show) { placed.push({x, y, w, h}); s.lbl.setAttribute('y', s.r + 2 / k); }
+    if (show) { placed.push({x, y, w, h}); s.lbl.setAttribute('y', s.r * Math.max(1, 0.85 / k) + 2 / k); }
   }
 }
 function hoverLive(s) {
@@ -1609,7 +1679,11 @@ function hoverLive(s) {
 // ── one view, two layouts ────────────────────────────────────────────────────
 let layout = 'live';
 try { if (localStorage.getItem('hive-layout') === 'mindmap') layout = 'mindmap'; } catch (e) { /* a file: page may refuse */ }
-const HINTS = {
+const fingers = matchMedia('(pointer: coarse)').matches;
+const HINTS = fingers ? {
+  live: 'Pinch or + − to zoom · drag to move around · tap an item to open it · double-tap to fit',
+  mindmap: 'Pinch or + − to zoom · drag to move around · tap an item to open it · double-tap to fit',
+} : {
   live: 'Drag an item and the rest follow · hover to light up what it connects to · click it to open it on the map · scroll to zoom · double-click to fit',
   mindmap: 'Hover an item to light up what it connects to · click it to open it on the map · scroll to zoom · drag to move · double-click to fit',
 };
@@ -1651,25 +1725,88 @@ function hiveQuery(text) {
 let panning = null, panned = false, dragging = null;
 const camNow = () => (layout === 'live' ? lcam : cam);
 const applyNow = () => (layout === 'live' ? applyLiveCam() : applyCam());
+// Zoom by `f` around a point on screen (default: the middle of the drawing)
+function zoomAt(f, sx, sy) {
+  cancelAnimationFrame(camAnim); lv.refit = false;
+  const c = camNow(), box = gsvg.getBoundingClientRect();
+  const x = sx ?? box.width / 2, y = sy ?? box.height / 2, k = Math.max(0.2, Math.min(4, c.k * f));
+  moveCam({k, x: x - (x - c.x) * k / c.k, y: y - (y - c.y) * k / c.k}, true, c, applyNow);
+}
+// The item drawn nearest a point on screen, within a finger's reach
+function nearestItem(clientX, clientY, reach = 30) {
+  const box = gsvg.getBoundingClientRect(), x = clientX - box.left, y = clientY - box.top;
+  let best = null, gap = reach;
+  if (layout === 'live') for (const s of lv.nodes) {
+    const d = Math.hypot(lcam.x + s.x * lcam.k - x, lcam.y + s.y * lcam.k - y);
+    if (d < gap) { gap = d; best = s.n.id; }
+  } else for (const [id, it] of hv.items) {
+    const d = Math.hypot(cam.x + it.cx * cam.k - x, cam.y + it.cy * cam.k - y);
+    if (d < gap) { gap = d; best = id; }
+  }
+  return best;
+}
+const fingersDown = new Map();   // the pointers on the drawing: two of them pinch
+let pinch = null, lastTap = null;
 gsvg.addEventListener('pointerdown', ev => {
-  panning = {x: ev.clientX, y: ev.clientY}; panned = false;
+  fingersDown.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+  if (fingersDown.size === 2) {   // two fingers: zoom around the point between them
+    const [a, b] = [...fingersDown.values()], c = camNow();
+    pinch = {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cam: {...c}};
+    panned = true; dragging = null; lv.drag = null; hideTip(); cancelAnimationFrame(camAnim); lv.refit = false;
+    return;
+  }
+  if (fingersDown.size > 2) return;
+  panning = {x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== 'mouse'}; panned = false;
   const g = layout === 'live' && ev.target.closest && ev.target.closest('#live .node');
   dragging = g ? lv.nodes.find(s => s.el === g) : null;
 });
 gsvg.addEventListener('pointermove', ev => {
+  if (fingersDown.has(ev.pointerId)) fingersDown.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+  if (pinch && fingersDown.size >= 2) {
+    const [a, b] = [...fingersDown.values()], box = gsvg.getBoundingClientRect(), c = camNow(), o = pinch.cam;
+    const k = Math.max(0.2, Math.min(4, o.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
+    // what was under the fingers when they came down stays under them
+    const px = (pinch.mx - box.left - o.x) / o.k, py = (pinch.my - box.top - o.y) / o.k;
+    c.k = k; c.x = (a.x + b.x) / 2 - box.left - px * k; c.y = (a.y + b.y) / 2 - box.top - py * k;
+    applyNow();
+    return;
+  }
   if (!panning) return;
   const dx = ev.clientX - panning.x, dy = ev.clientY - panning.y;
-  if (!panned && Math.abs(dx) + Math.abs(dy) < 4) return;
+  // a finger is never still: it has to travel further than a mouse before it moves anything
+  if (!panned && Math.hypot(ev.clientX - panning.x0, ev.clientY - panning.y0) < (panning.touch ? 10 : 4)) return;
   if (!panned) { panned = true; gsvg.setPointerCapture(ev.pointerId); hideTip(); if (dragging) { lv.drag = dragging; lv.hold = null; } lv.refit = false; }
-  panning = {x: ev.clientX, y: ev.clientY};
+  panning = {...panning, x: ev.clientX, y: ev.clientY};
   if (dragging) { dragging.x += dx / lcam.k; dragging.y += dy / lcam.k; lv.target = 0.12; heatLive(0.25); drawLive(); return; }
   const c = camNow(); c.x += dx; c.y += dy; applyNow();
 });
-gsvg.addEventListener('pointerup', () => {
-  if (dragging && !panned) go(dragging.n.id);
+function lift(ev) {
+  fingersDown.delete(ev.pointerId);
+  if (pinch) {   // the pinch ends when a finger lifts; neither finger's lift is a tap
+    if (fingersDown.size < 2) { pinch = null; panning = null; dragging = null; setTimeout(() => { panned = false; }, 0); }
+    return;
+  }
+  const tap = panning && !panned && ev.type === 'pointerup';
+  if (tap && dragging) go(dragging.n.id);
+  else if (tap && !(ev.target.closest && ev.target.closest('#live .node,#view .node,.root'))) {
+    // a tap beside the items: the nearest one within reach; on nothing, a second tap fits it all
+    const id = panning.touch ? nearestItem(ev.clientX, ev.clientY) : null;
+    if (id !== null) go(id);
+    else if (panning.touch) {
+      const now = performance.now();
+      if (lastTap && now - lastTap.t < 350 && Math.hypot(ev.clientX - lastTap.x, ev.clientY - lastTap.y) < 30) {
+        lastTap = null; if (layout === 'live') fitLive(); else fitHive();
+      } else lastTap = {t: now, x: ev.clientX, y: ev.clientY};
+    }
+  }
   panning = null; dragging = null; lv.drag = null; lv.target = 0;
   setTimeout(() => { panned = false; }, 0);
-});
+}
+gsvg.addEventListener('pointerup', lift);
+gsvg.addEventListener('pointercancel', lift);
+document.getElementById('zoom-in').addEventListener('click', () => zoomAt(1.5));
+document.getElementById('zoom-out').addEventListener('click', () => zoomAt(1 / 1.5));
+document.getElementById('zoom-fit').addEventListener('click', () => (layout === 'live' ? fitLive() : fitHive()));
 gsvg.addEventListener('wheel', ev => {
   ev.preventDefault();
   cancelAnimationFrame(camAnim);
@@ -1824,6 +1961,7 @@ setMode('brain', false);
 setLayout(['live', 'mindmap'].includes(hash.get('layout')) ? hash.get('layout') : layout);
 if (changedIds.has(startAt)) focusOn(startAt); else go(startAt, null, false);
 if (hash.get('view') === 'hive') setMode('hive');
+setPhone(startTab === 'changes' ? 'review' : 'map');
 
 // ── live ─────────────────────────────────────────────────────────────────────
 // Served by `hive serve`, the page follows the hive: each commit, whoever made it (a
