@@ -16,7 +16,8 @@ hive's own history, not a second log: every writer is covered and nothing can fa
 
 It can read everything in the hive, and the editor will write, so it is guarded as if it wrote:
 
-- it listens on 127.0.0.1 only;
+- it listens on 127.0.0.1 only, unless told otherwise (`--host 0.0.0.0` opens it to the
+  network: the token still guards it, but the traffic is not encrypted);
 - it wants the token it prints when it starts: once in the address (it then moves to a
   cookie, out of the address bar and the history), or as `Authorization: Bearer <token>`;
 - a request naming another host (DNS rebinding) or sent from another origin is refused, and
@@ -190,10 +191,12 @@ def event_bytes(event: dict[str, Any]) -> bytes:
 class Guard:
     """What a request must be before the hive answers it (see the module docstring)."""
 
-    def __init__(self, app: App, token: str, port: int) -> None:
+    def __init__(self, app: App, token: str, port: int, open_to_network: bool = False) -> None:
         self.app, self.token = app, token.encode()
-        self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
-        self.origins = {f"http://{host}" for host in self.hosts}
+        # On this machine only, a request must name it; open to the network, it may be reached by any
+        # of its names, and the token, and a page from no other origin, are what guard it
+        self.hosts = None if open_to_network else {f"127.0.0.1:{port}", f"localhost:{port}"}
+        self.origins = {f"http://{host}" for host in self.hosts or ()}
         self.cookie = f"hive_token_{port}"  # one per port: two hives served at once keep their own
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -203,11 +206,12 @@ class Guard:
         if scope["type"] != "http":
             return  # nothing else is served
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
-        if headers.get("host") not in self.hosts:
+        host = headers.get("host", "")
+        if self.hosts is not None and host not in self.hosts:
             await _answer(send, 403, "This server answers only at the address hive serve printed.")
             return
         origin = headers.get("origin")
-        if origin is not None and origin not in self.origins:
+        if origin is not None and origin not in (self.origins if self.hosts is not None else {f"http://{host}"}):
             await _answer(send, 403, "Requests from other sites are refused.")
             return
         query = parse_qsl(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True)
@@ -258,8 +262,8 @@ async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, b
 # ── the application ──────────────────────────────────────────────────────────
 
 
-def application(root: Path, token: str, port: int, interval: float = INTERVAL) -> App:
-    """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port`."""
+def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False) -> App:
+    """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open)."""
     from starlette.applications import Starlette
     from starlette.requests import Request
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
@@ -304,18 +308,18 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL) -
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"x-accel-buffering": "no"})
 
     routes = [Route("/", page), Route("/api/graph", graph), Route("/api/events", events)]
-    return Guard(Starlette(routes=routes, lifespan=lifespan), token, port)
+    return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 
-def listen(port: int = 0) -> socket.socket:
-    """A socket on 127.0.0.1, listening; port 0 takes a free one."""
+def listen(port: int = 0, host: str = "127.0.0.1") -> socket.socket:
+    """A socket on `host` (127.0.0.1: this machine only), listening; port 0 takes a free one."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        sock.bind(("127.0.0.1", port))
+        sock.bind((host, port))
     except OSError as error:
         sock.close()
-        raise HiveError(f"cannot listen on 127.0.0.1:{port}: {error.strerror or error}; give another --port") from None
+        raise HiveError(f"cannot listen on {host}:{port}: {error.strerror or error}; give another --port") from None
     sock.listen(64)
     return sock
 
@@ -328,22 +332,34 @@ def server(root: Path, sock: socket.socket, token: str, interval: float = INTERV
         if error.name != "uvicorn":
             raise
         raise HiveError("hive serve needs the web extra: pip install 'hive[web]'") from None
-    port = sock.getsockname()[1]
+    where, port = sock.getsockname()[:2]
     config = uvicorn.Config(
-        application(root, token, port, interval), log_level="warning", lifespan="on",
+        application(root, token, port, interval, open_to_network=where != "127.0.0.1"),
+        log_level="warning", lifespan="on",
         timeout_graceful_shutdown=2,  # an open event stream must not hold the server up
     )
     return uvicorn.Server(config)
 
 
+def network_address() -> str:
+    """This machine's address on its network (where its default route leaves), else its name."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # a documentation address: nothing is sent
+            return str(probe.getsockname()[0])
+        except OSError:
+            return socket.gethostname()
+
+
 def address(sock: socket.socket, token: str, about: str = "") -> str:
     """The address to open: the server, its token and the subject to open on."""
+    where, port = sock.getsockname()[:2]
     query = urlencode([("token", token), *([("about", about)] if about else [])])
-    return f"http://127.0.0.1:{sock.getsockname()[1]}/?{query}"
+    return f"http://{'127.0.0.1' if where == '127.0.0.1' else network_address()}:{port}/?{query}"
 
 
 def serve(root: Path, port: int = 0, about: str = "", on_ready: Callable[[str], None] | None = None,
-          interval: float = INTERVAL) -> None:
+          interval: float = INTERVAL, host: str = "127.0.0.1") -> None:
     """Serve the hive at `root` until interrupted; `on_ready` gets the address to open."""
     try:
         import starlette  # noqa: F401
@@ -351,7 +367,7 @@ def serve(root: Path, port: int = 0, about: str = "", on_ready: Callable[[str], 
         if error.name != "starlette":
             raise
         raise HiveError("hive serve needs the web extra: pip install 'hive[web]'") from None
-    sock = listen(port)
+    sock = listen(port, host)
     token = secrets.token_urlsafe(24)
     running = server(root, sock, token, interval)
     if on_ready is not None:

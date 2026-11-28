@@ -247,3 +247,13 @@ def test_the_snapshot_page_is_not_live(root: Path) -> None:
 
     page = web.render(root)
     assert '"live": true' not in page and "hive serve` to follow it live" in page
+
+
+def test_open_to_the_network_any_name_reaches_it_and_the_token_and_origin_still_guard_it(root: Path) -> None:
+    notebook.note(root, "Bursts of 20.", ["limits"], evidence="design")
+    app = server.application(root, TOKEN, PORT, open_to_network=True)
+    lan = {"host": f"192.168.1.20:{PORT}"}
+    assert _request(app, "/api/graph", **lan)[0] == 401  # the token, still
+    assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}")[0] == 200
+    assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}", origin=f"http://192.168.1.20:{PORT}")[0] == 200
+    assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}", origin="https://attacker.example")[0] == 403

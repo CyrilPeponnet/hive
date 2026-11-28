@@ -410,7 +410,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-open", action="store_true", help="write the page without opening it")
 
     p = command("serve")
-    p.add_argument("--port", type=int, default=0, help="the port on 127.0.0.1 (default: a free one)")
+    p.add_argument("--port", type=int, default=0, help="the port (default: a free one)")
+    p.add_argument(
+        "--host", default="127.0.0.1",
+        help="where to listen (default: 127.0.0.1, this machine only); 0.0.0.0 opens it to your network: "
+        "the token still guards it, but the traffic is not encrypted",
+    )
     p.add_argument("--about", "--tag", dest="about", default="", metavar="SUBJECT", help="open on this subject").completer = _complete_tag  # type: ignore[attr-defined]
     p.add_argument("--no-open", action="store_true", help="print the address without opening it")
 
@@ -1707,12 +1712,16 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
 
     def ready(address: str) -> None:
         ok(f"Serving {escape(_home(root))} at [accent]{escape(address)}[/accent]")
-        console.print("  [dim]Only on this machine; the address holds its token. Ctrl-C stops it.[/dim]")
+        if args.host == "127.0.0.1":
+            console.print("  [dim]Only on this machine; the address holds its token. Ctrl-C stops it.[/dim]")
+        else:
+            warn(f"Open to your network on {args.host}: whoever has this address (it holds the token) can read "
+                 "the hive, and the traffic is not encrypted. Ctrl-C stops it.")
         if not args.no_open:
             webbrowser.open(address)
 
     with contextlib.suppress(KeyboardInterrupt):
-        server.serve(root, args.port, args.about, on_ready=ready)
+        server.serve(root, args.port, args.about, on_ready=ready, host=args.host)
     return 0
 
 
