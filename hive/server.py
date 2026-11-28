@@ -1,0 +1,360 @@
+"""`hive serve`: one hive in a browser, live, on this machine only.
+
+One local server for one hive (the one `HIVE_HOME` picks). It serves the page `hive graph`
+draws (`/`), the graph as data (`/api/graph`), and what happens to the hive as server-sent
+events (`/api/events`):
+
+- `commit`: each commit that touches the hive, whoever made it (the CLI, an agent through
+  MCP, another session, a pull), with who made it, what changed (`hive.changes`) and every
+  item it touched, links included. Commits elsewhere in a larger repository are not events.
+- `attention`: each item shown or read, from the usage log: what an agent is looking at now.
+- `hello` when a page connects, with the commit it starts from; `reset` when the history
+  moved in a way that cannot be told as changes (fetch the graph again).
+
+The live graph and the editor are built on these (the hive-web plan). The feed is the
+hive's own history, not a second log: every writer is covered and nothing can fall out of step.
+
+It can read everything in the hive, and the editor will write, so it is guarded as if it wrote:
+
+- it listens on 127.0.0.1 only;
+- it wants the token it prints when it starts: once in the address (it then moves to a
+  cookie, out of the address bar and the history), or as `Authorization: Bearer <token>`;
+- a request naming another host (DNS rebinding) or sent from another origin is refused, and
+  nothing is shared across origins (no CORS; `Cross-Origin-Resource-Policy: same-origin`);
+- the page may run only its own inline code and talk only to this server (CSP). It puts
+  every text on screen as text, never as HTML: notes hold what agents and other hives wrote.
+"""
+
+import asyncio
+import contextlib
+import json
+import secrets
+import socket
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, urlencode
+
+from hive import changes, git, usage, web
+from hive.store import HiveError, handles, iter_nodes
+
+INTERVAL = 1.0  # seconds between two looks at the hive
+PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
+BACKLOG = 256  # events a page may fall behind by before it is told to start again
+
+Scope = MutableMapping[str, Any]
+Message = MutableMapping[str, Any]
+Receive = Callable[[], Awaitable[Message]]
+Send = Callable[[Message], Awaitable[None]]
+App = Callable[[Scope, Receive, Send], Awaitable[None]]
+
+#: Sent with every answer (see the module docstring)
+HEADERS = [
+    (b"content-security-policy", b"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                 b"img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+                                 b"frame-ancestors 'none'"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"cross-origin-resource-policy", b"same-origin"),
+    (b"cache-control", b"no-store"),
+]
+
+
+# ── what happens to the hive ─────────────────────────────────────────────────
+
+
+class Feed:
+    """What happens to a hive, as events: the commits that touch it and what is read in it.
+
+    `poll` looks once and says what happened since the last look. It reads git and the usage
+    log, nothing else, so a look costs one `git rev-parse` and one `stat` while nothing happens.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.head = git.head(root)
+        self.log = usage.log_file(root)
+        self.offset = self.log.stat().st_size if self.log.is_file() else 0
+
+    def poll(self) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        head = git.head(self.root)
+        if head != self.head:
+            events += self._commits(self.head, head)
+            self.head = head
+        return events + self._reads()
+
+    def _commits(self, base: str, head: str) -> list[dict[str, Any]]:
+        if not base or not head or not git.commit_of(base, self.root):
+            return [{"type": "reset", "head": head}]  # no history to tell it from: start again
+        made = git.commits(base, head, self.root)
+        if not made:
+            return []  # a commit elsewhere in a larger repository
+        touched: set[str] = set()
+        for _, old, new in git.changed(base, self.root):
+            touched |= {path.removesuffix(".md") for path in (old, new) if path.endswith(".md")}
+        try:
+            found = changes.changes_from(self.root, base).found
+        except HiveError:
+            found = []
+        return [{
+            "type": "commit",
+            "head": head,
+            "base": base,
+            "commits": [{"commit": sha, "message": message, "by": by} for sha, message, by in made],
+            "changes": [
+                {"kind": c.kind, "address": c.address, "title": c.title, "also": c.also} for c in found
+            ],
+            "touched": sorted(path for path in touched if not path.startswith("_files/")),
+        }]
+
+    def _reads(self) -> list[dict[str, Any]]:
+        if not self.log.is_file():
+            return []
+        size = self.log.stat().st_size
+        if size < self.offset:
+            self.offset = 0  # the log was cleared or replaced
+        if size == self.offset:
+            return []
+        with self.log.open("rb") as log:
+            log.seek(self.offset)
+            chunk = log.read(size - self.offset)
+        end = chunk.rfind(b"\n") + 1  # a line still being written waits for the next look
+        self.offset += end
+        events: list[dict[str, Any]] = []
+        by_handle: dict[str, str] | None = None
+        for line in chunk[:end].splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if by_handle is None:
+                by_handle = {handle: address for address, handle in handles(iter_nodes(self.root)).items()}
+            items = [by_handle[h] for h in entry.get("items", []) if h in by_handle]
+            if items:
+                events.append({"type": "attention", "how": entry.get("how"), "via": entry.get("via"),
+                               "at": entry.get("at"), "items": items})
+        return events
+
+
+class Hub:
+    """One feed, every open page: each listener gets every event, in order."""
+
+    def __init__(self, feed: Feed) -> None:
+        self.feed = feed
+        self.listeners: set[asyncio.Queue[dict[str, Any]]] = set()
+
+    def listen(self) -> "asyncio.Queue[dict[str, Any]]":
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=BACKLOG)
+        self.listeners.add(queue)
+        return queue
+
+    def leave(self, queue: "asyncio.Queue[dict[str, Any]]") -> None:
+        self.listeners.discard(queue)
+
+    def publish(self, events: list[dict[str, Any]]) -> None:
+        for queue in list(self.listeners):
+            for event in events:
+                try:
+                    queue.put_nowait(event)
+                except asyncio.QueueFull:  # a page that fell this far behind starts again
+                    while not queue.empty():
+                        queue.get_nowait()
+                    queue.put_nowait({"type": "reset", "head": self.feed.head})
+                    break
+
+    async def run(self, interval: float = INTERVAL) -> None:
+        """Look at the hive every `interval` seconds while the server runs."""
+        while True:
+            try:
+                events = await asyncio.to_thread(self.feed.poll)
+            except Exception:  # noqa: BLE001 - one failed look (a git lock, a file mid-write) is not the end
+                events = []
+            if events:
+                self.publish(events)
+            await asyncio.sleep(interval)
+
+
+def event_bytes(event: dict[str, Any]) -> bytes:
+    """One server-sent event; a commit carries its hash as the event's id."""
+    lines = [f"event: {event['type']}"]
+    if event["type"] == "commit":
+        lines.append(f"id: {event['head']}")
+    lines.append("data: " + json.dumps(event, ensure_ascii=False))
+    return ("\n".join(lines) + "\n\n").encode()
+
+
+# ── the guard ────────────────────────────────────────────────────────────────
+
+
+class Guard:
+    """What a request must be before the hive answers it (see the module docstring)."""
+
+    def __init__(self, app: App, token: str, port: int) -> None:
+        self.app, self.token = app, token.encode()
+        self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        self.origins = {f"http://{host}" for host in self.hosts}
+        self.cookie = f"hive_token_{port}"  # one per port: two hives served at once keep their own
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] != "http":
+            return  # nothing else is served
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        if headers.get("host") not in self.hosts:
+            await _answer(send, 403, "This server answers only at the address hive serve printed.")
+            return
+        origin = headers.get("origin")
+        if origin is not None and origin not in self.origins:
+            await _answer(send, 403, "Requests from other sites are refused.")
+            return
+        query = parse_qsl(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True)
+        given = next((value for key, value in query if key == "token"), "")
+        if given:
+            if not self._is_token(given):
+                await _answer(send, 401, "That is not this hive's token: open the address hive serve printed.")
+                return
+            # Once in the address, then in a cookie: out of the address bar, the history and any link
+            rest = urlencode([(key, value) for key, value in query if key != "token"])
+            await _answer(send, 303, "", [
+                (b"location", (scope["path"] + (f"?{rest}" if rest else "")).encode()),
+                (b"set-cookie", f"{self.cookie}={given}; HttpOnly; SameSite=Strict; Path=/".encode()),
+            ])
+            return
+        bearer = headers.get("authorization", "")
+        held = [_cookies(headers.get("cookie", "")).get(self.cookie, ""),
+                bearer[7:].strip() if bearer.lower().startswith("bearer ") else ""]
+        if not any(self._is_token(value) for value in held if value):
+            await _answer(send, 401, "This hive needs its token: open the address hive serve printed.")
+            return
+
+        async def guarded(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                message["headers"] = [*message.get("headers", []), *HEADERS]
+            await send(message)
+
+        await self.app(scope, receive, guarded)
+
+    def _is_token(self, value: str) -> bool:
+        return secrets.compare_digest(value.encode("utf-8", "replace"), self.token)
+
+
+def _cookies(header: str) -> dict[str, str]:
+    pairs = (part.strip().partition("=") for part in header.split(";"))
+    return {name: value for name, _, value in pairs if name}
+
+
+async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, bytes]] | None = None) -> None:
+    body = (text + "\n").encode() if text else b""
+    await send({"type": "http.response.start", "status": status, "headers": [
+        (b"content-type", b"text/plain; charset=utf-8"), (b"content-length", str(len(body)).encode()),
+        *HEADERS, *(extra or []),
+    ]})
+    await send({"type": "http.response.body", "body": body})
+
+
+# ── the application ──────────────────────────────────────────────────────────
+
+
+def application(root: Path, token: str, port: int, interval: float = INTERVAL) -> App:
+    """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port`."""
+    from starlette.applications import Starlette
+    from starlette.requests import Request
+    from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+    from starlette.routing import Route
+
+    hub = Hub(Feed(root))
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: Any) -> AsyncIterator[None]:
+        watching = asyncio.create_task(hub.run(interval))
+        try:
+            yield
+        finally:
+            watching.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watching
+
+    def page(request: Request) -> Response:
+        return HTMLResponse(web.render(root, request.query_params.get("about", "")))
+
+    def graph(_: Request) -> Response:
+        return JSONResponse(web.graph_data(root))
+
+    async def events(_: Request) -> Response:
+        queue = hub.listen()
+
+        async def stream() -> AsyncIterator[bytes]:
+            try:
+                yield event_bytes({"type": "hello", "head": hub.feed.head})
+                while True:
+                    try:
+                        event = await asyncio.wait_for(queue.get(), PING)
+                    except TimeoutError:
+                        yield b": ping\n\n"
+                        continue
+                    yield event_bytes(event)
+            finally:
+                hub.leave(queue)
+
+        return StreamingResponse(stream(), media_type="text/event-stream", headers={"x-accel-buffering": "no"})
+
+    routes = [Route("/", page), Route("/api/graph", graph), Route("/api/events", events)]
+    return Guard(Starlette(routes=routes, lifespan=lifespan), token, port)
+
+
+def listen(port: int = 0) -> socket.socket:
+    """A socket on 127.0.0.1, listening; port 0 takes a free one."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind(("127.0.0.1", port))
+    except OSError as error:
+        sock.close()
+        raise HiveError(f"cannot listen on 127.0.0.1:{port}: {error.strerror or error}; give another --port") from None
+    sock.listen(64)
+    return sock
+
+
+def server(root: Path, sock: socket.socket, token: str, interval: float = INTERVAL) -> Any:
+    """A uvicorn server for the hive at `root` on `sock`; `.run(sockets=[sock])` serves it."""
+    try:
+        import uvicorn
+    except ModuleNotFoundError as error:
+        if error.name != "uvicorn":
+            raise
+        raise HiveError("hive serve needs the web extra: pip install 'hive[web]'") from None
+    port = sock.getsockname()[1]
+    config = uvicorn.Config(
+        application(root, token, port, interval), log_level="warning", lifespan="on",
+        timeout_graceful_shutdown=2,  # an open event stream must not hold the server up
+    )
+    return uvicorn.Server(config)
+
+
+def address(sock: socket.socket, token: str, about: str = "") -> str:
+    """The address to open: the server, its token and the subject to open on."""
+    query = urlencode([("token", token), *([("about", about)] if about else [])])
+    return f"http://127.0.0.1:{sock.getsockname()[1]}/?{query}"
+
+
+def serve(root: Path, port: int = 0, about: str = "", on_ready: Callable[[str], None] | None = None,
+          interval: float = INTERVAL) -> None:
+    """Serve the hive at `root` until interrupted; `on_ready` gets the address to open."""
+    try:
+        import starlette  # noqa: F401
+    except ModuleNotFoundError as error:
+        if error.name != "starlette":
+            raise
+        raise HiveError("hive serve needs the web extra: pip install 'hive[web]'") from None
+    sock = listen(port)
+    token = secrets.token_urlsafe(24)
+    running = server(root, sock, token, interval)
+    if on_ready is not None:
+        on_ready(address(sock, token, about))
+    try:
+        running.run(sockets=[sock])
+    finally:
+        sock.close()

@@ -7,6 +7,7 @@ the same way.
 """
 
 import argparse
+import contextlib
 import os
 import shlex
 import sys
@@ -92,6 +93,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
             ("read", "one item in full, with what relies on it; also a URL into another hive"),
             ("search", "find items by the words they contain"),
             ("graph", "open the hive in the browser"),
+            ("serve", "the hive in the browser, live, on this machine only"),
         ],
     ),
     (
@@ -156,6 +158,7 @@ EXAMPLES = {
     "reindex": ["hive reindex"],
     "changes": ["hive changes", "hive changes --since 2026-11-14 --about heating", "hive changes --since 'weekly report'"],
     "batch": ["hive batch -m 'tidy heating' < changes.txt   # one hive command per line"],
+    "serve": ["hive serve", "hive serve --port 8765 --about heating --no-open"],
     "save": ["hive save https://example.com/article --about heating --note 'why it matters'"],
     "todo": ["hive todo 'Get three quotes' --about heating", "hive todo", "hive todo --about heating"],
     "done": ["hive done three quotes --result 'Going with GreenHeat, £6,400'"],
@@ -405,6 +408,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--about", "--tag", dest="about", default="", metavar="SUBJECT", help="open on this subject").completer = _complete_tag  # type: ignore[attr-defined]
     p.add_argument("--out", metavar="FILE", help="where to write the page (default: a temp file)")
     p.add_argument("--no-open", action="store_true", help="write the page without opening it")
+
+    p = command("serve")
+    p.add_argument("--port", type=int, default=0, help="the port on 127.0.0.1 (default: a free one)")
+    p.add_argument("--about", "--tag", dest="about", default="", metavar="SUBJECT", help="open on this subject").completer = _complete_tag  # type: ignore[attr-defined]
+    p.add_argument("--no-open", action="store_true", help="print the address without opening it")
 
     # Change
     p = command("edit")
@@ -1340,7 +1348,7 @@ def batch_commands(text: str) -> list[tuple[int, list[str]]]:
         first, pending = pending.splitlines()[0], ""
         if argv[:1] == ["hive"]:
             argv = argv[1:]
-        if not argv or argv[0] in ("batch", "mcp", "init", "graph", "completion"):
+        if not argv or argv[0] in ("batch", "mcp", "init", "graph", "serve", "completion"):
             raise HiveError(f"line {start}: not something a batch can do: {first}")
         if "-" in argv:
             raise HiveError(f"line {start}: a batch reads its commands from stdin, so a command in it cannot: {first}")
@@ -1356,7 +1364,6 @@ def run_batch(root: Path, text: str, message: str, trigger: str = "", evidence: 
     Every line is understood before anything changes, and an error names its line. A
     command given no writer of its own writes as `trigger`.
     """
-    import contextlib
     import io
 
     parser = build_parser()
@@ -1690,6 +1697,22 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
         )
     _render_node(root, node)
     _render_body(node)
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace, root: Path) -> int:
+    import webbrowser
+
+    from hive import server
+
+    def ready(address: str) -> None:
+        ok(f"Serving {escape(_home(root))} at [accent]{escape(address)}[/accent]")
+        console.print("  [dim]Only on this machine; the address holds its token. Ctrl-C stops it.[/dim]")
+        if not args.no_open:
+            webbrowser.open(address)
+
+    with contextlib.suppress(KeyboardInterrupt):
+        server.serve(root, args.port, args.about, on_ready=ready)
     return 0
 
 
@@ -2127,6 +2150,7 @@ HANDLERS = {
     "search": cmd_search,
     "read": cmd_read,
     "graph": cmd_graph,
+    "serve": cmd_serve,
     "edit": cmd_edit,
     "tag": cmd_tag,
     "link": cmd_link,

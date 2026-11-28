@@ -1,0 +1,234 @@
+"""`hive serve`: the hive in a browser, live, on this machine only."""
+
+import asyncio
+import json
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytest.importorskip("starlette")
+pytest.importorskip("uvicorn")
+
+from hive import deps, notebook, server, usage  # noqa: E402
+from hive.cli import batch_commands  # noqa: E402
+from hive.store import HiveError, init_hive  # noqa: E402
+
+PORT = 8765
+TOKEN = "s3cret-token"
+
+
+@pytest.fixture
+def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for key, value in {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+        "HIVE_CACHE": str(tmp_path / "cache"),
+    }.items():
+        monkeypatch.setenv(key, value)
+    path = tmp_path / "hive"
+    init_hive(path)
+    return path
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+# ── the feed: what happens to the hive ────────────────────────────────────────
+
+
+def test_each_commit_is_an_event_with_who_made_it_and_what_changed(root: Path) -> None:
+    feed = server.Feed(root)
+    assert feed.poll() == []  # nothing happened
+    note = notebook.note(root, "Bursts of 20.", ["limits"], evidence="design", trigger="pi/0.9")
+    [event] = feed.poll()
+    assert event["type"] == "commit" and event["head"] == feed.head
+    assert [c["by"] for c in event["commits"]] == ["pi/0.9"]
+    assert {"kind": "added", "address": note.address, "title": "Bursts of 20.", "also": []} in event["changes"]
+    assert note.address in event["touched"]
+    assert feed.poll() == []  # told once
+
+
+def test_a_change_to_links_alone_is_told_by_what_it_touched(root: Path) -> None:
+    fact = notebook.note(root, "Bursts of 20.", ["limits"], evidence="design").address
+    plan = notebook.note(root, "Plan: a token bucket.", ["plans"], evidence="design").address
+    feed = server.Feed(root)
+    deps.depend(root, plan, fact)  # what it says is unchanged: not a change, but the graph has a new edge
+    [event] = feed.poll()
+    assert event["changes"] == [] and event["touched"] == [plan]
+
+
+def test_what_is_read_is_attention(root: Path) -> None:
+    note = notebook.note(root, "Bursts of 20.", ["limits"], evidence="design")
+    feed = server.Feed(root)
+    usage.record(root, usage.READ, [note.address], "read")
+    [event] = feed.poll()
+    assert (event["type"], event["how"], event["via"], event["items"]) == ("attention", "read", "read", [note.address])
+    log = usage.log_file(root)
+    log.write_text(log.read_text() + '{"how": "shown", "items": ["')  # a line being written waits
+    assert feed.poll() == []
+
+
+def test_history_that_cannot_be_told_as_changes_is_a_reset(root: Path) -> None:
+    feed = server.Feed(root)
+    feed.head = "0" * 40  # a commit this repository does not have (a rewritten history)
+    notebook.note(root, "Bursts of 20.", ["limits"], evidence="design")
+    assert [e["type"] for e in feed.poll()] == ["reset"]
+
+
+def test_in_a_larger_repository_only_commits_to_the_hive_are_events(tmp_path: Path, root: Path) -> None:
+    top = tmp_path / "project"
+    (top / "src").mkdir(parents=True)
+    (top / "src" / "app.py").write_text("print('hi')\n")
+    _git(top, "init", "-b", "main")
+    _git(top, "add", "-A")
+    _git(top, "commit", "-m", "start")
+    hive = top / "notebook"
+    init_hive(hive, in_repo=True)
+    feed = server.Feed(hive)
+    (top / "src" / "app.py").write_text("print('hello')\n")
+    _git(top, "commit", "-am", "code")
+    assert feed.poll() == []  # the code moved, not the hive
+    notebook.note(hive, "The app prints hello.", ["app"], evidence="src/app.py")
+    assert [e["type"] for e in feed.poll()] == ["commit"]
+
+
+def test_every_open_page_gets_every_event_and_one_far_behind_starts_again(root: Path) -> None:
+    async def run() -> None:
+        hub = server.Hub(server.Feed(root))
+        first, second = hub.listen(), hub.listen()
+        hub.publish([{"type": "attention", "items": ["a/b"]}])
+        assert (await first.get())["items"] == (await second.get())["items"] == ["a/b"]
+        hub.leave(second)
+        hub.publish([{"type": "attention", "items": [str(n)]} for n in range(server.BACKLOG + 5)])
+        assert first.qsize() == 1 and (await first.get())["type"] == "reset"
+        assert second.empty()
+
+    asyncio.run(run())
+
+
+def test_an_event_on_the_wire() -> None:
+    wire = server.event_bytes({"type": "commit", "head": "abc", "touched": ["a/b"]}).decode()
+    assert wire.startswith("event: commit\nid: abc\ndata: {") and wire.endswith("}\n\n")
+    assert json.loads(wire.split("data: ", 1)[1]) == {"type": "commit", "head": "abc", "touched": ["a/b"]}
+
+
+# ── the guard ─────────────────────────────────────────────────────────────────
+
+
+def _request(app: Any, path: str = "/", query: str = "", until: bytes = b"", **headers: str) -> tuple[int, dict[str, str], bytes]:
+    """One GET through the ASGI application: (status, headers, body). `until` stops a stream once it holds that."""
+    headers = {"host": f"127.0.0.1:{PORT}", **{k.replace("_", "-"): v for k, v in headers.items()}}
+    sent: list[dict[str, Any]] = []
+    gone = asyncio.Event()
+    asked: list[bool] = []
+
+    async def receive() -> dict[str, Any]:
+        if not asked:  # the request, once; then the client stays until it has what it came for
+            asked.append(True)
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+        if until and until in b"".join(m.get("body", b"") for m in sent):
+            gone.set()
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http",
+        "path": path, "raw_path": path.encode(), "query_string": query.encode(), "root_path": "",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+        "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", PORT),
+    }
+
+    async def run() -> None:
+        await asyncio.wait_for(app(scope, receive, send), 10)
+
+    asyncio.run(run())
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    found = {k.decode(): v.decode() for k, v in start["headers"]}
+    return start["status"], found, b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+
+
+@pytest.fixture
+def app(root: Path) -> Any:
+    notebook.note(root, "Bursts of 20.", ["limits"], evidence="design")
+    return server.application(root, TOKEN, PORT)
+
+
+def test_only_the_token_opens_it_and_then_a_cookie_keeps_it_out_of_the_address(app: Any) -> None:
+    assert _request(app)[0] == 401
+    assert _request(app, query="token=wrong")[0] == 401
+    status, headers, _ = _request(app, query=f"token={TOKEN}&about=limits")
+    assert status == 303 and headers["location"] == "/?about=limits"
+    cookie = headers["set-cookie"]
+    assert cookie.startswith(f"hive_token_{PORT}={TOKEN};") and "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    status, headers, body = _request(app, cookie=f"other=1; hive_token_{PORT}={TOKEN}")
+    assert status == 200 and b"<title>Hive</title>" in body and b"Bursts of 20." in body
+    assert "frame-ancestors 'none'" in headers["content-security-policy"] and headers["x-content-type-options"] == "nosniff"
+    assert "access-control-allow-origin" not in headers
+
+
+def test_another_host_or_another_site_is_refused(app: Any) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    assert _request(app, "/api/graph", **auth, host="attacker.example:8765")[0] == 403  # DNS rebinding
+    assert _request(app, "/api/graph", **auth, origin="https://attacker.example")[0] == 403
+    status, _, body = _request(app, "/api/graph", **auth, origin=f"http://localhost:{PORT}")
+    assert status == 200 and any(n["title"] == "Bursts of 20." for n in json.loads(body)["nodes"])
+
+
+def test_the_event_stream_starts_with_where_the_hive_is(app: Any, root: Path) -> None:
+    status, headers, body = _request(app, "/api/events", until=b"\n\n", authorization=f"Bearer {TOKEN}")
+    assert status == 200 and headers["content-type"].startswith("text/event-stream")
+    assert body.startswith(b"event: hello\ndata: ") and subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip().encode() in body
+
+
+def test_serve_is_not_something_a_batch_can_do() -> None:
+    with pytest.raises(HiveError, match="not something a batch can do"):
+        batch_commands("serve --port 9000\n")
+
+
+# ── for real: a server on a free port ─────────────────────────────────────────
+
+
+def test_a_page_listening_sees_a_note_written_elsewhere_as_it_is_committed(root: Path) -> None:
+    sock = server.listen(0)
+    running = server.server(root, sock, TOKEN, interval=0.1)
+    thread = threading.Thread(target=running.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if running.started:
+                break
+            time.sleep(0.05)
+        base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(f"{base}/api/graph", timeout=5)
+        assert refused.value.code == 401
+        asked = urllib.request.Request(f"{base}/api/events", headers={"Authorization": f"Bearer {TOKEN}"})
+        with urllib.request.urlopen(asked, timeout=10) as stream:
+            assert stream.readline() == b"event: hello\n"
+            note = notebook.note(root, "Written while a page listens.", ["live"], evidence="the test")
+            event: dict[str, bytes] = {}
+            while event.get("event") != b"commit":  # one event at a time: its lines, up to a blank one
+                event = {}
+                for line in iter(stream.readline, b"\n"):
+                    name, _, value = line.rstrip(b"\n").partition(b": ")
+                    event[name.decode()] = value
+        data = json.loads(event["data"])
+        assert data["type"] == "commit" and note.address in data["touched"]
+        assert event["id"].decode() == data["head"]  # a page can say where it was when it reconnects
+    finally:
+        running.should_exit = True
+        thread.join(10)
+    assert not thread.is_alive()

@@ -35,6 +35,11 @@ def _file(root: Path) -> Path:
     return cache / "usage" / f"{digest}.jsonl"
 
 
+def log_file(root: Path) -> Path:
+    """Where this hive's usage is logged: one JSON line per event, appended."""
+    return _file(root)
+
+
 def record(root: Path, how: str, addresses: list[str], via: str) -> None:
     """Note that the items at `addresses` were shown or read, through `via`."""
     known = handles(iter_nodes(root))

@@ -107,6 +107,23 @@ def commit_of(ref: str, cwd: str | Path) -> str:
     return result.stdout.strip()
 
 
+def commits(base: str, head: str, cwd: str | Path) -> list[tuple[str, str, str]]:
+    """The commits after `base` up to `head` that touch this folder, oldest first: (hash, subject, who).
+
+    Who is the commit's `Trigger:` (`claude-code/2.1`, `human:you`); '' for a commit Hive did not make.
+    """
+    out = _run(
+        "log", "--reverse", "--format=%H%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1e",
+        f"{base}..{head}", "--", ".", cwd=cwd, check=False,
+    ).stdout
+    found: list[tuple[str, str, str]] = []
+    for record in out.split("\x1e"):
+        fields = record.strip("\n").split("\x1f")
+        if len(fields) == 3 and fields[0]:
+            found.append((fields[0], fields[1], fields[2].strip()))
+    return found
+
+
 def changed(base: str, cwd: str | Path) -> list[tuple[str, str, str]]:
     """What changed from `base` to HEAD, file by file: (status A/M/D/R, old path, new path)."""
     out = _run("diff", "--name-status", "-M", "-z", "--relative", base, "HEAD", "--", ".", cwd=cwd, check=False).stdout

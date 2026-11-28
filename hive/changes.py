@@ -135,6 +135,14 @@ def _facets(before: Node, after: Node, moved: bool) -> list[str]:
 def changes(root: Path, since: str, subject: str | None = None) -> Changes:
     """Every item that changed since `since` (see `resolve`), in one subject or all."""
     base, said, leave_out = resolve(root, since)
+    return changes_from(root, base, said, leave_out, subject)
+
+
+def changes_from(
+    root: Path, base: str, said: str = "", leave_out: str = "", subject: str | None = None
+) -> Changes:
+    """Every item that changed since the commit `base`; `said` names that point, `leave_out` an item not to list."""
+    said = said or base[:12]
     pick = notebook.picked(subject) if subject else None
     wanted = clean_tag(subject) if subject and not pick else ""
     current = {node.address: node for node in iter_nodes(root)}

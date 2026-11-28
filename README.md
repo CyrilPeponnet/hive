@@ -205,6 +205,7 @@ takes an item, give its address, its name, or a few words of it; a change comman
 | `hive read <item>` | One item in full, with what relies on it, directly or through others; also a URL into another hive |
 | `hive search <words> [--kind K]` | Items containing the words; `--kind` keeps only notes, to-dos, links, subjects or projects |
 | `hive graph [--about S]` | Open the hive in the browser: a map you move around, one item at a time, and the whole hive, live or as mind maps |
+| `hive serve [--port N] [--about S] [--no-open]` | The same page served live from this machine, with the graph as data (`/api/graph`) and what happens to the hive as server-sent events (`/api/events`): each commit, by whoever made it, and each item read. Listens on 127.0.0.1 only and wants the token it prints; needs the `web` extra (the `mcp` extra brings it) |
 
 | Rearrange | |
 |---|---|

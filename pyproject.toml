@@ -16,6 +16,8 @@ dependencies = [
 # `hive mcp` — the server agents connect to. Optional so the CLI stays one
 # dependency: a hook or a script that runs `hive status` should not need it.
 mcp = ["mcp>=2.0"]
+# `hive serve` — the hive in a browser, live. The mcp extra brings both already.
+web = ["starlette>=0.48", "uvicorn>=0.31"]
 dev = [
     "pytest>=8.0",
     "ruff>=0.8",
