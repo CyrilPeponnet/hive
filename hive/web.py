@@ -1,6 +1,8 @@
 """The hive in a browser.
 
-One self-contained HTML page, no network needed. The left column is the
+One self-contained HTML page, no network needed. Served by `hive serve`, the same page
+follows the hive live: each commit, whoever made it, redraws every view where it was,
+and what the change touched lights up (see the end of the script). The left column is the
 answer, in two tabs: the **notebook** (what is to do, known, saved and done,
 by subject) and **needs review** (each item that changed, the difference, what
 relies on it and has not been reviewed against it, and what no source backs).
@@ -144,16 +146,20 @@ def graph_data(root: Path) -> dict[str, object]:
     }
 
 
-def render(root: Path, tag: str = "") -> str:
-    """The page, with the data embedded; `tag` is the scope it opens on."""
-    data = {**graph_data(root), "scope": clean_tag(tag)}
+def render(root: Path, tag: str = "", extra: dict[str, object] | None = None) -> str:
+    """The page, with the data embedded; `tag` is the scope it opens on.
+
+    `extra` joins the data: `hive serve` says the page is live (`live`, and the commit it
+    shows, `head`), and the page then follows the hive's events and redraws as it changes.
+    """
+    data = {**graph_data(root), "scope": clean_tag(tag), **(extra or {})}
     # "</" must not appear inside a <script> block
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     return _PAGE.replace("/*DATA*/", payload)
 
 
 _PAGE = r"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Hive</title>
+<html lang="en"><head><meta charset="utf-8"><title>Hive</title><link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{color-scheme:light;
@@ -302,6 +308,19 @@ h2{font-size:13px;font-weight:650;margin:0 0 10px;color:var(--ink-2);letter-spac
   color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   transition:transform .45s cubic-bezier(.2,.7,.2,1),opacity .3s}
 @media (prefers-reduced-motion:reduce){.bc,.bh,.brain{transition:none}}
+/* live: whether the page follows the hive, and what a change touched or an agent reads */
+.livestate{font-size:12px;border:1px solid var(--border);border-radius:999px;padding:1px 9px;color:var(--muted);white-space:nowrap}
+.livestate.on{color:var(--good);border-color:currentColor}
+.livestate.wait{color:var(--warning)}
+.livestate.off{color:var(--stale)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 var(--changed)}100%{box-shadow:0 0 0 14px transparent}}
+.bc.pulse{animation:pulse 1.2s ease-out 2}
+.bc.reading{outline:2px dashed var(--changed);outline-offset:3px}
+@keyframes ring{0%{stroke-width:0;stroke-opacity:.9}100%{stroke-width:16;stroke-opacity:0}}
+#live .node.pulse .shape,#view .node.pulse .shape{stroke:var(--changed);animation:ring 1.2s ease-out 2}
+#live .node.reading .shape,#view .node.reading .shape{stroke:var(--changed);stroke-width:3;stroke-dasharray:3 2}
+@media (prefers-reduced-motion:reduce){.bc.pulse{animation:none;outline:2px solid var(--changed)}
+  #live .node.pulse .shape,#view .node.pulse .shape{animation:none;stroke-width:3}}
 /* full view: the map takes the window */
 body.full .page{max-width:none;padding-top:14px}
 body.full .tiles,body.full .cols>section:first-child,body.full details.all,body.full footer{display:none}
@@ -396,6 +415,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
 <header>
   <h1>Hive</h1><span class="sub">a shared notebook for you and your agents</span>
   <span class="path mono" id="path"></span>
+  <span class="livestate hide" id="livestate" role="status" aria-live="polite"></span>
   <button class="btn" id="theme" title="Switch between light and dark">Theme: auto</button>
 </header>
 <section class="tiles" id="tiles"></section>
@@ -459,7 +479,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
 <footer id="foot"></footer>
 </div><div id="tip"></div>
 <script>
-const DATA = /*DATA*/;
+let DATA = /*DATA*/;
 const NS = 'http://www.w3.org/2000/svg';
 // Everything that comes from the hive is inserted as text, never as HTML.
 function el(tag, attrs, ...kids) {
@@ -475,39 +495,62 @@ function sv(tag, attrs) { const e = document.createElementNS(NS, tag); for (cons
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
 
 // ── the model ────────────────────────────────────────────────────────────────
-const byId = new Map(DATA.nodes.map(n => [n.id, n]));
-const edges = DATA.edges.filter(e => byId.has(e.s));
-const depEdges = edges.filter(e => e.rel === 'depends-on');
-const attention = depEdges.filter(e => e.state && e.state !== 'fresh');
-const staleEdges = attention.filter(e => e.state === 'stale' && byId.has(e.t));
-const otherProblems = attention.filter(e => !(e.state === 'stale' && byId.has(e.t)));
-const changedIds = new Set(staleEdges.map(e => e.t));
-const staleIds = new Set(attention.map(e => e.s));
-DATA.nodes.forEach(n => { n.changed = changedIds.has(n.id); n.stale = staleIds.has(n.id); });
-const dependentsOf = new Map(), outOf = new Map();
-depEdges.forEach(e => { if (!dependentsOf.has(e.t)) dependentsOf.set(e.t, []); dependentsOf.get(e.t).push(e); });
-edges.forEach(e => { if (!outOf.has(e.s)) outOf.set(e.s, []); outOf.get(e.s).push(e.t); });
+// Everything here is worked out from DATA by derive(). Served live, the page runs it
+// again on each change and draws every view again from it (refresh, at the end).
+let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, staleIds, dependentsOf, outOf,
+  unsourced, changes, subjectNames, hasKids, unreadCount, kidsOf, parentsOf, subjectNodes, loose, names, present;
+const rootOf = new Map();   // the subject each item is drawn in (rootSubject), worked out once per DATA
 function downstream(id) {            // everything that depends on id, directly or not
   const seen = new Set(), queue = [id];
   while (queue.length) for (const e of dependentsOf.get(queue.pop()) || []) if (!seen.has(e.s)) { seen.add(e.s); queue.push(e.s); }
   return seen;
 }
-const unsourced = DATA.nodes.filter(n => n.unsourced);
-// One entry per item that changed: what relies on it and was reviewed against it, and what was not.
-const changes = [...changedIds].map(id => {
-  const all = dependentsOf.get(id) || [];
-  const behind = all.filter(e => e.state === 'stale');
-  const direct = new Set(all.map(e => e.s));
-  return {node: byId.get(id), behind, inLine: all.filter(e => e.state === 'fresh'),
-          further: [...downstream(id)].filter(x => !direct.has(x))};
-}).sort((a, b) => b.behind.length - a.behind.length || a.node.id.localeCompare(b.node.id));
+function derive() {
+  byId = new Map(DATA.nodes.map(n => [n.id, n]));
+  edges = DATA.edges.filter(e => byId.has(e.s));
+  depEdges = edges.filter(e => e.rel === 'depends-on');
+  attention = depEdges.filter(e => e.state && e.state !== 'fresh');
+  staleEdges = attention.filter(e => e.state === 'stale' && byId.has(e.t));
+  otherProblems = attention.filter(e => !(e.state === 'stale' && byId.has(e.t)));
+  changedIds = new Set(staleEdges.map(e => e.t));
+  staleIds = new Set(attention.map(e => e.s));
+  DATA.nodes.forEach(n => { n.changed = changedIds.has(n.id); n.stale = staleIds.has(n.id); });
+  dependentsOf = new Map(); outOf = new Map();
+  depEdges.forEach(e => { if (!dependentsOf.has(e.t)) dependentsOf.set(e.t, []); dependentsOf.get(e.t).push(e); });
+  edges.forEach(e => { if (!outOf.has(e.s)) outOf.set(e.s, []); outOf.get(e.s).push(e.t); });
+  unsourced = DATA.nodes.filter(n => n.unsourced);
+  // One entry per item that changed: what relies on it and was reviewed against it, and what was not.
+  changes = [...changedIds].map(id => {
+    const all = dependentsOf.get(id) || [];
+    const behind = all.filter(e => e.state === 'stale');
+    const direct = new Set(all.map(e => e.s));
+    return {node: byId.get(id), behind, inLine: all.filter(e => e.state === 'fresh'),
+            further: [...downstream(id)].filter(x => !direct.has(x))};
+  }).sort((a, b) => b.behind.length - a.behind.length || a.node.id.localeCompare(b.node.id));
+  // Everything has a parent: a child points at it with a part-of link
+  kidsOf = new Map(); parentsOf = new Map();
+  DATA.edges.filter(e => e.rel === 'part-of' && byId.has(e.s) && byId.has(e.t)).forEach(e => {
+    if (!kidsOf.has(e.t)) kidsOf.set(e.t, []); kidsOf.get(e.t).push(byId.get(e.s));
+    if (!parentsOf.has(e.s)) parentsOf.set(e.s, []); parentsOf.get(e.s).push(e.t);
+  });
+  subjectNames = [...new Set(DATA.nodes.flatMap(n => n.tags))].sort();
+  hasKids = new Set(DATA.edges.filter(e => e.rel === 'part-of').map(e => e.t));
+  unreadCount = DATA.nodes.filter(n => n.section === 'links' && n.status !== 'done' && !n.read && !hasKids.has(n.id)).length;
+  subjectNodes = DATA.nodes.filter(n => n.section === 'subject').sort((a, b) => a.title.localeCompare(b.title));
+  loose = DATA.nodes.filter(n => !n.external && n.section !== 'subject' && !(parentsOf.get(n.id) || []).length);
+  names = DATA.nodes.filter(n => !n.external).map(n => [n.section === 'subject' ? '#' + n.title : n.title + ' ' + n.ref, n.id]);
+  present = new Set(DATA.nodes.map(n => n.kind));
+  rootOf.clear();
+}
+derive();
 
 const state = {focus: null, node: null, scope: DATA.scope || '', q: ''};
 
 // ── header, tiles ────────────────────────────────────────────────────────────
 document.getElementById('path').textContent = DATA.path;
-document.getElementById('foot').textContent =
-  'A snapshot taken ' + DATA.generated + '. Run `hive graph` again to refresh it; `hive status --all --diff` shows the same in a terminal.';
+document.getElementById('foot').textContent = DATA.live
+  ? 'Live: what changes in the hive shows here as it is committed, whoever made the change. `hive status --all --diff` shows the same in a terminal.'
+  : 'A snapshot taken ' + DATA.generated + '. Run `hive graph` again to refresh it, or `hive serve` to follow it live; `hive status --all --diff` shows the same in a terminal.';
 function badge(kind, mark, text) { return el('span', {class: 'badge ' + kind}, el('i', {text: mark}), el('span', {text})); }
 function tile(label, value, note, hero) {
   return el('div', {class: 'card tile' + (hero ? ' hero' : '')},
@@ -515,10 +558,8 @@ function tile(label, value, note, hero) {
 }
 const tiles = document.getElementById('tiles');
 const inSection = s => DATA.nodes.filter(n => n.section === s);
-const subjectNames = [...new Set(DATA.nodes.flatMap(n => n.tags))].sort();
-const hasKids = new Set(DATA.edges.filter(e => e.rel === 'part-of').map(e => e.t));
-const unreadCount = DATA.nodes.filter(n => n.section === 'links' && n.status !== 'done' && !n.read && !hasKids.has(n.id)).length;
-tiles.append(
+function renderTiles() {
+  tiles.replaceChildren(
   tile('To do', inSection('todo').length,
        (inSection('todo').length ? 'open, across ' + plural(new Set(inSection('todo').flatMap(n => n.tags)).size, 'subject') : 'Nothing open') +
        (unreadCount ? ' · ' + plural(unreadCount, 'link') + ' unread' : ''), true),
@@ -528,17 +569,13 @@ tiles.append(
        (staleIds.size ? (staleIds.size === 1 ? 'relies' : 'rely') + ' on something that changed since reviewed'
         : depEdges.length ? 'none of ' + plural(depEdges.length, 'recorded dependency', 'recorded dependencies') + ' changed'
         : 'no dependencies recorded') + (unsourced.length ? ' · ' + unsourced.length + ' with no source' : '')));
+}
 
 // ── the notebook ─────────────────────────────────────────────────────────────
 // Everything has a parent: a child points at it with a part-of link. An item is
 // picked up when something sits under it or it was marked done.
 const SECTIONS = [['todo', 'To do'], ['links', 'Links'], ['notes', 'Notes'], ['done', 'Done']];
 const MARK = {todo: ['○', 'open'], done: ['✓', 'ok'], links: ['↗', ''], notes: ['·', ''], subject: ['#', '']};
-const kidsOf = new Map(), parentsOf = new Map();
-DATA.edges.filter(e => e.rel === 'part-of' && byId.has(e.s) && byId.has(e.t)).forEach(e => {
-  if (!kidsOf.has(e.t)) kidsOf.set(e.t, []); kidsOf.get(e.t).push(byId.get(e.s));
-  if (!parentsOf.has(e.s)) parentsOf.set(e.s, []); parentsOf.get(e.s).push(e.t);
-});
 const byWhen = (a, b) => a.when.localeCompare(b.when) || a.id.localeCompare(b.id);
 const unread = n => n.section === 'links' && n.status !== 'done' && !n.read && !(kidsOf.get(n.id) || []).length;
 // A file kept with an item: its name, which opens it, and its size
@@ -632,7 +669,7 @@ function setTab(name) {
 }
 document.getElementById('tab-notebook').addEventListener('click', () => setTab('notebook'));
 document.getElementById('tab-changes').addEventListener('click', () => setTab('changes'));
-document.getElementById('tabcount').textContent = attention.length ? String(attention.length) : '';
+function renderCounts() { document.getElementById('tabcount').textContent = attention.length ? String(attention.length) : ''; }
 
 // ── the list of changes ──────────────────────────────────────────────────────
 function diffBlock(seen, diff) {
@@ -735,8 +772,6 @@ function reviewNote(e, lead) {
 // always leads to a subject, and from a subject to the whole hive.
 const KIND_LABEL = {subject: 'Subject', link: 'Link', note: 'Note', todo: 'To do', project: 'Project', home: 'Hive'};
 const home = {id: '', title: 'Your hive', description: '', section: 'home', kind: 'home', tags: [], ref: '', content: '', when: '', files: []};
-const subjectNodes = DATA.nodes.filter(n => n.section === 'subject').sort((a, b) => a.title.localeCompare(b.title));
-const loose = DATA.nodes.filter(n => !n.external && n.section !== 'subject' && !(parentsOf.get(n.id) || []).length);
 const nodeOf = id => (id === '' ? home : byId.get(id));
 const ORDER = {todo: 0, links: 1, notes: 2, other: 3, done: 4};
 function glyph(n) {
@@ -1067,9 +1102,8 @@ function setScope(tag) {
 }
 
 // Go to: any item by a few words of its title
-const names = DATA.nodes.filter(n => !n.external).map(n => [n.section === 'subject' ? '#' + n.title : n.title + ' ' + n.ref, n.id]);
 const datalist = document.getElementById('names');
-names.forEach(([label]) => datalist.append(el('option', {value: label})));
+function renderNames() { datalist.replaceChildren(...names.map(([label]) => el('option', {value: label}))); }
 const qBox = document.getElementById('q');
 function lookup(text) {
   const v = text.trim().toLowerCase();
@@ -1320,7 +1354,6 @@ function liveAspect() {
 const lcam = {x: 0, y: 0, k: 1};
 // The subject an item belongs to on the drawing: the one at the top of its parents.
 // An item can carry several subjects, but it sits in one tree, and one patch.
-const rootOf = new Map();
 function rootSubject(n) {
   if (!rootOf.has(n.id)) {
     let at = n.id, found = null;
@@ -1335,8 +1368,11 @@ function rootSubject(n) {
   }
   return rootOf.get(n.id);
 }
-function buildLive() {
-  if (lv.built) return;
+// `previous` (id → where it is) is the layout already on screen: what is still there stays
+// where it is and moves little while the change settles; what is new starts next to what
+// it sits under, or in its subject's patch.
+function buildLive(previous) {
+  if (lv.built && !previous) return;
   lv.built = true;
   lv.aspect = liveAspect();
   const R = 70 + 60 * Math.sqrt(subjectNodes.length), sx = Math.sqrt(lv.aspect), sy = 1 / sx;
@@ -1344,11 +1380,35 @@ function buildLive() {
     const a = 2 * Math.PI * i / Math.max(1, subjectNodes.length) - Math.PI / 2;
     return [s.title, {x: Math.cos(a) * R * sx, y: Math.sin(a) * R * sy}];
   }));
-  lv.nodes = DATA.nodes.map((n, i) => {
-    const at = anchor.get(rootSubject(n)) || {x: 0, y: 0};
+  const placed = new Map(previous || []);
+  const spot = (n, i, trail = new Set()) => {   // where a new item starts
+    if (placed.has(n.id)) return placed.get(n.id);
     const j = i * 2.399963, d = n.section === 'subject' ? 0 : 28 + (i % 5) * 11;
-    return {n, x: at.x + Math.cos(j) * d, y: at.y + Math.sin(j) * d, vx: 0, vy: 0, r: 7, deg: 0};
+    let at = null;
+    if (previous) {
+      const up = (parentsOf.get(n.id) || []).map(p => byId.get(p)).find(p => p && !trail.has(p.id));
+      if (up) at = spot(up, i + 1, new Set(trail).add(n.id));
+      else {   // no parent on screen: the middle of its subject's patch
+        const mates = lv.nodes.filter(s => rootSubject(s.n) === rootSubject(n));
+        if (mates.length) at = {x: mates.reduce((t, s) => t + s.x, 0) / mates.length, y: mates.reduce((t, s) => t + s.y, 0) / mates.length};
+      }
+    }
+    at = at || anchor.get(rootSubject(n)) || {x: 0, y: 0};
+    const out = {x: at.x + Math.cos(j) * d, y: at.y + Math.sin(j) * d};
+    placed.set(n.id, out);
+    return out;
+  };
+  lv.nodes = DATA.nodes.map((n, i) => {
+    const kept = previous && previous.has(n.id), at = spot(n, i);
+    return {n, x: at.x, y: at.y, vx: 0, vy: 0, r: 7, deg: 0, still: 1, fresh: !!previous && !kept};
   });
+  if (previous) {   // while a change settles, what is near an added item makes room; what is far holds still
+    const added = lv.nodes.filter(s => s.fresh);
+    for (const s of lv.nodes) if (!s.fresh) {
+      const d = Math.min(Infinity, ...added.map(a => Math.hypot(a.x - s.x, a.y - s.y)));
+      s.still = d < 140 ? 0.35 : d < 320 ? 0.1 : 0.02;
+    }
+  }
   const at = new Map(lv.nodes.map(s => [s.n.id, s]));
   lv.links = edges.filter(e => at.has(e.s) && at.has(e.t)).map(e => {
     const tree = e.rel === 'part-of', dep = e.rel === 'depends-on';
@@ -1361,6 +1421,7 @@ function buildLive() {
     s.bw = Math.max(2 * s.r, Math.min(26, s.n.title.length) * 7.3);   // the box: the mark, and its name under it
     s.bh = 2 * s.r + 18;
   });
+  lHulls.replaceChildren(); lNames.replaceChildren(); lEdges.replaceChildren(); lNodes.replaceChildren();
   lv.hulls = subjectNodes.map(s => ({
     members: lv.nodes.filter(x => x.n === s || (!x.n.external && rootSubject(x.n) === s.title)),
     el: lHulls.appendChild(sv('path', {class: 'hull'})),
@@ -1392,6 +1453,12 @@ function buildLive() {
     s.tw = pen.measureText(label.textContent).width;
     s.el = g; s.lbl = label; lNodes.append(g);
   }
+  // What was already there keeps its centre while a change settles: added items push their
+  // neighbours a little, they do not slide the whole drawing
+  const kept = lv.nodes.filter(s => !s.fresh);
+  lv.hold = previous && kept.length
+    ? {nodes: kept, x: kept.reduce((t, s) => t + s.x, 0) / kept.length, y: kept.reduce((t, s) => t + s.y, 0) / kept.length} : null;
+  if (previous) { lv.alpha = 0.25; return; }   // a change: settle on screen, the rest held almost still
   lv.alpha = 1;
   for (let i = 0; i < 300; i++) tickLive();   // most of the settling happens before the first frame…
   lv.alpha = 0.3;                              // …the rest on screen
@@ -1418,7 +1485,8 @@ function tickLive() {
   for (const s of N) {
     s.vx -= s.x * 0.02 * A / lv.aspect; s.vy -= s.y * 0.02 * A * lv.aspect;   // held in, more so across the short side
     if (s === lv.drag) { s.vx = s.vy = 0; continue; }
-    s.vx *= 0.6; s.vy *= 0.6; s.x += s.vx; s.y += s.vy;
+    const m = s.still || 1;   // what was on screen before a change moves little while it settles
+    s.vx *= 0.6; s.vy *= 0.6; s.x += s.vx * m; s.y += s.vy * m;
   }
   // Nothing sits on anything, names included: each item keeps the box its mark and
   // its name take, and an overlap is undone along the shorter way out
@@ -1427,9 +1495,16 @@ function tickLive() {
     const dx = q.x - p.x, dy = q.y + q.bh / 2 - p.y - p.bh / 2;
     const ox = (p.bw + q.bw) / 2 + 8 - Math.abs(dx), oy = (p.bh + q.bh) / 2 + 6 - Math.abs(dy);
     if (ox <= 0 || oy <= 0) continue;
-    const share = p === lv.drag ? [0, 1] : q === lv.drag ? [1, 0] : [0.5, 0.5];
+    const mp = p === lv.drag ? 0 : p.still || 1, mq = q === lv.drag ? 0 : q.still || 1;
+    const share = mp + mq ? [mp / (mp + mq), mq / (mp + mq)] : [0.5, 0.5];
     if (ox < oy) { const m = (dx < 0 ? -1 : 1) * ox; p.x -= m * share[0]; q.x += m * share[1]; }
     else { const m = (dy < 0 ? -1 : 1) * oy; p.y -= m * share[0]; q.y += m * share[1]; }
+  }
+  if (lv.hold && !lv.drag) {
+    let x = 0, y = 0;
+    for (const s of lv.hold.nodes) { x += s.x; y += s.y; }
+    x = lv.hold.x - x / lv.hold.nodes.length; y = lv.hold.y - y / lv.hold.nodes.length;
+    for (const s of N) { s.x += x; s.y += y; }
   }
   lv.alpha += (lv.target - lv.alpha) * 0.03;
 }
@@ -1462,7 +1537,7 @@ function frameLive() {
   tickLive(); drawLive();
   if (lv.refit) fitLive(false);   // while it settles into its shape, the camera keeps all of it in view
   lv.raf = (lv.alpha > 0.003 || lv.target > 0) && mode === 'hive' && layout === 'live' ? requestAnimationFrame(frameLive) : 0;
-  if (!lv.raf) lv.refit = false;
+  if (!lv.raf) { lv.refit = false; lv.hold = null; lv.nodes.forEach(s => { s.still = 1; }); }   // settled: free again
 }
 function heatLive(alpha) {
   lv.alpha = Math.max(lv.alpha, alpha);
@@ -1585,7 +1660,7 @@ gsvg.addEventListener('pointermove', ev => {
   if (!panning) return;
   const dx = ev.clientX - panning.x, dy = ev.clientY - panning.y;
   if (!panned && Math.abs(dx) + Math.abs(dy) < 4) return;
-  if (!panned) { panned = true; gsvg.setPointerCapture(ev.pointerId); hideTip(); if (dragging) lv.drag = dragging; lv.refit = false; }
+  if (!panned) { panned = true; gsvg.setPointerCapture(ev.pointerId); hideTip(); if (dragging) { lv.drag = dragging; lv.hold = null; } lv.refit = false; }
   panning = {x: ev.clientX, y: ev.clientY};
   if (dragging) { dragging.x += dx / lcam.k; dragging.y += dy / lcam.k; lv.target = 0.12; heatLive(0.25); drawLive(); return; }
   const c = camNow(); c.x += dx; c.y += dy; applyNow();
@@ -1703,11 +1778,12 @@ function detail(id) {
 // ── controls ─────────────────────────────────────────────────────────────────
 const legend = document.getElementById('legend');
 function legendShape(kind, cls) { const s = sv('svg', {viewBox: '-10 -10 20 20'}); const g = sv('g', {class: 'node ' + (cls || '')}); g.append(sv('path', {class: 'shape', d: SHAPES[kind](6.5)})); s.append(g); return s; }
-const present = new Set(DATA.nodes.map(n => n.kind));
-legend.append(el('span', {}, el('span', {class: 'swatch'}), el('span', {text: 'A subject'})));
-Object.keys(SHAPES).filter(k => present.has(k) && k !== 'subject').forEach(k => legend.append(el('span', {}, legendShape(k), el('span', {text: KIND_LABEL[k]}))));
-legend.append(el('span', {}, legendShape('link', 'changed'), el('span', {text: 'Δ Changed'})),
-              el('span', {}, legendShape('link', 'stale'), el('span', {text: '! Needs review'})));
+function renderLegend() {
+  legend.replaceChildren(el('span', {}, el('span', {class: 'swatch'}), el('span', {text: 'A subject'})));
+  Object.keys(SHAPES).filter(k => present.has(k) && k !== 'subject').forEach(k => legend.append(el('span', {}, legendShape(k), el('span', {text: KIND_LABEL[k]}))));
+  legend.append(el('span', {}, legendShape('link', 'changed'), el('span', {text: 'Δ Changed'})),
+                el('span', {}, legendShape('link', 'stale'), el('span', {text: '! Needs review'})));
+}
 const themeBtn = document.getElementById('theme'), THEMES = ['auto', 'light', 'dark'];
 function setTheme(t) {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
@@ -1717,18 +1793,22 @@ themeBtn.addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(themeBt
 
 // the table view: every node, reachable without the graph
 const rows = document.getElementById('rows');
+function renderRows() {
+rows.replaceChildren();
 DATA.nodes.slice().sort((a, b) => (b.stale - a.stale) || (b.changed - a.changed) || a.id.localeCompare(b.id)).forEach(n => {
   const s = stateOf(n), tags = el('td', {}); n.tags.forEach(t => tags.append(el('span', {class: 'tag', text: '#' + t})));
   rows.append(el('tr', {on: {click: () => { select(n.id); document.getElementById('mapcard').scrollIntoView({behavior: 'smooth', block: 'start'}); }}},
     el('td', {}, s ? badge(...s) : el('span', {class: 'addr', text: '—'})), el('td', {text: KIND_LABEL[n.kind]}),
     el('td', {}, el('div', {text: n.title}), el('div', {class: 'mono addr', text: n.id})), el('td', {text: n.description}), tags));
 });
+}
 
 // ── start ────────────────────────────────────────────────────────────────────
 // The address bar can say what to open on: #node=<address>, #focus=<address> (a change),
 // #tab=changes, #view=hive, #layout=live|mindmap, #full=1, #theme=dark
 const hash = new URLSearchParams(location.hash.slice(1));
 setTheme(THEMES.includes(hash.get('theme')) ? hash.get('theme') : 'auto');
+renderTiles(); renderCounts(); renderNames(); renderLegend(); renderRows();
 renderChanges(); renderNotebook();
 const startTab = hash.get('tab') === 'changes' || changedIds.has(hash.get('focus')) ? 'changes' : 'notebook';
 setTab(startTab);
@@ -1744,5 +1824,78 @@ setMode('brain', false);
 setLayout(['live', 'mindmap'].includes(hash.get('layout')) ? hash.get('layout') : layout);
 if (changedIds.has(startAt)) focusOn(startAt); else go(startAt, null, false);
 if (hash.get('view') === 'hive') setMode('hive');
+
+// ── live ─────────────────────────────────────────────────────────────────────
+// Served by `hive serve`, the page follows the hive: each commit, whoever made it (a
+// person, an agent through MCP, another session, a pull), fetches the graph again and
+// every view is drawn again from it, each where it was. The map stays on its item, or
+// the nearest one left above it; the live layout keeps every item where it is and starts
+// a new one next to what it sits under; the camera stays put. What the change touched
+// lights up for a moment, and so does what an agent is reading.
+function refresh(data, touched) {
+  const before = current === null ? [] : ancestry(current);
+  const shown = lv.built ? new Map(lv.nodes.map(s => [s.n.id, {x: s.x, y: s.y}])) : null;
+  DATA = data; derive();
+  renderTiles(); renderCounts(); renderNames(); renderLegend(); renderRows();
+  renderNotebook(); renderChanges();
+  for (let i = trail.length - 1; i >= 0; i--) if (nodeOf(trail[i]) === undefined) trail.splice(i, 1);
+  if (current !== null) {
+    if (nodeOf(current) === undefined) current = before.reverse().find(id => nodeOf(id) !== undefined) ?? '';
+    if (mode === 'brain') render(null, true);
+    crumbs();
+    document.getElementById('back').disabled = !trail.length;
+    detail(current !== '' && byId.get(current).section !== 'subject' ? current : null);
+    markChanges();
+  }
+  if (shown) {
+    buildLive(shown);
+    if (mode === 'hive' && layout === 'live') { drawLive(); applyLiveCam(); hoverLive(null); heatLive(0.25); }
+  }
+  if (hv.built) { resetMindmap(); if (mode === 'hive' && layout === 'mindmap') { buildHive(); applyCam(); hoverHive(null); } }
+  light(touched || [], 'pulse', 2600);
+}
+// Light up items wherever they are drawn: on the map, in the live layout, in the mind maps
+function light(ids, cls, ms) {
+  for (const id of ids) {
+    const s = lv.nodes.find(x => x.n.id === id), it = hv.items.get(id);
+    for (const e of [live.get(id), s && s.el, it && it.el]) {
+      if (!e) continue;
+      e.classList.remove(cls); e.getBoundingClientRect();   // start the animation again
+      e.classList.add(cls);
+      clearTimeout(e['_' + cls]); e['_' + cls] = setTimeout(() => e.classList.remove(cls), ms);
+    }
+  }
+}
+function follow() {
+  if (!DATA.live || !window.EventSource) return;
+  const pill = document.getElementById('livestate');
+  const say = (cls, text) => { pill.className = 'livestate ' + cls; pill.textContent = text; };
+  let head = DATA.head || '', timer = 0, fetching = false, waiting = new Set();
+  say('wait', '◌ Connecting…');
+  const source = new EventSource('/api/events');
+  const pull = async () => {
+    if (fetching) { timer = setTimeout(pull, 300); return; }
+    fetching = true;
+    const touched = [...waiting]; waiting = new Set();
+    try {
+      const res = await fetch('/api/graph', {credentials: 'same-origin', cache: 'no-store'});
+      if (res.status === 401) { source.close(); say('off', '○ Not signed in: open the address hive serve printed'); return; }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      head = data.head || head;
+      refresh({...data, scope: DATA.scope, live: true}, touched);
+    } catch (e) {   // the server is busy or away: try again in a moment, with the same items to light up
+      touched.forEach(id => waiting.add(id)); timer = setTimeout(pull, 2000);
+    } finally { fetching = false; }
+  };
+  const soon = ids => { ids.forEach(id => waiting.add(id)); clearTimeout(timer); timer = setTimeout(pull, 250); };
+  source.addEventListener('open', () => say('on', '● Live'));
+  source.addEventListener('error', () => say('wait', '◌ Reconnecting…'));
+  source.addEventListener('hello', ev => { say('on', '● Live'); const d = JSON.parse(ev.data); if (d.head && d.head !== head) soon([]); });
+  source.addEventListener('commit', ev => soon(JSON.parse(ev.data).touched || []));
+  source.addEventListener('reset', () => soon([]));
+  source.addEventListener('attention', ev => light(JSON.parse(ev.data).items || [], 'reading', 4000));
+}
+follow();
 </script></body></html>
 """

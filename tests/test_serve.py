@@ -232,3 +232,18 @@ def test_a_page_listening_sees_a_note_written_elsewhere_as_it_is_committed(root:
         running.should_exit = True
         thread.join(10)
     assert not thread.is_alive()
+
+
+def test_the_page_served_follows_the_hive_from_the_commit_it_shows(app: Any, root: Path) -> None:
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+    _, _, page = _request(app, authorization=f"Bearer {TOKEN}")
+    assert f'"live": true, "head": "{head}"' in page.decode() and b"new EventSource('/api/events')" in page
+    _, _, graph = _request(app, "/api/graph", authorization=f"Bearer {TOKEN}")
+    assert json.loads(graph)["head"] == head
+
+
+def test_the_snapshot_page_is_not_live(root: Path) -> None:
+    from hive import web
+
+    page = web.render(root)
+    assert '"live": true' not in page and "hive serve` to follow it live" in page

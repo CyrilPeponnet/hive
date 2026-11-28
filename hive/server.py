@@ -277,11 +277,13 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL) -
             with contextlib.suppress(asyncio.CancelledError):
                 await watching
 
-    def page(request: Request) -> Response:
-        return HTMLResponse(web.render(root, request.query_params.get("about", "")))
+    def page(request: Request) -> Response:  # the page follows the events from the commit it shows
+        head = git.head(root)
+        return HTMLResponse(web.render(root, request.query_params.get("about", ""), {"live": True, "head": head}))
 
     def graph(_: Request) -> Response:
-        return JSONResponse(web.graph_data(root))
+        head = git.head(root)  # read first: a commit made meanwhile is in the data, and is told again
+        return JSONResponse({**web.graph_data(root), "head": head})
 
     async def events(_: Request) -> Response:
         queue = hub.listen()
