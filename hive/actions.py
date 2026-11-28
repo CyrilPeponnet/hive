@@ -19,10 +19,12 @@ from hive.store import (
     Node,
     clean_tag,
     format_commit,
+    in_batch,
     iter_nodes,
     load,
     must_load,
     new_handle,
+    node_path,
     now,
     resolve,
     save,
@@ -241,8 +243,11 @@ def edit(
     if detach:
         files.detach(node, detach)
         files.prune(root, [n for n in iter_nodes(root) if n.address != node.address] + [node])
+    path = node_path(root, node.address)
+    before = path.read_text() if path.exists() else ""
     commit = save(root, node, format_commit("edit", node.title, trigger, evidence))
-    if not commit:
+    # In a batch nothing is committed until its end: whether the file changed says it instead
+    if not commit and not (in_batch(root) and path.read_text() != before):
         return f"{node.address}: nothing changed"
     lines = [f"updated {node.address}"]
     stale = stale_dependents(root, node.address)

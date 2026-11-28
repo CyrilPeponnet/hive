@@ -326,3 +326,16 @@ def test_an_item_under_another_lands_in_its_parent_s_folder(root: Path) -> None:
     assert parent.address.startswith("memory/")  # its first subject, though `context` sorts first
     child = notebook.note(root, "The audit of the marks.", under=[parent.address], evidence="status")
     assert child.address.startswith("memory/") and child.tags == {"memory", "context"}
+
+
+def test_an_edit_in_a_batch_says_it_changed_the_item(cli, root: Path) -> None:
+    from hive import actions, deps
+    from hive.store import batch
+
+    fact = notebook.note(root, "Bursts of 20.", ["limits"], name="burst", evidence="design")
+    plan = notebook.note(root, "Plan: a token bucket.", ["plans"], evidence="design", depends_on=[fact.address])
+    with batch(root, "tidy"):
+        said = actions.edit(root, fact.address, content="Bursts of 40.")
+        assert said.startswith(f"updated {fact.address}") and plan.address in said  # and what now needs review
+        assert actions.edit(root, fact.address, content="Bursts of 40.").endswith("nothing changed")
+    assert deps.check(root, load(root, plan.address))[0].state == deps.STALE  # type: ignore[arg-type]
