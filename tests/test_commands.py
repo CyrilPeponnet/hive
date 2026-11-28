@@ -339,3 +339,19 @@ def test_an_edit_in_a_batch_says_it_changed_the_item(cli, root: Path) -> None:
         assert said.startswith(f"updated {fact.address}") and plan.address in said  # and what now needs review
         assert actions.edit(root, fact.address, content="Bursts of 40.").endswith("nothing changed")
     assert deps.check(root, load(root, plan.address))[0].state == deps.STALE  # type: ignore[arg-type]
+
+
+def test_a_new_title_is_what_lists_show(root: Path) -> None:
+    from hive import actions, brief
+
+    plan = notebook.note(root, "Order: serve, then the live map.", ["web"], title="Plan: review first", evidence="review")
+    actions.edit(root, plan.address, title="Plan: one page, actions first")
+    assert load(root, plan.address).description == "Plan: one page, actions first"  # type: ignore[union-attr]
+    assert "Plan: one page, actions first" in brief.about_text(root, "web")
+    long = "Plan: Hive on the web, one local server with a live graph and a review-first editor, as decided"
+    cut = notebook.note(root, "Order: serve first.", ["web"], title=long, evidence="review")  # its title is cut at 80
+    actions.edit(root, cut.address, title="Plan: one local server and one page")
+    assert load(root, cut.address).description == "Plan: one local server and one page"  # type: ignore[union-attr]
+    own = notebook.note(root, "Details.", ["web"], title="A title", description="A summary of its own", evidence="x")
+    actions.edit(root, own.address, title="Another title")
+    assert load(root, own.address).description == "A summary of its own"  # type: ignore[union-attr]

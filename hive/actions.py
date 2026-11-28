@@ -206,7 +206,14 @@ def edit(
     )
     # A note's title is its first line unless someone gave it one: it follows the text
     title_follows = bool(old_first) and node.title.rstrip("…") and old_first.startswith(node.title.rstrip("…"))
+    # A description that is the title (a note written with a title, no description) follows the title
+    shown = node.title.rstrip("…")  # a long title is cut at 80 characters; its description keeps 200
+    described_by_title = node.description.rstrip("…") == shown or (
+        node.title.endswith("…") and node.description.startswith(shown)
+    )
     if title is not None:
+        if description is None and described_by_title and title.strip():
+            node.description = title.strip() if len(title.strip()) <= 200 else title.strip()[:199].rstrip() + "…"
         node.title = title
     if description is not None:
         node.description, node.described = description.strip(), True
