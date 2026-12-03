@@ -286,6 +286,8 @@ What this can and cannot tell you:
 
 ## Commands
 
+On one page: [docs/CHEATSHEET.md](docs/CHEATSHEET.md).
+
 Run `hive` on its own for where the hive stands and the everyday commands; `hive help` lists
 them all, and `hive <command> --help` shows each one's options and examples. Wherever a command
 takes an item, give its `[id]`, its address, its name, or a few words of it; a change command also
