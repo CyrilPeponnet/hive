@@ -1552,7 +1552,8 @@ const lcam = {x: 0, y: 0, k: 1};
 // hive of 33 items (2026-11-28): stronger pushing only spread it out, so that it fitted the window
 // at a zoom where no name could be shown; these keep it compact and still with nothing overlapping.
 const LIVE = {push: 120, pushSubject: 400, reach: 400, hold: 0.04,
-              tree: 45, treeSubject: 70, dep: 90, other: 90, kTree: 0.5, kDep: 0.04, kOther: 0.03};
+              tree: 70, treeSubject: 100, dep: 90, other: 90, kTree: 0.5, kDep: 0.04, kOther: 0.03,
+              ring: 80, kOut: 0.2};   // a ring per level of the tree; how hard a branch keeps pointing outward
 // The subject an item belongs to on the drawing: the one at the top of its parents.
 // An item can carry several subjects, but it sits in one tree, and one patch.
 function rootSubject(n) {
@@ -1618,6 +1619,9 @@ function buildLive(previous) {
             len: tree ? (at.get(e.t).n.section === 'subject' ? LIVE.treeSubject : LIVE.tree) : dep ? LIVE.dep : LIVE.other};
   });
   lv.links.forEach(l => { l.a.deg++; l.b.deg++; });
+  const subjectAt = new Map(lv.nodes.filter(x => x.n.section === 'subject').map(x => [x.n.title, x]));
+  lv.nodes.forEach(x => { x.root = subjectAt.get(rootSubject(x.n)) || null; });
+  if (!previous) radialSeed();
   pen.font = '12px system-ui, -apple-system, "Segoe UI", sans-serif';
   lv.nodes.forEach(s => {
     s.r = s.n.section === 'subject' ? 11 : 6 + Math.min(3, Math.max(0, s.deg - 1));
@@ -1670,6 +1674,42 @@ function buildLive(previous) {
   for (let i = 0; i < 450; i++) tickLive();   // most of the settling happens before the first frame…
   lv.alpha = 0.3;                              // …the rest on screen
 }
+// A subject's tree, laid out the first time as a radial tree: what sits under the subject on a
+// ring around it, what sits under those on the next ring out, each branch in a slice of its own
+// sized by the leaves it holds, so no line crosses another to begin with
+function radialSeed() {
+  const kids = new Map();
+  for (const l of lv.links) if (l.e.rel === 'part-of') {
+    if (!kids.has(l.b)) kids.set(l.b, []);
+    if (l.a !== l.b && !kids.get(l.b).includes(l.a)) kids.get(l.b).push(l.a);
+  }
+  const seen = new Set(), leaves = new Map();
+  const count = x => {   // the leaves under an item: the room its branch needs
+    if (leaves.has(x)) return leaves.get(x);
+    seen.add(x);
+    const mine = (kids.get(x) || []).filter(c => !seen.has(c));
+    const n = mine.length ? mine.reduce((t, c) => t + count(c), 0) : 1;
+    leaves.set(x, n); return n;
+  };
+  const placed = new Set();
+  const lay = (x, depth, from, to) => {
+    placed.add(x);
+    const mine = (kids.get(x) || []).filter(c => !placed.has(c) && c.n.section !== 'subject');
+    const total = mine.reduce((t, c) => t + leaves.get(c), 0) || 1;
+    let a = from;
+    for (const c of mine) {
+      const span = (to - from) * leaves.get(c) / total, mid = a + span / 2;
+      const r = LIVE.treeSubject + LIVE.ring * depth, centre = x.root || x;   // rings around the subject
+      c.x = centre.x + Math.cos(mid) * r; c.y = centre.y + Math.sin(mid) * r;
+      lay(c, depth + 1, a, a + span);
+      a += span;
+    }
+  };
+  for (const root of lv.nodes.filter(x => x.n.section === 'subject')) {
+    seen.clear(); count(root);
+    lay(root, 0, -Math.PI / 2, 3 * Math.PI / 2);
+  }
+}
 function tickLive() {
   const N = lv.nodes, A = lv.alpha;
   for (let i = 0; i < N.length; i++) {
@@ -1683,6 +1723,17 @@ function tickLive() {
       p.vx += dx * w; p.vy += dy * w; q.vx -= dx * w; q.vy -= dy * w;
     }
   }
+  // A branch keeps pointing outward: what sits under an item is drawn to the spot past it, away
+  // from its subject, so leaves fan out around their parent instead of folding back across others
+  for (const l of lv.links) {
+    const child = l.a, parent = l.b, root = parent.root;
+    if (l.e.rel !== 'part-of' || !root || parent === root || child === lv.drag) continue;
+    let ux = parent.x - root.x, uy = parent.y - root.y;
+    const u = Math.hypot(ux, uy) || 1;
+    ux /= u; uy /= u;
+    const tx = parent.x + ux * l.len, ty = parent.y + uy * l.len;
+    child.vx += (tx - child.x) * LIVE.kOut * A; child.vy += (ty - child.y) * LIVE.kOut * A;
+  }
   for (const l of lv.links) {
     let dx = l.b.x + l.b.vx - l.a.x - l.a.vx, dy = l.b.y + l.b.vy - l.a.y - l.a.vy;
     const d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - l.len) / d * A * l.k, bias = l.a.deg / (l.a.deg + l.b.deg);
@@ -1690,8 +1741,10 @@ function tickLive() {
     l.b.vx -= dx * bias; l.b.vy -= dy * bias; l.a.vx += dx * (1 - bias); l.a.vy += dy * (1 - bias);
   }
   for (const s of N) {
-    const lean = Math.sqrt(lv.aspect);   // held in, a little more across the short side
-    s.vx -= s.x * LIVE.hold * A / lean; s.vy -= s.y * LIVE.hold * A * lean;
+    // Held in, a little more across the short side: subjects, and what floats free of one. What
+    // sits in a subject's tree follows its subject, and so keeps its shape around it
+    const lean = Math.sqrt(lv.aspect), held = s.n.section === 'subject' || !s.root ? 1 : 0.15;
+    s.vx -= s.x * LIVE.hold * A * held / lean; s.vy -= s.y * LIVE.hold * A * held * lean;
     if (s === lv.drag) { s.vx = s.vy = 0; continue; }
     const m = s.still || 1;   // what was on screen before a change moves little while it settles
     s.vx *= 0.6; s.vy *= 0.6; s.x += s.vx * m; s.y += s.vy * m;
