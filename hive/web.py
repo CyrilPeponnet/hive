@@ -32,7 +32,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from hive import files, notebook, okf, remote
+from hive import brief, files, notebook, okf, remote
 from hive import review as reviewing
 from hive.store import (
     DEPENDS_ON,
@@ -128,6 +128,8 @@ def graph_data(root: Path) -> dict[str, object]:
                 "status": str(node.metadata.get("status") or ""),
                 "result": str(node.metadata.get("result") or ""),
                 "agent": notebook.by_agent(node),
+                "reviewed": brief.reviewed_by_person(node),  # an agent's note a person looked at: no longer only data
+                "dead_end": notebook.is_dead_end(node),
                 "by": okf.shown(str(node.metadata.get("by") or "")),
                 # read: something sat under it once, even if that was folded into another note since
                 "read": notebook.is_link(node) and notebook.picked_up(node, under_all),
@@ -167,17 +169,23 @@ _PAGE = r"""<!doctype html>
 :root{color-scheme:light;
   --plane:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;
   --hairline:#e1e0d9;--axis:#c3c2b7;--border:rgba(11,11,11,.10);--wash:rgba(11,11,11,.04);
-  --changed:#2a78d6;--stale:#d03b3b;--good:#0ca30c;--warning:#fab219;
+  --changed:#2563eb;--stale:#c026d3;--good:#0ca30c;--warning:#f59e0b;
+  --k-note:#5fb8ad;--k-todo:#dc2626;--k-done:#16a34a;--k-dead:#a8a29e;--k-link:#0e7490;--k-project:#7c3aed;
+  --s-agent:#8b5cf6;--s-pin:#ca8a04;--s-nosrc:#d97706;--dep:#78716c;
   --add:#006300;--del:#b42a2a;--add-bg:rgba(12,163,12,.10);--del-bg:rgba(208,59,59,.10);--hull:rgba(11,11,11,.05)}
 @media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){color-scheme:dark;
   --plane:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;
   --hairline:#2c2c2a;--axis:#383835;--border:rgba(255,255,255,.10);--wash:rgba(255,255,255,.05);
-  --changed:#3987e5;--stale:#d03b3b;--good:#0ca30c;--warning:#fab219;
+  --changed:#3b82f6;--stale:#e879f9;--good:#0ca30c;--warning:#f59e0b;
+  --k-note:#7fd1c6;--k-todo:#f87171;--k-done:#22c55e;--k-dead:#8a8784;--k-link:#22d3ee;--k-project:#a78bfa;
+  --s-agent:#a78bfa;--s-pin:#eab308;--s-nosrc:#f59e0b;--dep:#a8a29e;
   --add:#0ca30c;--del:#e66767;--add-bg:rgba(12,163,12,.14);--del-bg:rgba(208,59,59,.18);--hull:rgba(255,255,255,.065)}}
 :root[data-theme="dark"]{color-scheme:dark;
   --plane:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;
   --hairline:#2c2c2a;--axis:#383835;--border:rgba(255,255,255,.10);--wash:rgba(255,255,255,.05);
-  --changed:#3987e5;--stale:#d03b3b;--good:#0ca30c;--warning:#fab219;
+  --changed:#3b82f6;--stale:#e879f9;--good:#0ca30c;--warning:#f59e0b;
+  --k-note:#7fd1c6;--k-todo:#f87171;--k-done:#22c55e;--k-dead:#8a8784;--k-link:#22d3ee;--k-project:#a78bfa;
+  --s-agent:#a78bfa;--s-pin:#eab308;--s-nosrc:#f59e0b;--dep:#a8a29e;
   --add:#0ca30c;--del:#e66767;--add-bg:rgba(12,163,12,.14);--del-bg:rgba(208,59,59,.18);--hull:rgba(255,255,255,.065)}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--plane);color:var(--ink);
@@ -338,7 +346,7 @@ body.full .brain{min-height:calc(100vh - 150px)}
 .hivebar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-2);font-size:12px;align-items:center}
 .legend span{display:inline-flex;align-items:center;gap:5px}
-.legend svg{width:16px;height:16px;overflow:visible}
+.legend svg{width:20px;height:20px;overflow:visible}
 .legend .swatch{width:16px;height:12px;border-radius:4px;background:var(--hull);border:1px solid var(--border)}
 #graph{width:100%;height:min(72vh,760px);min-height:440px;display:block;cursor:grab;border-radius:8px;
   background:var(--surface);touch-action:none;user-select:none}
@@ -352,8 +360,9 @@ body.full .brain{min-height:calc(100vh - 150px)}
 .root:hover rect,.root:focus rect{fill:var(--ink-2)}
 .root:focus{outline:none}
 .branch{fill:none;stroke:var(--axis);stroke-width:1.6}
-.cross{fill:none;stroke:var(--muted);stroke-width:1.3;opacity:.6}
-.cross.other{stroke-dasharray:3 4}
+.cross{fill:none;stroke:var(--dep);stroke-width:1.3;opacity:.7}
+.cross.other{stroke:var(--k-link);stroke-dasharray:3 4}
+.cross.evidence{stroke:var(--muted);stroke-dasharray:1 3}
 .cross.stale{stroke:var(--stale);stroke-width:2.2;opacity:1}
 .branch.hot,.cross.hot{stroke:var(--ink);stroke-width:2.2;opacity:1}
 .cross.stale.hot{stroke:var(--stale)}
@@ -363,13 +372,27 @@ body.full .brain{min-height:calc(100vh - 150px)}
 .node .hitbox{fill:transparent}
 .node:hover .hitbox,.node:focus .hitbox{fill:var(--wash);stroke:var(--axis)}
 .node .shape{fill:var(--surface);stroke:var(--muted);stroke-width:1.5}
-.node.external .shape{stroke-dasharray:3 2}
-.node.changed .shape{fill:var(--changed);stroke:var(--changed)}
-.node.stale .shape{fill:var(--stale);stroke:var(--stale)}
-.node.upstream .shape{stroke:var(--warning);stroke-width:2.5}
+/* what an item is: its colour; what is wrong with it: a ring around it, and a badge */
+.node.k-subject .shape{fill:var(--ink);stroke:var(--ink)}
+.node.k-note .shape{fill:var(--k-note);stroke:var(--k-note)}
+.node.k-todo .shape{fill:var(--surface);stroke:var(--k-todo);stroke-width:2.6}
+.node.k-done .shape{fill:none;stroke:var(--k-done);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.node.k-dead .shape{fill:none;stroke:var(--k-dead);stroke-width:2.6;stroke-linecap:round}
+.node.k-link .shape{fill:var(--k-link);stroke:var(--k-link)}
+.node.k-unread .shape{fill:var(--surface);stroke:var(--k-link);stroke-width:2}
+.node.k-project .shape{fill:var(--k-project);stroke:var(--k-project)}
+.node.external .shape{stroke-dasharray:3 2;fill-opacity:.35}
+.node .ring{fill:none;stroke-width:2.2;pointer-events:none}
+.node.stale .ring{stroke:var(--stale);stroke-width:2.6}
+.node.upstream .ring{stroke:var(--warning)}
+.node.changed .ring{stroke:var(--changed)}
+.node .badge-dot{stroke:var(--surface);stroke-width:1.2}
+.node .badge-dot.stale{fill:var(--stale)}.node .badge-dot.changed{fill:var(--changed)}
+.node .badge-dot.nosrc{fill:var(--s-nosrc)}.node .badge-dot.pin{fill:var(--s-pin)}.node .badge-dot.agent{fill:var(--s-agent)}
+.node .badge-txt{fill:#fff;font-size:6.5px;font-weight:800;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .node text.lbl{fill:var(--ink);font-size:13px;dominant-baseline:central;pointer-events:none}
 .node.left text.lbl{text-anchor:end}
-.node.done text.lbl{fill:var(--muted)}
+.node.done text.lbl,.node.k-dead text.lbl{fill:var(--muted)}
 .node.stale text.lbl{fill:var(--stale);font-weight:650}
 .node.changed text.lbl{fill:var(--changed);font-weight:650}
 #view.far .node:not(.flag) text.lbl{display:none}
@@ -378,15 +401,19 @@ body.full .brain{min-height:calc(100vh - 150px)}
 #live .hullname{fill:var(--ink-2);font-weight:700;text-anchor:middle;pointer-events:none;letter-spacing:.02em;
   paint-order:stroke;stroke:var(--surface);stroke-width:var(--hsw,4px);stroke-linejoin:round}
 #live .edge{fill:none;stroke:var(--axis);stroke-width:1.2}
-#live .edge.dep{stroke:var(--muted);stroke-width:1.3;opacity:.45}   /* the links across: there, quietly */
-#live .edge.other{stroke-dasharray:3 4;opacity:.4}
+#live .edge.dep{stroke:var(--dep);stroke-width:1.3;opacity:.6}   /* what relies on what: there, quietly */
+#live .edge.other{stroke:var(--k-link);stroke-dasharray:3 4;opacity:.7}   /* relations of one's own: covers, cites */
+#live .edge.evidence{stroke:var(--muted);stroke-dasharray:1 3;opacity:.7}
 #live .edge.stale{stroke:var(--stale);stroke-width:2.4;opacity:1}
 #live .edge.hot{stroke:var(--ink);stroke-width:2.2;opacity:1}
 #live .edge.stale.hot{stroke:var(--stale)}
 #live .node .hit{fill:transparent}
 #live .node.subject .shape{fill:var(--ink);stroke:var(--surface);stroke-width:2}
 #live .node .mark{fill:#fff;font-size:10px;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
-#live .node .mark.ink{fill:var(--ink-2)}
+#live .node.k-unread .mark{fill:var(--k-link)}
+#live .node.k-dead .mark{fill:var(--k-dead)}
+#live .node.k-dead text.lbl{fill:var(--muted)}
+#live .node.done text.lbl{fill:var(--muted)}
 #live .node.subject .mark{fill:var(--surface)}
 #live .node text.lbl{fill:var(--ink-2);font-size:var(--lfs,12px);text-anchor:middle;dominant-baseline:hanging;display:none;
   paint-order:stroke;stroke:var(--surface);stroke-width:var(--lsw,3px);stroke-linejoin:round}
@@ -1257,6 +1284,12 @@ const gBlocks = document.getElementById('hulls'), gEdges = document.getElementBy
 const gNodes = document.getElementById('nodes');
 const circle = r => `M${-r} 0a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
 const triangle = r => `M0 ${-r * 1.25}L${r * 1.2} ${r * 0.95}L${-r * 1.2} ${r * 0.95}z`;
+const square = r => `M${-r} ${-r}h${2 * r}v${2 * r}h${-2 * r}z`;
+const check = r => `M${-r} ${r * 0.05}L${-r * 0.3} ${r * 0.75}L${r} ${-r * 0.7}`;
+const cross = r => `M${-r * 0.8} ${-r * 0.8}L${r * 0.8} ${r * 0.8}M${r * 0.8} ${-r * 0.8}L${-r * 0.8} ${r * 0.8}`;
+// The shape each look is drawn with: a to-do is a circle while open, a check once done, a cross at a dead end
+const SHAPE_OF = {subject: circle, note: square, todo: circle, done: check, dead: cross, link: circle, unread: circle,
+  project: r => SHAPES.project(r)};
 const SHAPES = {
   subject: circle,
   link: circle,
@@ -1264,6 +1297,35 @@ const SHAPES = {
   todo: triangle,
   project: r => `M${-r} ${-r + 3}a3 3 0 0 1 3 -3h${2 * r - 6}a3 3 0 0 1 3 3v${2 * r - 6}a3 3 0 0 1 -3 3h${-(2 * r - 6)}a3 3 0 0 1 -3 -3z`,
 };
+// What an item is, as it is drawn: its colour and its mark
+function looks(n) {
+  if (n.section === 'subject') return 'subject';
+  if (n.kind === 'project') return 'project';
+  if (n.section === 'links' || n.kind === 'link') return n.external || !unread(n) ? 'link' : 'unread';
+  if (n.section === 'todo') return 'todo';
+  if (n.section === 'done') return n.dead_end ? 'dead' : 'done';
+  return 'note';
+}
+const GLYPH = {subject: '@', todo: '', done: '', dead: '', link: '↗', unread: '•', project: '', note: ''};
+const STATE = n => (n.stale ? ' stale' : '') + (n.changed ? ' changed' : '') + (n.upstream ? ' upstream' : '');
+// A ring for what is wrong with it, and a badge for each thing to know: needs review, changed,
+// no source, pinned, written by an agent no person reviewed
+function decorate(g, n, r, at = [0, 0], badges = true) {
+  if (n.stale || n.changed || n.upstream) {
+    const ring = sv('path', {class: 'ring', d: circle(r * 1.35 + 2.5)});
+    if (at[0] || at[1]) ring.setAttribute('transform', `translate(${at[0]},${at[1]})`);
+    g.append(ring);
+  }
+  if (!badges || n.section === 'subject') return;   // a subject is named by its area, not flagged
+  const marks = [n.stale ? ['stale', '!'] : n.changed ? ['changed', 'Δ'] : null, n.unsourced ? ['nosrc', '?'] : null,
+                 n.pinned ? ['pin', '★'] : null].filter(Boolean);
+  const spots = [[1, -1], [1, 1], [-1, -1], [-1, 1]];
+  marks.forEach(([cls, txt], i) => {
+    const [sx, sy] = spots[i], cx = at[0] + sx * r * 0.95, cy = at[1] + sy * r * 0.95;
+    g.append(sv('circle', {class: 'badge-dot ' + cls, cx, cy, r: txt ? 4.2 : 3}));
+    if (txt) { const t = sv('text', {class: 'badge-txt', x: cx, y: cy}); t.textContent = txt; g.append(t); }
+  });
+}
 const hv = {built: false, items: new Map(), blocks: [], wires: [], q: '', hover: null};
 const cam = {x: 0, y: 0, k: 1};
 const ROW = 26, GAPX = 28, PAD = 22, GAPB = 44, LOOSE = '\u0000loose', OUTSIDE = '\u0000outside';
@@ -1379,14 +1441,15 @@ function buildHive() {
     for (const m of b.items) {
       const wx = b.ox + m.x, wy = b.oy + m.y, n = m.n;
       const it = {n, m, cx: wx + m.dir * 9, cy: wy, wires: [], el: null, home: m.parent ? m.parent.n.id : b.rootId};
-      const g = sv('g', {class: 'node ' + (m.dir > 0 ? 'right' : 'left') + (n.stale ? ' stale flag' : '') + (n.changed ? ' changed flag' : '') +
+      const g = sv('g', {class: 'node k-' + looks(n) + ' ' + (m.dir > 0 ? 'right' : 'left') + (n.stale ? ' stale flag' : '') + (n.changed ? ' changed flag' : '') +
         (n.upstream ? ' upstream' : '') + (n.section === 'done' ? ' done' : '') + (n.external ? ' external' : ''),
         transform: `translate(${wx},${wy})`, tabindex: '0', role: 'button'});
       g.setAttribute('aria-label', n.title + ', ' + KIND_LABEL[n.kind] + (n.stale ? ', needs review' : n.changed ? ', changed' : ''));
       g.append(sv('rect', {class: 'hitbox', x: m.dir > 0 ? -2 : -m.w + 2, y: -ROW / 2 + 2, width: m.w, height: ROW - 4, rx: 6}));
-      const shape = sv('path', {class: 'shape', d: SHAPES[n.kind](4.6)});
+      const shape = sv('path', {class: 'shape', d: SHAPE_OF[looks(n)](4.6)});
       shape.setAttribute('transform', `translate(${m.dir * 9},0)`);
       g.append(shape);
+      decorate(g, n, 4.6, [m.dir * 9, 0], false);
       const label = sv('text', {class: 'lbl', x: m.dir * 19});
       label.textContent = m.text;
       g.append(label);
@@ -1417,7 +1480,7 @@ function buildHive() {
     const bad = e.rel === 'depends-on' && e.state && e.state !== 'fresh';
     const dx = z.cx - a.cx, dy = z.cy - a.cy, bend = 0.18;
     const qx = (a.cx + z.cx) / 2 - dy * bend, qy = (a.cy + z.cy) / 2 + dx * bend;
-    const path = sv('path', {class: 'cross ' + (e.rel === 'depends-on' ? 'dep' : 'other') + (bad ? ' stale' : ''),
+    const path = sv('path', {class: 'cross ' + (e.rel === 'depends-on' ? 'dep' : e.rel === 'evidence' ? 'evidence' : 'other') + (bad ? ' stale' : ''),
       d: `M${a.cx} ${a.cy}Q${qx} ${qy} ${z.cx} ${z.cy}`});
     if (e.rel === 'depends-on') path.setAttribute('marker-end', bad ? 'url(#ar-stale)' : 'url(#ar)');
     gEdges.append(path);
@@ -1574,19 +1637,20 @@ function buildLive(previous) {
   }));
   for (const l of lv.links) {
     const bad = l.e.rel === 'depends-on' && l.e.state && l.e.state !== 'fresh';
-    l.el = sv('path', {class: 'edge ' + (l.e.rel === 'part-of' ? 'tree' : l.e.rel === 'depends-on' ? 'dep' : 'other') + (bad ? ' stale' : '')});
+    l.el = sv('path', {class: 'edge ' + (l.e.rel === 'part-of' ? 'tree' : l.e.rel === 'depends-on' ? 'dep' : l.e.rel === 'evidence' ? 'evidence' : 'other') + (bad ? ' stale' : '')});
     if (l.e.rel === 'depends-on') l.el.setAttribute('marker-end', bad ? 'url(#ar-stale)' : 'url(#ar)');
     lEdges.append(l.el);
   }
   for (const s of lv.nodes) {
     const n = s.n;
-    const g = sv('g', {class: 'node' + (n.changed ? ' changed' : '') + (n.stale ? ' stale' : '') + (n.upstream ? ' upstream' : '') +
+    const kind = looks(n);
+    const g = sv('g', {class: 'node k-' + kind + STATE(n) + (n.section === 'done' ? ' done' : '') +
       (n.section === 'subject' ? ' subject' : '') + (n.external ? ' external' : ''), tabindex: '0', role: 'button'});
     g.setAttribute('aria-label', n.title + ', ' + KIND_LABEL[n.kind] + (n.stale ? ', needs review' : n.changed ? ', changed' : ''));
     g.append(sv('circle', {class: 'hit', r: s.r + 9}));
-    g.append(sv('path', {class: 'shape', d: SHAPES[n.kind](s.r)}));
-    const mark = n.stale ? '!' : n.changed ? 'Δ' : n.section === 'subject' ? '@' : n.section === 'todo' ? '○' : n.section === 'done' ? '✓' : '';
-    if (mark) { const m = sv('text', {class: 'mark' + (n.stale || n.changed || n.section === 'subject' ? '' : ' ink')}); m.textContent = mark; g.append(m); }
+    g.append(sv('path', {class: 'shape', d: SHAPE_OF[kind](s.r)}));
+    if (GLYPH[kind]) { const m = sv('text', {class: 'mark'}); m.textContent = GLYPH[kind]; g.append(m); }
+    decorate(g, n, s.r);
     const label = sv('text', {class: 'lbl', y: s.r + 4});
     label.textContent = s.text;
     g.append(label);
@@ -2072,12 +2136,28 @@ function detail(id) {
 
 // ── controls ─────────────────────────────────────────────────────────────────
 const legend = document.getElementById('legend');
-function legendShape(kind, cls) { const s = sv('svg', {viewBox: '-10 -10 20 20'}); const g = sv('g', {class: 'node ' + (cls || '')}); g.append(sv('path', {class: 'shape', d: SHAPES[kind](6.5)})); s.append(g); return s; }
+function legendShape(look, cls, n) {
+  const s = sv('svg', {viewBox: '-11 -11 22 22'}), g = sv('g', {class: 'node ' + (cls || '')});
+  g.append(sv('path', {class: 'shape', d: SHAPE_OF[look](6)}));
+  if (n) decorate(g, n, 6);
+  s.append(g); return s;
+}
+// What each colour, ring and badge means: the kinds this hive has, then what can be wrong with one
+const LOOKS = [['subject', 'subject', 'A subject'], ['note', 'note', 'Note'], ['todo', 'todo', 'To do'], ['done', 'done', 'Done'],
+  ['dead', 'dead', 'Dead end'], ['link', 'link', 'Link'], ['unread', 'unread', 'Unread'], ['project', 'project', 'Project']];
 function renderLegend() {
-  legend.replaceChildren(el('span', {}, el('span', {class: 'swatch'}), el('span', {text: 'A subject'})));
-  Object.keys(SHAPES).filter(k => present.has(k) && k !== 'subject').forEach(k => legend.append(el('span', {}, legendShape(k), el('span', {text: KIND_LABEL[k]}))));
-  legend.append(el('span', {}, legendShape('link', 'changed'), el('span', {text: 'Δ Changed'})),
-                el('span', {}, legendShape('link', 'stale'), el('span', {text: '! Needs review'})));
+  const have = new Set(DATA.nodes.map(looks));
+  legend.replaceChildren(...LOOKS.filter(([k]) => have.has(k)).map(([k, shape, label]) =>
+    el('span', {}, legendShape(shape, 'k-' + k), el('span', {text: label}))));
+  const any = f => DATA.nodes.some(f);
+  const states = [[n => n.stale, {stale: true}, 'Needs review'], [n => n.upstream, {upstream: true}, 'Basis needs review'],
+    [n => n.changed, {changed: true}, 'Changed'], [n => n.unsourced, {unsourced: 'x'}, 'No source'],
+    [n => n.pinned, {pinned: true}, 'Pinned']];
+  for (const [has, n, label] of states) {
+    if (!any(has)) continue;
+    const cls = (n.stale ? ' stale' : '') + (n.upstream ? ' upstream' : '') + (n.changed ? ' changed' : '');
+    legend.append(el('span', {}, legendShape('note', 'k-note' + cls, n), el('span', {text: label})));
+  }
 }
 const themeBtn = document.getElementById('theme'), THEMES = ['auto', 'light', 'dark'];
 function setTheme(t) {
