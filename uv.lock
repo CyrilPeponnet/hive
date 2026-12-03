@@ -240,6 +240,10 @@ dev = [
 mcp = [
     { name = "mcp" },
 ]
+web = [
+    { name = "starlette" },
+    { name = "uvicorn" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -250,8 +254,10 @@ requires-dist = [
     { name = "rich", specifier = ">=13.0" },
     { name = "rich-argparse", specifier = ">=1.5" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8" },
+    { name = "starlette", marker = "extra == 'web'", specifier = ">=0.48" },
+    { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.31" },
 ]
-provides-extras = ["mcp", "dev"]
+provides-extras = ["mcp", "web", "dev"]
 
 [[package]]
 name = "httpcore2"
