@@ -14,12 +14,20 @@ events (`/api/events`):
 The live graph and the editor are built on these (the hive-web plan). The feed is the
 hive's own history, not a second log: every writer is covered and nothing can fall out of step.
 
+The page acts too (`POST /api/do/<action>`): note, to-do, save a link, done, edit, move, link,
+relies on (use) and confirm, each through the function its CLI command calls, and each the
+person's: they hold the token, at their machine. An item opened to be changed comes with its
+version (`/api/item`); a change sent against a version that is no longer the item's is refused
+with what changed since, so a page never writes over what an agent wrote meanwhile.
+
 It can read everything in the hive, and the editor will write, so it is guarded as if it wrote:
 
 - it listens on 127.0.0.1 only, unless told otherwise (`--host 0.0.0.0` opens it to the
   network: the token still guards it, but the traffic is not encrypted);
 - it wants the token it prints when it starts: once in the address (it then moves to a
   cookie, out of the address bar and the history), or as `Authorization: Bearer <token>`;
+- a write signed in by the cookie must come from the page (an Origin of its own) and be JSON,
+  which no form on another site can send;
 - a request naming another host (DNS rebinding) or sent from another origin is refused, and
   nothing is shared across origins (no CORS; `Cross-Origin-Resource-Policy: same-origin`);
 - the page may run only its own inline code and talk only to this server (CSP). It puts
@@ -36,8 +44,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-from hive import changes, git, usage, web
-from hive.store import HiveError, handles, iter_nodes
+from hive import actions, changes, deps, git, notebook, remote, usage, web
+from hive import evidence as evidence_files
+from hive.store import HiveError, handles, iter_nodes, must_load, node_path
 
 INTERVAL = 1.0  # seconds between two looks at the hive
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
@@ -233,6 +242,12 @@ class Guard:
         if not any(self._is_token(value) for value in held if value):
             await _answer(send, 401, "This hive needs its token: open the address hive serve printed.")
             return
+        # A write signed in by the cookie comes from the page, or not at all: a browser always says
+        # where a write comes from, and another site's page would be refused above
+        writes = scope.get("method", "GET") not in ("GET", "HEAD")
+        if writes and not (held[1] and self._is_token(held[1])) and origin is None:
+            await _answer(send, 403, "A change needs to come from the page.")
+            return
 
         async def guarded(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -259,12 +274,120 @@ async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, b
     await send({"type": "http.response.body", "body": body})
 
 
+# ── what the page does ───────────────────────────────────────────────────────
+
+PERSON = "operator"  # every write from the page is the person's (see the module docstring)
+RELATIONS = ("related", "part-of", "uses", "caused-by", "evidence", "supersedes", "contradicts", "depends-on")
+
+
+class ChangedError(HiveError):
+    """The item changed since the page loaded it: what changed, as a diff."""
+
+    def __init__(self, title: str, diff: str) -> None:
+        super().__init__(f"{title} changed since you opened it: read what changed, then try again")
+        self.diff = diff
+
+
+def version_of(root: Path, address: str) -> str:
+    """An item's version: the git blob id of its file as it is now."""
+    path = node_path(root, address)
+    return evidence_files.blob_id(path.read_bytes()) if path.is_file() else ""
+
+
+def _body(text: str) -> list[str]:
+    """A file's text without its frontmatter, as lines."""
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        text = text[end + 5:] if end >= 0 else text
+    return text.strip().splitlines()
+
+
+def _unchanged_since(root: Path, ref: str, version: str) -> None:
+    """Refuse a change sent against a version that is no longer the item's, with what changed since."""
+    if not version:
+        return
+    node = must_load(root, ref)
+    if version_of(root, node.address) == version:
+        return
+    import difflib
+
+    then = git._run("cat-file", "-p", version, cwd=root, check=False).stdout
+    now = node_path(root, node.address).read_text() if node_path(root, node.address).is_file() else ""
+    diff = "\n".join(difflib.unified_diff(_body(then), _body(now), "as you opened it", "now", lineterm="")) if then else ""
+    raise ChangedError(node.title, diff)
+
+
+def item(root: Path, ref: str) -> dict[str, Any]:
+    """One item, as the page needs it to change it: its text, its source and its version."""
+    node = must_load(root, ref)
+    meta = node.metadata
+    return {"id": node.address, "title": node.title, "description": node.description, "content": node.content.strip(),
+            "evidence": str(meta.get("evidence") or ""), "status": str(meta.get("status") or ""),
+            "section": notebook.section(node), "version": version_of(root, node.address)}
+
+
+def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
+    """One action from the page, through the function its CLI command calls, as the person.
+
+    Returns what came of it: `done` in words, and `id`, the item it made or changed.
+    """
+    def text(key: str) -> str:
+        return str(data.get(key) or "").strip()
+
+    def many(key: str) -> list[str]:
+        value = data.get(key) or []
+        return [str(x).strip() for x in (value if isinstance(value, list) else [value]) if str(x).strip()]
+
+    about, under = many("about") or None, many("under") or None
+    if action == "note":
+        node = notebook.note(root, text("text"), about, title=text("title"), trigger=PERSON, evidence=text("evidence"),
+                             under=under, depends_on=many("relies_on") or None, new=bool(data.get("new")))
+        return {"done": "noted", "id": node.address}
+    if action == "todo":
+        node, created = notebook.todo(root, text("text"), about, PERSON, under, bool(data.get("new")),
+                                      depends_on=many("relies_on") or None)
+        return {"done": "added" if created else "already on the list", "id": node.address}
+    if action == "save":
+        node, created = notebook.save_link(root, text("url"), about, text("note"), text("title"), PERSON, under)
+        return {"done": "saved" if created else "already saved", "id": node.address}
+    ref = text("item")
+    if not ref:
+        raise HiveError("which item? none was given")
+    _unchanged_since(root, ref, text("version"))
+    address = must_load(root, ref).address
+    if action == "done":
+        return {"done": "closed", "id": notebook.done(root, address, text("result"), PERSON).address}
+    if action == "edit":
+        said = actions.edit(root, address, title=data.get("title"), content=data.get("content"),
+                            evidence=text("evidence"), trigger=PERSON)
+        return {"done": "unchanged" if said.endswith("nothing changed") else "changed", "id": address}
+    if action == "move":
+        node, _ = notebook.move(root, address, about, under, PERSON, top=bool(data.get("top")), branch=bool(data.get("branch")))
+        return {"done": "moved", "id": node.address}
+    if action == "link":
+        rel = text("rel") or "related"
+        if rel not in RELATIONS:
+            raise HiveError(f"no link of the type {rel!r}; the types: {', '.join(RELATIONS)}")
+        actions.link(root, address, text("target"), rel, PERSON)
+        return {"done": "linked", "id": address}
+    if action == "use":   # the item relies on the target, as it is now
+        target = text("target")
+        target = target if remote.is_external(target) else must_load(root, target).address
+        created = deps.depend(root, address, target, PERSON)
+        return {"done": "recorded" if created else "already recorded", "id": address}
+    if action == "confirm":
+        actions.confirm(root, address, None, PERSON, text("evidence"))
+        return {"done": "reviewed", "id": address}
+    raise HiveError(f"no action {action!r}: note, todo, save, done, edit, move, link, use, confirm")
+
+
 # ── the application ──────────────────────────────────────────────────────────
 
 
 def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False) -> App:
     """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open)."""
     from starlette.applications import Starlette
+    from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
     from starlette.routing import Route
@@ -307,7 +430,32 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"x-accel-buffering": "no"})
 
-    routes = [Route("/", page), Route("/api/graph", graph), Route("/api/events", events)]
+    def one(request: Request) -> Response:
+        try:
+            return JSONResponse(item(root, request.query_params.get("id", "")))
+        except HiveError as error:
+            return JSONResponse({"error": str(error)}, 404)
+
+    async def do(request: Request) -> Response:
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            return JSONResponse({"error": "send the action as JSON"}, 415)
+        try:
+            data = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "that is not JSON"}, 400)
+        if not isinstance(data, dict):
+            return JSONResponse({"error": "send the action's fields as an object"}, 400)
+        try:
+            return JSONResponse(await run_in_threadpool(act, root, request.path_params["action"], data))
+        except ChangedError as error:
+            return JSONResponse({"error": str(error), "diff": error.diff}, 409)
+        except notebook.AlreadySaidError as error:   # the page can send it again, marked new
+            return JSONResponse({"error": error.advice("Add it anyway", "edit that one"), "same": error.ref, "again": "new"}, 409)
+        except HiveError as error:
+            return JSONResponse({"error": str(error)}, 400)
+
+    routes = [Route("/", page), Route("/api/graph", graph), Route("/api/events", events), Route("/api/item", one),
+              Route("/api/do/{action}", do, methods=["POST"])]
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 

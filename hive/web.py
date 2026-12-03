@@ -2,7 +2,9 @@
 
 One self-contained HTML page, no network needed. Served by `hive serve`, the same page
 follows the hive live: each commit, whoever made it, redraws every view where it was,
-and what the change touched lights up (see the end of the script). The left column is the
+and what the change touched lights up (see the end of the script). It acts too: an Act
+panel adds notes, to-dos and links, closes, edits, moves and links items, records what
+relies on what and confirms reviews, from the item selected, as the person. The left column is the
 answer, in two tabs: the **notebook** (what is to do, known, saved and done,
 by subject) and **needs review** (each item that changed, the difference, what
 relies on it and has not been reviewed against it, and what no source backs).
@@ -321,13 +323,16 @@ h2{font-size:13px;font-weight:650;margin:0 0 10px;color:var(--ink-2);letter-spac
 #live .node.reading .shape,#view .node.reading .shape{stroke:var(--changed);stroke-width:3;stroke-dasharray:3 2}
 @media (prefers-reduced-motion:reduce){.bc.pulse{animation:none;outline:2px solid var(--changed)}
   #live .node.pulse .shape,#view .node.pulse .shape{animation:none;stroke-width:3}}
-/* full view: the map takes the window */
+/* full view: the map takes the window. Only where there is a window to take: on a phone the map's
+   tab already fills the screen, and a full view remembered there would hide every other tab */
+@media (min-width:701px){
 body.full .page{max-width:none;padding-top:14px}
 body.full .tiles,body.full .cols>section:first-child,body.full details.all,body.full footer{display:none}
 body.full .cols{grid-template-columns:minmax(0,1fr)}
 body.full .stick{position:static;max-height:none}
 body.full #graph{height:calc(100vh - 170px)}
 body.full .brain{min-height:calc(100vh - 150px)}
+}
 #full[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 /* the whole hive: a mind map per subject */
 .hivebar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
@@ -411,6 +416,35 @@ th{font-weight:600;color:var(--muted);font-size:12px;text-align:left;padding:4px
 td{padding:5px 8px;border-bottom:1px solid var(--hairline);vertical-align:top}
 tbody tr{cursor:pointer}tbody tr:hover{background:var(--wash)}
 footer{color:var(--muted);font-size:12px;margin-top:18px}
+/* acting: the panel, its forms, and completion under a field */
+.acthead{padding:12px 14px;margin-bottom:10px}
+.acthead .label{font-size:12px;color:var(--ink-2);font-weight:650}
+.acttitle{display:flex;gap:6px;align-items:baseline;font-weight:650;font-size:15px;margin-top:2px;overflow-wrap:anywhere}
+.acttitle .g{color:var(--muted);font-weight:700}
+.acttitle .addr{white-space:nowrap;font-weight:400;color:var(--muted)}
+.actbuttons{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin-top:10px}
+.actbuttons .btn{padding:7px 8px;font-weight:600;border-radius:8px}
+.actbuttons .btn.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.actform{padding:12px 14px;margin-bottom:10px;display:grid;gap:10px}
+.actform h3{margin:0;font-size:14px}
+.actform label{display:grid;gap:4px;font-size:12px;color:var(--ink-2);font-weight:600}
+.actform label.check{display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)}
+.actform input[type=text],.actform input[type=url],.actform textarea,.actform select{font:inherit;font-size:14px;padding:7px 9px;
+  border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box}
+.actform textarea{resize:vertical;min-height:64px}
+.actform .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.actform .go{background:var(--ink);color:var(--surface);border-color:var(--ink);font-weight:650;padding:7px 14px}
+.actform .more{justify-self:start;font-size:12px}
+.field{position:relative}
+.suggest{position:absolute;left:0;right:0;top:100%;margin-top:2px;z-index:8;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:264px;overflow:auto}
+.suggest div{display:flex;gap:6px;align-items:baseline;padding:7px 9px;cursor:pointer}
+.suggest div.on,.suggest div:hover{background:var(--wash)}
+.suggest .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggest .g,.suggest .addr{color:var(--muted);flex:none}
+.actmsg{padding:10px 14px;margin-bottom:10px;display:grid;gap:8px}
+.actmsg.ok{border-color:var(--good)}.actmsg.err{border-color:var(--stale)}
+.actmsg .said{overflow-wrap:anywhere}
 /* zoom buttons over the drawing (fingers have no wheel) */
 .graphwrap{position:relative}
 .zoomctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
@@ -450,6 +484,8 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
   .tabs{display:none}
   body.ph-map .tiles,body.ph-map .cols>section:first-child,body.ph-map details.all,body.ph-map footer{display:none}
   body:not(.ph-map) .cols>section.stick{display:none}
+  body.ph-act .tiles,body.ph-act details.all,body.ph-act footer{display:none}
+  .actform input[type=text],.actform input[type=url],.actform textarea,.actform select{font-size:16px}   /* no zoom on focus */
   .tiles{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
   .tile{padding:10px 12px}.tile .value,.tile.hero .value{font-size:22px}
   .mapcard{padding:8px}
@@ -475,9 +511,11 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
 <div class="cols">
   <section>
     <div class="tabs" role="tablist">
+      <button class="tab hide" id="tab-act" role="tab">Act</button>
       <button class="tab" id="tab-notebook" role="tab">Notebook</button>
       <button class="tab" id="tab-changes" role="tab">Needs review <span class="count" id="tabcount"></span></button>
     </div>
+    <div id="pane-act" class="hide act" aria-live="polite"></div>
     <div id="pane-notebook"></div>
     <div id="pane-changes" class="hide"><h2 id="listtitle">Changed</h2><div id="changes"></div></div>
   </section>
@@ -539,7 +577,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
 </details>
 <footer id="foot"></footer>
 <nav class="phonebar" id="phonebar" aria-label="Show">
-  <button id="ph-map">Map</button><button id="ph-notebook">Notebook</button>
+  <button id="ph-map">Map</button><button id="ph-act" class="hide">Act</button><button id="ph-notebook">Notebook</button>
   <button id="ph-review">Review <span class="count" id="phcount"></span></button>
 </nav>
 </div><div id="tip"></div>
@@ -727,11 +765,13 @@ function renderNotebook() {
 }
 function setTab(name) {
   state.tab = name;
-  for (const t of ['notebook', 'changes']) {
+  for (const t of ['act', 'notebook', 'changes']) {
     document.getElementById('tab-' + t).classList.toggle('on', t === name);
     document.getElementById('pane-' + t).classList.toggle('hide', t !== name);
   }
+  if (name === 'act') renderAct();
 }
+document.getElementById('tab-act').addEventListener('click', () => setTab('act'));
 document.getElementById('tab-notebook').addEventListener('click', () => setTab('notebook'));
 document.getElementById('tab-changes').addEventListener('click', () => setTab('changes'));
 function renderCounts() {
@@ -1150,6 +1190,7 @@ function go(id, from, remember = true) {
   document.getElementById('back').disabled = !trail.length;
   detail(id !== '' && byId.get(id).section !== 'subject' ? id : null);
   markChanges();
+  renderAct();
   try { history.replaceState(null, '', id ? '#node=' + encodeURIComponent(id) : location.pathname); } catch (e) { /* a file: page may refuse */ }
 }
 function back() { if (trail.length) go(trail.pop(), null, false); }
@@ -1162,17 +1203,17 @@ addEventListener('keydown', ev => {
 const phone = matchMedia('(max-width: 700px)');
 function setPhone(tab) {
   state.phone = tab;
-  for (const t of ['map', 'notebook', 'review']) {
+  for (const t of ['map', 'act', 'notebook', 'review']) {
     document.body.classList.toggle('ph-' + t, t === tab);
     document.getElementById('ph-' + t).classList.toggle('on', t === tab);
   }
-  if (tab === 'notebook') setTab('notebook'); else if (tab === 'review') setTab('changes');
+  if (tab === 'notebook') setTab('notebook'); else if (tab === 'review') setTab('changes'); else if (tab === 'act') setTab('act');
   if (tab === 'map') {   // laid out again for the room it now has
     if (mode === 'brain' && current !== null) render(null, false); else if (mode === 'hive') { lv.aspect = liveAspect(); showLayout(); }
   }
   scrollTo(0, 0);
 }
-for (const t of ['map', 'notebook', 'review']) document.getElementById('ph-' + t).addEventListener('click', () => setPhone(t));
+for (const t of ['map', 'act', 'notebook', 'review']) document.getElementById('ph-' + t).addEventListener('click', () => setPhone(t));
 // The notebook and the list of changes open things here (on a phone, on the map's tab)
 function select(id) { state.focus = null; if (phone.matches && state.phone !== 'map') setPhone('map'); go(id); }
 function focusOn(id) { state.focus = id; if (id) { if (phone.matches && state.phone !== 'map') setPhone('map'); go(id); } else markChanges(); }
@@ -1779,6 +1820,7 @@ function selectHive(id) {
   if (layout === 'live' && lv.built) hoverLive(null);
   if (layout === 'mindmap' && hv.built) hoverHive(null);
   const n = state.hiveSel && byId.get(state.hiveSel);
+  renderAct();
   if (!n) { selCard.classList.add('hide'); return; }
   const relies = depEdges.filter(e => e.s === n.id && byId.has(e.t)).length;
   const reliedOn = depEdges.filter(e => e.t === n.id && byId.has(e.s)).length;
@@ -1792,7 +1834,8 @@ function selectHive(id) {
     n.description && n.description !== n.title ? el('div', {class: 'd', text: n.description}) : null,
     el('div', {class: 'm mono', text: facts.filter(Boolean).join(' · ')}),
     st ? badge(...st) : null,
-    el('div', {}, el('button', {class: 'btn open', text: 'Open on the map →', on: {click: () => go(n.id)}}))].filter(Boolean));
+    el('div', {class: 'row'}, el('button', {class: 'btn open', text: 'Open on the map →', on: {click: () => go(n.id)}}),
+       DATA.live ? el('button', {class: 'btn open', text: 'Act on it', on: {click: () => showAct()}}) : null)].filter(Boolean));
   selCard.classList.remove('hide');
 }
 // Bring an item to the middle of the drawing, close enough to read
@@ -2015,6 +2058,7 @@ function detail(id) {
   if (/^https?:\/\//.test(n.url)) box.append(el('div', {}, el('a', {href: n.url, target: '_blank', rel: 'noopener noreferrer', text: n.url, style: 'color:var(--changed)'})));
   (n.files || []).forEach(f => box.append(fileLink(f, '')));
   box.append(el('pre', {text: n.content}));
+  if (DATA.live) box.append(el('div', {}, el('button', {class: 'btn', text: 'Act on it', on: {click: () => showAct()}})));
 }
 
 // ── controls ─────────────────────────────────────────────────────────────────
@@ -2045,6 +2089,241 @@ DATA.nodes.slice().sort((a, b) => (b.stale - a.stale) || (b.changed - a.changed)
 });
 }
 
+// ── acting ───────────────────────────────────────────────────────────────────
+// Served live, the page acts too. Every action starts from the item selected (on the map,
+// the one in the middle; in the whole hive, the one picked) and goes through the function its
+// command calls, as the person (hive serve, /api/do). A field that names an item or a subject
+// completes as it is typed, from what the page already holds. An item to change is loaded with
+// its version, and a change sent against an older one is refused with what changed since.
+const ACTIONS = [
+  {key: 'note', label: '+ Note', when: () => true},
+  {key: 'todo', label: '+ To-do', when: () => true},
+  {key: 'save', label: '+ Link', when: () => true},
+  {key: 'done', label: '✓ Done', when: n => n && (n.section === 'todo' || (n.section === 'links' && n.status !== 'done'))},
+  {key: 'edit', label: 'Edit', when: n => n && n.section !== 'subject', loads: true},
+  {key: 'move', label: 'Move', when: n => n && n.section !== 'subject', loads: true},
+  {key: 'link', label: 'Link to…', when: n => n && n.section !== 'subject'},
+  {key: 'use', label: 'Relies on…', when: n => n && n.section !== 'subject'},
+  {key: 'confirm', label: 'Reviewed', when: n => n && n.stale},
+];
+const TITLES_OF = {note: 'Note', todo: 'To-do', save: 'Save a link', done: 'Done', edit: 'Edit', move: 'Move',
+                   link: 'Link it to another item', use: 'What it relies on', confirm: 'Record a review'};
+const act = {open: null, target: '', form: null, fields: {}, loaded: null, message: null};
+function actTarget() {
+  const id = mode === 'hive' ? (state.hiveSel ?? current) : current;
+  return id && byId.has(id) ? id : '';
+}
+function showAct() { if (phone.matches) setPhone('act'); else setTab('act'); }
+function message(kind, text, ...more) {
+  return el('div', {class: 'card actmsg ' + kind}, el('div', {class: 'said', text}), ...more.filter(Boolean));
+}
+function renderAct() {
+  const host = document.getElementById('pane-act');
+  if (!DATA.live || !host) return;
+  if (!act.open) act.target = actTarget();
+  const n = act.target ? byId.get(act.target) : null;
+  const head = el('div', {class: 'card acthead'}, el('div', {class: 'label', text: n ? 'Acting on' : 'Acting on your hive'}),
+    n ? el('div', {class: 'acttitle'}, el('span', {class: 'g', text: glyph(n)}), el('span', {text: n.title}),
+          el('span', {class: 'mono addr', text: n.ref || ''}))
+      : el('div', {class: 'hint', text: 'Select an item on the map to act on it, or add something to a subject.'}));
+  const buttons = el('div', {class: 'actbuttons'});
+  for (const a of ACTIONS) if (a.when(n)) {
+    buttons.append(el('button', {class: 'btn' + (act.open === a.key ? ' on' : ''), type: 'button', text: a.label,
+                                 on: {click: () => (act.open === a.key ? closeAction() : openAction(a.key))}}));
+  }
+  head.append(buttons);
+  host.replaceChildren(...[act.message, head, act.open ? act.form : null].filter(Boolean));
+}
+function closeAction() { act.open = null; act.form = null; act.loaded = null; renderAct(); }
+
+// A field that names an item: the words typed find it; its [id] or title is kept
+function itemField(value, placeholder) {
+  const wrap = el('div', {class: 'field'});
+  const input = el('input', {type: 'text', autocomplete: 'off', spellcheck: 'false',
+                             placeholder: placeholder || 'a few words of its title, or its [id]'});
+  const list = el('div', {class: 'suggest hide', role: 'listbox'});
+  if (value && byId.has(value)) { input.value = byId.get(value).title; input.dataset.id = value; }
+  let shown = [], on = -1;
+  const close = () => { list.classList.add('hide'); on = -1; };
+  const pick = n => { input.value = n.title; input.dataset.id = n.id; close(); };
+  const draw = () => {
+    list.replaceChildren(...shown.map((n, i) => el('div', {class: i === on ? 'on' : '', role: 'option',
+      on: {pointerdown: ev => { ev.preventDefault(); pick(n); }}},
+      el('span', {class: 'g', text: glyph(n)}), el('span', {class: 't', text: n.title}), el('span', {class: 'mono addr', text: n.ref}))));
+    list.classList.toggle('hide', !shown.length);
+  };
+  const find = () => {
+    const q = input.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+    if (!words.length) { shown = []; draw(); return; }
+    const said = n => (n.title + ' ' + n.ref + ' ' + n.id).toLowerCase();
+    // first what begins with what was typed, then what holds it as typed, then what holds its words
+    const rank = n => { const t = n.title.toLowerCase(); return t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : t.includes(q) ? 1 : 2; };
+    shown = DATA.nodes.filter(n => !n.external && n.section !== 'subject' && words.every(w => said(n).includes(w)))
+      .sort((a, b) => rank(a) - rank(b) || a.title.length - b.title.length)
+      .slice(0, 8);
+    on = shown.length ? 0 : -1; draw();
+  };
+  input.addEventListener('input', () => { delete input.dataset.id; find(); });
+  input.addEventListener('focus', () => { if (!input.dataset.id) find(); });
+  input.addEventListener('blur', () => setTimeout(close, 150));
+  input.addEventListener('keydown', ev => {
+    if (list.classList.contains('hide')) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); on = (on + (ev.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; draw(); }
+    else if (ev.key === 'Enter' && on >= 0) { ev.preventDefault(); pick(shown[on]); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); close(); }
+  });
+  wrap.append(input, list);
+  wrap.read = () => input.dataset.id || input.value.trim();   // words the server finds, if nothing was picked
+  wrap.input = input;
+  return wrap;
+}
+// Subjects, separated by commas: the one being typed completes from those the hive has; a new one is fine
+function subjectsField(values) {
+  const wrap = el('div', {class: 'field'});
+  const input = el('input', {type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'subjects, separated by commas',
+                             value: (values || []).join(', ')});
+  const list = el('div', {class: 'suggest hide', role: 'listbox'});
+  let shown = [], on = -1;
+  const close = () => { list.classList.add('hide'); on = -1; };
+  const parts = () => input.value.split(',');
+  const pick = name => { const p = parts(); p[p.length - 1] = ' ' + name; input.value = p.join(',').replace(/^\s+/, '') + ', '; close(); input.focus(); };
+  const draw = () => {
+    list.replaceChildren(...shown.map((name, i) => el('div', {class: i === on ? 'on' : '', role: 'option',
+      on: {pointerdown: ev => { ev.preventDefault(); pick(name); }}}, el('span', {class: 'g', text: '#'}), el('span', {class: 't', text: name}))));
+    list.classList.toggle('hide', !shown.length);
+  };
+  input.addEventListener('input', () => {
+    const q = parts().pop().trim().toLowerCase(), taken = new Set(parts().slice(0, -1).map(x => x.trim()));
+    shown = q ? subjectNames.filter(name => name.toLowerCase().includes(q) && !taken.has(name)).slice(0, 8) : [];
+    on = shown.length ? 0 : -1; draw();
+  });
+  input.addEventListener('blur', () => setTimeout(close, 150));
+  input.addEventListener('keydown', ev => {
+    if (list.classList.contains('hide')) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); on = (on + (ev.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; draw(); }
+    else if (ev.key === 'Enter' && on >= 0) { ev.preventDefault(); pick(shown[on]); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); close(); }
+  });
+  wrap.append(input, list);
+  wrap.read = () => input.value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean);
+  return wrap;
+}
+// Several items: one field each, and one more on demand
+function itemsField() {
+  const wrap = el('div', {class: 'field'}), rows = el('div', {style: 'display:grid;gap:6px'});
+  const add = () => rows.append(itemField(''));
+  add();
+  wrap.append(rows, el('button', {class: 'btn more', type: 'button', text: '+ another', on: {click: add}}));
+  wrap.read = () => [...rows.children].map(f => f.read()).filter(Boolean);
+  return wrap;
+}
+function textBox(value, rows, placeholder) {
+  const e = rows ? el('textarea', {rows: String(rows), placeholder: placeholder || ''}) : el('input', {type: 'text', placeholder: placeholder || ''});
+  e.value = value || '';
+  e.read = () => e.value;
+  return e;
+}
+// Each action's fields: what it asks for, filled from the item it starts from
+function fieldsFor(key, n, it) {
+  const subject = n && n.section === 'subject', under = n && !subject ? n.id : '', about = subject ? [n.title] : [];
+  const F = {};
+  if (key === 'note') Object.assign(F, {text: ['What', textBox('', 4, 'a finding, a decision, a dead end, and why')], title: ['Title (optional)', textBox('')],
+    under: ['Under', itemField(under)], about: ['Subjects', subjectsField(about)], evidence: ['Source: how you know', textBox('')],
+    relies_on: ['Relies on', itemsField()]});
+  if (key === 'todo') Object.assign(F, {text: ['What to do', textBox('', 2)], under: ['Under', itemField(under)],
+    about: ['Subjects', subjectsField(about)], relies_on: ['Relies on', itemsField()]});
+  if (key === 'save') Object.assign(F, {url: ['Address', textBox('', 0, 'https://…')], title: ['Title (optional)', textBox('')],
+    note: ['Why it is worth reading', textBox('', 2)], under: ['Under', itemField(under)], about: ['Subjects', subjectsField(about)]});
+  if (key === 'done') Object.assign(F, {result: ['What came of it', textBox('', 3)]});
+  if (key === 'edit') Object.assign(F, {title: ['Title', textBox(it.title)], content: ['Text', textBox(it.content, 8)],
+    evidence: ['Source', textBox(it.evidence)]});
+  if (key === 'move') {
+    const top = el('input', {type: 'checkbox'}), branch = el('input', {type: 'checkbox'});
+    top.read = () => top.checked; branch.read = () => branch.checked;
+    Object.assign(F, {about: ['To subjects', subjectsField([])], under: ['Under', itemField('', 'another item, or leave it where it is')],
+      top: ['Out from under its parent', top], branch: ['With everything under it', branch]});
+  }
+  if (key === 'link') {
+    const rel = el('select', {}, ...['related', 'uses', 'caused-by', 'evidence', 'contradicts', 'supersedes', 'part-of', 'depends-on']
+      .map(r => el('option', {value: r, text: r})));
+    rel.read = () => rel.value;
+    Object.assign(F, {target: ['To', itemField('')], rel: ['As', rel]});
+  }
+  if (key === 'use') Object.assign(F, {target: ['It relies on', itemField('')]});
+  if (key === 'confirm') Object.assign(F, {evidence: ['What you checked', textBox('', 2)]});
+  return F;
+}
+async function openAction(key) {
+  const a = ACTIONS.find(x => x.key === key);
+  act.open = key; act.target = actTarget(); act.message = null; act.loaded = null;
+  const n = act.target ? byId.get(act.target) : null;
+  if (a.loads) {   // what is changed is loaded first, with its version
+    act.form = el('div', {class: 'card actform'}, el('div', {class: 'hint', text: 'Loading…'}));
+    renderAct();
+    try {
+      const res = await fetch('/api/item?id=' + encodeURIComponent(act.target), {credentials: 'same-origin', cache: 'no-store'});
+      act.loaded = await res.json();
+      if (!res.ok) throw new Error(act.loaded.error || 'HTTP ' + res.status);
+    } catch (e) { act.open = null; act.message = message('err', 'Could not load it: ' + e.message); renderAct(); return; }
+    if (act.open !== key) return;
+  } else if (key === 'done' || key === 'confirm' || key === 'link' || key === 'use') act.loaded = null;
+  act.fields = fieldsFor(key, n, act.loaded || {});
+  const form = el('form', {class: 'card actform'}, el('h3', {text: TITLES_OF[key] + (n ? ': ' + n.title : '')}));
+  for (const [name, [label, field]] of Object.entries(act.fields)) {
+    form.append(field.type === 'checkbox' ? el('label', {class: 'check'}, field, el('span', {text: label}))
+                                          : el('label', {}, el('span', {text: label}), field));
+    field.dataset.name = name;
+  }
+  const status = el('div', {class: 'hint'});
+  form.append(el('div', {class: 'row'}, el('button', {class: 'btn go', type: 'submit', text: TITLES_OF[key] === 'Edit' ? 'Save' : 'Do it'}),
+    el('button', {class: 'btn', type: 'button', text: 'Cancel', on: {click: closeAction}}), status));
+  form.addEventListener('submit', ev => { ev.preventDefault(); send(key, {}, status); });
+  act.form = form;
+  renderAct();
+  const first = form.querySelector('textarea,input[type=text]');
+  if (first && !fingers) first.focus();
+}
+// Send an action; what came of it is said above the panel, and what it made is selected
+async function send(key, extra, status) {
+  const body = {...extra};
+  for (const [name, [, field]] of Object.entries(act.fields)) body[name] = field.read();
+  if (act.target && !['note', 'todo', 'save'].includes(key)) body.item = act.target;
+  if (act.loaded) body.version = act.loaded.version;
+  if (key === 'edit') {   // only what was changed
+    for (const name of ['title', 'content']) if (body[name] === act.loaded[name]) body[name] = null;
+    if (body.evidence === act.loaded.evidence) body.evidence = '';
+  }
+  if (status) status.textContent = 'Sending…';
+  let res, said;
+  try {
+    res = await fetch('/api/do/' + key, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+                                         body: JSON.stringify(body)});
+    said = await res.json();
+  } catch (e) { if (status) status.textContent = 'Could not reach the hive: ' + e.message; return; }
+  if (res.ok) {
+    act.open = null; act.form = null; act.loaded = null;
+    try { await fetchGraph([said.id]); } catch (e) { /* the events will bring it */ }
+    const n = byId.get(said.id);
+    act.message = message('ok', '✓ ' + said.done[0].toUpperCase() + said.done.slice(1) + (n ? ': ' + n.title + ' ' + (n.ref || '') : ''),
+      n ? el('div', {class: 'row'}, el('button', {class: 'btn', type: 'button', text: 'Show it on the map',
+            on: {click: () => { if (phone.matches) setPhone('map'); go(n.id); }}})) : null);
+    // What it made lights up where it now sits, and the panel stays on what it was acting on: several
+    // added in a row sit side by side, not each under the last. A moved item is followed where it went.
+    if (n && key === 'move') { if (mode === 'hive') { selectHive(n.id); centerOn(n.id); } else go(n.id); }
+    renderAct();
+    return;
+  }
+  if (status) status.textContent = '';
+  if (res.status === 409 && said.again) {   // said already: say so, and offer to add it anyway
+    act.message = message('err', said.error, el('div', {class: 'row'},
+      el('button', {class: 'btn', type: 'button', text: 'Add it anyway', on: {click: () => send(key, {new: true}, status)}})));
+  } else if (res.status === 409) {   // changed since it was opened: what changed, and a fresh copy to work from
+    act.message = message('err', said.error, said.diff ? diffBlock('', said.diff) : null,
+      el('div', {class: 'row'}, el('button', {class: 'btn', type: 'button', text: 'Open the version as it is now', on: {click: () => openAction(key)}})));
+  } else act.message = message('err', said.error || 'It did not work: HTTP ' + res.status);
+  renderAct();
+}
+
 // ── start ────────────────────────────────────────────────────────────────────
 // The address bar can say what to open on: #node=<address>, #focus=<address> (a change),
 // #tab=changes, #view=hive, #layout=live|mindmap, #full=1, #theme=dark
@@ -2066,6 +2345,11 @@ setMode('brain', false);
 setLayout(['live', 'mindmap'].includes(hash.get('layout')) ? hash.get('layout') : layout);
 if (changedIds.has(startAt)) focusOn(startAt); else go(startAt, null, false);
 if (hash.get('view') === 'hive') setMode('hive');
+if (DATA.live) {   // served: the page acts too
+  document.getElementById('tab-act').classList.remove('hide');
+  document.getElementById('ph-act').classList.remove('hide');
+  if (startTab !== 'changes' && !hash.get('tab')) setTab('act');
+}
 setPhone(startTab === 'changes' ? 'review' : 'map');
 
 // ── live ─────────────────────────────────────────────────────────────────────
@@ -2096,6 +2380,8 @@ function refresh(data, touched) {
   }
   if (hv.built) { resetMindmap(); if (mode === 'hive' && layout === 'mindmap') { buildHive(); applyCam(); hoverHive(null); } }
   selectHive(state.hiveSel);   // kept while the item is there, its card said again
+  if (act.open && act.target && !byId.has(act.target)) { act.open = null; act.message = message('err', 'The item you were acting on is gone.'); }
+  renderAct();
   light(touched || [], 'pulse', 2600);
 }
 // Light up items wherever they are drawn: on the map, in the live layout, in the mind maps
@@ -2110,6 +2396,14 @@ function light(ids, cls, ms) {
     }
   }
 }
+// The graph as it is now, drawn again
+async function fetchGraph(touched = []) {
+  const res = await fetch('/api/graph', {credentials: 'same-origin', cache: 'no-store'});
+  if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), {status: res.status});
+  const data = await res.json();
+  refresh({...data, scope: DATA.scope, live: true}, touched);
+  return data;
+}
 function follow() {
   if (!DATA.live || !window.EventSource) return;
   const pill = document.getElementById('livestate');
@@ -2122,13 +2416,10 @@ function follow() {
     fetching = true;
     const touched = [...waiting]; waiting = new Set();
     try {
-      const res = await fetch('/api/graph', {credentials: 'same-origin', cache: 'no-store'});
-      if (res.status === 401) { source.close(); say('off', '○ Not signed in: open the address hive serve printed'); return; }
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
+      const data = await fetchGraph(touched);
       head = data.head || head;
-      refresh({...data, scope: DATA.scope, live: true}, touched);
     } catch (e) {   // the server is busy or away: try again in a moment, with the same items to light up
+      if (e.status === 401) { source.close(); say('off', '○ Not signed in: open the address hive serve printed'); return; }
       touched.forEach(id => waiting.add(id)); timer = setTimeout(pull, 2000);
     } finally { fetching = false; }
   };

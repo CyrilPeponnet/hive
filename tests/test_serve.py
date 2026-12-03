@@ -17,7 +17,7 @@ pytest.importorskip("uvicorn")
 
 from hive import deps, notebook, server, usage  # noqa: E402
 from hive.cli import batch_commands  # noqa: E402
-from hive.store import HiveError, init_hive  # noqa: E402
+from hive.store import HiveError, init_hive, load  # noqa: E402
 
 PORT = 8765
 TOKEN = "s3cret-token"
@@ -124,8 +124,9 @@ def test_an_event_on_the_wire() -> None:
 # ── the guard ─────────────────────────────────────────────────────────────────
 
 
-def _request(app: Any, path: str = "/", query: str = "", until: bytes = b"", **headers: str) -> tuple[int, dict[str, str], bytes]:
-    """One GET through the ASGI application: (status, headers, body). `until` stops a stream once it holds that."""
+def _request(app: Any, path: str = "/", query: str = "", until: bytes = b"", method: str = "GET", body: bytes = b"",
+             **headers: str) -> tuple[int, dict[str, str], bytes]:
+    """One request through the ASGI application: (status, headers, body). `until` stops a stream once it holds that."""
     headers = {"host": f"127.0.0.1:{PORT}", **{k.replace("_", "-"): v for k, v in headers.items()}}
     sent: list[dict[str, Any]] = []
     gone = asyncio.Event()
@@ -134,7 +135,7 @@ def _request(app: Any, path: str = "/", query: str = "", until: bytes = b"", **h
     async def receive() -> dict[str, Any]:
         if not asked:  # the request, once; then the client stays until it has what it came for
             asked.append(True)
-            return {"type": "http.request", "body": b"", "more_body": False}
+            return {"type": "http.request", "body": body, "more_body": False}
         await gone.wait()
         return {"type": "http.disconnect"}
 
@@ -144,7 +145,7 @@ def _request(app: Any, path: str = "/", query: str = "", until: bytes = b"", **h
             gone.set()
 
     scope = {
-        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http",
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
         "path": path, "raw_path": path.encode(), "query_string": query.encode(), "root_path": "",
         "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
         "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", PORT),
@@ -257,3 +258,80 @@ def test_open_to_the_network_any_name_reaches_it_and_the_token_and_origin_still_
     assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}")[0] == 200
     assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}", origin=f"http://192.168.1.20:{PORT}")[0] == 200
     assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}", origin="https://attacker.example")[0] == 403
+
+
+# ── acting from the page ──────────────────────────────────────────────────────
+
+
+def _do(app: Any, action: str, **fields: Any) -> tuple[int, dict[str, Any]]:
+    """An action as the page sends it: JSON, signed in by the cookie, from the page's own origin."""
+    status, _, body = _request(app, f"/api/do/{action}", method="POST", body=json.dumps(fields).encode(),
+                               cookie=f"hive_token_{PORT}={TOKEN}", origin=f"http://127.0.0.1:{PORT}",
+                               content_type="application/json")
+    return status, json.loads(body or b"{}")
+
+
+def test_the_page_writes_as_the_person_through_the_cli_s_functions(app: Any, root: Path) -> None:
+    from hive import okf
+
+    status, said = _do(app, "note", text="Each key refills 100 tokens a minute.", about=["limits"], evidence="the design")
+    assert status == 200 and said["done"] == "noted"
+    fact = said["id"]
+    assert okf.is_human(str(load(root, fact).metadata["by"]))  # type: ignore[union-attr]  # the person's, not an agent's
+    status, said = _do(app, "todo", text="Build the bucket", under=[fact], relies_on=[fact])
+    assert status == 200 and notebook.parents_of(load(root, said["id"])) == [fact]  # type: ignore[arg-type]
+    todo = said["id"]
+    assert {d.target for d in deps.check(root, load(root, todo))} == {fact}  # type: ignore[arg-type]
+    status, said = _do(app, "save", url="https://example.com/buckets", note="how others do it", about=["limits"])
+    assert status == 200 and said["done"] == "saved"
+    assert _do(app, "link", item=todo, target=said["id"], rel="uses")[0] == 200
+    assert _do(app, "link", item=todo, target=said["id"], rel="likes")[0] == 400   # a type that is not one
+    status, said = _do(app, "move", item=todo, about=["work"])
+    assert status == 200 and load(root, said["id"]).tags == {"work"}  # type: ignore[union-attr]
+    status, said = _do(app, "done", item=said["id"], result="shipped")
+    assert status == 200 and load(root, said["id"]).metadata["status"] == notebook.DONE  # type: ignore[union-attr]
+
+
+def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: Any, root: Path) -> None:
+    from hive import actions
+
+    fact = _do(app, "note", text="Each key refills 100 tokens a minute.", about=["limits"], evidence="the design")[1]["id"]
+    status, _, body = _request(app, "/api/item", query=f"id={fact}", authorization=f"Bearer {TOKEN}")
+    opened = json.loads(body)
+    assert status == 200 and opened["content"] == "Each key refills 100 tokens a minute." and opened["version"]
+    actions.edit(root, fact, content="Each key refills 120 tokens a minute.")   # an agent, meanwhile
+    status, said = _do(app, "edit", item=fact, content="Each key refills 110 tokens a minute.", version=opened["version"])
+    assert status == 409 and "-Each key refills 100 tokens a minute." in said["diff"] and "+Each key refills 120 tokens a minute." in said["diff"]
+    assert load(root, fact).content.strip() == "Each key refills 120 tokens a minute."  # type: ignore[union-attr]  # nothing written over
+    fresh = json.loads(_request(app, "/api/item", query=f"id={fact}", authorization=f"Bearer {TOKEN}")[2])
+    assert _do(app, "edit", item=fact, content="Each key refills 110 tokens a minute.", version=fresh["version"])[0] == 200
+
+
+def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
+    text = "Rate limits: 100 requests a minute per key, with bursts of 20."
+    assert _do(app, "note", text=text, about=["limits"], evidence="design")[0] == 200
+    status, said = _do(app, "note", text=text + " Again.", about=["limits"], evidence="design")
+    assert status == 409 and said["again"] == "new" and "Add it anyway" in said["error"]
+    assert _do(app, "note", text=text + " Again.", about=["limits"], evidence="design", new=True)[0] == 200
+
+
+def test_relying_on_an_item_and_confirming_a_review_from_the_page(app: Any, root: Path) -> None:
+    from hive import actions
+
+    fact = _do(app, "note", text="Each key refills 100 tokens a minute.", about=["limits"], evidence="design")[1]["id"]
+    plan = _do(app, "note", text="Plan: a token bucket in front of the API.", about=["plans"], evidence="design")[1]["id"]
+    assert _do(app, "use", item=plan, target=fact) == (200, {"done": "recorded", "id": plan})
+    actions.edit(root, fact, content="Each key refills 120 tokens a minute.")
+    assert deps.check(root, load(root, plan))[0].state == deps.STALE  # type: ignore[arg-type]
+    assert _do(app, "confirm", item=plan, evidence="the bucket takes 120")[0] == 200
+    assert deps.check(root, load(root, plan))[0].state == deps.FRESH  # type: ignore[arg-type]
+
+
+def test_a_write_must_come_from_the_page_and_be_json(app: Any, root: Path) -> None:
+    note = json.dumps({"text": "Forged.", "about": ["x"]}).encode()
+    cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}
+    assert _request(app, "/api/do/note", method="POST", body=note, content_type="application/json", **cookie)[0] == 403
+    form = {"origin": f"http://127.0.0.1:{PORT}", "content_type": "application/x-www-form-urlencoded", **cookie}
+    assert _request(app, "/api/do/note", method="POST", body=b"text=Forged.", **form)[0] == 415
+    script = {"authorization": f"Bearer {TOKEN}", "content_type": "application/json"}   # a script with the token
+    assert _request(app, "/api/do/note", method="POST", body=note, **script)[0] == 200
