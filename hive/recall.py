@@ -135,7 +135,7 @@ def recall_text(
         line = "\n".join([brief_.line(node, subjects=True).strip(),
                           *("  " + change for change in brief_.what_changed(item.address))])
         if size + len(line) + 1 > budget:
-            lines.append(f"… {len(items) - shown} more in the recall set (hive_search finds them)")
+            lines.append(f"… {len(items) - shown} more in the recall set (hive_list words= finds them)")
             break
         lines.append(line)
         size += len(line) + 1

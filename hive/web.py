@@ -63,7 +63,7 @@ def graph_data(root: Path) -> dict[str, object]:
                 continue
             dep = found.get((node.address, link.to)) if link.rel == DEPENDS_ON else None
             if target is None and dep is None:
-                continue  # a dead link that is not a dependency: `hive map` reports it
+                continue  # a dead link that is not a dependency: `hive review` reports it
             edges.append(
                 {
                     "s": node.address,
@@ -641,7 +641,7 @@ function derive() {
   unreadCount = DATA.nodes.filter(n => n.section === 'links' && n.status !== 'done' && !n.read && !hasKids.has(n.id)).length;
   subjectNodes = DATA.nodes.filter(n => n.section === 'subject').sort((a, b) => a.title.localeCompare(b.title));
   loose = DATA.nodes.filter(n => !n.external && n.section !== 'subject' && !(parentsOf.get(n.id) || []).length);
-  names = DATA.nodes.filter(n => !n.external).map(n => [n.section === 'subject' ? '#' + n.title : n.title + ' ' + n.ref, n.id]);
+  names = DATA.nodes.filter(n => !n.external).map(n => [n.section === 'subject' ? '@' + n.title : n.title + ' ' + n.ref, n.id]);
   present = new Set(DATA.nodes.map(n => n.kind));
   rootOf.clear();
 }
@@ -652,8 +652,8 @@ const state = {focus: null, node: null, scope: DATA.scope || '', q: '', hiveSel:
 // ── header, tiles ────────────────────────────────────────────────────────────
 document.getElementById('path').textContent = DATA.path;
 document.getElementById('foot').textContent = DATA.live
-  ? 'Live: what changes in the hive shows here as it is committed, whoever made the change. `hive status --all --diff` shows the same in a terminal.'
-  : 'A snapshot taken ' + DATA.generated + '. Run `hive graph` again to refresh it, or `hive serve` to follow it live; `hive status --all --diff` shows the same in a terminal.';
+  ? 'Live: what changes in the hive shows here as it is committed, whoever made the change. `hive review --all --diff` shows the same in a terminal.'
+  : 'A snapshot taken ' + DATA.generated + '. Run `hive serve --static` again to refresh it, or `hive serve` to follow it live; `hive review --all --diff` shows the same in a terminal.';
 function badge(kind, mark, text) { return el('span', {class: 'badge ' + kind}, el('i', {text: mark}), el('span', {text})); }
 function tile(label, value, note, hero) {
   return el('div', {class: 'card tile' + (hero ? ' hero' : '')},
@@ -678,7 +678,7 @@ function renderTiles() {
 // Everything has a parent: a child points at it with a part-of link. An item is
 // picked up when something sits under it or it was marked done.
 const SECTIONS = [['todo', 'To do'], ['links', 'Links'], ['notes', 'Notes'], ['done', 'Done']];
-const MARK = {todo: ['○', 'open'], done: ['✓', 'ok'], links: ['↗', ''], notes: ['·', ''], subject: ['#', '']};
+const MARK = {todo: ['○', 'open'], done: ['✓', 'ok'], links: ['↗', ''], notes: ['·', ''], subject: ['@', '']};
 const byWhen = (a, b) => a.when.localeCompare(b.when) || a.id.localeCompare(b.id);
 const unread = n => n.section === 'links' && n.status !== 'done' && !n.read && !(kidsOf.get(n.id) || []).length;
 // A file kept with an item: its name, which opens it, and its size
@@ -700,7 +700,7 @@ function itemRow(n, withSubjects, inside, seen) {
   (n.files || []).forEach(f => body.append(fileLink(f, 'sub2')));
   const said = (n.sources || []).length > 1 ? ' · ' + n.sources.length + ' sources' : '';
   const meta = el('div', {class: 'sub2 mono', text: (n.agent ? 'agent · ' : '') + (n.when ? n.when + ' · ' : '') + (n.ref || n.id) + said});
-  if (withSubjects) n.tags.forEach(t => meta.prepend(el('span', {class: 'tag', text: '#' + t})));
+  if (withSubjects) n.tags.forEach(t => meta.prepend(el('span', {class: 'tag', text: '@' + t})));
   n.labels.forEach(l => meta.append(el('span', {class: 'tag', text: '@' + l})));
   body.append(meta);
   const row = el('li', {on: {click: ev => { ev.stopPropagation(); select(n.id); }}}, el('span', {class: 'm ' + cls, text: mark}), body);
@@ -745,9 +745,9 @@ function renderNotebook() {
   const open = inSection('todo').sort(byWhen), toRead = inSection('links').filter(unread).sort(byWhen);
   if (!subjectNames.length) {
     host.append(el('div', {class: 'card calm'}, el('div', {class: 'big', text: 'Nothing is filed yet'}),
-      el('div', {class: 'hint mono', text: "hive note '<something worth keeping>' --about <subject>"}),
-      el('div', {class: 'hint mono', text: 'hive save <url> --about <subject>'}),
-      el('div', {class: 'hint mono', text: "hive todo '<what>' --about <subject>"})));
+      el('div', {class: 'hint mono', text: "hive add '<something worth keeping>' @<tag>"}),
+      el('div', {class: 'hint mono', text: "hive add <url> '<what it says>' @<tag>"}),
+      el('div', {class: 'hint mono', text: "hive add '<what>' @todo @<tag>"})));
     return;
   }
   if (open.length) host.append(block('To do', open, true, null));
@@ -758,7 +758,7 @@ function renderNotebook() {
     const mine = DATA.nodes.filter(n => n.tags.includes(name));
     const cell = c => el('td', {class: 'n', text: c ? String(c) : '·'});
     const count = k => cell(mine.filter(n => n.section === k).length);
-    body.append(el('tr', {on: {click: () => setScope(name)}}, el('td', {}, el('span', {class: 'tag', text: '#' + name})),
+    body.append(el('tr', {on: {click: () => setScope(name)}}, el('td', {}, el('span', {class: 'tag', text: '@' + name})),
       count('todo'), cell(mine.filter(unread).length), count('done'), count('notes'), count('links')));
   }
   host.append(el('div', {class: 'card block'}, el('h3', {text: 'Subjects'}), table));
@@ -809,7 +809,7 @@ function renderChanges() {
         ? 'None of the ' + plural(depEdges.length, 'recorded dependency', 'recorded dependencies') + ' changed since ' +
           (depEdges.length === 1 ? 'it was' : 'they were') + ' reviewed. Only recorded dependencies are checked: ' +
           'a basis nobody recorded, or a change nobody wrote down, is not seen.'
-        : 'No dependencies are recorded, so nothing here can be checked. Record what a plan relies on with `hive use`.'})));
+        : 'No dependencies are recorded, so nothing here can be checked. Record what a plan relies on with `hive link <plan> <item> --type depends-on`.'})));
   }
   for (const c of changes) {
     const card = el('div', {class: 'card change' + (state.focus === c.node.id ? ' on' : ''), tabindex: '0',
@@ -817,7 +817,7 @@ function renderChanges() {
     card.append(el('div', {class: 'head'}, badge('changed', 'Δ', 'Changed'),
       el('span', {class: 'title', text: c.node.title}), el('span', {class: 'addr mono', text: c.node.ref || ''})));
     const desc = el('div', {class: 'desc', text: c.node.description + ' '});
-    c.node.tags.forEach(t => desc.append(el('span', {class: 'tag', text: '#' + t})));
+    c.node.tags.forEach(t => desc.append(el('span', {class: 'tag', text: '@' + t})));
     card.append(desc);
     // Dependents that last saw different versions see different changes
     const groups = new Map();
@@ -843,7 +843,7 @@ function renderChanges() {
         c.further.map(id => byId.get(id).title).join(', ')}));
     // The command to record each review, for the items that need one
     new Set(c.behind.map(e => ((byId.get(e.s) || {}).ref || '').replace(/[\[\]]/g, '') || e.s)).forEach(r =>
-      card.append(el('div', {class: 'hint mono', text: "hive confirm --for " + r + " --evidence '<what you checked>'   # after reviewing it"})));
+      card.append(el('div', {class: 'hint mono', text: "hive review " + r + " '<what you checked>'   # after reviewing it"})));
     host.append(card);
   }
   if (otherProblems.length) {
@@ -886,7 +886,7 @@ const ORDER = {todo: 0, links: 1, notes: 2, other: 3, done: 4};
 function glyph(n) {
   if (n.kind === 'home') return '⌂';
   if (n.external) return '⇱';
-  return {subject: '#', todo: '○', done: '✓', links: '↗'}[n.section] || (n.kind === 'project' ? '▣' : '¶');
+  return {subject: '@', todo: '○', done: '✓', links: '↗'}[n.section] || (n.kind === 'project' ? '▣' : '¶');
 }
 function sortKids(list) {
   return list.slice().sort((a, b) => ((ORDER[a.section] ?? 5) - (ORDER[b.section] ?? 5)) || (unread(b) - unread(a)) ||
@@ -967,7 +967,7 @@ function fillCard(c, n, role, rel) {
       : [KIND_LABEL[n.kind], n.ref, n.when, n.agent ? 'by ' + (n.by || 'agent') : '', files].filter(Boolean).join(' · ');
     parts.push(el('div', {class: 'm mono', text: meta}));
     if (n.section !== 'subject' && n.tags.length) {
-      const tags = el('div', {class: 'm'}); n.tags.forEach(t => tags.append(el('span', {class: 'tag', text: '#' + t}))); parts.push(tags);
+      const tags = el('div', {class: 'm'}); n.tags.forEach(t => tags.append(el('span', {class: 'tag', text: '@' + t}))); parts.push(tags);
     }
     const chips = n.id === '' ? [
       staleIds.size ? chip('stale', '! ' + staleIds.size + ' need' + (staleIds.size === 1 ? 's' : '') + ' review') : null,
@@ -1174,7 +1174,7 @@ function crumbs() {
   chain.forEach((id, i) => {
     const n = nodeOf(id), last = i === chain.length - 1;
     if (i) nav.append(el('span', {class: 'sep', text: '›'}));
-    const label = n.section === 'subject' ? '#' + n.title : n.title;
+    const label = n.section === 'subject' ? '@' + n.title : n.title;
     nav.append(last ? el('span', {class: 'crumb here', text: label, title: n.title})
                     : el('button', {class: 'crumb', text: label, title: n.title, on: {click: () => go(id)}}));
   });
@@ -1584,7 +1584,7 @@ function buildLive(previous) {
     g.setAttribute('aria-label', n.title + ', ' + KIND_LABEL[n.kind] + (n.stale ? ', needs review' : n.changed ? ', changed' : ''));
     g.append(sv('circle', {class: 'hit', r: s.r + 9}));
     g.append(sv('path', {class: 'shape', d: SHAPES[n.kind](s.r)}));
-    const mark = n.stale ? '!' : n.changed ? 'Δ' : n.section === 'subject' ? '#' : n.section === 'todo' ? '○' : n.section === 'done' ? '✓' : '';
+    const mark = n.stale ? '!' : n.changed ? 'Δ' : n.section === 'subject' ? '@' : n.section === 'todo' ? '○' : n.section === 'done' ? '✓' : '';
     if (mark) { const m = sv('text', {class: 'mark' + (n.stale || n.changed || n.section === 'subject' ? '' : ' ink')}); m.textContent = mark; g.append(m); }
     const label = sv('text', {class: 'lbl', y: s.r + 4});
     label.textContent = s.text;
@@ -2082,7 +2082,7 @@ const rows = document.getElementById('rows');
 function renderRows() {
 rows.replaceChildren();
 DATA.nodes.slice().sort((a, b) => (b.stale - a.stale) || (b.changed - a.changed) || a.id.localeCompare(b.id)).forEach(n => {
-  const s = stateOf(n), tags = el('td', {}); n.tags.forEach(t => tags.append(el('span', {class: 'tag', text: '#' + t})));
+  const s = stateOf(n), tags = el('td', {}); n.tags.forEach(t => tags.append(el('span', {class: 'tag', text: '@' + t})));
   rows.append(el('tr', {on: {click: () => { select(n.id); document.getElementById('mapcard').scrollIntoView({behavior: 'smooth', block: 'start'}); }}},
     el('td', {}, s ? badge(...s) : el('span', {class: 'addr', text: '—'})), el('td', {text: KIND_LABEL[n.kind]}),
     el('td', {}, el('div', {text: n.title}), el('div', {class: 'mono addr', text: n.id})), el('td', {text: n.description}), tags));
@@ -2189,7 +2189,7 @@ function subjectsField(values) {
   const pick = name => { const p = parts(); p[p.length - 1] = ' ' + name; input.value = p.join(',').replace(/^\s+/, '') + ', '; close(); input.focus(); };
   const draw = () => {
     list.replaceChildren(...shown.map((name, i) => el('div', {class: i === on ? 'on' : '', role: 'option',
-      on: {pointerdown: ev => { ev.preventDefault(); pick(name); }}}, el('span', {class: 'g', text: '#'}), el('span', {class: 't', text: name}))));
+      on: {pointerdown: ev => { ev.preventDefault(); pick(name); }}}, el('span', {class: 'g', text: '@'}), el('span', {class: 't', text: name}))));
     list.classList.toggle('hide', !shown.length);
   };
   input.addEventListener('input', () => {

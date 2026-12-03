@@ -364,8 +364,8 @@ def use_all(
 ) -> list[tuple[str, str, bool]]:
     """`use` with a label on one side: rely on every item with it, or make every item with it rely on one.
 
-    `hive use @models --for plan`: the plan relies on each @models item.
-    `hive use dates --for @bookings`: each @bookings item relies on the dates.
+    `link plan @models --type depends-on`: the plan relies on each @models item.
+    `link @bookings dates --type depends-on`: each @bookings item relies on the dates.
     Each dependency is pinned to a commit of its own, so they are recorded one by one.
 
     Returns:
@@ -447,7 +447,7 @@ def tag(
     node.pinned = (node.pinned or PINNED in add_labels) and PINNED not in remove_labels
     node.labels = (node.labels | add_labels) - remove_labels - {PINNED}
     commit = save(root, node, format_commit("tag", node.title, trigger))
-    marks = [f"#{name}" for name in sorted(node.tags)] + ["@pinned"] * node.pinned
+    marks = [f"@{name}" for name in sorted(node.tags)] + ["@pinned"] * node.pinned
     shown = " ".join(marks + [f"@{name}" for name in sorted(node.labels)]) or "(no tags)"
     return f"{node.address}: {shown}" + ("" if commit else " (unchanged)")
 
@@ -519,7 +519,7 @@ def context(
     2. what is out of date in this project;
     3. what is pinned, in full;
     4. given a goal, the items most about it, whatever their subject;
-    5. this project's subject (or the subjects asked for), as `hive about` lists it;
+    5. this project's subject (or the subjects asked for), as `hive list @<tag>` lists it;
     6. the list of subjects.
 
     A part that does not fit is cut between lines, and every part after it
@@ -531,17 +531,17 @@ def context(
     names = brief.Brief(root)
     head = [
         "# Hive — the notebook you share with the user and other agent sessions",
-        "Before starting on a subject, look at `hive about <subject>`: do not redo what is done "
-        "or re-read what is read. While working: `hive note` findings, `hive todo` what is left, "
-        "`hive save` links — each with `--under <the item it came from>`. When you finish: "
-        "`hive done <words> --result '<what came of it>'`.",
+        "Before starting on a topic, look at `hive list @<tag>`: do not redo what is done "
+        "or re-read what is read. While working: `hive add` findings, `hive add '…' @todo` what is left, "
+        "`hive add <url> '<what it says>'` sources — each with `--under <the item it came from>`. When you "
+        "finish: `hive done '<words>' '<what came of it>'` (`--dead-end` for a lead that went nowhere).",
     ]
     parts: list[tuple[list[str], str]] = []  # (lines, the command that shows them)
     for_node = resolve(root, for_node) if for_node else None
     if for_node:
         text, ok = status(root, for_node)
         if not ok:
-            parts.append((["## Out of date in this project", *text.splitlines()], "hive status"))
+            parts.append((["## Out of date in this project", *text.splitlines()], "hive review"))
     for node in pinned_nodes(names.nodes):
         ref = names.ref(node.address)
         behind = node.address in names.review.needs
@@ -568,10 +568,10 @@ def context(
     if goal.strip():
         lines = _about_goal(root, names, goal, set(pages))
         if lines:
-            parts.append((["## About the goal", *lines], f"hive search {' '.join(goal.split()[:8])}"))
+            parts.append((["## About the goal", *lines], f"hive list {' '.join(goal.split()[:8])}"))
     for subject in pages:
-        parts.append((brief.about_text(root, subject).splitlines(), f"hive about {subject}"))
-    parts.append((brief.about_text(root).splitlines(), "hive about"))
+        parts.append((brief.list_text(root, [f"@{subject}"]).splitlines(), f"hive list @{subject}"))
+    parts.append((brief.tags_text(root).splitlines(), "hive list"))
     text = _fit(head, parts, budget)
     from hive import usage
 

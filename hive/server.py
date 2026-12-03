@@ -1,6 +1,6 @@
 """`hive serve`: one hive in a browser, live, on this machine only.
 
-One local server for one hive (the one `HIVE_HOME` picks). It serves the page `hive graph`
+One local server for one hive (the one `HIVE_HOME` picks). It serves the page `hive serve --static`
 draws (`/`), the graph as data (`/api/graph`), and what happens to the hive as server-sent
 events (`/api/events`):
 

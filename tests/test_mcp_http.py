@@ -79,13 +79,13 @@ def test_a_harness_connects_by_address_with_the_token(root: Path, mcp_url: str) 
     session = headers.get("mcp-session-id", "")
     _post(mcp_url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
     _, _, listed = _post(mcp_url, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session)
-    assert {"hive_about", "hive_note", "hive_batch"} <= {tool["name"] for tool in listed["result"]["tools"]}
+    assert {"hive_list", "hive_note", "hive_batch"} <= {tool["name"] for tool in listed["result"]["tools"]}
     _, _, about = _post(mcp_url, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                                  "params": {"name": "hive_about", "arguments": {"subject": "limits"}}}, session)
+                                  "params": {"name": "hive_list", "arguments": {"tags": "@limits"}}}, session)
     assert "Bursts of 20 per key." in about["result"]["content"][0]["text"]
     _, _, noted = _post(mcp_url, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-                                  "params": {"name": "hive_note", "arguments": {"text": "Refill every second.", "about": "limits",
+                                  "params": {"name": "hive_note", "arguments": {"text": "Refill every second.", "tags": "@limits",
                                                                                 "evidence": "the design"}}}, session)
-    assert noted["result"]["content"][0]["text"].startswith("noted [")
+    assert noted["result"]["content"][0]["text"].startswith("added [")
     written = next(n for n in iter_nodes(root) if n.title == "Refill every second.")
     assert written.metadata["by"] == "test-harness/1.0"   # signed by the harness that wrote it, as over stdio

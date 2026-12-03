@@ -80,6 +80,9 @@ OPEN, DONE = "open", "done"
 PARENT = "part-of"
 EVIDENCE = "evidence"  # `--link <item>:evidence`, written as one of its sources
 KINDS = ("note", "todo", "link", "subject", "project")
+# The tags Hive acts on; every other `@word` is a person's own and carries no rule
+TODO, DEAD_END, UNREAD = "todo", "dead-end", "unread"
+RESERVED = (TODO, DONE, DEAD_END, UNREAD, PINNED, "project", "note", "link", "subject")
 # Two texts this alike (`hive.keywords.likeness`) say the same thing. Set so that
 # none of the distinct notes in the example hives trips it (they reach 0.32)
 # while a finding or a to-do written again in other words does.
@@ -132,7 +135,7 @@ def _by(trigger: str) -> str:
 def _check_text(text: str) -> None:
     """Refuse text that has swallowed an option.
 
-    `hive note "$TEXT --about x"` with the quotes in the wrong place files the
+    `hive add "$TEXT --under x"` with the quotes in the wrong place files the
     note in the inbox with the option in its body, and says so only in a
     success line. Stopping is kinder than filing it wrong. An option named in
     code (`--about`, or a fenced block) is being written about, not swallowed.
@@ -202,7 +205,7 @@ def picked(name: str) -> Callable[[Node], bool] | None:
         return lambda node: node.pinned
     if word == DONE:
         return lambda node: node.metadata.get("status") == DONE
-    return lambda node: word in node.labels
+    return lambda node: has_tag(node, word)
 
 
 def none_picked(name: str) -> str:
@@ -222,7 +225,7 @@ def label_named(name: str) -> str:
     if kind_named(name):
         raise HiveError(f"@{word} is what an item is, not a label")
     if word == DONE:
-        raise HiveError("an item is @done when it is closed: hive done <item> --result '<what came of it>'")
+        raise HiveError("an item is @done when it is closed: hive done <item> '<what came of it>'")
     return word
 
 
@@ -297,6 +300,109 @@ def children_by_parent(nodes: list[Node]) -> dict[str, list[Node]]:
 def picked_up(node: Node, under: dict[str, list[Node]]) -> bool:
     """True when something sits under the item, or it was marked done."""
     return bool(under.get(node.address)) or node.metadata.get("status") == DONE
+
+
+def is_dead_end(node: Node) -> bool:
+    return DEAD_END in node.labels
+
+
+# ── tags ─────────────────────────────────────────────────────────────────────
+
+
+def _topic_file(root: Path) -> Path:
+    import hashlib
+    import os
+
+    cache = Path(os.environ.get("HIVE_CACHE") or Path.home() / ".cache" / "hive")
+    digest = hashlib.sha1(str(root.resolve()).encode()).hexdigest()[:16]  # noqa: S324
+    return cache / "topic" / digest
+
+
+def current_topic(root: Path) -> str:
+    """The topic a person is working on in this hive ('' when none): where an `add` with no topic of its own goes.
+
+    It is kept outside the hive, like what was read: looking at a topic is not a change to it.
+    """
+    path = _topic_file(root)
+    name = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+    return name if name and load(root, subject_address(name)) is not None else ""
+
+
+def set_topic(root: Path, name: str) -> None:
+    """Make `name` the current topic: `list @x` and `edit @x` do."""
+    path = _topic_file(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(name, encoding="utf-8")
+
+
+def is_topic(root: Path, name: str) -> bool:
+    """True for a tag that is a topic: one an item's folder is named after, or one described and not used yet.
+
+    `@meeting-decisions` is; `@competitor`, carried by items filed in `meeting-decisions/`, is one of its sections.
+    """
+    if load(root, subject_address(name)) is None:
+        return False
+    carrying = [n for n in iter_nodes(root) if not is_subject(n) and has_tag(n, name)]
+    return not carrying or any(n.address.rsplit("/", 1)[0] == name for n in carrying)
+
+
+def with_topic(root: Path, own: list[str], topic: str) -> list[str]:
+    """The tags an `add` files under while `topic` is current: the topic first, unless a tag is another topic.
+
+    Another topic is a tag an item's folder is named after, or one described (`is_topic`). Any other
+    tag, new or used inside the topic (`@competitor`), is one of the topic's sections.
+    """
+    if not topic or topic in own:
+        return own
+    if any(tag != topic and is_topic(root, tag) for tag in own):
+        return own
+    return [topic, *own]
+
+
+
+def tag_name(word: str) -> str:
+    """`@meeting-decisions` (or `#…`, or bare) as the tag it is: `meeting-decisions`."""
+    return clean_tag(word.strip().lstrip("@#"))
+
+
+def is_tag_word(word: str) -> bool:
+    """True for an argument that is exactly `@name`: a tag, not a word of the text."""
+    return bool(re.fullmatch(r"@[A-Za-z0-9][A-Za-z0-9._-]*", word.strip()))
+
+
+def split_tags(words: list[str] | None) -> tuple[list[str], set[str]]:
+    """Tags as typed (`@heating @todo`): the person's own, in order, and the ones Hive acts on."""
+    own: list[str] = []
+    reserved: set[str] = set()
+    for word in words or []:
+        for part in word.replace(",", " ").split():
+            name = tag_name(part)
+            if not name:
+                continue
+            if name in ("to-do",):
+                name = TODO
+            if name in RESERVED:
+                reserved.add(name)
+            elif name not in own:
+                own.append(name)
+    return own, reserved
+
+
+def has_tag(node: Node, name: str) -> bool:
+    """True when the item carries the tag: as a subject, or as a label written before tags were one."""
+    return name in node.tags or name in node.labels
+
+
+def _refuse_reserved(reserved: set[str], verb: str) -> None:
+    """Say how to get what a reserved tag means, where giving it would bypass its rule."""
+    if DONE in reserved or DEAD_END in reserved:
+        raise HiveError("an item is closed with what came of it: hive done <item> '<result>' (--dead-end for a dead end)")
+    if "project" in reserved:
+        raise HiveError("a project is a directory tied to the hive: run hive project init in it")
+    if "note" in reserved or "subject" in reserved:
+        raise HiveError(f"@{(reserved & {'note', 'subject'}).pop()} is what an item is, not a tag to {verb}")
+    if "link" in reserved:
+        raise HiveError("an item is a link when it has a URL: give the URL")
 
 
 # ── nothing twice ────────────────────────────────────────────────────────────
@@ -652,7 +758,7 @@ def _replaceable(root: Path, refs: list[str]) -> list[Node]:
     replaced = replacements(nodes)
     found: list[Node] = []
     for ref in refs:
-        node = find(root, ref)
+        node = find_item(root, ref)  # a tag's own item is never what a few words mean here
         if node.address in replaced:
             raise HiveError(f"{node.title} was already replaced by {replaced[node.address]}: replace that one")
         if is_subject(node) or project.is_project(node.address):
@@ -671,19 +777,28 @@ def summary(node: Node) -> str:
 
 
 def summarize(root: Path, subject: str, text: str, trigger: str = "", evidence: str = "") -> Node:
-    """Write where things stand in a subject; it is shown first wherever the subject is."""
-    name = clean_tag(subject)
-    node = load(root, subject_address(name))
-    if node is None:
-        raise HiveError(f"nothing is filed under {name!r}")
-    node.content = text.strip()
-    mark_summarized(node, trigger)
-    if evidence.strip():
-        node.metadata["evidence"] = evidence.strip()
+    """Write where things stand in a subject (a tag's description); it is shown first wherever the subject is.
+
+    A tag nothing carries yet is made with it: an idea can start from what it is.
+    """
+    name = tag_name(subject)
+    if not name:
+        raise HiveError("describe which tag? Give @<tag>")
+    if name in RESERVED:
+        raise HiveError(f"@{name} is one Hive acts on: it has no description of its own")
+    if not text.strip():
+        raise HiveError(f"say what @{name} is: the text is empty")
     with writer(root):
+        _ensure_subject(root, name)
+        node = load(root, subject_address(name))
+        assert node is not None
+        node.content = text.strip()
+        mark_summarized(node, trigger)
+        if evidence.strip():
+            node.metadata["evidence"] = evidence.strip()
         save(root, node)
         index(root)
-        commit(root, format_commit("summary", f"#{name}", trigger, evidence))
+        commit(root, format_commit("describe", f"@{name}", trigger, evidence))
     return load(root, node.address) or node
 
 
@@ -694,10 +809,14 @@ def mark_summarized(node: Node, trigger: str = "") -> None:
 
 
 def since_summary(node: Node, nodes: list[Node]) -> int:
-    """How many items of the subject were added or finished after its summary was written."""
+    """How many items of the subject were added or finished after its summary was written.
+
+    Not the day it was written: a topic described first and filled in right after is not out of date.
+    """
     stamp = str(node.metadata.get("created") or "")
     if not stamp:
         return 0
+    stamp = stamp[:10] + "T23:59:59Z"
     replaced = replacements(nodes)
     return sum(
         1
@@ -715,8 +834,11 @@ def save_link(
     title: str = "",
     trigger: str = "",
     under: list[str] | None = None,
+    *,
+    read: bool = False,
+    name: str = "",
 ) -> tuple[Node, bool]:
-    """Keep a link for later.
+    """Keep a link for later; with `read`, a link already read, its text saying what it found there.
 
     A link that is already saved is not saved twice: the subjects are added
     to the existing node instead.
@@ -739,10 +861,15 @@ def save_link(
             existing.links += [link for link in links if (link.to, link.rel) not in have]
             if note_text.strip():
                 existing.content = existing.content.rstrip() + "\n\n" + note_text.strip()
+            if read and existing.metadata.get("status") != DONE:
+                existing.metadata.update({"status": DONE, "done": _now(), "done_by": _by(trigger)})
             save(root, existing, format_commit("save", existing.title, trigger))
             return existing, False
         shown = re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
-        address = _free_address(root, subjects[0], _slug(title or shown))
+        address = (f"{subjects[0]}/{_slug(name, words=8)}" if name.strip()
+                   else _free_address(root, subjects[0], _slug(title or shown)))
+        if name.strip() and load(root, address) is not None:
+            raise HiveError(f"{address} already exists — give it another --name")
         node = Node(
             address=address,
             title=_short(title or shown, 80),
@@ -752,6 +879,8 @@ def save_link(
             links=links,
             metadata={"url": url, "handle": new_handle(root, address), "created": _now(), "by": _by(trigger)},
         )
+        if read:  # what it says is written: nothing is left to read
+            node.metadata.update({"status": DONE, "done": node.metadata["created"], "done_by": node.metadata["by"]})
         _labelled(root, node, labels)
         save(root, node, format_commit("save", node.title, trigger))
     return node, True
@@ -849,26 +978,219 @@ def unread_links(root: Path, subject: str | None = None) -> list[Node]:
     ]
 
 
-def done(root: Path, ref: str, result: str = "", trigger: str = "") -> Node:
+def _closable(root: Path, ref: str) -> Node:
+    """What `done` closes: an open to-do first, then an unread link — a few words matching one of each mean the to-do."""
+    open_todos = todos(root)
+    try:
+        return find_item(root, ref, open_todos)
+    except HiveError as error:
+        if re.search(r"matches \d+ items", str(error)):  # several to-dos: say which, rather than look further
+            raise
+    return find_item(root, ref, open_todos + unread_links(root))
+
+
+def done(root: Path, ref: str, result: str = "", trigger: str = "", *, dead_end: bool = False) -> Node:
     """Mark a to-do done, or a link dealt with, saying what came of it.
 
     The result is the point: "done" tells the next reader not to do it again,
     the result tells them what was found. For a link with nothing worth a
-    note, the result is how it stops looking unread.
+    note, the result is how it stops looking unread. A dead end (`dead_end`)
+    is closed too, labelled so nobody explores it again; it needs its reason.
     """
     _check_text(result)
+    if dead_end and not result.strip():
+        raise HiveError("a dead end needs its reason, so nobody tries it again: hive done <item> '<why>' --dead-end")
     with writer(root):
-        node = find_item(root, ref, todos(root) + unread_links(root))
+        node = _closable(root, ref)
         if not (is_todo(node) or is_link(node)):
             raise HiveError(f"{node.address} is a note, not a to-do or a link")
         if node.metadata.get("status") == DONE:
             raise HiveError(f"{node.address} is already done")
         node.metadata.update({"status": DONE, "done": _now(), "done_by": _by(trigger)})
+        if dead_end:
+            node.labels.add(DEAD_END)
         if result.strip():
             node.metadata["result"] = result.strip()
             node.content = node.content.rstrip() + "\n\n**Result.** " + result.strip()
-        save(root, node, format_commit("done", node.title, trigger, result))
+        save(root, node, format_commit("dead end" if dead_end else "done", node.title, trigger, result))
     return node
+
+
+def _first_tag(node: Node) -> str:
+    """The tag an item's folder is named after: what an item placed under it takes."""
+    return _subjects_of(node)[0] if node.tags else default_subject()
+
+
+def add(
+    root: Path,
+    text: str = "",
+    url: str = "",
+    tags: list[str] | None = None,
+    under: list[str] | None = None,
+    *,
+    links: list[str] | None = None,
+    evidence: str = "",
+    files: list[str] | None = None,
+    name: str = "",
+    title: str = "",
+    description: str = "",
+    new: bool = False,
+    replaces: list[str] | None = None,
+    trigger: str = "",
+) -> tuple[Node, bool]:
+    """Add an item: what it is follows from its tags and whether it has a URL.
+
+    `@todo` makes it something to do; a URL makes it a link, read when the text
+    says what it found there (`@unread` keeps it to read: the text says why);
+    `@pinned` pins it. Every other tag is the person's own: the first one names
+    its folder. Placed under another item, it takes that item's first tag (and
+    only that one), so a lead under a `@feature` is in the same topic without
+    being a feature itself.
+
+    Args:
+        links: `<item>[:<type>]`, the type any word (`covers`); `depends-on` is pinned
+            to the item as it is now, `evidence` adds it as a source.
+
+    Returns:
+        (node, created) — created is False when it was already there (the same open
+        to-do, or a link already saved).
+    """
+    from hive import actions
+
+    own, reserved = split_tags(tags)
+    _refuse_reserved(reserved, "add")
+    url = url.strip()
+    if UNREAD in reserved and not url:
+        raise HiveError("@unread is for a link: give its URL")
+    if TODO in reserved and url:
+        raise HiveError("a link is read, not done: add it without @todo (and with @unread to read it later)")
+    if under:
+        home = _first_tag(find_item(root, under[0]))
+        own = [home, *(tag for tag in own if tag != home)]
+    about = [*own, *([f"@{PINNED}"] if PINNED in reserved else [])] or None
+    relied: list[str] = []
+    others: list[str] = []
+    for raw in links or []:
+        target, rel = parse_link(raw)
+        if not is_external(target):
+            find(root, target)  # what it links to is there, before anything is written
+        (relied if rel == DEPENDS_ON else others).append(target if rel == DEPENDS_ON else raw)
+    if url:
+        read = UNREAD not in reserved and bool(text.strip())
+        # Named by its address (otter.ai); the text says what was found there, or why to read it
+        node, created = save_link(root, url, about, text, title, trigger, under, read=read, name=name)
+        for raw in others:
+            target, rel = parse_link(raw)
+            actions.link(root, node.address, target, rel, trigger)
+        for target in relied:
+            from hive import deps
+
+            deps.depend(root, node.address, target if is_external(target) else find(root, target).address, trigger)
+        return load(root, node.address) or node, created
+    if TODO in reserved:
+        node, created = todo(root, text, about, trigger, under, new, name=name, depends_on=relied)
+        if created:
+            for raw in others:
+                target, rel = parse_link(raw)
+                actions.link(root, node.address, target, rel, trigger)
+            if evidence.strip():
+                actions.edit(root, node.address, evidence=evidence, trigger=trigger)
+        return load(root, node.address) or node, created
+    node = note(
+        root, text, about, title, trigger, evidence, under, name=name, description=description, links=others,
+        depends_on=relied, files=files, new=new, replaces=replaces,
+    )
+    return node, True
+
+
+def to_section(root: Path, ref: str, tag: str, trigger: str = "") -> tuple[list[Node], bool]:
+    """Turn a heading note ("Competitors") into a section: what sits under it gets `tag` and leaves it.
+
+    Each item directly under the note is given the tag and put back at the top of its topic, keeping
+    what sits under it; the note's own words, past its title, become the tag's description; then the
+    note goes, unless something else still links to it. One commit.
+
+    Returns:
+        (the items moved, whether the note was dropped).
+    """
+    from hive.store import batch
+
+    name = tag_name(tag)
+    if not name or name in RESERVED:
+        raise HiveError("a section is a tag of your own: --as-section @<tag>")
+    note_item = find_item(root, ref)
+    if not is_tag_word(f"@{name}"):
+        raise HiveError(f"@{name} is not a tag")
+    kids = children_by_parent(iter_nodes(root)).get(note_item.address, [])
+    if not kids:
+        raise HiveError(f"nothing sits under {note_item.title}: it is not a heading")
+    body = note_item.content.strip()
+    first, _, rest = body.partition("\n")
+    said = rest.strip() if first.strip().rstrip(".:").lower() == note_item.title.rstrip(".:…").lower() else body
+    said = "" if said.strip().rstrip(".:").lower() == note_item.title.rstrip(".:…").lower() else said
+    moved: list[Node] = []
+    with batch(root, f"{note_item.title} becomes @{name}", trigger):
+        if said:
+            summarize(root, name, said, trigger)
+        for kid in kids:
+            node, _ = move(root, kid.address, None, None, trigger, top=True)
+            moved.append(retag(root, node.address, [f"@{name}"], None, trigger))
+        still = [n for n in iter_nodes(root) if any(link.to == note_item.address for link in n.links)]
+        if not still:
+            drop(root, note_item.address, trigger=trigger)
+    return moved, not still
+
+
+def retag(
+    root: Path, ref: str, add_tags: list[str] | None = None, remove: list[str] | None = None, trigger: str = ""
+) -> Node:
+    """Give an item tags and take others off, as one change.
+
+    Tags are the person's own (`@competitor`) or `@pinned`. An item that loses the
+    tag its folder is named after moves to its first remaining one, and every link
+    to it follows; one given a tag while it was only in the inbox leaves the inbox.
+    `@todo`, `@done`, `@dead-end` and `@unread` are given by `add` and `done`, not here.
+    """
+    from hive import actions
+    from hive.store import batch
+
+    added, reserved_added = split_tags(add_tags)
+    removed, reserved_removed = split_tags(remove)
+    for reserved in (reserved_added, reserved_removed):
+        if reserved - {PINNED}:
+            word = sorted(reserved - {PINNED})[0]
+            if word == TODO:
+                raise HiveError("@todo is given when it is added (hive add '<what>' @todo) and taken off by hive done")
+            if word == UNREAD:
+                raise HiveError("a link stops being unread when it is read: hive done <link> '<what it says>'")
+            _refuse_reserved(reserved, "give")
+    if not (added or removed or reserved_added or reserved_removed):
+        raise HiveError("tag it how? Give @<tag> to add, or --remove @<tag>")
+    node = find_item(root, ref)
+    if is_subject(node):
+        raise HiveError("a tag's own item is not tagged; tag the items under it")
+    tags_now = [tag for tag in _subjects_of(node) if tag not in removed]
+    tags_now += [tag for tag in added if tag not in tags_now]
+    if added and tags_now != [INBOX] and INBOX in tags_now and INBOX not in added:
+        tags_now.remove(INBOX)  # filed now: out of the inbox
+    if not tags_now:
+        raise HiveError(f"{node.title} would have no tag left: give it another one first")
+    labels_off = [f"@{tag}" for tag in removed if tag in node.labels]
+    folder = node.address.rsplit("/", 1)[0]
+    with batch(root, f"tag {node.title}", trigger):
+        if folder in node.tags and folder not in tags_now:  # the tag its folder is named after is gone: it follows
+            node, _ = move(root, node.address, tags_now, None, trigger)
+        elif set(tags_now) != node.tags:
+            for name in tags_now:
+                _ensure_subject(root, name)
+            actions.tag(root, node.address, [t for t in tags_now if t not in node.tags],
+                        [t for t in node.tags if t not in tags_now], trigger)
+            _prune_subjects(root)
+        pins_on = [f"@{PINNED}"] * (PINNED in reserved_added)
+        pins_off = [f"@{PINNED}"] * (PINNED in reserved_removed)
+        if pins_on or pins_off or labels_off:
+            actions.tag(root, node.address, pins_on, pins_off + labels_off, trigger)
+    return load(root, node.address) or node
 
 
 def move(
@@ -912,6 +1234,10 @@ def move(
         if kept:  # only its subjects change: it stays where it sits
             subjects, links = _place(root, about, kept)
         else:
+            if under and not about:  # it takes its new parent's topic, and keeps its own tags (its sections)
+                home = _first_tag(find_item(root, under[0]))
+                folder = old.rsplit("/", 1)[0]
+                about = [home, *(t for t in _subjects_of(node) if t not in (home, folder))]
             subjects, links = _place(root, about or (_subjects_of(node) if top else None), under)
         if any(link.to == old for link in links):
             raise HiveError("an item cannot sit under itself")
@@ -951,6 +1277,11 @@ def _subjects_of(node: Node) -> list[str]:
     """An item's subjects, the one its folder is named after first."""
     folder = node.address.rsplit("/", 1)[0]
     return sorted(node.tags, key=lambda tag: (tag != folder, tag))
+
+
+def tags_of(node: Node) -> list[str]:
+    """An item's tags as they are shown: the one its folder is named after first, then the others."""
+    return _subjects_of(node)
 
 
 def descendants(root: Path, address: str) -> list[str]:
@@ -1062,10 +1393,10 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:
 
 
 def _prune_subjects(root: Path) -> None:
-    """Remove a subject's node once nothing is filed under it any more."""
+    """Remove a subject's node once nothing is filed under it any more, unless it says what the tag is."""
     nodes = iter_nodes(root)
     for node in nodes:
-        if is_subject(node) and not any(
+        if is_subject(node) and not summary(node) and not any(
             other is not node and (node.title in other.tags or node.address in parents_of(other))
             for other in nodes
         ):

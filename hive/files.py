@@ -10,7 +10,7 @@ makes anything need review, as giving a source doesn't. A file does count as a
 source — it is what the claim came from.
 
 Files are for documents, not archives: anything over the limit (10 MB, or
-$HIVE_MAX_FILE_MB) is refused with a pointer to `hive save` its link instead,
+$HIVE_MAX_FILE_MB) is refused with a pointer to `hive add` its link instead,
 because git keeps every version of a big file for ever.
 """
 
@@ -57,7 +57,7 @@ def check(paths: list[str]) -> list[Path]:
         if size > limit():
             raise HiveError(
                 f"{path.name} is {size_text(size)}; the hive keeps files up to {size_text(limit())}. "
-                "Keep it elsewhere and `hive save` its link."
+                "Keep it elsewhere and `hive add` its link."
             )
         found.append(path)
     return found

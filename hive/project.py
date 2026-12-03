@@ -51,5 +51,5 @@ def current_node(start: Path | None = None) -> str | None:
 
 def write_pointer(directory: Path, address: str) -> Path:
     path = directory / POINTER
-    path.write_text(f"# This project's node in the hive (see `hive status`).\nnode: {address}\n")
+    path.write_text(f"# This project's node in the hive (see `hive review`).\nnode: {address}\n")
     return path

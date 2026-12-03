@@ -97,7 +97,7 @@ _ABOUT = """A notebook shared by people and their agents, kept by [Hive](https:/
   kept with items.
 - Every change is a commit saying who made it and why: `git log` is the history of why.
 
-Read it with `hive about`, or open it in the browser with `hive graph`."""
+Read it with `hive list`, or open it in the browser with `hive serve`."""
 
 
 def init_hive(root: Path, in_repo: bool = False) -> None:
@@ -853,7 +853,7 @@ def save(root: Path, node: Node, message: str | None = None) -> str:
 def _text_links(root: Path, node: Node) -> None:
     """Before a write: rewrite the text's `[[ref]]` short links into Markdown links, take the links
     the text now has, and pin each `depends-on` among them to the version of its target now, as
-    `hive use` does. A text link to nothing stays as written; `hive map` lists it as a dead link."""
+    `hive link --type depends-on` does. A text link to nothing stays as written; `hive review` lists it as a dead link."""
     if "[[" in node.content or "[[" in node.title or "[[" in node.description:
         nodes = iter_nodes(root)
         titles = {n.address: n.title for n in nodes}

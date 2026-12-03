@@ -1,6 +1,6 @@
 """The map: every node's address and one-line description, and what needs tidying.
 
-`hive map` shows it as a tree; `map_health` says what is worth fixing: a
+`map_health` says what is worth fixing (`hive review` lists it): a
 crowded folder, a dead link, an item with no description, more items pinned
 than `hive context` shows (pinned by hand: Hive refuses a pin past the limit).
 """
@@ -72,7 +72,7 @@ class MapHealth:
         lines += [f"no authored description: {address}" for address in self.undescribed]
         lines += [f"pinned but not loaded (limit {PINNED_MAX}): {address}" for address in self.pinned_dropped]
         if self.orphans:
-            lines.append(f"{len(self.orphans)} node(s) with no links in or out")
+            lines.append(f"{len(self.orphans)} item{'s' if len(self.orphans) != 1 else ''} with no links in or out")
         if self.not_items:
             shown = ", ".join(self.not_items[:3]) + (", …" if len(self.not_items) > 3 else "")
             lines.append(f"{len(self.not_items)} markdown file(s) with no type, not read as items: {shown}")

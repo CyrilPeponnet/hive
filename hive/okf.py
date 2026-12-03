@@ -21,7 +21,7 @@ the one place that turns them into OKF and back:
     sources [{resource}]    `evidence`, then each source that corroborated it,
                             then each item it relies on (`x-hive-relies`: its pin)
     status, superseded_by   `superseded_by`, for a replaced item
-    verified [{by, at}]     reviews recorded with `hive confirm`
+    verified [{by, at}]     reviews recorded with `hive review <item> '<why>'`
     x-hive-handle           the short id, kept across moves
     x-hive-closed {by, at}  who closed a to-do or a link, and when (the result
                             is written under its text)

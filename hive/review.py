@@ -9,7 +9,8 @@ the whole hive, both halves of that honestly:
   item that needs review. Its own dependencies look fine; what they rest on does not.
 - **No source**: a claim with nothing behind it — no evidence, no file, no link
   it came from, nothing it relies on — that matters: written by an agent, or relied on
-  by something else. Hive cannot tell whether such a claim was ever right.
+  by something else. Hive cannot tell whether such a claim was ever right. An item
+  others sit under is a heading that groups them ("Competitors"), not a claim.
 
 None of this says whether anything is *true*. "Unchanged since reviewed" means
 someone looked at that version, and nothing recorded has moved since.
@@ -105,8 +106,9 @@ def review(root: Path, nodes: list[Node] | None = None) -> Review:
         if not remote.is_external(dep.target):
             result.relied_on[dep.target] = result.relied_on.get(dep.target, 0) + 1
     replaced = replacements(nodes)
+    heading = set(notebook.children_by_parent(nodes))  # an item others sit under groups them: a heading, not a claim
     for node in nodes:
-        if not is_claim(node) or sourced(node) or node.address in replaced:
+        if not is_claim(node) or sourced(node) or node.address in replaced or node.address in heading:
             continue
         count = result.relied_on.get(node.address, 0)
         if count:

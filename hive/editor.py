@@ -33,7 +33,7 @@ FIELDS = ("title", "description", "evidence")
 EDITING = (
     "Change what you like, then save and close. Save it unchanged to cancel.",
     "evidence: how this is known (its source). Changing the text below flags what relies on it.",
-    "Subjects, links and files are kept: hive tag, hive move, hive link, hive edit --attach.",
+    "Tags, links and files are kept: hive tag, hive link, hive edit --under / --attach.",
 )
 SUMMARY = (
     "Write where things stand in this subject, then save and close. Save it unchanged to cancel.",

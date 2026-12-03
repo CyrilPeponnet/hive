@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 ORDER = ("dropped", "added", "done", "edited", "corroborated", "moved", "sourced", "summary")
 TITLES = {
     "dropped": "Dropped", "added": "Added", "done": "Done", "edited": "Edited",
-    "corroborated": "Corroborated", "moved": "Moved", "sourced": "Source given", "summary": "Summaries",
+    "corroborated": "Corroborated", "moved": "Moved", "sourced": "Source given", "summary": "Descriptions",
 }
 _SPAN = re.compile(r"^(\d+)\s*([dw])$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$")
@@ -187,7 +187,7 @@ def changes_text(root: Path, since: str, subject: str | None = None) -> str:
 
     found = changes(root, since, subject)
     names = brief.Brief(root)
-    where = (f" in {subject.strip()}" if subject.strip().startswith("@") else f" in #{clean_tag(subject)}") if subject else ""
+    where = (f" in {subject.strip()}" if subject.strip().startswith("@") else f" in @{clean_tag(subject)}") if subject else ""
     if not found.found:
         return f"Nothing changed{where} since {found.since}."
     lines = [f"Changed{where} since {found.since}: {len(found.found)}"]
@@ -208,12 +208,12 @@ def _line(names: "brief.Brief", change: Change) -> str:
         return f"- {_cut(change.title, 120)} ({change.address}){tail}"
     if change.kind == "summary":
         said = notebook.summary(change.node) if change.node else ""
-        return f"#{change.title}{tail}: {_cut(said, 160)}"
+        return f"@{change.title}{tail}: {_cut(said, 160)}"
     node = change.node
     assert node is not None
     line = names.line(node, subjects=True)
     if change.kind == "moved" and change.before is not None and change.before.tags != node.tags:
-        line += " — was #" + " #".join(sorted(change.before.tags))
+        line += " — was @" + " @".join(sorted(change.before.tags))
     replaced = notebook.replaces(names.nodes, node.address)
     if change.kind == "added" and replaced:
         line += " — replaces " + " ".join(names.ref(a) for a in replaced)

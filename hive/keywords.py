@@ -1,6 +1,6 @@
 """Words that say what a text is about, and how much two texts share.
 
-`hive search` ranks with `extract_keywords`; telling whether a new note says
+`hive list <words>` ranks with `extract_keywords`; telling whether a new note says
 what an existing one already says uses `terms` and `jaccard_similarity`.
 """
 
