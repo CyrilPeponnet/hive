@@ -515,6 +515,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p = command("mcp")
     p.add_argument("--call", metavar="TOOL", help="run one tool as an agent would and print its answer")
+    p.add_argument(
+        "--http", action="store_true",
+        help="serve over HTTP at /mcp, for a harness that connects by address; every request needs the token it "
+        "prints ($HIVE_MCP_TOKEN keeps one across restarts)",
+    )
+    p.add_argument("--port", type=int, default=0, help="with --http: the port (default: a free one)")
+    p.add_argument(
+        "--host", default="127.0.0.1",
+        help="with --http: where to listen (default: this machine only); 0.0.0.0 opens it to your network, "
+        "the traffic not encrypted",
+    )
     p.add_argument("params", nargs="*", metavar="NAME=VALUE", help="the tool's arguments")
     p = command("completion")
     p.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"], help="default: your $SHELL")
@@ -2199,6 +2210,26 @@ def run(args: argparse.Namespace) -> int:
             return raw_out(call(root, args.call, {name: value for name, _, value in pairs}))
         if args.params:
             raise HiveError("arguments need --call <tool>")
+        if args.http:
+            from hive.mcp_server import serve_http
+
+            def ready(url: str, token: str) -> None:
+                folder = root.resolve().parent.name   # a hive in a project's notebook/ is named after the project
+                name = (folder if folder.startswith("hive") else "hive-" + folder) if root.name == "notebook" else "hive"
+                print(f"Serving the hive's tools at {url}", flush=True)
+                print(f"Token: {token}", flush=True)
+                print("Claude Code:", flush=True)
+                print(f"  claude mcp add --transport http {name} {url} --header 'Authorization: Bearer {token}'", flush=True)
+                print("Another harness (mcp.json):", flush=True)
+                print("  " + json.dumps({"mcpServers": {name: {"type": "http", "url": url,
+                                                                 "headers": {"Authorization": f"Bearer {token}"}}}}), flush=True)
+                if args.host != "127.0.0.1":
+                    print("Open to your network: whoever has the token can read and write this hive, and the traffic is "
+                          "not encrypted. Ctrl-C stops it.", flush=True)
+
+            with contextlib.suppress(KeyboardInterrupt):
+                serve_http(root, args.port, args.host, ready)
+            return 0
         serve(root)
         return 0
     require_hive(root)

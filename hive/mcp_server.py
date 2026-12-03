@@ -13,8 +13,10 @@ the agent has to interpret.
 
 import hashlib
 import inspect
+import json
 import os
 import re
+import secrets
 from collections.abc import Callable
 from contextvars import ContextVar
 from pathlib import Path
@@ -443,8 +445,8 @@ def call(root: Path, name: str, arguments: dict[str, str]) -> str:
         raise HiveError(f"{name}: {error}") from None
 
 
-def serve(root: Path) -> None:
-    """Serve the hive at `root` over stdio."""
+def build(root: Path) -> Any:
+    """The MCP server for the hive at `root`, its tools registered, for any transport."""
     try:
         from mcp.server.mcpserver import MCPServer
         from mcp_types import ToolAnnotations
@@ -463,7 +465,75 @@ def serve(root: Path) -> None:
     server = MCPServer("hive", instructions=INSTRUCTIONS)
     for name, (fn, kind) in tools(root).items():
         server.tool(name=name, annotations=hints[kind])(_named(fn))
-    server.run()
+    return server
+
+
+def serve(root: Path) -> None:
+    """Serve the hive at `root` over stdio: what a harness on this machine starts."""
+    build(root).run()
+
+
+# ── over HTTP, for a harness that connects by address ────────────────────────
+
+
+class TokenGuard:
+    """Every request carries the token (`Authorization: Bearer <token>`); a page from another site is refused.
+
+    The token is what guards the hive here: a page that rebinds a name to this machine cannot know
+    it, so the server answers at any of the machine's names, as `--host 0.0.0.0` needs.
+    """
+
+    def __init__(self, app: Any, token: str) -> None:
+        self.app, self.token = app, token.encode()
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        origin, host = headers.get("origin"), headers.get("host", "")
+        given = headers.get("authorization", "")
+        allowed = given.lower().startswith("bearer ") and secrets.compare_digest(given[7:].strip().encode(), self.token)
+        status = 403 if origin is not None and origin != f"http://{host}" else 401 if not allowed else 0
+        if status:
+            body = json.dumps({"error": "forbidden" if status == 403 else "this hive needs its token: Authorization: Bearer <token>"}).encode()
+            await send({"type": "http.response.start", "status": status, "headers": [
+                (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
+                *([(b"www-authenticate", b"Bearer")] if status == 401 else [])]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.app(scope, receive, send)
+
+
+def http_server(root: Path, sock: Any, token: str) -> Any:
+    """A uvicorn server with the hive's tools at /mcp (streamable HTTP) on `sock`; `.run(sockets=[sock])` serves."""
+    import uvicorn
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    # The token guards it (TokenGuard): the library's own check of the Host is left off
+    app = build(root).streamable_http_app(transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+    config = uvicorn.Config(TokenGuard(app, token), log_level="warning", lifespan="on", timeout_graceful_shutdown=2)
+    return uvicorn.Server(config)
+
+
+def serve_http(root: Path, port: int = 0, host: str = "127.0.0.1",
+               on_ready: Callable[[str, str], None] | None = None) -> None:
+    """Serve the hive's tools over HTTP until interrupted; `on_ready` gets the address and the token.
+
+    The token is $HIVE_MCP_TOKEN when set, so a harness's configuration outlives a restart; else a new one.
+    """
+    from hive import server as web
+
+    sock = web.listen(port, host)
+    token = os.environ.get("HIVE_MCP_TOKEN", "").strip() or secrets.token_urlsafe(24)
+    running = http_server(root, sock, token)
+    where, bound = sock.getsockname()[:2]
+    if on_ready is not None:
+        on_ready(f"http://{'127.0.0.1' if where == '127.0.0.1' else web.network_address()}:{bound}/mcp", token)
+    try:
+        running.run(sockets=[sock])
+    finally:
+        sock.close()
 
 
 def _named(fn: Callable[..., str]) -> Callable[..., str]:
