@@ -8,29 +8,30 @@
 # of those tasks changed shared knowledge. The repository the agent was in
 # has caught up each time; the others have not — which is what the hive is for.
 #
-# Its conventions, findings and decisions are filed by subject, as the notebook
-# files everything; a few are written at an address of their own (--at).
+# Its conventions, findings and decisions are filed by tag, as the notebook
+# files everything: the first tag names the folder, --name the file.
 #
 #   examples/demo.sh ~/hive-demo
 #   hive --hive ~/hive-demo            # where it stands
-#   hive --hive ~/hive-demo graph      # what changed, and who has to follow
+#   hive --hive ~/hive-demo serve      # what changed, and who has to follow
 set -euo pipefail
 DEST="${1:?usage: demo.sh <new-hive-directory>}"
 export HIVE_HOME="$DEST"
 
 AGENT="claude-code/2.1"
 h() { hive "$@" >/dev/null; }
-# add <address> <title> <description> [hive note options...]   (body on stdin)
+# add <folder/name> <title> <description> <who> [@tags...] [hive add options...]   (body on stdin)
+# The folder is the first tag; the description is the line lists show.
 add() {
-  local address="$1" title="$2" description="$3"; shift 3
-  h note - --at "$address" --title "$title" --description "$description" "$@"
+  local address="$1" title="$2" description="$3" who="$4"; shift 4
+  h add - "@${address%%/*}" "$@" --name "${address#*/}" --title "$title" --trigger "$who"
+  h edit "$address" --description "$description" --trigger "$who"
 }
 
 hive init >/dev/null
 
 # ── The product and the things it talks to ───────────────────────────────────
-add tally/overview "Tally" "Invoicing for freelancers and small studios: the product all four repos build" \
-  --about tally --trigger operator <<'MD'
+add tally/overview "Tally" "Invoicing for freelancers and small studios: the product all four repos build" operator <<'MD'
 Tally lets a freelancer create invoices, send them, and get paid by card.
 
 - **tally-api** — FastAPI + Postgres. The only thing that touches the database.
@@ -39,8 +40,8 @@ Tally lets a freelancer create invoices, send them, and get paid by card.
 - **tally-worker** — background jobs: emails, PDFs, Stripe webhooks.
 MD
 
-add data/postgres "Postgres schema notes" "Tables that matter and the indexes list endpoints rely on" \
-  --about data --link tally/overview:part-of --trigger "$AGENT" \
+add data/postgres "Postgres schema notes" "Tables that matter and the indexes list endpoints rely on" "$AGENT" \
+  --link tally/overview:part-of \
   --evidence "read from migrations/ and \d+ invoices on staging" <<'MD'
 - `invoices(id uuid, account_id, number, status, total_minor bigint, currency char(3), issued_on date, created_at timestamptz)`
 - `line_items(id, invoice_id, description, quantity numeric(12,3), unit_price_minor bigint)`
@@ -48,8 +49,8 @@ add data/postgres "Postgres schema notes" "Tables that matter and the indexes li
 - The largest account has ~180k invoices; most have under 500.
 MD
 
-add payments/stripe "Stripe integration" "Which Stripe API version we pin and the webhook events we act on" \
-  --about payments --link tally/overview:part-of --trigger "$AGENT" \
+add payments/stripe "Stripe integration" "Which Stripe API version we pin and the webhook events we act on" "$AGENT" \
+  --link tally/overview:part-of \
   --evidence "read from tally-api/app/payments/stripe_client.py and the Stripe dashboard webhook config" <<'MD'
 Pinned API version: `2025-11-20`.
 
@@ -62,16 +63,16 @@ Webhook events we act on:
 Amounts arrive in minor units in `amount_paid`. The event id is `event.id`.
 MD
 
-add data/northwind "Customer: Northwind Studio" "Largest account by far; drives our performance and export requirements" \
-  --about data --link tally/overview:part-of --trigger operator <<'MD'
+add data/northwind "Customer: Northwind Studio" "Largest account by far; drives our performance and export requirements" operator \
+  --link tally/overview:part-of <<'MD'
 ~180k invoices, 40 seats. Contract renewal in March.
 
 They need: invoice list that stays fast at their size, and CSV export of a full year.
 MD
 
 # ── Conventions every repo follows ───────────────────────────────────────────
-add api-contract/errors "API error envelope" "The one JSON shape every error response uses" \
-  --about api-contract --link tally/overview:part-of --trigger operator <<'MD'
+add api-contract/errors "API error envelope" "The one JSON shape every error response uses" operator \
+  --link tally/overview:part-of <<'MD'
 ```json
 {"error": {"code": "invoice_not_found", "message": "No invoice with that id.", "field": null}}
 ```
@@ -81,16 +82,16 @@ add api-contract/errors "API error envelope" "The one JSON shape every error res
 - 4xx only for things the caller can fix; anything else is a 500 with `code: internal`.
 MD
 
-add api-contract/auth-sessions "Auth sessions" "Short access token in a cookie, rotating refresh token; never in localStorage" \
-  --about api-contract --about security --pin --link tally/overview:part-of --trigger operator <<'MD'
+add api-contract/auth-sessions "Auth sessions" "Short access token in a cookie, rotating refresh token; never in localStorage" operator \
+  @security @pinned --link tally/overview:part-of <<'MD'
 - Access token: 15 minutes, `HttpOnly; Secure; SameSite=Lax` cookie named `tally_at`.
 - Refresh token: 30 days, rotated on every use; reuse of an old one revokes the whole family.
 - Mobile stores the refresh token in the platform keychain, nowhere else.
 - A 401 with `code: token_expired` means refresh and retry once. Any other 401 means sign out.
 MD
 
-add api-contract/pagination "List pagination" "How every list endpoint pages its results" \
-  --about api-contract --link tally/overview:part-of --depends-on api-contract/errors --trigger operator <<'MD'
+add api-contract/pagination "List pagination" "How every list endpoint pages its results" operator \
+  --link tally/overview:part-of --link api-contract/errors:depends-on <<'MD'
 Offset pagination.
 
 - Request: `?page=3&per_page=50` (`per_page` max 100, default 25).
@@ -99,9 +100,8 @@ Offset pagination.
 - A page past the end returns an empty `items`, not an error.
 MD
 
-add api-contract/idempotency "Idempotency" "Retried requests and replayed webhooks must not act twice" \
-  --about api-contract --about payments --link tally/overview:part-of \
-  --depends-on payments/stripe --trigger "$AGENT" \
+add api-contract/idempotency "Idempotency" "Retried requests and replayed webhooks must not act twice" "$AGENT" \
+  @payments --link tally/overview:part-of --link payments/stripe:depends-on \
   --evidence "written while fixing the duplicate receipt incident" <<'MD'
 **Client requests.** Any POST that creates something accepts `Idempotency-Key`. The first
 response is stored for 24h and replayed for the same key.
@@ -111,8 +111,8 @@ response is stored for 24h and replayed for the same key.
 return 200 and do nothing. Handlers key off `invoice.payment_succeeded`.
 MD
 
-add data/money "Money" "Amounts are integers in minor units with a currency code; never floats" \
-  --about data --about payments --pin --link tally/overview:part-of --trigger "$AGENT" \
+add data/money "Money" "Amounts are integers in minor units with a currency code; never floats" "$AGENT" \
+  @payments @pinned --link tally/overview:part-of \
   --evidence "written after the cent drift bug: float totals differed from the sum of lines" <<'MD'
 - Store and transmit money as an integer count of minor units (`total_minor: 12999`) plus an
   ISO 4217 `currency`. No floats anywhere, including in JSON.
@@ -120,15 +120,15 @@ add data/money "Money" "Amounts are integers in minor units with a currency code
 - Never add amounts in different currencies; that is a bug, not a conversion.
 MD
 
-add data/timestamps "Dates and times" "Instants in UTC; invoice dates are calendar dates in the account's timezone" \
-  --about data --link tally/overview:part-of --trigger operator <<'MD'
+add data/timestamps "Dates and times" "Instants in UTC; invoice dates are calendar dates in the account's timezone" operator \
+  --link tally/overview:part-of <<'MD'
 - Instants (`created_at`, `paid_at`) are `timestamptz`, sent as ISO 8601 with `Z`.
 - `issued_on` and `due_on` are **dates**, not instants: "due 30 June" means 30 June where the
   account is, so they are stored as `date` and never shifted by the viewer's timezone.
 MD
 
-add data/migrations "Database migrations" "Expand, migrate, contract: never a breaking schema change in one deploy" \
-  --about data --link tally/overview:part-of --depends-on data/postgres --trigger operator <<'MD'
+add data/migrations "Database migrations" "Expand, migrate, contract: never a breaking schema change in one deploy" operator \
+  --link tally/overview:part-of --link data/postgres:depends-on <<'MD'
 1. **Expand** — add the new column or table, nullable, in its own deploy.
 2. **Migrate** — backfill in batches of 5k; write to both shapes.
 3. **Contract** — drop the old shape only after a full release with nothing reading it.
@@ -136,8 +136,8 @@ add data/migrations "Database migrations" "Expand, migrate, contract: never a br
 `CREATE INDEX` is always `CONCURRENTLY`.
 MD
 
-add testing/integration "Integration tests" "API tests run against a real Postgres and stripe-mock; the database is never mocked" \
-  --about testing --link tally/overview:part-of --depends-on data/postgres --trigger "$AGENT" \
+add testing/integration "Integration tests" "API tests run against a real Postgres and stripe-mock; the database is never mocked" "$AGENT" \
+  --link tally/overview:part-of --link data/postgres:depends-on \
   --evidence "tally-api/tests/conftest.py; a mocked-DB test had passed while the real query failed" <<'MD'
 - `pytest` starts Postgres 16 in a container once per session; each test runs in a
   transaction that is rolled back.
@@ -145,8 +145,8 @@ add testing/integration "Integration tests" "API tests run against a real Postgr
 - Run one file: `pytest tests/test_invoices.py -q`. The whole suite takes about 40s.
 MD
 
-add ui/tables "List views" "How tables of invoices, clients and payments load and page" \
-  --about ui --link tally/overview:part-of --depends-on api-contract/pagination --trigger "$AGENT" \
+add ui/tables "List views" "How tables of invoices, clients and payments load and page" "$AGENT" \
+  --link tally/overview:part-of --link api-contract/pagination:depends-on \
   --evidence "tally-web/components/DataTable.tsx" <<'MD'
 - `DataTable` owns paging: it requests `page` and `per_page` and renders numbered pages
   with the total count in the footer ("1–50 of 1,234").
@@ -154,8 +154,8 @@ add ui/tables "List views" "How tables of invoices, clients and payments load an
 - Mobile uses the same hook with `per_page=25` and a "Load more" button.
 MD
 
-add ui/money-display "Showing money" "Format amounts with Intl.NumberFormat from minor units; never divide by 100 by hand" \
-  --about ui --about payments --link tally/overview:part-of --depends-on data/money --trigger "$AGENT" \
+add ui/money-display "Showing money" "Format amounts with Intl.NumberFormat from minor units; never divide by 100 by hand" "$AGENT" \
+  @payments --link tally/overview:part-of --link data/money:depends-on \
   --evidence "tally-web/lib/money.ts, tally-mobile/src/lib/money.ts" <<'MD'
 `formatMoney(minor, currency, locale)` is the only place an amount becomes text.
 
@@ -165,13 +165,19 @@ add ui/money-display "Showing money" "Format amounts with Intl.NumberFormat from
 MD
 
 # ── The four repositories, and what each relies on ───────────────────────────
+# Each repository is a directory tied to the hive (hive project init), here in a
+# scratch directory, since the repositories themselves are not part of the example.
+REPOS="$(mktemp -d)"
+trap 'rm -rf "$REPOS"' EXIT
 project() {  # project <name> <description> <tags...> -- <dependencies...>
   local name="$1" description="$2"; shift 2
   local tags=()
-  while [ "$1" != "--" ]; do tags+=(--about "$1"); shift; done; shift
-  h note "Repository \`$name\`." --at "_projects/$name" --title "$name" \
-    --description "$description" "${tags[@]}" --link tally/overview:part-of --trigger operator
-  for dep in "$@"; do h use "$dep" --for "_projects/$name" --trigger "$AGENT"; done
+  while [ "$1" != "--" ]; do tags+=("@$1"); shift; done; shift
+  mkdir -p "$REPOS/$name"
+  (cd "$REPOS/$name" && h project init "$name" --description "$description")
+  h tag "_projects/$name" "${tags[@]}" --trigger operator
+  h link "_projects/$name" tally/overview --type part-of
+  for dep in "$@"; do HIVE_TRIGGER="$AGENT" h link "_projects/$name" "$dep" --type depends-on; done
 }
 project tally-api "FastAPI service: the only thing that talks to Postgres" api-contract data payments -- \
   api-contract/errors api-contract/pagination api-contract/auth-sessions api-contract/idempotency \
@@ -193,9 +199,8 @@ project tally-worker "Background jobs: email, PDFs, Stripe webhooks" payments --
 #    changes the API and the convention. The web and mobile apps still page
 #    the old way.
 add api-contract/invoice-list-slow "Finding: invoice list is slow for large accounts" \
-  "GET /invoices takes 840ms at p95 for a 180k-invoice account; the cause is OFFSET" \
-  --about api-contract --about data --link data/northwind:related \
-  --link data/postgres:evidence --trigger "$AGENT" \
+  "GET /invoices takes 840ms at p95 for a 180k-invoice account; the cause is OFFSET" "$AGENT" \
+  @data --link data/northwind:related --link data/postgres:evidence \
   --evidence "EXPLAIN ANALYZE on staging, account with 180k invoices, page 3000" <<'MD'
 Task: "the invoice list feels slow for Northwind".
 
@@ -207,9 +212,8 @@ Offset pagination cannot be made fast here. Keyset (cursor) pagination can, with
 we already have.
 MD
 add api-contract/cursor-pagination-decided "Decision: move list endpoints to cursor pagination" \
-  "Agreed to replace page/per_page with opaque cursors on every list endpoint" \
-  --about api-contract --link api-contract/invoice-list-slow:evidence \
-  --link api-contract/pagination:related --trigger operator <<'MD'
+  "Agreed to replace page/per_page with opaque cursors on every list endpoint" operator \
+  --link api-contract/invoice-list-slow:evidence --link api-contract/pagination:related <<'MD'
 Decided in review of the finding above.
 
 - All list endpoints move to cursors. No more `total`: nobody could say what it was for at 180k rows.
@@ -228,16 +232,16 @@ Cursor pagination.
 - `page` and `per_page` are accepted until release 2.9, then rejected with
   `code: pagination_unsupported`.
 MD
-h confirm api-contract/pagination --for _projects/tally-api --trigger "$AGENT" \
-  --evidence "tally-api PR #212: keyset queries on all 6 list endpoints; tests/test_pagination.py 14 passed"
+h review _projects/tally-api "tally-api PR #212: keyset queries on all 6 list endpoints; tests/test_pagination.py 14 passed" \
+  --on api-contract/pagination --trigger "$AGENT"
 
 # 2. A double receipt. The agent traces it to a replayed webhook, then, a
 #    few days later, upgrades Stripe — which renames the event the handlers
 #    key off. The API is done; the worker and the idempotency note are not.
 add payments/duplicate-receipt "Incident: customer received two receipts for one payment" \
-  "Stripe retried a webhook after a timeout and the worker processed it twice" \
-  --about payments --link api-contract/idempotency:evidence --link _projects/tally-worker:caused-by \
-  --trigger "$AGENT" --evidence "worker logs 2026-11-12 09:14-09:16 UTC; Stripe event evt_1QK…7f delivered twice" <<'MD'
+  "Stripe retried a webhook after a timeout and the worker processed it twice" "$AGENT" \
+  --link api-contract/idempotency:evidence --link _projects/tally-worker:caused-by \
+  --evidence "worker logs 2026-11-12 09:14-09:16 UTC; Stripe event evt_1QK…7f delivered twice" <<'MD'
 The worker took 11s to render a PDF inside the webhook handler. Stripe timed out at 10s and
 retried; both deliveries marked the invoice paid and both sent a receipt.
 
@@ -245,9 +249,8 @@ Fixed by recording `event.id` before acting (see the idempotency pattern) and mo
 rendering out of the handler.
 MD
 add payments/stripe-upgrade "Task: upgrade the pinned Stripe API version" \
-  "Moved tally-api to Stripe API 2026-09-30; the paid event was renamed" \
-  --about payments --link payments/stripe:related --trigger "$AGENT" \
-  --evidence "tally-api PR #231; stripe-mock suite green" <<'MD'
+  "Moved tally-api to Stripe API 2026-09-30; the paid event was renamed" "$AGENT" \
+  --link payments/stripe:related --evidence "tally-api PR #231; stripe-mock suite green" <<'MD'
 Stripe is retiring the version we pinned. Upgrading changed two things we rely on:
 
 - `invoice.payment_succeeded` is no longer sent; the event is `invoice.paid`.
@@ -268,15 +271,15 @@ Webhook events we act on:
 
 Amounts arrive in minor units in `amount_paid_minor`. The event id is `event.id`.
 MD
-h confirm payments/stripe --for _projects/tally-api --trigger "$AGENT" \
-  --evidence "tally-api PR #231: handlers renamed, amount field updated, 31 payment tests passed"
+h review _projects/tally-api "tally-api PR #231: handlers renamed, amount field updated, 31 payment tests passed" \
+  --on payments/stripe --trigger "$AGENT"
 
 # 3. A one-cent bug. Tax is rounded per line in one place and on the total
 #    in another. The agent pins the rule down and fixes the two Python
 #    services; the two front ends still compute line totals their own way.
 add payments/cent-drift "Bug: invoice total differs from the PDF by one cent" \
-  "Tax was rounded per line in the API and on the total in the worker's PDF" \
-  --about payments --about data --link data/money:evidence --trigger "$AGENT" \
+  "Tax was rounded per line in the API and on the total in the worker's PDF" "$AGENT" \
+  @data --link data/money:evidence \
   --evidence "invoice INV-20418: API 1,204.37 vs PDF 1,204.38; reproduced in tests/test_totals.py" <<'MD'
 Three lines at 19% tax. Rounding each line's tax and summing gives 192.29; rounding the
 tax on the subtotal gives 192.30. Both are defensible; using both is the bug.
@@ -286,72 +289,72 @@ MD
 h edit data/money --trigger "$AGENT" \
   --evidence "bug 2026-11-18 (INV-20418); rule agreed with the accountant: round per line" \
   --append "**Rounding.** Tax and discounts are computed and rounded **per line**, half away from zero, and the invoice total is the sum of the rounded lines. Never compute tax on the subtotal. Any code that shows a total must sum the line amounts it was given, not recompute them."
-h confirm data/money --for _projects/tally-api --trigger "$AGENT" \
-  --evidence "tally-api PR #236: totals.py rounds per line; tests/test_totals.py 22 passed"
-h confirm data/money --for _projects/tally-worker --trigger "$AGENT" \
-  --evidence "tally-worker PR #88: PDF sums API line amounts instead of recomputing"
+h review _projects/tally-api "tally-api PR #236: totals.py rounds per line; tests/test_totals.py 22 passed" \
+  --on data/money --trigger "$AGENT"
+h review _projects/tally-worker "tally-worker PR #88: PDF sums API line amounts instead of recomputing" \
+  --on data/money --trigger "$AGENT"
 
 # ── The notebook: what is left, what was read, what was finished ─────────────
-# Subjects cut across the repositories. The conventions and findings above are
-# filed under them too, so `hive about pagination` shows the whole story.
-h tag api-contract/pagination --add pagination
-h tag ui/tables --add pagination
-h tag api-contract/invoice-list-slow --add pagination
-h tag api-contract/cursor-pagination-decided --add pagination
-h tag payments/stripe --add stripe-upgrade
-h tag api-contract/idempotency --add stripe-upgrade
-h tag payments/stripe-upgrade --add stripe-upgrade
-h tag payments/duplicate-receipt --add stripe-upgrade
-h tag data/money --add rounding
-h tag ui/money-display --add rounding
-h tag payments/cent-drift --add rounding
-h tag data/northwind --add csv-export
+# Tags cut across the repositories. The conventions and findings above carry
+# them too, so `hive list @pagination` shows the whole story.
+h tag api-contract/pagination @pagination
+h tag ui/tables @pagination
+h tag api-contract/invoice-list-slow @pagination
+h tag api-contract/cursor-pagination-decided @pagination
+h tag payments/stripe @stripe-upgrade
+h tag api-contract/idempotency @stripe-upgrade
+h tag payments/stripe-upgrade @stripe-upgrade
+h tag payments/duplicate-receipt @stripe-upgrade
+h tag data/money @rounding
+h tag ui/money-display @rounding
+h tag payments/cent-drift @rounding
+h tag data/northwind @csv-export
 
-# A person saves things to read and writes down what they need.
-h save https://use-the-index-luke.com/no-offset --about pagination \
-  --title "Paging through results without OFFSET" \
-  --note "Why keyset pagination stays fast; worth reading before we decide"
-h save https://docs.stripe.com/upgrades --about stripe-upgrade \
-  --title "Stripe API upgrades" --note "What changes per version; check before bumping the pin"
-h note "Northwind wants a full-year CSV export: about 60k rows. It has to stream; building it in memory will not fit the 512MB API containers." \
-  --about csv-export
-h save https://www.postgresql.org/docs/current/sql-copy.html --about csv-export \
-  --title "PostgreSQL COPY" --note "COPY ... TO STDOUT WITH CSV could stream straight from the database"
-h save https://www.rfc-editor.org/rfc/rfc4180 --about csv-export --about reading \
-  --title "RFC 4180: the CSV format" --note "Quoting and line-ending rules; Excel disagrees on some"
-h todo "Decide: export through the API, or a worker job that emails a link" --about csv-export
+# A person saves things to read (@unread: the text says why) and writes down
+# what they need.
+h add https://use-the-index-luke.com/no-offset "Why keyset pagination stays fast; worth reading before we decide" \
+  @pagination @unread --title "Paging through results without OFFSET"
+h add https://docs.stripe.com/upgrades "What changes per version; check before bumping the pin" \
+  @stripe-upgrade @unread --title "Stripe API upgrades"
+h add "Northwind wants a full-year CSV export: about 60k rows. It has to stream; building it in memory will not fit the 512MB API containers." \
+  @csv-export
+h add https://www.postgresql.org/docs/current/sql-copy.html "COPY ... TO STDOUT WITH CSV could stream straight from the database" \
+  @csv-export @unread --title "PostgreSQL COPY"
+h add https://www.rfc-editor.org/rfc/rfc4180 "Quoting and line-ending rules; Excel disagrees on some" \
+  @csv-export @reading @unread --title "RFC 4180: the CSV format"
+h add "Decide: export through the API, or a worker job that emails a link" @todo @csv-export
 
-# The agent works the subjects. Everything it writes sits under what it came
+# The agent works the topics. Everything it writes sits under what it came
 # from: a finding under the link it was read in, a follow-up under the task
 # that raised it. A link with nothing under it is still unread.
 export HIVE_TRIGGER="$AGENT"
-h todo "Measure the invoice list endpoint at Northwind's size" --about pagination
+h add "Measure the invoice list endpoint at Northwind's size" @todo @pagination
 h done "measure the invoice list" \
-  --result "840ms p95 with OFFSET, 9ms with a keyset condition on the existing index"
-h note "Keyset pagination needs a sort key that is unique and indexed. Ours is (created_at, id), which invoices_account_created_idx already covers, so no new index is needed." \
+  "840ms p95 with OFFSET, 9ms with a keyset condition on the existing index"
+h add "Keyset pagination needs a sort key that is unique and indexed. Ours is (created_at, id), which invoices_account_created_idx already covers, so no new index is needed." \
   --under "paging through results" --evidence "the article, checked against \d+ invoices on staging"
-h todo "Move all six list endpoints in tally-api to cursors" --about pagination
-h done "move all six list endpoints" --result "tally-api PR #212 merged; 14 pagination tests pass"
-h note "A cursor is base64 of (created_at, id) signed with the API key id. Do not parse it in a client: the format will change when we add sort options." \
+h add "Move all six list endpoints in tally-api to cursors" @todo @pagination
+h done "move all six list endpoints" "tally-api PR #212 merged; 14 pagination tests pass"
+h add "A cursor is base64 of (created_at, id) signed with the API key id. Do not parse it in a client: the format will change when we add sort options." \
   --under "move all six list endpoints" --evidence "tally-api/app/pagination.py"
-h note "Tried returning an approximate total from pg_class.reltuples: off by up to 30% on small accounts, so it was dropped. There is no total." \
+h add "Tried returning an approximate total from pg_class.reltuples: off by up to 30% on small accounts, so it was dropped. There is no total." \
   --under "move all six list endpoints" --evidence "tested on staging against 12 accounts"
-h todo "Move tally-web DataTable to cursors: drop page numbers and the total" --under "move all six list endpoints"
-h todo "Move the tally-mobile list hook to cursors" --under "move all six list endpoints"
+h add "Move tally-web DataTable to cursors: drop page numbers and the total" @todo --under "move all six list endpoints"
+h add "Move the tally-mobile list hook to cursors" @todo --under "move all six list endpoints"
 
-h todo "Upgrade tally-api to Stripe API 2026-09-30" --about stripe-upgrade
-h done "upgrade tally-api to stripe" --result "tally-api PR #231 merged; 31 payment tests pass on stripe-mock"
-h note "stripe-mock does not send the renamed event unless started with the new API version flag; the worker tests pass against the old name by accident." \
+h add "Upgrade tally-api to Stripe API 2026-09-30" @todo @stripe-upgrade
+h done "upgrade tally-api to stripe" "tally-api PR #231 merged; 31 payment tests pass on stripe-mock"
+h add "stripe-mock does not send the renamed event unless started with the new API version flag; the worker tests pass against the old name by accident." \
   --under "upgrade tally-api to stripe" \
   --evidence "tally-worker: pytest tests/test_webhooks.py with and without STRIPE_API_VERSION"
-h todo "Rename the tally-worker webhook handlers to invoice.paid" --under "upgrade tally-api to stripe"
-h todo "Update the idempotency note: handlers key off invoice.paid now" --under "upgrade tally-api to stripe"
+h add "Rename the tally-worker webhook handlers to invoice.paid" @todo --under "upgrade tally-api to stripe"
+h add "Update the idempotency note: handlers key off invoice.paid now" @todo --under "upgrade tally-api to stripe"
 
-h todo "Fix tax rounding in tally-api and the worker PDF" --about rounding
-h done "fix tax rounding" --result "Both round per line now; INV-20418 matches to the cent (PRs #236 and #88)"
-h note "The web invoice editor computes line totals client-side for instant feedback, so it can disagree with the saved invoice by a cent until reload." \
+h add "Fix tax rounding in tally-api and the worker PDF" @todo @rounding
+h done "fix tax rounding" "Both round per line now; INV-20418 matches to the cent (PRs #236 and #88)"
+h add "The web invoice editor computes line totals client-side for instant feedback, so it can disagree with the saved invoice by a cent until reload." \
   --under "fix tax rounding" --evidence "tally-web/components/InvoiceEditor.tsx, lineTotal()"
-h todo "Make the invoice editor sum line amounts from the API instead of recomputing" \
+h add "Make the invoice editor sum line amounts from the API instead of recomputing" @todo \
   --under "web invoice editor computes"
 unset HIVE_TRIGGER
 

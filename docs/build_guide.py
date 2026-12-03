@@ -40,7 +40,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = ROOT / "docs" / "img"
 # As long as "/Users/you", which the guide shows instead: lines then wrap where they will for a reader
-WORK = Path("/tmp/hvgde")
+WORK = Path(os.environ.get("HIVE_GUIDE_WORK", "/tmp/hvgde"))  # several builds at once: /tmp/hvgd1, /tmp/hvgd2…
+assert len(str(WORK)) == len("/Users/you"), "HIVE_GUIDE_WORK must be as long as /Users/you, or lines wrap elsewhere"
 SHOWN_HOME = "/Users/you"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
@@ -52,7 +53,7 @@ class Guide:
     dest: str  # where the example is built: under WORK, and under your home for pictures
     hive: str  # the example's hive, inside dest ("" when dest is the hive)
     final: str  # what typing the whole guide must end up printing
-    # pictures: (file name, `hive graph` options, what the page opens on); `{item:WORDS}`
+    # pictures: (file name, `hive serve --static` options, what the page opens on); `{item:WORDS}`
     # in the last is replaced by the address of the item those words find
     shots: tuple[tuple[str, tuple[str, ...], str], ...] = ()
     after: str = ""  # the page before it in a series: typed first, into the same home
@@ -292,11 +293,11 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
     for page in before:
         for block in BASH_BLOCK.findall(page):
             lines = [line for line in block.splitlines() if not SETUP.match(line)]
-            body = "\n".join(lines).replace("hive graph", 'hive graph --no-open --out "$HOME/graph.html"')
+            body = "\n".join(lines).replace("hive serve --static", 'hive serve --static --no-open --out "$HOME/graph.html"')
             script.append("export BLOCK=-1\n" + body)
     for i, block in enumerate(BASH_BLOCK.findall(guide)):
         lines = [line for line in block.splitlines() if not SETUP.match(line)]
-        body = "\n".join(lines).replace("hive graph", 'hive graph --no-open --out "$HOME/graph.html"')
+        body = "\n".join(lines).replace("hive serve --static", 'hive serve --static --no-open --out "$HOME/graph.html"')
         script.append(f'export BLOCK={i}; echo "@@{i}@@"; echo "@@{i}@@" >&2\n{body}')
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HIVE_", "GIT_"))}
     env.update(HOME=str(home), HIVE_TYPED=str(typed), HIVE_PLAIN="0", HIVE_WIDTH="96")
@@ -353,7 +354,7 @@ def screenshots(guide: Guide) -> None:
                                        check=True, capture_output=True, text=True).stdout
                 fragment = fragment.replace(f"{{item:{words}}}", json.loads(found)["address"])
             page = Path(tmp) / f"{name}.html"
-            subprocess.run(["hive", "--hive", str(hive), "graph", *extra, "--no-open", "--out", str(page)],
+            subprocess.run(["hive", "--hive", str(hive), "serve", "--static", *extra, "--no-open", "--out", str(page)],
                            check=True, stdout=subprocess.DEVNULL)
             subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--window-size=1440,980",
                             "--virtual-time-budget=4000", f"--screenshot={IMAGES / (name + '.png')}",

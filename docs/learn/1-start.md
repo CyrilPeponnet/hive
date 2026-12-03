@@ -22,34 +22,40 @@ Your notebook is a folder of text files at `~/.hive`. Your assistant uses the sa
 
 ## Write things down
 
-Everything goes under a **subject**, a word for what it's about: here, `move`. You don't
-create subjects; you just use them.
+Everything you write is an **item**. Give it a **tag**, a word starting with `@` for what it's
+about: here, `@move`. You don't create tags; you just use them.
 
 A **note** is something worth remembering. Say how you know it with `--evidence`:
 
 ```bash
-hive note "Moving day: Saturday 14 March." --about move --name moving-day --evidence "the sale contract"
+hive add "Moving day: Saturday 14 March." @move --name moving-day --evidence "the sale contract"
 ```
 <!-- out: m-date -->
 ```
-✓ Noted [8703] in #move
+✓ Added [8703] @move
 ```
 
 `--name` gives it a short name to use later: `moving-day`.
 
-A **to-do** is something left to do, and a **link** is a page to read later:
+A few tags mean something to Hive. With `@todo`, the item is a **to-do**, something left to do.
+With a web address, it's a **link**; `@unread` keeps it to read later, and the text says why:
 
 ```bash
-hive todo "Get quotes from removal companies" --about move
-hive todo "Tell the bank the new address" --about move
-hive save https://www.example.com/moving-checklist --about move --note "A checklist to go through"
+hive add "Get quotes from removal companies" @todo @move
+hive add "Tell the bank the new address" @todo @move
+hive add "Borrow a van from a friend" @todo @move
+hive add https://www.example.com/moving-checklist "A checklist to go through" @move @unread
 ```
-<!-- out: m-quotes m-bank m-save -->
+<!-- out: m-quotes m-bank m-van m-save -->
 ```
-✓ To do [3ebc] in #move
-✓ To do [3912] in #move
-✓ Saved [bfd7] in #move
+✓ Added [3ebc] to do @move
+✓ Added [3912] to do @move
+✓ Added [877f] to do @move
+✓ Added [bfd7] @move · unread
 ```
+
+A link is named by its address, `example.com/moving-checklist`. Its text says why to read it;
+without `@unread`, it says what you found there.
 
 Each item gets a short id in brackets, like `[3ebc]`. You can use it, a name, or a few words of
 the item wherever Hive asks for one.
@@ -59,42 +65,44 @@ the item wherever Hive asks for one.
 ## Look
 
 ```bash
-hive about move
+hive list @move
 ```
 <!-- out: m-about -->
 ```
-move
+@move
+Open: 3 to do · 1 unread
 
-To do 2
+  ○ Borrow a van from a friend [877f]
   ○ Get quotes from removal companies [3ebc]
   ○ Tell the bank the new address [3912]
-
-Links 1
-  ↗ example.com/moving-checklist unread [bfd7]
-    https://www.example.com/moving-checklist
-    A checklist to go through
-
-Notes 1
+  ↗ example.com/moving-checklist — A checklist to go through unread [bfd7]
   · Moving day: Saturday 14 March. [8703]
 
-Indented: sits under the item above · [id]: use it in any command
+Indented: sits under the item above · ✗ a dead end · [id]: use it in any command
 ```
 
-To-dos first, then links, then notes. `hive about` on its own lists all your subjects, and
-`hive graph` opens it all as a map in your browser.
+To-dos first, then links, then notes. `hive list` on its own lists all your tags, `hive list
+@todo` every open to-do, and `hive serve` opens it all as a map in your browser.
+
+Listing `@move` also makes it **the topic you are on**: from now on, `hive add` with no tag files
+under `@move`, and a new tag such as `@packing` becomes a section of it. A tag that is a topic of
+its own files there instead.
 
 ---
 
 ## Close what's done
 
-Say what came of it, so whoever reads it next knows:
+Say what came of it, so whoever reads it next knows. A to-do that went nowhere is worth closing
+too: `--dead-end` keeps why, so nobody tries it again:
 
 ```bash
-hive done "tell the bank" --result "Done online; new cards arrive in a week"
+hive done "tell the bank" "Done online; new cards arrive in a week"
+hive done "borrow a van" "Nobody has one big enough for a sofa" --dead-end
 ```
-<!-- out: m-done -->
+<!-- out: m-done m-dead -->
 ```
 ✓ Done: Tell the bank the new address [3912]
+✓ Dead end: Borrow a van from a friend [877f]
 ```
 
 ## Next

@@ -12,7 +12,7 @@ shaped the way it is.
 eight places, and `Brief` (built for most read commands) then holds every node in memory. There is
 no index and no cache that survives a process, so each `hive` invocation pays the full cost:
 
-| items | one read (`about`/`todo`/`search`) | peak memory |
+| items | one read (`about`/`todo`/`search`, since folded into `list`) | peak memory |
 |---|---|---|
 | 10,000 | ~1.8 s | ~50 MB |
 | 30,000 | ~13 s | ~150 MB |
@@ -26,7 +26,7 @@ cost and get worse on their own:
 - **git is the substrate.** `commit` runs `git add -A` and the write path checks `git status
   --porcelain`; both are full-tree scans that degrade on repositories with more than ~100 k
   files. A single git repository with millions of files is slow even before Hive's Python.
-- **transitive work.** `deps.impact` and the "basis needs review" check in `status` traverse the
+- **transitive work.** `deps.impact` and the "basis needs review" check in `review` traverse the
   whole dependency graph (O(N+E)), which is worse on dense graphs.
 
 One mitigant already exists: the **MCP server is a long-lived process**, so its in-process parse
@@ -35,8 +35,8 @@ path — but it is still O(N) in resident memory and O(N) `stat()` calls per cal
 
 ## The fix: a disposable index
 
-Add an index that answers the questions the commands ask — *which items are in this subject or
-label*, *which match these words*, *what sits under / depends on this* — without parsing the tree.
+Add an index that answers the questions the commands ask — *which items carry this tag*,
+*which match these words*, *what sits under / depends on this* — without parsing the tree.
 The markdown files and git stay the **source of truth**; the index is a **rebuildable cache**. If it
 is missing, stale, or corrupt, the tool falls back to scanning the files and rebuilds it. Nothing
 about what a hive *is* (an Open Knowledge Format bundle in a git repository) changes, and any tool
@@ -117,9 +117,9 @@ database fails to open) is always available and idempotent.
 **What each command becomes.** The transparent change is in `store.iter_nodes`, the function every
 read goes through: it now reads from the index, re-parsing only the files whose `mtime`/`size`
 changed, and falls back to a full scan (rebuilding the index) if the index cannot be used. So
-`about`, `status`, `summary`, `search`, the graph, and completion all stop re-parsing unchanged
-files with no change to their behaviour. `read`, `move`, `edit`, `done` were already point lookups
-by address. `search` keeps its exact keyword ranking over the (now cached) node set, and `impact`
+`list`, `review`, the browser page, and completion all stop re-parsing unchanged
+files with no change to their behaviour. `read`, `edit`, `tag`, `done` were already point lookups
+by address. Word search (`list <words>`) keeps its exact keyword ranking over the (now cached) node set, and `impact`
 keeps its graph traversal — the `fts` and `edge` tables are maintained in the index so that the
 progressive, graph-aware retrieval described in *Hive as a context manager* can use them without a
 re-scan, rather than rewiring those two commands and risking a change to their results.
@@ -127,7 +127,7 @@ re-scan, rather than rewiring those two commands and risking a change to their r
 **What the index does not fix, and the next steps.**
 - The **git substrate** is the remaining wall at true millions: `git add -A` and `git status` over
   a million files are slow regardless of the index. The write path should `git add <changed paths>`
-  and scope `status` to touched paths. Beyond a certain size, a single repository of a million
+  and scope `review` to touched paths. Beyond a certain size, a single repository of a million
   small files is simply a poor fit for git and would need sharding — a separate, larger decision.
 - **Transitive reachability** is still a graph traversal. It is cheap at human scale; if dense
   million-edge graphs become common, materialise a reachability table updated on write.

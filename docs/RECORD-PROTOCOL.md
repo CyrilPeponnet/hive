@@ -116,7 +116,7 @@ capture. And `verify` checks at write time only: once the evidence changes, it i
 
 - **Checkpoint:** replaced in place (one per project) — re-recording never bloats.
 - **Findings:** deduped by the claim they make (not by the file they are about), filed under the
-  right subject. Only verified findings reach the notebook; captures and raw tool output go to the
+  right tag. Only verified findings reach the notebook; captures and raw tool output go to the
   transcript archive (Three kinds of memory (hive-research, `docs/CONTEXT-MANAGER.md`)).
 - **Budget:** the working set is bounded by the context manager's policy; cold items **evict to
   the hive** (paged out, still recallable), never deleted.

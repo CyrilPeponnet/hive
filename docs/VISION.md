@@ -78,7 +78,7 @@ Most of this is an extension of primitives that already exist. The honest map:
 | **Trust in recall** | Rank and render by who wrote it and who reviewed it | **New**, on the existing `generated.by` / `verified`; measured (hive-research, `docs/CONTEXT-MANAGER.md`) |
 | **Task claiming** | Stop agents repeating concurrent work | **New, and the hardest** — see below |
 
-`hive_about`, `hive_search` and `hive_read` stay the primary retrieval interface. No complicated
+`hive_list` (a topic, a state, or words) and `hive_read` stay the primary retrieval interface. No complicated
 memory API.
 
 ## The two hard parts
@@ -181,7 +181,7 @@ checked before start, stealable when the lease expires.
 - The files and git remain the **source of truth**; the index remains a disposable cache.
 - The CLI stays one dependency; the MCP server stays an optional extra. Harness independence is
   the point, so nothing here may require a particular harness, cloud, or account.
-- `about` / `search` / `read` stay the interface. The memory model grows underneath them; it does
+- `list` / `read` stay the interface. The memory model grows underneath them; it does
   not replace them.
 - The notebook stays curated. Transcript and raw tool output live in their own store; they never
   become items.

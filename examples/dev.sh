@@ -10,7 +10,7 @@
 # PR numbers, logs and load-test figures are illustrative.
 #
 #   examples/dev.sh ~/acme          # the hive in ~/acme/hive, the repositories in ~/acme/api and ~/acme/web
-#   hive --hive ~/acme/hive graph
+#   hive --hive ~/acme/hive serve
 #
 # With HIVE_GUIDE_OUT=<file> it records what each step printed; docs/build_guide.py
 # uses that to write the guide's output blocks.
@@ -37,34 +37,34 @@ hive init >/dev/null
 cd "$DEST/api" && do_ project-api project init
 cd "$DEST/web" && do_ project-web project init
 cd "$DEST"
-do_ redis note "The API runs one Redis, shared by every pod; it holds sessions today." \
-  --about infra --name redis --evidence "deploy/helm/values.yaml"
+do_ redis add "The API runs one Redis, shared by every pod; it holds sessions today." @infra \
+  --name redis --evidence "deploy/helm/values.yaml"
 
 # ── 1. Research leads to a decision ──────────────────────────────────────────
-do_ question todo "Rate-limit the public API: which scheme, how much?" --about rate-limiting
-do_ draft save https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/ --about rate-limiting \
-  --title "RateLimit header fields (IETF draft)" --note "What clients should see"
+do_ question add "Rate-limit the public API: which scheme, how much?" @todo @rate-limiting
+do_ draft add https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/ "What clients should see" \
+  @rate-limiting @unread --title "RateLimit header fields (IETF draft)"
 
 # In the api repository: "Research rate limiting for the public API and propose a scheme."
 at 2026-10-06 agent
 cd "$DEST/api"
-agent a-about hive_about subject=rate-limiting
+agent a-about hive_list tags=@rate-limiting
 agent a-draft hive_note under="ratelimit header fields" evidence="the draft, sections 3 and 4" \
   text="Every response should carry RateLimit-Policy (the quota and its window) and RateLimit (what is left, and when it resets); a 429 adds Retry-After."
-agent a-save hive_save url="https://en.wikipedia.org/wiki/Token_bucket" about=rate-limiting \
-  title="Token bucket (Wikipedia)" note="Bursts and a steady rate, in one rule"
+agent a-save hive_add url="https://en.wikipedia.org/wiki/Token_bucket" tags="@rate-limiting @unread" \
+  title="Token bucket (Wikipedia)" text="Bursts and a steady rate, in one rule"
 agent a-bucket hive_note under="token bucket" evidence="the article, compared with fixed and sliding windows" \
   text="A token bucket allows a burst up to its size, then a steady rate; a fixed window lets a client send twice its limit across a window boundary."
-agent a-stripe hive_save url="https://stripe.com/blog/rate-limiters" about=rate-limiting \
-  title="Scaling your API with rate limiters (Stripe)" note="How a large API does it in production"
+agent a-stripe hive_add url="https://stripe.com/blog/rate-limiters" tags="@rate-limiting @unread" \
+  title="Scaling your API with rate limiters (Stripe)" text="How a large API does it in production"
 AGAIN="A token bucket lets a client burst up to its size, then a steady rate; a fixed window lets it send twice its limit across a window boundary."
 agent a-again hive_note under="scaling your api" evidence="Stripe's post: a token bucket per user, kept in Redis" text="$AGAIN"
 agent a-corroborate hive_note under="scaling your api" evidence="Stripe's post: a token bucket per user, kept in Redis" \
   corroborate=true text="$AGAIN"
 agent a-stripe-done hive_done item="scaling your api" \
   result="Read: Stripe runs a token bucket per user, in Redis, as we would; now a second source on the token bucket note."
-agent a-search hive_search query="redis"
-agent a-decision hive_note about=rate-limiting relies_on="redis" \
+agent a-search hive_list words="redis"
+agent a-decision hive_note tags=@rate-limiting relies_on="redis" \
   evidence="the token bucket and header notes; Redis is already shared by every pod" text="$(cat <<'MD'
 Rate limits for the public API
 
@@ -83,7 +83,7 @@ agent a-todo-web hive_todo under="rate limits" text="Show requests left on the d
 at 2026-10-12 agent
 cd "$DEST/api"
 agent b-read hive_read item="rate limits"
-agent b-use hive_use item="rate limits"
+agent b-use hive_link to="rate limits" type=depends-on
 cat > loadtest.txt <<'TXT'
 k6 run loadtest/ratelimit.js — staging, 10 minutes
   keys ................. 2000
@@ -99,18 +99,18 @@ agent b-done hive_done item="build it into the api" \
 # In the web repository: "Show the limits on the dashboard."
 at 2026-10-13 agent
 cd "$DEST/web"
-agent c-use hive_use item="rate limits"
+agent c-use hive_link to="rate limits" type=depends-on
 agent c-done hive_done item="show requests left" \
   result="PR #88: the API page shows requests left and when the bucket refills, read from the RateLimit header."
 
 # ── 3. A bug changes the decision ────────────────────────────────────────────
 at 2026-11-03 you
 cd "$DEST/api"
-do_ bug todo "Bug: Northwind's nightly import fails with 429 after 20 requests"
+do_ bug add "Bug: Northwind's nightly import fails with 429 after 20 requests" @todo
 
 # Still in api: "Look into the Northwind bug."
 at 2026-11-03 agent
-agent d-move hive_move item="northwind" about=rate-limiting
+agent d-move hive_tag item="northwind" tags=@rate-limiting remove=@api
 agent d-cause hive_note under="northwind" evidence="gateway logs, 3 November, 02:00 to 02:03" \
   text="The import sends 60 requests in its first second: a burst of 20 empties the bucket, and a refill of 100 a minute cannot catch up. The rate is right; the burst is too small for batch clients."
 agent d-edit hive_edit item="rate limits" evidence="Northwind's import fails at a burst of 20 (see the bug)" content="$(cat <<'MD'
@@ -122,10 +122,10 @@ Rate limits for the public API
 - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
 MD
 )"
-agent d-status hive_status
-agent d-confirm hive_confirm evidence="Burst set to 60 in config/ratelimit.yaml; the RateLimit-Policy header says so; PR #231"
+agent d-status hive_review
+agent d-confirm hive_review why="Burst set to 60 in config/ratelimit.yaml; the RateLimit-Policy header says so; PR #231"
 agent d-done hive_done item="northwind" result="Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November."
-agent d-summary hive_edit item="#rate-limiting" content="Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88)."
+agent d-summary hive_edit item="@rate-limiting" content="Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88)."
 
 at 2026-11-04 you
 show impact read rate limits
@@ -135,16 +135,16 @@ show impact read rate limits
 at 2026-11-20 agent
 cd "$DEST/web"
 seen context-web context
-agent e-since hive_about subject="rate-limiting" since="2026-10-14"
-agent e-status hive_status
-agent e-confirm hive_confirm evidence="The API page now says bursts of up to 60; PR #97"
+agent e-since hive_list tags=@rate-limiting since="2026-10-14"
+agent e-status hive_review
+agent e-confirm hive_review why="The API page now says bursts of up to 60; PR #97"
 # Later in the session: "Can the API page show how many requests are left?"
 agent e-repeat hive_todo text="Show how many requests are left on the dashboard's API page"
 
 at 2026-11-20 you
 cd "$DEST"
-show about about rate-limiting
-show status status --all
+show about list @rate-limiting
+show status review --all
 
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER
 echo "Example hive created at $DEST/hive, with the repositories $DEST/api and $DEST/web"

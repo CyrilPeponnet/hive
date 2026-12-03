@@ -12,7 +12,7 @@ Kinds:
 
 Recording is on when $HIVE_GUIDE_OUT names a file: one JSON object per line,
 {"label", "kind", "args", "output", "cwd"}, plus "stdin" when a body was read. The
-body is read from stdin only when "-" is one of the arguments, as `hive note -`
+body is read from stdin only when "-" is one of the arguments, as `hive add -`
 expects. $HIVE_GUIDE_WIDTH is the width a person's terminal is taken to have (96).
 """
 
