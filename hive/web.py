@@ -376,7 +376,7 @@ body.full .brain{min-height:calc(100vh - 150px)}
 /* the whole hive, live */
 #live .hull{fill:var(--hull);stroke:var(--hull);stroke-width:56px;stroke-linejoin:round;stroke-linecap:round}
 #live .hullname{fill:var(--ink-2);font-weight:700;text-anchor:middle;pointer-events:none;letter-spacing:.02em;
-  paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+  paint-order:stroke;stroke:var(--surface);stroke-width:var(--hsw,4px);stroke-linejoin:round}
 #live .edge{fill:none;stroke:var(--axis);stroke-width:1.2}
 #live .edge.dep{stroke:var(--muted);stroke-width:1.3;opacity:.45}   /* the links across: there, quietly */
 #live .edge.other{stroke-dasharray:3 4;opacity:.4}
@@ -1570,6 +1570,7 @@ function buildLive(previous) {
     members: lv.nodes.filter(x => x.n === s || (!x.n.external && rootSubject(x.n) === s.title)),
     el: lHulls.appendChild(sv('path', {class: 'hull'})),
     name: (() => { const t = sv('text', {class: 'hullname'}); t.textContent = s.title; lNames.append(t); return t; })(),
+    tw: widthOf(s.title, true),   // its name, as drawn: 14px bold, whatever the zoom
   }));
   for (const l of lv.links) {
     const bad = l.e.rel === 'depends-on' && l.e.state && l.e.state !== 'fresh';
@@ -1693,6 +1694,7 @@ function applyLiveCam() {
   gLive.style.setProperty('--ms', markScale(lcam.k).toFixed(3));   // a mark is never drawn smaller than about 4px
   gLive.style.setProperty('--hs', (1.4 / lcam.k).toFixed(3));        // the touch area: about 22px around, whatever the zoom
   lNames.style.fontSize = (14 / lcam.k) + 'px';
+  lNames.style.setProperty('--hsw', (4 / lcam.k) + 'px');   // its halo stays 4px on screen, as the name stays 14px
   labelsLive();
 }
 function fitLive(animate = true) {
@@ -1739,19 +1741,26 @@ function labelsLive(near = lastNear) {
     const half = s.r * ms * k + 3, cx = lcam.x + s.x * k, cy = lcam.y + s.y * k;
     placed.push({x: cx - half, y: cy - half, w: 2 * half, h: 2 * half, own: s});
   }
-  for (const h of lv.hulls) {
-    if (h.nx === undefined) continue;
-    const w = h.name.textContent.length * 8.6 + 8, x = lcam.x + h.nx * k - w / 2, y = lcam.y + h.ny * k - 16;
-    placed.push({x, y, w, h: 20});
+  // A subject's name too is placed, never drawn over another: the largest subject first, then each
+  // where it covers no name already placed. Zoomed out, the rest wait until there is room for them
+  const names = [];
+  const bySize = lv.hulls.filter(h => h.nx !== undefined).sort((a, b) => b.members.length - a.members.length);
+  for (const h of bySize) {
+    const w = h.tw + 8, x = lcam.x + h.nx * k - w / 2, y = lcam.y + h.ny * k - 16, r = {x, y, w, h: 20};
+    const free = names.every(o => x + w < o.x || o.x + o.w < x || r.y + r.h < o.y || o.y + o.h < r.y);
+    h.name.classList.toggle('hide', !free);
+    if (free) { names.push(r); placed.push(r); }
   }
   const rank = s => (near && near.has(s.n.id) ? 0 : s.n.stale || s.n.changed ? 1 : 2) * 1000 - s.deg;
   const order = lv.nodes.filter(s => s.n.section !== 'subject').sort((a, b) => rank(a) - rank(b));
+  const clear = (list, x, y, w, h, s) => list.every(r => r.own === s || x + w < r.x || r.x + r.w < x || y + h < r.y || r.y + r.h < y);
   for (const s of order) {
     const w = s.tw + 6, x = lcam.x + s.x * k - w / 2, y = lcam.y + (s.y + s.r * ms) * k + 2, h = 15;
-    const free = placed.every(r => r.own === s || x + w < r.x || r.x + r.w < x || y + h < r.y || r.y + r.h < y);
-    const show = free || (near && near.has(s.n.id));
+    // What you point at and what it connects to may cover a mark, never another name: two names
+    // drawn over each other are no name at all. Zoom in and the rest have room
+    const show = clear(placed, x, y, w, h, s) || (near && near.has(s.n.id) && clear(names, x, y, w, h, s));
     s.el.classList.toggle('named', !!show);
-    if (show) { placed.push({x, y, w, h}); s.lbl.setAttribute('y', s.r * ms + 2 / k); }
+    if (show) { const r = {x, y, w, h}; placed.push(r); names.push(r); s.lbl.setAttribute('y', s.r * ms + 2 / k); }
   }
 }
 function hoverLive(s) {
