@@ -63,8 +63,8 @@ hive add "Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Os
 ```
 
 Everything goes in with `hive add`. A word starting with `@` is a **tag**: here `@trip`. You make
-tags up as you go; there is nothing to set up. The first tag you give an item names the folder it
-is kept in.
+tags up as you go; there is nothing to set up. The first tag you give an item is its **topic**:
+where it lives, and the folder it is kept in. Any tag after it says what else it is about.
 
 Some facts matter more than others. The flight dates will shape every plan, so give them a short
 name and pin them where your assistant will always see them:
@@ -245,7 +245,8 @@ hive add https://www.ghibli-museum.jp/en/ @tokyo
 
 - `tag` gives the to-do `@trip`, so it leaves `@inbox`, and its file moves to the `trip` folder.
   Anything that links to it follows.
-- An item can have several tags. That dinner will happen in Kyoto.
+- An item can have several tags. That dinner will happen in Kyoto; it still lives in `@food`, its
+  first tag.
 - Adding a link twice doesn't create a second copy.
 
 Three things are for Sam to decide with you. Mark them with another tag of your own:
@@ -285,8 +286,9 @@ Open: 1 to do
 Indented: sits under the item above · ✗ a dead end · [id]: use it in any command
 ```
 
-The list is grouped by the items' **other tags**: each one becomes a section. Nobody declared
-those sections; they come from the tags you already gave.
+`@ask-sam` is not a topic: its items live in `@getting-around`, `@kyoto` and `@trip`. It is a
+**label** across them, and the list is grouped by the items' **other tags**. Nobody declared
+those groups; they come from the tags you already gave.
 
 All the tags at once:
 
@@ -339,8 +341,9 @@ Other 2
 Indented: sits under the item above · ✗ a dead end · [id]: use it in any command
 ```
 
-In `@kyoto`, the kaiseki dinner sits under `@food`, and the ryokan under `@ask-sam`: sections, again,
-from the tags. What has no other tag is under *Other*, open to-dos first.
+In `@kyoto`, the kaiseki dinner sits under `@food`, and the ryokan under `@ask-sam`: groups, again,
+from the tags. What has no other tag is under *Other*, open to-dos first. A tag whose items mostly
+live in one topic is a **section** of it, like `@fact` in `@trip`.
 
 ---
 
@@ -741,7 +744,8 @@ hive tag @ask-sam --remove @ask-sam
 ```
 ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka →… [ffcb] @getting-around
 ✓ I would love one night in a ryokan with an onsen, somewhere near Kyot… [0410] @kyoto
-› 2 items with @ask-sam tagged, in one commit
+✓ Maybe skip Hiroshima to save a day? [6005] @trip
+› 3 items with @ask-sam tagged, in one commit
 ```
 
 `link` takes a tag the same way, as one change.
@@ -1057,7 +1061,7 @@ hive
 <!-- out: overview-today:head=2 -->
 ```
 hive — a shared notebook for you and your agents
-~/hive-trip · 26 items · 8 tags · 4 to do · 1 needs review
+~/hive-trip · 26 items · 7 tags · 4 to do · 1 needs review
 …
 ```
 
@@ -1203,17 +1207,30 @@ plan, which relies on it and waits for your review. On the left is exactly what 
 
 ![What needs review](img/needs-review.png)
 
-**Whole hive** shows everything at once, in two layouts. **Live** lays the items out by pulls and
-pushes: each tag gathers into its own named patch, and when you drag an item the rest follow.
-Names are placed like on a map: as many as fit without touching, what needs review first; zoom in
-and the rest appear.
+**Whole hive** shows everything at once, in two layouts. **Live** spreads out each topic's tree:
+the topic in the middle, its sections hung from it, and their items from them. Each topic has its
+own colour and an area drawn around the items that carry it, overlapping where items are shared.
+A label across topics, like `@ask-sam`, has no place of its own. The layout follows the tree
+only: the links across it (relies on, cites, related) are drawn faint, and light up for the item
+you point at or select. Drag an item and the rest make room.
 
 ![The whole hive, live](img/whole-hive.png)
 
-**Mind maps** shows each tag as a tree instead, with what sits under it branching out and every
-item on a line of its own. In both, the lines across are what relies on what (red when it needs
-review), hovering an item lights up what it connects to, and clicking it opens it on the map. The
-page remembers which layout you chose.
+What each item is shows in its shape: a note is a green-blue square, a to-do a red circle while
+open, a green check once done and a grey cross at a dead end, a link a cyan disc (a hollow ring
+while unread). What is wrong is drawn on top: a magenta ring when it needs review, orange when its
+basis does, blue when it changed, and a badge: `!` needs review, `Δ` changed, `?` no source, `★`
+pinned. Hovering an item lights up what it connects to, and clicking it opens it on the map. While
+`hive serve` runs, a commit's items pulse and what your assistant reads glows.
+
+**Mind maps** shows each topic as a tree instead, left to right, every item on a line of its own.
+
+The **Tags** menu chooses what is drawn: each topic with its sections under it, then the labels
+across topics, each with a count and a box to show or hide it. Hiding a tag hides its hub and its
+area; an item goes only once every tag it carries is hidden. **Outline** draws a label as a dashed
+line around its items. Where everything sits is kept in your browser, so a reload changes
+nothing; **Re-layout** lays the hive out again from scratch. The page remembers which layout you
+chose.
 
 **⤢ Full view** (or the `F` key) hides the notebook and gives the map, or the whole hive, the
 entire window.
@@ -1268,13 +1285,14 @@ relied on Mika's.
 
 | | |
 |---|---|
-| **Tag** | Any `@word` (`@trip`, `@ask-sam`). An item can have several; the first names its folder. Yours carry no rules. |
+| **Tag** | Any `@word` (`@trip`, `@ask-sam`). An item can have several; the first is its topic and names its folder. Yours carry no rules. |
 | **Hive's own tags** | `@todo` (a to-do), `@unread` (a link to read later), `@pinned` (shown to every session; up to five), `@inbox` (no tag given), `@done` and `@dead-end` (set by `done`), `@project` (`project init`). |
-| **Topic** | What `hive list @tag` shows: its items as an outline, open to-dos first, grouped into sections by their other tags. Listing or describing one makes it the topic you are on: `add` with no tag files there. |
+| **Topic** | The first tag an item is added with: where it lives. What `hive list @tag` shows: its items as an outline, open to-dos first, grouped into sections by their other tags. Listing or describing one makes it the topic you are on: `add` with no tag files there. |
+| **Section, label** | A tag whose items mostly live in one topic is a section of it (`@fact` in `@trip`); one spread across topics is a label (`@ask-sam`). |
 | **Description** | Where things stand in a topic (`hive edit @tag '…'`): shown first wherever the tag is listed. |
 | **Parent** | What an item sits under (`--under`): it takes the parent's first tag. |
 | **Short id** | `[2ea8]`: works in every command, like the name or a few words. Kept in the item's file, so it never changes. |
-| **Folder** | Each item is a markdown file in the folder of its first tag. Taking that tag off moves the file; everything that links to it follows. |
+| **Folder** | Each item is a markdown file in the folder of its first tag. Taking that tag off moves the file into the first tag given (`hive tag <item> @new --remove @old`); everything that links to it follows. |
 | **Unread** | A link nothing has been written about, and nobody has closed. |
 | **Result** | What came of a to-do or a link, written when it is closed (`hive done <item> '<result>'`). |
 | **Dead end** | A to-do that went nowhere (`done --dead-end`): closed with why, shown as ✗, so nobody tries it again. |
@@ -1313,6 +1331,8 @@ relied on Mika's.
   it; it can't see a basis nobody recorded, or a change in the world nobody wrote down.
 - Every item is a markdown file. `hive edit <item>` with nothing else opens it in your editor;
   `hive add` with no text writes a new one there.
+- `hive drop @tag` removes a tag's description once nothing carries it (it is refused while items
+  still do, and names them).
 - `HIVE_HOME` (or `--hive`) chooses the notebook; `HIVE_TRIGGER` names who is writing. An
   assistant is named by its MCP client, never by your `HIVE_TRIGGER`.
 - `hive list @todo` lists every open to-do whatever its topic; so do `@unread`, `@done`,

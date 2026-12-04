@@ -365,3 +365,9 @@ No existing hive needs to be migrated.
 - **`list --against @tag` counts what each row links to**, not links back from a column; `--type`
   keeps one type (`--type covers`). A description written the same day as the items after it is
   not reported out of date.
+- **Topics, sections and labels.** A topic is the tag an item's folder is named after: the first
+  tag given at `add`. Another tag whose items sit (at least 80%) in one topic is a section of it;
+  one spread over topics, or on items that mostly carry another section, is a label across them.
+  Nobody declares which: Hive reads it from where the items are. In the browser a topic has a hub
+  and an area, a section a small hub hung from its topic's, a label neither (an outline on
+  request). `hive drop @tag` removes a tag nothing carries any more, with its description.

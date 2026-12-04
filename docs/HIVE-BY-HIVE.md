@@ -118,7 +118,9 @@ That is Hive in one move: when something you relied on changes, you hear about i
 
 ## The same notebook, as a picture
 
-`hive serve` opens it in the browser. Here it is as a mind map:
+`hive serve` opens it in the browser. Here it is as a mind map: its one topic, `@hive`, as a tree
+from left to right. Each item has the shape of what it is (a note a square, a to-do a circle, a
+link a disc), and the plan is ringed: the fact it relies on changed.
 
 ![The hive about Hive, as a mind map](img/hive-by-hive.png)
 

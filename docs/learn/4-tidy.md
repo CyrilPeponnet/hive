@@ -25,7 +25,7 @@ Up to five things can be pinned; `hive tag moving-day --remove @pinned` unpins i
 ## Tags of your own
 
 A tag is any word you like. Put a second one on this week's to-dos (`@move` first: the first tag
-is the one an item is filed under):
+is where an item lives, the others say what it's about):
 
 ```bash
 hive add "Pack the kitchen" @todo @move @this-week

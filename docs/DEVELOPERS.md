@@ -64,7 +64,8 @@ In Claude Code, add this to `.claude/settings.json` in each repository:
 ```
 
 You already keep a fact or two about your stack. Everything in a hive is an item, added with
-`hive add`; a word starting with `@` is a tag, and the first tag names its folder:
+`hive add`; a word starting with `@` is a tag. The first tag is the item's topic, where it lives
+and the folder it is kept in; any other says what it is about:
 
 ```bash
 hive add "The API runs one Redis, shared by every pod; it holds sessions today." @infra \
@@ -587,6 +588,13 @@ that rely on it and when each last reviewed it, and the work under it:
 
 ![The decision on the map](img/dev-map.png)
 
+**Whole hive** draws every item at once: each topic as a tree, live or as mind maps, with its
+sections hung from it and an area in its own colour around its items. Links across the tree
+(relies on, cites) stay faint until you point at an item; a commit's items pulse, and what an
+agent reads glows. The Tags menu shows or hides each topic and section, and draws a label across
+topics as a dashed outline. It is drawn with Cytoscape.js, served by Hive itself from
+`hive/static/` (licences in `hive/static/LICENSES.md`); the page loads nothing from elsewhere.
+
 ---
 
 ## What the agent used
@@ -613,9 +621,15 @@ a session-start hook, and `hive serve` to see it all in the browser.
   own, and `hive_link(type="depends-on")` and `hive_review` are about that repository unless given
   `item=`. In a shell, the same is `hive link _projects/api <item> --type depends-on` and
   `hive review` (or `hive review _projects/api '<what you checked>'`).
-- Tags are your own words: `@feature`, `@competitor`, `@waiting`. `hive list @rate-limiting` groups
-  a topic's items by their other tags, so the sections come from tags. A few carry rules: `@todo`,
-  `@done`, `@dead-end`, `@unread`, `@pinned`; `hive list @todo` lists every open to-do, in any topic.
+- Tags are your own words: `@feature`, `@competitor`, `@waiting`. The first is where an item
+  lives (its topic: `@rate-limiting`), the rest what it is about. A tag whose items sit in one topic
+  is a section of it; one spread across topics (`@fix`, `@incident`) is a label. `hive list
+  @rate-limiting` groups a topic's items by their other tags, so the sections come from tags. A few
+  carry rules: `@todo`, `@done`, `@dead-end`, `@unread`, `@pinned`; they are states, never topics,
+  and `hive list @todo` lists every open to-do, in any topic. `hive tag <item> @new --remove @old`
+  moves an item to another topic; links to it follow.
+- A hive can live in a folder of a repository (`hive init --in-repo`). Point `HIVE_HOME` at that
+  folder: Hive refuses the repository itself and names the folder to use.
 - One hive can serve every repository of a team: put it in a git remote and pull and push it like
   any repository.
 - An agent working through a shell gets the same compact text from `hive` as from its tools.

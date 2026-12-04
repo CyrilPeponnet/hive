@@ -5,10 +5,15 @@
 | Thing | What it is | How you make it |
 |---|---|---|
 | **Item** | A note, a to-do or a link. Named by `[id]`, address, name or a few words. | `hive add` |
-| **Topic** | The tag an idea lives in, and its folder: `@meeting-decisions`. | `hive edit @idea '…'` |
-| **Section** | Any other tag of yours: `@feature`, `@competitor`. `list` groups by them. | a tag on the item |
+| **Topic** | Where an item lives: the tag its folder is named after (`@sources`). | the first tag at `add` |
+| **Section** | A tag whose items sit in one topic (`@anthropic` in `@sources`). `list` groups by it. | another tag |
+| **Label** | A tag across topics or sections (`@fix`, `@event`): no hub of its own. | another tag |
 | **Detail** | What belongs to one item: a lead, a finding, a source for it. | `--under <item>` |
 | **Relation** | How two items relate: any word (`covers`). `depends-on` is checked. | `--link` / `hive link` |
+
+**The rule:** first tag = where it lives, the rest = what it is about:
+`hive add https://otter.ai "no decisions" @sources @competitor`. Hive works out whether a tag is
+a section or a label from where its items are; nobody declares it.
 
 **Where does it go?** Would it still make sense if its parent were gone? Yes: a tag. No: `--under`.
 Related to something elsewhere: `--link`. A section is a tag, never a heading note.
@@ -75,6 +80,7 @@ hive link otter extraction --type covers       # relate two items
 hive link plan dates --type depends-on         # plan rests on dates
 hive link plan @models --type depends-on       # plan rests on every @models item
 hive drop "old idea"                           # remove for good
+hive drop @old-tag                             # a tag nothing carries: its description goes too
 ```
 
 ## Look
@@ -100,6 +106,13 @@ hive review --all --diff                       # the whole hive, with what chang
 hive review plan "replanned to the new dates"  # record that you checked it, and why
 hive review plan "dates moved" --on dates      # only its dependency on dates
 ```
+
+## In the browser (`hive serve`)
+
+The whole hive: each topic a tree in its own colour, its sections hanging from it, its area
+around its items. Links across the tree are faint until you point at an item. **Tags** shows or
+hides a topic, a section or a label (Outline draws a label across topics); **Re-layout** starts
+the drawing again; positions are kept per hive, so a reload changes nothing.
 
 ## The tags Hive acts on
 
