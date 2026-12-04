@@ -43,7 +43,6 @@ IMAGES = ROOT / "docs" / "img"
 WORK = Path(os.environ.get("HIVE_GUIDE_WORK", "/tmp/hvgde"))  # several builds at once: /tmp/hvgd1, /tmp/hvgd2…
 assert len(str(WORK)) == len("/Users/you"), "HIVE_GUIDE_WORK must be as long as /Users/you, or lines wrap elsewhere"
 SHOWN_HOME = "/Users/you"
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 
 @dataclass
@@ -74,7 +73,8 @@ GUIDES = {
                   (("notebook", ("--about", "getting-around"), ""),
                    ("needs-review", (), "#tab=changes"),
                    ("whole-hive", (), "#view=hive&layout=live"),
-                   ("whole-hive-mindmap", (), "#view=hive&layout=mindmap"))),
+                   ("whole-hive-mindmap", (), "#view=hive&layout=mindmap"),
+                   ("hero", (), "#view=hive&layout=live&full=1"))),  # the README's picture
     "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "None of the 3 dependencies changed since they were reviewed",
                  (("dev-map", (), "#node={item:rate limits}"),)),
 }
@@ -341,6 +341,34 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
 # ── pictures ─────────────────────────────────────────────────────────────────
 
 
+# A picture of the page once it is drawn: Playwright's Chromium, given time for the layout to settle
+# (Chrome's own --screenshot waits for the page to be idle, which a drawing that keeps rendering never is)
+SHOOT = """
+import asyncio, sys
+from playwright.async_api import async_playwright
+async def main(url, out):
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(args=["--use-mock-keychain", "--password-store=basic"])
+        page = await browser.new_page(viewport={"width": 1440, "height": 980})
+        await page.goto(url)
+        await page.wait_for_timeout(5000)
+        await page.mouse.move(2, 2)
+        await page.screenshot(path=out, full_page=True)
+        await browser.close()
+asyncio.run(main(sys.argv[1], sys.argv[2]))
+"""
+
+
+PLAYWRIGHT = "playwright==1.58.0"  # draws with Chromium 1208: `playwright install chromium` fetches it once
+
+
+def shoot(url: str, out: Path) -> None:
+    done = subprocess.run(["uv", "run", "--quiet", "--with", PLAYWRIGHT, "python", "-c", SHOOT, url, str(out)],
+                          capture_output=True, text=True, timeout=180)
+    if done.returncode:
+        raise SystemExit(f"no picture of {url}:\n{done.stderr.strip()[-2000:]}")
+
+
 def screenshots(guide: Guide) -> None:
     """The guide's pictures, from its example built in your home, as a reader's would be."""
     built = Path.home() / guide.dest
@@ -362,9 +390,7 @@ def screenshots(guide: Guide) -> None:
                     address = (re.findall(r"http://127\.0\.0\.1:\d+/\S+", line) or [""])[0]
                 if not address:
                     raise SystemExit("hive serve did not say where it listens")
-                subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--window-size=1440,980",
-                                "--virtual-time-budget=6000", f"--screenshot={IMAGES / (name + '.png')}",
-                                address + fragment], check=True, capture_output=True)
+                shoot(address + "&still=1" + fragment, IMAGES / (name + ".png"))
             finally:
                 serving.terminate()
             print(f"retook {IMAGES / (name + '.png')}")
