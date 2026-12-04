@@ -68,10 +68,32 @@ def hive_root(explicit: str | Path | None = None) -> Path:
     return Path(explicit or os.environ.get("HIVE_HOME") or Path.home() / ".hive").expanduser()
 
 
+def _is_index(path: Path) -> bool:
+    """True for Hive's own `index.md` (it carries `okf_version`)."""
+    if not path.is_file():
+        return False
+    try:
+        metadata, _ = load_node(path)
+    except Exception:  # noqa: BLE001 - an index.md that is not ours
+        return False
+    return "okf_version" in metadata
+
+
+def hive_inside(root: Path) -> Path | None:
+    """A hive in a folder of `root` when `root` itself is not one: a repository that keeps its notebook in `notebook/`."""
+    if _is_index(root / okf.INDEX) or not root.is_dir():
+        return None
+    return next((child for child in sorted(root.iterdir()) if child.is_dir() and _is_index(child / okf.INDEX)), None)
+
+
 def is_hive(root: Path) -> bool:
-    """True when `root` is a hive: a repository of its own, or a folder of a larger one with Hive's `index.md`."""
+    """True when `root` is a hive: a repository of its own, or a folder of a larger one with Hive's `index.md`.
+
+    Not a repository that only holds a hive in one of its folders: read from there, every item's
+    links (written from the hive's own root) would point at nothing.
+    """
     if git.is_repo(root):
-        return True
+        return hive_inside(root) is None
     index = root / okf.INDEX
     if not index.is_file() or git.toplevel(root) is None:
         return False
@@ -85,6 +107,9 @@ def is_hive(root: Path) -> bool:
 def require_hive(root: Path) -> Path:
     """Return `root`, or fail with what to do about it."""
     if not is_hive(root):
+        inside = hive_inside(root)
+        if inside is not None:
+            raise HiveError(f"{root} is not a hive: the hive in it is {inside} — set HIVE_HOME={inside} (or --hive {inside})")
         raise HiveError(f"no hive at {root} — run `hive init`, or set HIVE_HOME")
     return root
 

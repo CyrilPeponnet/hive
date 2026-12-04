@@ -104,3 +104,16 @@ def test_init_in_a_repository_refuses_what_would_mix(tmp_path: Path, repo: Path)
         init_hive(repo, in_repo=True)
     with pytest.raises(HiveError, match="not empty"):
         init_hive(repo / "src", in_repo=True)
+
+
+def test_a_repository_holding_a_hive_in_a_folder_is_not_itself_a_hive(tmp_path: Path) -> None:
+    from hive.store import HiveError, hive_inside, init_hive, is_hive, require_hive
+
+    repo = tmp_path / "research"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    init_hive(repo / "notebook", in_repo=True)
+    assert is_hive(repo / "notebook") and not is_hive(repo)  # read from the root, every link would point nowhere
+    assert hive_inside(repo) == repo / "notebook"
+    with pytest.raises(HiveError, match="the hive in it is .*notebook"):
+        require_hive(repo)
