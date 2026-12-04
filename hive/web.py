@@ -349,6 +349,7 @@ body.full .brain{min-height:calc(100vh - 150px)}
 .tagmenu label{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px}
 .tagmenu label:hover{background:var(--wash)}
 .tagmenu .tg .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tagmenu .tg.nest{padding-left:26px;font-size:12px}
 .tagmenu .n{color:var(--muted);font-size:12px;min-width:2.5em;text-align:right;font-variant-numeric:tabular-nums}
 .tagmenu .pill{font:inherit;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--border);background:none;
   color:var(--muted);cursor:pointer;white-space:nowrap}
@@ -628,10 +629,45 @@ function isTopic(title) {
   return topicSet.has(title);
 }
 const outlinedTags = new Set((() => { try { return JSON.parse(localStorage.getItem('hive-outlined-tags') || '[]'); } catch (e) { return []; } })());
+// A section inside a topic: a tag that is not a topic and whose items are (at least 80% of them)
+// drawn in one topic. It has a small hub of its own, hung from its topic's, and its items hang
+// from it: topic → section → items. A section running across topics has no hub
+let nestSet = null;
+function sectionOf(title) {   // the topic a section sits inside; '' for one across topics, or a topic
+  if (!nestSet) {
+    nestSet = new Map();
+    for (const s of DATA.nodes.filter(n => n.section === 'subject' && !isTopic(n.title))) {
+      const items = DATA.nodes.filter(n => n.section !== 'subject' && !n.external && n.tags.includes(s.title));
+      const homes = new Map();
+      for (const n of items) homes.set(homeOf(n), (homes.get(homeOf(n)) || 0) + 1);
+      const [best, count] = [...homes].sort((a, b) => b[1] - a[1])[0] || ['', 0];
+      if (best && count >= 2 && count >= 0.8 * items.length) nestSet.set(s.title, best);
+    }
+    // a tag whose items mostly carry another section of the same topic too is a label across those
+    // sections (@context-manager on most of @context), not one of them: no hub, no area
+    const label = new Set();
+    for (const [tag, topic] of nestSet) {
+      const items = DATA.nodes.filter(n => n.section !== 'subject' && n.tags.includes(tag));
+      const shared = items.filter(n => n.tags.some(t => t !== tag && nestSet.get(t) === topic)).length;
+      if (shared > 0.5 * items.length) label.add(tag);
+    }
+    for (const tag of label) nestSet.delete(tag);
+  }
+  return nestSet.get(title) || '';
+}
 function shownInHive(n) {
   if (n.external) return true;
-  if (n.section === 'subject') return !hiddenTags.has(n.title) && isTopic(n.title);
+  if (n.section === 'subject') {
+    if (hiddenTags.has(n.title)) return false;
+    const inside = !isTopic(n.title) && sectionOf(n.title);
+    return isTopic(n.title) || (!!inside && !hiddenTags.has(inside));
+  }
   return !n.tags.length || n.tags.some(t => !hiddenTags.has(t));
+}
+// The hub an item hangs from: a section of its topic it carries, else its topic
+function hubOf(n) {
+  const home = homeOf(n);
+  return n.tags.find(t => t !== home && sectionOf(t) === home && !hiddenTags.has(t)) || home;
 }
 // The topic an item is drawn in and pulled by: the one its folder is named after, else the first
 // topic it carries; its other tags show as the areas it sits in, not as pulls
@@ -680,7 +716,7 @@ function derive() {
   loose = DATA.nodes.filter(n => !n.external && n.section !== 'subject' && !(parentsOf.get(n.id) || []).length);
   names = DATA.nodes.filter(n => !n.external).map(n => [n.section === 'subject' ? '@' + n.title : n.title + ' ' + n.ref, n.id]);
   present = new Set(DATA.nodes.map(n => n.kind));
-  rootOf.clear(); topicSet = null;
+  rootOf.clear(); topicSet = null; nestSet = null;
 }
 derive();
 
@@ -1370,17 +1406,29 @@ function elementsOf() {
   const shown = DATA.nodes.filter(shownInHive), ids = new Set(shown.map(n => n.id));
   const nodes = shown.map(n => {
     const look = looks(n);
+    const inside = look === 'subject' && !isTopic(n.title) ? sectionOf(n.title) : '';
     return {group: 'nodes', data: {id: n.id, label: look === 'subject' ? n.title : cut(n.title, 30), icon: iconOf(n, look),
-                                   topic: topicColour(look === 'subject' ? n.title : homeOf(n))},
-            classes: look + STATE(n) + (n.external ? ' external' : '')};
+                                   topic: topicColour(look === 'subject' ? inside || n.title : homeOf(n))},
+            classes: look + (inside ? ' nested' : '') + STATE(n) + (n.external ? ' external' : '')};
   });
   const seen = new Set(), lines = [];
+  const hubId = new Map(shown.filter(n => n.section === 'subject').map(n => [n.title, n.id]));
+  const hang = (child, title) => {   // a line from what hangs to the hub it hangs from
+    const to = hubId.get(title), id = child + '\u0000' + to + '\u0000part-of';
+    if (to && to !== child && !seen.has(id)) {
+      seen.add(id);
+      lines.push({group: 'edges', data: {id, source: child, target: to, rel: 'part-of'}, classes: 'tree'});
+    }
+  };
+  for (const n of shown) {
+    if (n.section === 'subject') { const inside = sectionOf(n.title); if (inside && !isTopic(n.title)) hang(n.id, inside); }
+    else if (!n.external && (parentsOf.get(n.id) || []).some(p => (byId.get(p) || {}).section === 'subject')) hang(n.id, hubOf(n));
+  }
   for (const e of edges) {
     const id = e.s + '\u0000' + e.t + '\u0000' + e.rel;
     if (e.s === e.t || !ids.has(e.s) || !ids.has(e.t) || seen.has(id)) continue;
-    const to = byId.get(e.t), from = byId.get(e.s);
-    // under a subject: only the item's own topic holds it; another tag it carries is an area, not a pull
-    if (e.rel === 'part-of' && to && to.section === 'subject' && from && homeOf(from) !== to.title) continue;
+    const to = byId.get(e.t);
+    if (e.rel === 'part-of' && to && to.section === 'subject') continue;   // under a subject: drawn above, from its hub
     seen.add(id);
     const kind = e.rel === 'part-of' ? 'tree' : e.rel === 'depends-on' ? 'dep' : e.rel === 'evidence' ? 'evidence' : 'other';
     lines.push({group: 'edges', data: {id, source: e.s, target: e.t, rel: e.rel},
@@ -1401,6 +1449,7 @@ function cyStyle() {
     {selector: 'node[icon = "none"]', style: {'background-image': 'none'}},
     {selector: 'node.subject', style: {width: 26, height: 26, 'background-color': 'data(topic)', 'font-size': 15, 'font-weight': 700,
       color: 'data(topic)', 'text-valign': 'top', 'text-margin-y': -6, 'min-zoomed-font-size': 3, 'text-background-opacity': 0.85}},
+    {selector: 'node.subject.nested', style: {width: 18, height: 18, 'font-size': 12, 'text-margin-y': -4, 'background-opacity': 0.75}},
     {selector: 'node.note', style: {shape: 'rectangle', 'background-color': c('--k-note')}},
     {selector: 'node.todo', style: {'border-width': 3, 'border-color': c('--k-todo')}},
     {selector: 'node.done, node.dead', style: {'background-opacity': 0, color: muted}},
@@ -1412,10 +1461,11 @@ function cyStyle() {
     {selector: 'node.changed', style: {...ring(c('--changed')), color: c('--changed'), 'font-weight': 600}},
     {selector: 'node.stale', style: {...ring(c('--stale'), 3.5), color: c('--stale'), 'font-weight': 600}},
     {selector: 'edge', style: {width: 1.2, 'line-color': c('--axis'), 'curve-style': 'straight', opacity: 0.9}},
-    {selector: 'edge.dep', style: {'line-color': c('--dep'), opacity: 0.6, 'target-arrow-shape': 'triangle',
+    // the links across the tree, faint until an item that has them is pointed at or selected
+    {selector: 'edge.dep', style: {'line-color': c('--dep'), opacity: 0.12, 'target-arrow-shape': 'triangle',
       'target-arrow-color': c('--dep'), 'arrow-scale': 0.8}},
-    {selector: 'edge.other', style: {'line-color': c('--k-link'), 'line-style': 'dashed', 'line-dash-pattern': [4, 4], opacity: 0.7}},
-    {selector: 'edge.evidence', style: {'line-color': muted, 'line-style': 'dotted', opacity: 0.7}},
+    {selector: 'edge.other', style: {'line-color': c('--k-link'), 'line-style': 'dashed', 'line-dash-pattern': [4, 4], opacity: 0.1}},
+    {selector: 'edge.evidence', style: {'line-color': muted, 'line-style': 'dotted', opacity: 0.1}},
     {selector: 'edge.stale', style: {'line-color': c('--stale'), 'target-arrow-color': c('--stale'), width: 2.4, opacity: 1}},
     {selector: '.faded', style: {opacity: 0.14}},
     {selector: 'edge.hot', style: {'line-color': ink, 'target-arrow-color': ink, width: 2.2, opacity: 1}},
@@ -1430,7 +1480,8 @@ function drawAreas() {
   if (!cy) return;
   if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
   clearAreas();
-  const wanted = subjectNodes.filter(s => !hiddenTags.has(s.title) && (isTopic(s.title) || outlinedTags.has(s.title)));
+  const wanted = subjectNodes.filter(s => !hiddenTags.has(s.title) &&
+    (isTopic(s.title) || (sectionOf(s.title) && shownInHive(s)) || outlinedTags.has(s.title)));
   for (const s of wanted) {
     // every item carrying the tag: an item with several is in several areas, which overlap there
     const mine = cy.nodes().filter(x => {
@@ -1438,10 +1489,11 @@ function drawAreas() {
       return !!n && (n === s || (!n.external && (n.tags.includes(s.title) || homeOf(n) === s.title)));
     });
     if (!mine.length) continue;
-    const colour = topicColour(s.title), topic = isTopic(s.title);
+    const inside = !isTopic(s.title) && sectionOf(s.title), colour = topicColour(inside || s.title), topic = isTopic(s.title);
     bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {
       style: topic ? {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: '1.2'}
-                   : {fill: 'none', stroke: colour, strokeWidth: '1.6', strokeDasharray: '5 4'},   // a section: an outline
+        : inside ? {fill: tint(colour, 0.1), stroke: tint(colour, 0.55), strokeWidth: '1', strokeDasharray: '3 3'}   // a section inside its topic
+        : {fill: 'none', stroke: colour, strokeWidth: '1.6', strokeDasharray: '5 4'},   // a section across topics: an outline
       includeLabels: false,
       // routed around the items in the way, so a topic spread out is still one area (without it, none is drawn)
       virtualEdges: true, nodeR0: 12, nodeR1: 34, edgeR0: 6, edgeR1: 14, morphBuffer: 8, pixelGroup: 6, interactive: false});
@@ -1492,6 +1544,10 @@ const FORCES = {
   edgeElasticity: e => (e.hasClass('tree') ? 0.45 : 0.05),
 };
 function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); }
+// What the layout follows: the items and the tree they hang in (topic, section, item, what sits
+// under it). The other links (relies on, cites, related) are drawn but do not pull, so however
+// many there are, each item stays in its place in the tree
+const shape = () => cy.nodes().union(cy.edges('.tree'));
 function runLayout(fresh) {
   if (!cy) return;
   if (cyRun) cyRun.stop();
@@ -1512,7 +1568,7 @@ function runLayout(fresh) {
     return;
   }
   if (!known.length) {   // nothing placed yet: the whole layout, the same each time
-    cyRun = cy.layout({name: 'fcose', quality: 'default', randomize: true, animate: false, fit: true, padding: 30,
+    cyRun = shape().layout({name: 'fcose', quality: 'default', randomize: true, animate: false, fit: true, padding: 30,
                        packComponents: true, numIter: 2500, ...FORCES});
     cyRun.one('layoutstop', settled);
     seeded(() => cyRun.run());
@@ -1525,7 +1581,7 @@ function runLayout(fresh) {
     const at = up ? spots[up.id()] : [0, 0];
     x.position({x: at[0] + (Math.random() - 0.5) * 80, y: at[1] + (Math.random() - 0.5) * 80});
   });
-  cyRun = cy.layout({name: 'fcose', quality: 'default', randomize: false, animate: !fresh, animationDuration: 450,
+  cyRun = shape().layout({name: 'fcose', quality: 'default', randomize: false, animate: !fresh, animationDuration: 450,
                      fit: fresh, padding: 30, packComponents: false, numIter: 1500, ...FORCES,
                      fixedNodeConstraint: known.map(x => ({nodeId: x.id(), position: {x: spots[x.id()][0], y: spots[x.id()][1]}}))});
   cyRun.one('layoutstop', settled); cyRun.run();
@@ -1572,7 +1628,7 @@ function settleAround(x) {   // an item dropped: it stays where it was put, the 
   if (cyRun) cyRun.stop();
   const p = x.position();
   clearAreas();
-  cyRun = cy.layout({name: 'fcose', quality: 'default', randomize: false, animate: true, animationDuration: 450, fit: false,
+  cyRun = shape().layout({name: 'fcose', quality: 'default', randomize: false, animate: true, animationDuration: 450, fit: false,
                      packComponents: false, numIter: 600, ...FORCES, fixedNodeConstraint: [{nodeId: x.id(), position: {x: p.x, y: p.y}}]});
   cyRun.one('layoutstop', settled); cyRun.run();
 }
@@ -1694,12 +1750,13 @@ function applyTags() {
   } catch (e) { /* storage may be refused */ }
   tagBtn.textContent = hiddenTags.size ? `Tags · ${hiddenTags.size} hidden` : 'Tags';
   tagBtn.classList.toggle('some', hiddenTags.size > 0);
-  rootOf.clear(); topicSet = null;
+  rootOf.clear(); topicSet = null; nestSet = null;
   if (cy) buildCy(true);
 }
 function renderTagMenu() {
   const count = t => DATA.nodes.filter(n => n.section !== 'subject' && n.tags.includes(t)).length;
-  const tags = subjectNodes.map(s => s.title), topics = tags.filter(isTopic), sections = tags.filter(t => !isTopic(t));
+  const tags = subjectNodes.map(s => s.title), topics = tags.filter(isTopic), sections = tags.filter(t => !isTopic(t) && !sectionOf(t));
+  const nested = topic => tags.filter(t => !isTopic(t) && sectionOf(t) === topic);
   const tick = (on, change, title) => {
     const input = el('input', {type: 'checkbox', title});
     input.checked = on;
@@ -1721,7 +1778,8 @@ function renderTagMenu() {
   const none = el('button', {class: 'btn', text: 'Hide all', on: {click: () => { tags.forEach(t => hiddenTags.add(t)); renderTagMenu(); applyTags(); }}});
   const head = (text, hint) => el('div', {class: 'sub', text, title: hint});
   tagMenu.replaceChildren(el('div', {class: 'row'}, all, none),
-    head('Topics', 'A tag items are filed under: it has a hub and an area'), ...topics.map(row),
+    head('Topics', 'A tag items are filed under: it has a hub and an area; its sections hang from it'),
+    ...topics.flatMap(t => [row(t), ...nested(t).map(x => { const r = row(x); r.classList.add('nest'); return r; })]),
     ...(sections.length ? [head('Across topics', 'A tag carried by items filed under other topics: no hub; Outline draws it'),
                            ...sections.map(sectionRow)] : []));
 }
@@ -2152,7 +2210,7 @@ function refresh(data, touched) {
     detail(current !== '' && byId.get(current).section !== 'subject' ? current : null);
     markChanges();
   }
-  rootOf.clear(); topicSet = null;
+  rootOf.clear(); topicSet = null; nestSet = null;
   if (cy) buildCy();
   selectHive(state.hiveSel);   // kept while the item is there, its card said again
   if (act.open && act.target && !byId.has(act.target)) { act.open = null; act.message = message('err', 'The item you were acting on is gone.'); }
