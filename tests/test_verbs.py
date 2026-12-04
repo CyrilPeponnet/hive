@@ -403,3 +403,12 @@ def test_an_item_losing_its_folders_tag_moves_into_the_first_tag_given(cli, root
     cli("tag", "sources-anthropic/compaction", "@sources", "@anthropic", "--remove", "@sources-anthropic")
     moved = next(n for n in iter_nodes(root) if n.title == "Compaction docs")
     assert moved.address == "sources/compaction" and moved.tags == {"sources", "anthropic", "context-manager"}
+
+
+def test_drop_a_tag_with_force_drops_its_items_and_the_tag(cli, root: Path) -> None:
+    cli("edit", "@old", "What this tag was for")
+    cli("add", "One", "@old", "--name", "one")
+    cli("add", "Two", "@old", "--name", "two")
+    code, out, _ = cli("drop", "@old", "--force")
+    assert code == 0 and "2 items" in out and load(root, "_subjects/old") is None and load(root, "old/one") is None
+    assert "already gone" in cli("drop", "@old")[1]

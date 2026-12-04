@@ -422,8 +422,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     p = command("drop")
-    item(p)
-    p.add_argument("--force", action="store_true", help="also cut the links of what sits under it")
+    item(p, help="the item (its \\[id], address or a few words); @tag: the tag's own description, once nothing "
+         "carries it")
+    p.add_argument("--force", action="store_true", help="also cut the links of what sits under it; with @tag: drop "
+                   "every item carrying it, then the tag")
 
     p = command("batch")
     p.add_argument("-m", "--message", default="changes made together", help="what the changes are for, as the commit says")
@@ -882,9 +884,22 @@ def cmd_done(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_drop(args: argparse.Namespace, root: Path) -> int:
     words = _words(args)
-    if len(words) == 1 and notebook.is_tag_word(words[0]) and not args.force:  # a tag nothing carries: its description goes
-        name = notebook.drop_tag(root, words[0], args.trigger if hasattr(args, "trigger") else "")
-        ok(f"Dropped @{escape(name)}: its description, now that nothing carries it")
+    if len(words) == 1 and notebook.is_tag_word(words[0]):  # a tag: its description goes, once nothing carries it
+        name = notebook.tag_name(words[0])
+        described = load(root, notebook.subject_address(name)) is not None
+        dropped = 0
+        with batch(root, f"drop @{name}", ""):
+            if args.force:   # every item carrying it first, then the tag
+                for address in notebook.picked_items(root, words[0], "drop", history=True):
+                    notebook.drop(root, address, force=True)
+                    dropped += 1
+            notebook.drop_tag(root, name)
+        if dropped:
+            ok(f"Dropped {plural(dropped, 'item')} carrying @{escape(name)}, and the tag")
+        elif described:
+            ok(f"Dropped @{escape(name)}: its description, now that nothing carries it")
+        else:
+            info(f"@{escape(name)} is already gone: nothing to drop")
         return 0
     if _many(args):
         return _each(args, root, cmd_drop, "drop dropped")
