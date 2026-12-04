@@ -396,3 +396,10 @@ def test_a_tag_nothing_carries_can_be_dropped_with_its_description(cli, root: Pa
     cli("tag", "old/kept", "@new", "--remove", "@old")
     code, out, _ = cli("drop", "@old")
     assert code == 0 and load(root, "_subjects/old") is None
+
+
+def test_an_item_losing_its_folders_tag_moves_into_the_first_tag_given(cli, root: Path) -> None:
+    cli("add", "Compaction docs", "@sources-anthropic", "@context-manager", "--name", "compaction")
+    cli("tag", "sources-anthropic/compaction", "@sources", "@anthropic", "--remove", "@sources-anthropic")
+    moved = next(n for n in iter_nodes(root) if n.title == "Compaction docs")
+    assert moved.address == "sources/compaction" and moved.tags == {"sources", "anthropic", "context-manager"}

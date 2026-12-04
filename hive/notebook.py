@@ -1179,7 +1179,9 @@ def retag(
     folder = node.address.rsplit("/", 1)[0]
     with batch(root, f"tag {node.title}", trigger):
         if folder in node.tags and folder not in tags_now:  # the tag its folder is named after is gone: it follows
-            node, _ = move(root, node.address, tags_now, None, trigger)
+            # into the first tag just given, if any: `tag x @sources @anthropic --remove @sources-anthropic`
+            first = next((t for t in added if t in tags_now), tags_now[0])
+            node, _ = move(root, node.address, [first, *(t for t in tags_now if t != first)], None, trigger)
         elif set(tags_now) != node.tags:
             for name in tags_now:
                 _ensure_subject(root, name)
@@ -1266,7 +1268,10 @@ def move(
                             link.seen_path = old  # the version it was reviewed against is there
                         link.to = target
                 save(root, other)
-            node_path(root, old).unlink()
+            gone = node_path(root, old)
+            gone.unlink()
+            if gone.parent != root and not any(gone.parent.iterdir()):
+                gone.parent.rmdir()  # the folder its last item left
         save(root, node)
         _prune_subjects(root)
         commit(root, format_commit("move", node.title, trigger))
@@ -1319,9 +1324,13 @@ def _move_branch(
 
 
 def picked_items(
-    root: Path, name: str, verb: str, leave_out: set[str] | None = None, keep: Callable[[Node], bool] | None = None
+    root: Path, name: str, verb: str, leave_out: set[str] | None = None, keep: Callable[[Node], bool] | None = None,
+    *, history: bool = False,
 ) -> list[str]:
     """The addresses of every current item `@<word>` picks, for a command that changes them all.
+
+    `history`: items another one replaced too, which keep their tags and folder (retagging every
+    item with a tag must take them along, or they are left in a tag that is gone).
 
     Raises:
         HiveError: `name` is not `@<word>`, or it picks nothing (`verb` says what was not done).
@@ -1333,7 +1342,7 @@ def picked_items(
     replaced = replacements(nodes)
     candidates = [
         n for n in nodes
-        if pick(n) and not is_subject(n) and n.address not in replaced and n.address not in (leave_out or set())
+        if pick(n) and not is_subject(n) and (history or n.address not in replaced) and n.address not in (leave_out or set())
     ]
     found = sorted(n.address for n in candidates if keep is None or keep(n))
     if not found:
@@ -1396,10 +1405,10 @@ def drop_tag(root: Path, tag: str, trigger: str = "") -> str:
     """Remove a tag's own item, its description, once nothing carries the tag any more."""
     name = tag_name(tag)
     node = load(root, subject_address(name))
-    if node is None:
-        raise HiveError(f"no tag @{name}")
     carrying = [n for n in iter_nodes(root) if not is_subject(n) and has_tag(n, name)]
-    if carrying:
+    if node is None and not carrying:  # gone already, with its last item: nothing to do
+        return name
+    if carrying or node is None:
         raise HiveError(f"{len(carrying)} item(s) still carry @{name}: take it off them first "
                         f"(hive tag @{name} --remove @{name}), or drop them with hive drop @{name} --force")
     with writer(root):

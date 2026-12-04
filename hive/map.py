@@ -94,7 +94,9 @@ def map_health(root: Path, nodes: list[Node] | None = None) -> MapHealth:
     for node in nodes:
         # An area is the folder a node sits in: a subject, or one a person made
         area = node.address.rpartition("/")[0]  # "" for a node at the top level
-        areas[area] = areas.get(area, 0) + 1
+        # an item that carries a section (a tag besides its folder's) is grouped by it: only the rest crowd a folder
+        grouped = any(tag != area.rsplit("/", 1)[-1] for tag in node.tags)
+        areas[area] = areas.get(area, 0) + (0 if grouped else 1)
         for link in node.links:
             target = resolve_link(link.to)
             if target:

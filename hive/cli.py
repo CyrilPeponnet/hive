@@ -1703,7 +1703,7 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
                                                       "flat": False, "whole": False, "json": False}), root)
             raise HiveError("tag what? Give the item, then the @tags: hive tag <item> @<tag>")
         selection = tags[0]
-        addresses = notebook.picked_items(root, selection, "tag")
+        addresses = notebook.picked_items(root, selection, "tag", history=True)
         with batch(root, f"tag {selection}", args.trigger):
             done = [notebook.retag(root, address, tags[1:], args.remove, args.trigger) for address in addresses]
         names = _names(root)
