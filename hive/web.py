@@ -344,11 +344,16 @@ body.full .brain{min-height:calc(100vh - 150px)}
 }
 #full[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 .tagpick{position:relative}
-.tagmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:220px;max-height:60vh;overflow:auto;
+.tagmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:300px;max-height:70vh;overflow:auto;
   background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 .tagmenu label{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px}
 .tagmenu label:hover{background:var(--wash)}
-.tagmenu .n{margin-left:auto;color:var(--muted);font-size:12px}
+.tagmenu .tg .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tagmenu .n{color:var(--muted);font-size:12px;min-width:2.5em;text-align:right;font-variant-numeric:tabular-nums}
+.tagmenu .pill{font:inherit;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--border);background:none;
+  color:var(--muted);cursor:pointer;white-space:nowrap}
+.tagmenu .pill.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.tagmenu .sub{font-size:11px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:8px 6px 2px}
 .tagmenu .row{display:flex;gap:6px;padding:4px 6px 8px;border-bottom:1px solid var(--hairline);margin-bottom:4px}
 #tagbtn.some{background:var(--ink);color:var(--surface)}
 /* the whole hive: a mind map per subject */
@@ -556,6 +561,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
             <button class="btn" id="tagbtn" aria-haspopup="true" aria-expanded="false" title="Choose the tags the drawing shows">Tags</button>
             <div class="tagmenu hide" id="tagmenu" role="menu"></div>
           </div>
+          <button class="btn" id="relayout" title="Lay the whole hive out again, from scratch">Re-layout</button>
           <button class="btn" id="fit">Fit</button>
         </div>
         <div class="graphwrap">
@@ -608,10 +614,31 @@ const rootOf = new Map();   // the subject each item is drawn in (rootSubject), 
 // carries is hidden; until then it stays, in a subject still shown
 const hiddenTags = new Set((() => { try { return JSON.parse(localStorage.getItem('hive-hidden-tags') || '[]'); } catch (e) { return []; } })());
 const hiddenSubject = id => { const x = byId.get(id); return !!x && x.section === 'subject' && hiddenTags.has(x.title); };
+// A tag is a topic when an item is filed in the folder named after it, or when nothing carries
+// it yet: it has a hub and an area. Any other tag (@literature, @fix, @event) is carried by items
+// filed in other topics: a section across them, drawn as an outline only when asked for
+let topicSet = null;
+const folderOf = n => n.id.split('/').slice(-2, -1)[0] || '';   // the folder its file is in, wherever the hive sits
+function isTopic(title) {
+  if (!topicSet) {
+    const items = DATA.nodes.filter(n => n.section !== 'subject' && !n.external);
+    const folders = new Set(items.map(folderOf)), carried = new Set(items.flatMap(n => n.tags));
+    topicSet = new Set(DATA.nodes.filter(n => n.section === 'subject' && (folders.has(n.title) || !carried.has(n.title))).map(n => n.title));
+  }
+  return topicSet.has(title);
+}
+const outlinedTags = new Set((() => { try { return JSON.parse(localStorage.getItem('hive-outlined-tags') || '[]'); } catch (e) { return []; } })());
 function shownInHive(n) {
   if (n.external) return true;
-  if (n.section === 'subject') return !hiddenTags.has(n.title);
+  if (n.section === 'subject') return !hiddenTags.has(n.title) && isTopic(n.title);
   return !n.tags.length || n.tags.some(t => !hiddenTags.has(t));
+}
+// The topic an item is drawn in and pulled by: the one its folder is named after, else the first
+// topic it carries; its other tags show as the areas it sits in, not as pulls
+function homeOf(n) {
+  const folder = folderOf(n);
+  if (isTopic(folder) && !hiddenTags.has(folder)) return folder;
+  return n.tags.find(t => isTopic(t) && !hiddenTags.has(t)) || rootSubject(n);
 }
 function downstream(id) {            // everything that depends on id, directly or not
   const seen = new Set(), queue = [id];
@@ -653,7 +680,7 @@ function derive() {
   loose = DATA.nodes.filter(n => !n.external && n.section !== 'subject' && !(parentsOf.get(n.id) || []).length);
   names = DATA.nodes.filter(n => !n.external).map(n => [n.section === 'subject' ? '@' + n.title : n.title + ' ' + n.ref, n.id]);
   present = new Set(DATA.nodes.map(n => n.kind));
-  rootOf.clear();
+  rootOf.clear(); topicSet = null;
 }
 derive();
 
@@ -1344,13 +1371,16 @@ function elementsOf() {
   const nodes = shown.map(n => {
     const look = looks(n);
     return {group: 'nodes', data: {id: n.id, label: look === 'subject' ? n.title : cut(n.title, 30), icon: iconOf(n, look),
-                                   topic: topicColour(look === 'subject' ? n.title : rootSubject(n))},
+                                   topic: topicColour(look === 'subject' ? n.title : homeOf(n))},
             classes: look + STATE(n) + (n.external ? ' external' : '')};
   });
   const seen = new Set(), lines = [];
   for (const e of edges) {
     const id = e.s + '\u0000' + e.t + '\u0000' + e.rel;
     if (e.s === e.t || !ids.has(e.s) || !ids.has(e.t) || seen.has(id)) continue;
+    const to = byId.get(e.t), from = byId.get(e.s);
+    // under a subject: only the item's own topic holds it; another tag it carries is an area, not a pull
+    if (e.rel === 'part-of' && to && to.section === 'subject' && from && homeOf(from) !== to.title) continue;
     seen.add(id);
     const kind = e.rel === 'part-of' ? 'tree' : e.rel === 'depends-on' ? 'dep' : e.rel === 'evidence' ? 'evidence' : 'other';
     lines.push({group: 'edges', data: {id, source: e.s, target: e.t, rel: e.rel},
@@ -1400,16 +1430,19 @@ function drawAreas() {
   if (!cy) return;
   if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
   clearAreas();
-  for (const s of subjectNodes.filter(shownInHive)) {
+  const wanted = subjectNodes.filter(s => !hiddenTags.has(s.title) && (isTopic(s.title) || outlinedTags.has(s.title)));
+  for (const s of wanted) {
     // every item carrying the tag: an item with several is in several areas, which overlap there
     const mine = cy.nodes().filter(x => {
       const n = byId.get(x.id());
-      return !!n && (n === s || (!n.external && (n.tags.includes(s.title) || rootSubject(n) === s.title)));
+      return !!n && (n === s || (!n.external && (n.tags.includes(s.title) || homeOf(n) === s.title)));
     });
     if (!mine.length) continue;
-    const colour = topicColour(s.title);
+    const colour = topicColour(s.title), topic = isTopic(s.title);
     bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {
-      style: {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: '1.2'}, includeLabels: false,
+      style: topic ? {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: '1.2'}
+                   : {fill: 'none', stroke: colour, strokeWidth: '1.6', strokeDasharray: '5 4'},   // a section: an outline
+      includeLabels: false,
       // routed around the items in the way, so a topic spread out is still one area (without it, none is drawn)
       virtualEdges: true, nodeR0: 12, nodeR1: 34, edgeR0: 6, edgeR1: 14, morphBuffer: 8, pixelGroup: 6, interactive: false});
   }
@@ -1469,7 +1502,9 @@ function runLayout(fresh) {
     cyRun.one('layoutstop', settled); cyRun.run();
     return;
   }
-  const known = cy.nodes().filter(x => spots[x.id()]), fresh_ = cy.nodes().not(known);
+  let known = cy.nodes().filter(x => spots[x.id()]);
+  if (known.length < cy.nodes().length / 2) { spots = {}; known = cy.collection(); }   // mostly new to them: start again
+  const fresh_ = cy.nodes().not(known);
   if (!fresh_.length) {   // every item has its place: put them there
     cyRun = cy.layout({name: 'preset', positions: x => ({x: spots[x.id()][0], y: spots[x.id()][1]}),
                        animate: !fresh, animationDuration: 350, fit: fresh, padding: 30});
@@ -1644,28 +1679,51 @@ document.getElementById('zoom-in').addEventListener('click', () => zoomBy(1.5));
 document.getElementById('zoom-out').addEventListener('click', () => zoomBy(1 / 1.5));
 document.getElementById('zoom-fit').addEventListener('click', fitAll);
 document.getElementById('fit').addEventListener('click', fitAll);
+document.getElementById('relayout').addEventListener('click', () => {   // forget where things were, and lay it all out again
+  spots = {};
+  try { localStorage.removeItem(SPOTS); } catch (e) { /* storage may be refused */ }
+  runLayout(true);
+});
 
 // ── which tags the drawing shows ─────────────────────────────────────────────
 const tagBtn = document.getElementById('tagbtn'), tagMenu = document.getElementById('tagmenu');
 function applyTags() {
-  try { localStorage.setItem('hive-hidden-tags', JSON.stringify([...hiddenTags])); } catch (e) { /* a file: page may refuse */ }
+  try {
+    localStorage.setItem('hive-hidden-tags', JSON.stringify([...hiddenTags]));
+    localStorage.setItem('hive-outlined-tags', JSON.stringify([...outlinedTags]));
+  } catch (e) { /* storage may be refused */ }
   tagBtn.textContent = hiddenTags.size ? `Tags · ${hiddenTags.size} hidden` : 'Tags';
   tagBtn.classList.toggle('some', hiddenTags.size > 0);
-  rootOf.clear();
+  rootOf.clear(); topicSet = null;
   if (cy) buildCy(true);
 }
 function renderTagMenu() {
   const count = t => DATA.nodes.filter(n => n.section !== 'subject' && n.tags.includes(t)).length;
-  const tags = subjectNodes.map(s => s.title);
-  const box = (t, on) => {
-    const input = el('input', {type: 'checkbox'});
+  const tags = subjectNodes.map(s => s.title), topics = tags.filter(isTopic), sections = tags.filter(t => !isTopic(t));
+  const tick = (on, change, title) => {
+    const input = el('input', {type: 'checkbox', title});
     input.checked = on;
-    input.addEventListener('change', () => { if (input.checked) hiddenTags.delete(t); else hiddenTags.add(t); applyTags(); });
-    return el('label', {}, input, el('span', {text: '@' + t}), el('span', {class: 'n', text: String(count(t))}));
+    input.addEventListener('change', () => { change(input.checked); applyTags(); });
+    return input;
+  };
+  const shown = t => tick(!hiddenTags.has(t), on => (on ? hiddenTags.delete(t) : hiddenTags.add(t)), 'Show the items carrying it');
+  const row = t => el('label', {class: 'tg'}, shown(t), el('span', {class: 't', text: '@' + t, title: '@' + t}),
+                      el('span', {class: 'n', text: String(count(t))}));
+  // a section: shown or not, and, at a click on Outline, drawn as an outline around its items across topics
+  const sectionRow = t => {
+    const line = row(t), on = outlinedTags.has(t);
+    const pill = el('button', {class: 'pill' + (on ? ' on' : ''), text: 'Outline', title: 'Draw an outline around its items, across topics',
+      on: {click: ev => { ev.preventDefault(); if (outlinedTags.has(t)) outlinedTags.delete(t); else outlinedTags.add(t); renderTagMenu(); applyTags(); }}});
+    line.insertBefore(pill, line.lastChild);
+    return line;
   };
   const all = el('button', {class: 'btn', text: 'Show all', on: {click: () => { hiddenTags.clear(); renderTagMenu(); applyTags(); }}});
   const none = el('button', {class: 'btn', text: 'Hide all', on: {click: () => { tags.forEach(t => hiddenTags.add(t)); renderTagMenu(); applyTags(); }}});
-  tagMenu.replaceChildren(el('div', {class: 'row'}, all, none), ...tags.map(t => box(t, !hiddenTags.has(t))));
+  const head = (text, hint) => el('div', {class: 'sub', text, title: hint});
+  tagMenu.replaceChildren(el('div', {class: 'row'}, all, none),
+    head('Topics', 'A tag items are filed under: it has a hub and an area'), ...topics.map(row),
+    ...(sections.length ? [head('Across topics', 'A tag carried by items filed under other topics: no hub; Outline draws it'),
+                           ...sections.map(sectionRow)] : []));
 }
 tagBtn.addEventListener('click', ev => {
   ev.stopPropagation();
@@ -2094,7 +2152,7 @@ function refresh(data, touched) {
     detail(current !== '' && byId.get(current).section !== 'subject' ? current : null);
     markChanges();
   }
-  rootOf.clear();
+  rootOf.clear(); topicSet = null;
   if (cy) buildCy();
   selectHive(state.hiveSel);   // kept while the item is there, its card said again
   if (act.open && act.target && !byId.has(act.target)) { act.open = null; act.message = message('err', 'The item you were acting on is gone.'); }
