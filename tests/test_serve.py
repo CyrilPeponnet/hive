@@ -243,11 +243,16 @@ def test_the_page_served_follows_the_hive_from_the_commit_it_shows(app: Any, roo
     assert json.loads(graph)["head"] == head
 
 
-def test_the_snapshot_page_is_not_live(root: Path) -> None:
-    from hive import web
-
-    page = web.render(root)
-    assert '"live": true' not in page and "hive serve` to follow it live" in page
+def test_the_page_draws_with_the_libraries_served_next_to_it(root: Path) -> None:
+    app = server.application(root, TOKEN, PORT)
+    status, headers, page = _request(app, "/", authorization=f"Bearer {TOKEN}")
+    assert status == 200 and all(f'src="/static/{name}"'.encode() in page for name in server.LIBRARIES)
+    assert "script-src 'self'" in headers["content-security-policy"]  # this server's, no other site's
+    status, headers, body = _request(app, "/static/cytoscape.min.js", authorization=f"Bearer {TOKEN}")
+    assert status == 200 and headers["content-type"].startswith("text/javascript") and b"Cytoscape Consortium" in body[:400]
+    assert _request(app, "/static/../server.py", authorization=f"Bearer {TOKEN}")[0] == 404  # only those files
+    assert _request(app, "/static/LICENSES.md", authorization=f"Bearer {TOKEN}")[0] == 404
+    assert _request(app, "/static/cytoscape.min.js")[0] == 401  # and only with the token
 
 
 def test_open_to_the_network_any_name_reaches_it_and_the_token_and_origin_still_guard_it(root: Path) -> None:

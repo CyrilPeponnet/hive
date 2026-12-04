@@ -89,7 +89,7 @@ hive list @idea --since 7d                  # what changed (a date, a span, an i
 hive list --flat                            # every item, one per line (--all: nothing cut)
 hive read 3f2a                              # one item in full, with what relies on it
 hive read @idea                             # a tag's description
-hive serve                                  # in the browser, live (--static: a page to keep)
+hive serve                                  # in the browser, live: the map, and the whole hive
 ```
 
 ## Check

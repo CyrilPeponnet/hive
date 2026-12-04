@@ -582,8 +582,7 @@ Indented: sits under the item above · ✗ a dead end · [id]: use it in any com
 
 ### See it
 
-`hive serve` opens the hive in the browser, and follows it live; `hive serve --static` writes the
-page once, to keep or send. The decision on the map, with what it rests on, the two repositories
+`hive serve` opens the hive in the browser, and follows it live. The decision on the map, with what it rests on, the two repositories
 that rely on it and when each last reviewed it, and the work under it:
 
 ![The decision on the map](img/dev-map.png)

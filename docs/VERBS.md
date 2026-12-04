@@ -107,7 +107,7 @@ check   hive review [ITEM "why it still holds"] [--diff]
 `ITEM` is an `[id]`, an address, a name or a few words, as today. For `edit` and `read` it may
 also be a `@tag`, meaning the tag's description; `edit @x "…"` creates the tag if it is new.
 
-Plumbing stays as it is: `init`, `project`, `serve` (`--static` writes today's `graph` page),
+Plumbing stays as it is: `init`, `project`, `serve`,
 `batch`, `mcp`, `context`, `usage`, `completion`, `reindex`, `help`.
 
 ### `list`
@@ -273,7 +273,7 @@ Hive does not watch web pages. It flags what depends on an item when that item c
 | `map` | `list --flat` |
 | `search words` | `list words` |
 | `status`, `confirm` | `review`, `review ITEM "why"` |
-| `graph` | `serve --static` |
+| `graph` | `serve` (the page is served; `--static` was dropped later, when the whole hive moved to Cytoscape.js) |
 
 The old commands are gone: no aliases. `map`'s check of what needs tidying (dead links, items with no description) is printed by `review --all`.
 

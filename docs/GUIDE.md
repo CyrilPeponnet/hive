@@ -1190,8 +1190,7 @@ hive review --all
 hive serve
 ```
 
-Your hive opens in the browser, and follows it live while `hive serve` runs (`hive serve --static`
-writes the page once, to keep or send). On the left are the notebook and what needs review. On the
+Your hive opens in the browser, and follows it live while `hive serve` runs. On the left are the notebook and what needs review. On the
 right is the **map**: one item at a time, with what it sits under above it, what sits under it
 below, what it relies on to the left and what relies on it to the right. Each card says where it
 stands in words. Click any card to go there: the cards move to their new places, and the trail

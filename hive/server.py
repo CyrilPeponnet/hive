@@ -1,7 +1,8 @@
 """`hive serve`: one hive in a browser, live, on this machine only.
 
-One local server for one hive (the one `HIVE_HOME` picks). It serves the page `hive serve --static`
-draws (`/`), the graph as data (`/api/graph`), and what happens to the hive as server-sent
+One local server for one hive (the one `HIVE_HOME` picks). It serves the page (`/`), the
+libraries it draws the whole hive with (`/static/`: Cytoscape.js and its layouts and bubble sets,
+from hive/static/), the graph as data (`/api/graph`), and what happens to the hive as server-sent
 events (`/api/events`):
 
 - `commit`: each commit that touches the hive, whoever made it (the CLI, an agent through
@@ -49,6 +50,10 @@ from hive import evidence as evidence_files
 from hive.store import HiveError, handles, iter_nodes, must_load, node_path
 
 INTERVAL = 1.0  # seconds between two looks at the hive
+# The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
+STATIC = Path(__file__).parent / "static"
+LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
+             "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js")
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
 
@@ -60,7 +65,7 @@ App = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 #: Sent with every answer (see the module docstring)
 HEADERS = [
-    (b"content-security-policy", b"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    (b"content-security-policy", b"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
                                  b"img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
                                  b"frame-ancestors 'none'"),
     (b"x-content-type-options", b"nosniff"),
@@ -454,8 +459,14 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except HiveError as error:
             return JSONResponse({"error": str(error)}, 400)
 
+    def library(request: Request) -> Response:  # only the files the page names, by name
+        name = request.path_params["name"]
+        if name not in LIBRARIES:
+            return Response("not found", 404, media_type="text/plain")
+        return Response((STATIC / name).read_bytes(), media_type="text/javascript")
+
     routes = [Route("/", page), Route("/api/graph", graph), Route("/api/events", events), Route("/api/item", one),
-              Route("/api/do/{action}", do, methods=["POST"])]
+              Route("/api/do/{action}", do, methods=["POST"]), Route("/static/{name}", library)]
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 

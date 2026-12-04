@@ -53,7 +53,7 @@ class Guide:
     dest: str  # where the example is built: under WORK, and under your home for pictures
     hive: str  # the example's hive, inside dest ("" when dest is the hive)
     final: str  # what typing the whole guide must end up printing
-    # pictures: (file name, `hive serve --static` options, what the page opens on); `{item:WORDS}`
+    # pictures: (file name, `hive serve` options, what the page opens on); `{item:WORDS}`
     # in the last is replaced by the address of the item those words find
     shots: tuple[tuple[str, tuple[str, ...], str], ...] = ()
     after: str = ""  # the page before it in a series: typed first, into the same home
@@ -293,11 +293,11 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
     for page in before:
         for block in BASH_BLOCK.findall(page):
             lines = [line for line in block.splitlines() if not SETUP.match(line)]
-            body = "\n".join(lines).replace("hive serve --static", 'hive serve --static --no-open --out "$HOME/graph.html"')
+            body = "\n".join(lines)
             script.append("export BLOCK=-1\n" + body)
     for i, block in enumerate(BASH_BLOCK.findall(guide)):
         lines = [line for line in block.splitlines() if not SETUP.match(line)]
-        body = "\n".join(lines).replace("hive serve --static", 'hive serve --static --no-open --out "$HOME/graph.html"')
+        body = "\n".join(lines)
         script.append(f'export BLOCK={i}; echo "@@{i}@@"; echo "@@{i}@@" >&2\n{body}')
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HIVE_", "GIT_"))}
     env.update(HOME=str(home), HIVE_TYPED=str(typed), HIVE_PLAIN="0", HIVE_WIDTH="96")
@@ -353,12 +353,20 @@ def screenshots(guide: Guide) -> None:
                 found = subprocess.run(["hive", "--hive", str(hive), "read", words, "--json"],
                                        check=True, capture_output=True, text=True).stdout
                 fragment = fragment.replace(f"{{item:{words}}}", json.loads(found)["address"])
-            page = Path(tmp) / f"{name}.html"
-            subprocess.run(["hive", "--hive", str(hive), "serve", "--static", *extra, "--no-open", "--out", str(page)],
-                           check=True, stdout=subprocess.DEVNULL)
-            subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--window-size=1440,980",
-                            "--virtual-time-budget=4000", f"--screenshot={IMAGES / (name + '.png')}",
-                            page.as_uri() + fragment], check=True, capture_output=True)
+            # The page is served, with the libraries it draws the whole hive with: hive serve, as a reader runs it
+            serving = subprocess.Popen(["hive", "--hive", str(hive), "serve", *extra, "--no-open"], cwd=tmp,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            try:
+                address = ""
+                while not address and (line := serving.stdout.readline() if serving.stdout else ""):
+                    address = (re.findall(r"http://127\.0\.0\.1:\d+/\S+", line) or [""])[0]
+                if not address:
+                    raise SystemExit("hive serve did not say where it listens")
+                subprocess.run([CHROME, "--headless=new", "--hide-scrollbars", "--window-size=1440,980",
+                                "--virtual-time-budget=6000", f"--screenshot={IMAGES / (name + '.png')}",
+                                address + fragment], check=True, capture_output=True)
+            finally:
+                serving.terminate()
             print(f"retook {IMAGES / (name + '.png')}")
 
 

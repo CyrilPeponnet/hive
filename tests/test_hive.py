@@ -615,7 +615,10 @@ def test_web_page_carries_what_changed_and_cannot_be_broken_by_content(root: Pat
     assert sections["patterns/api/retry"][0] == "notes"
 
     page = render(root, tag="#API")
-    assert page.count("</script>") == 1  # node content cannot close the script block
+    from hive.server import LIBRARIES
+
+    # node content cannot close the script block: the only ones closed are the libraries' and the page's own
+    assert page.count("</script>") == len(LIBRARIES) + 1
     assert '"scope": "api"' in page
 
 

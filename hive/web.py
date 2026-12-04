@@ -165,6 +165,10 @@ def render(root: Path, tag: str = "", extra: dict[str, object] | None = None) ->
 _PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Hive</title><link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/static/cytoscape.min.js"></script><script src="/static/layout-base.js"></script>
+<script src="/static/cose-base.js"></script><script src="/static/cytoscape-fcose.js"></script>
+<script src="/static/cytoscape-layers.min.js"></script><script src="/static/cytoscape-bubblesets.min.js"></script>
+<script src="/static/cytoscape-dagre.min.js"></script>
 <style>
 :root{color-scheme:light;
   --plane:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;
@@ -327,10 +331,7 @@ h2{font-size:13px;font-weight:650;margin:0 0 10px;color:var(--ink-2);letter-spac
 .bc.pulse{animation:pulse 1.2s ease-out 2}
 .bc.reading{outline:2px dashed var(--changed);outline-offset:3px}
 @keyframes ring{0%{stroke-width:0;stroke-opacity:.9}100%{stroke-width:16;stroke-opacity:0}}
-#live .node.pulse .shape,#view .node.pulse .shape{stroke:var(--changed);animation:ring 1.2s ease-out 2}
-#live .node.reading .shape,#view .node.reading .shape{stroke:var(--changed);stroke-width:3;stroke-dasharray:3 2}
-@media (prefers-reduced-motion:reduce){.bc.pulse{animation:none;outline:2px solid var(--changed)}
-  #live .node.pulse .shape,#view .node.pulse .shape{animation:none;stroke-width:3}}
+@media (prefers-reduced-motion:reduce){.bc.pulse{animation:none;outline:2px solid var(--changed)}}
 /* full view: the map takes the window. Only where there is a window to take: on a phone the map's
    tab already fills the screen, and a full view remembered there would hide every other tab */
 @media (min-width:701px){
@@ -356,7 +357,7 @@ body.full .brain{min-height:calc(100vh - 150px)}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .legend svg{width:20px;height:20px;overflow:visible}
 .legend .swatch{width:16px;height:12px;border-radius:4px;background:var(--hull);border:1px solid var(--border)}
-#graph{width:100%;height:min(72vh,760px);min-height:440px;display:block;cursor:grab;border-radius:8px;
+#graph{width:100%;height:min(72vh,760px);min-height:440px;display:block;border-radius:8px;
   background:var(--surface);touch-action:none;user-select:none}
 #graph:active{cursor:grabbing}
 .block{fill:var(--hull);stroke:var(--border);stroke-width:1}
@@ -403,33 +404,6 @@ body.full .brain{min-height:calc(100vh - 150px)}
 .node.done text.lbl,.node.k-dead text.lbl{fill:var(--muted)}
 .node.stale text.lbl{fill:var(--stale);font-weight:650}
 .node.changed text.lbl{fill:var(--changed);font-weight:650}
-#view.far .node:not(.flag) text.lbl{display:none}
-/* the whole hive, live */
-#live .hull{fill:var(--hull);stroke:var(--hull);stroke-width:56px;stroke-linejoin:round;stroke-linecap:round}
-#live .hullname{fill:var(--ink-2);font-weight:700;text-anchor:middle;pointer-events:none;letter-spacing:.02em;
-  paint-order:stroke;stroke:var(--surface);stroke-width:var(--hsw,4px);stroke-linejoin:round}
-#live .edge{fill:none;stroke:var(--axis);stroke-width:1.2}
-#live .edge.dep{stroke:var(--dep);stroke-width:1.3;opacity:.6}   /* what relies on what: there, quietly */
-#live .edge.other{stroke:var(--k-link);stroke-dasharray:3 4;opacity:.7}   /* relations of one's own: covers, cites */
-#live .edge.evidence{stroke:var(--muted);stroke-dasharray:1 3;opacity:.7}
-#live .edge.stale{stroke:var(--stale);stroke-width:2.4;opacity:1}
-#live .edge.hot{stroke:var(--ink);stroke-width:2.2;opacity:1}
-#live .edge.stale.hot{stroke:var(--stale)}
-#live .node .hit{fill:transparent}
-#live .node.subject .shape{fill:var(--ink);stroke:var(--surface);stroke-width:2}
-#live .node .mark{fill:#fff;font-size:10px;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
-#live .node.k-unread .mark{fill:var(--k-link)}
-#live .node.k-dead .mark{fill:var(--k-dead)}
-#live .node.k-dead text.lbl{fill:var(--muted)}
-#live .node.done text.lbl{fill:var(--muted)}
-#live .node.subject .mark{fill:var(--surface)}
-#live .node text.lbl{fill:var(--ink-2);font-size:var(--lfs,12px);text-anchor:middle;dominant-baseline:hanging;display:none;
-  paint-order:stroke;stroke:var(--surface);stroke-width:var(--lsw,3px);stroke-linejoin:round}
-#live .node.stale text.lbl{fill:var(--stale)}
-#live .node.changed text.lbl{fill:var(--changed)}
-#live .node.named text.lbl{display:block}
-#live .node:hover .shape{stroke:var(--ink);stroke-width:2.5}
-#live .node.subject:hover .shape{stroke:var(--surface)}
 .dim{opacity:.14;transition:opacity .15s}
 .hide{display:none}
 #detail{margin-top:12px;padding:14px 16px}
@@ -486,12 +460,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
 .zoomctl button{width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface);
   color:var(--ink);font-size:20px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .zoomctl button:hover{background:var(--wash)}
-/* marks keep a readable size when zoomed out (--ms: how much they are scaled up) */
-#live .node .shape,#live .node .mark{transform:scale(var(--ms,1))}
-#live .node .hit{transform:scale(var(--hs,1))}   /* about a fingertip across on screen, at any zoom */
 /* the item selected in the whole hive: marked, and a card that says what it is */
-#live .node.sel .shape,#view .node.sel .shape{stroke:var(--ink);stroke-width:3}
-#view .root.sel rect{stroke:var(--changed);stroke-width:3}
 .selcard{position:absolute;left:10px;bottom:10px;z-index:2;max-width:min(380px,calc(100% - 72px));background:var(--surface);
   border:1px solid var(--border);border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.14)}
 .selcard .st{display:flex;gap:6px;align-items:flex-start}
@@ -590,14 +559,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
           <button class="btn" id="fit">Fit</button>
         </div>
         <div class="graphwrap">
-        <svg id="graph" role="img" aria-label="Every item in the hive and how they connect">
-          <defs>
-            <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
-            <marker id="ar-stale" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow stale" d="M0 0L10 5L0 10z"/></marker>
-          </defs>
-          <g id="view" class="hide"><g id="hulls"></g><g id="edges"></g><g id="nodes"></g></g>
-          <g id="live"><g id="lhulls"></g><g id="ledges"></g><g id="lnodes"></g><g id="lnames"></g></g>
-        </svg>
+        <div id="graph" role="img" aria-label="Every item in the hive and how they connect"></div>
         <div class="selcard hide" id="selcard" role="region" aria-label="The selected item"></div>
         <div class="zoomctl">
           <button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
@@ -701,7 +663,7 @@ const state = {focus: null, node: null, scope: DATA.scope || '', q: '', hiveSel:
 document.getElementById('path').textContent = DATA.path;
 document.getElementById('foot').textContent = DATA.live
   ? 'Live: what changes in the hive shows here as it is committed, whoever made the change. `hive review --all --diff` shows the same in a terminal.'
-  : 'A snapshot taken ' + DATA.generated + '. Run `hive serve --static` again to refresh it, or `hive serve` to follow it live; `hive review --all --diff` shows the same in a terminal.';
+  : 'As of ' + DATA.generated + '. `hive review --all --diff` shows the same in a terminal.';
 function badge(kind, mark, text) { return el('span', {class: 'badge ' + kind}, el('i', {text: mark}), el('span', {text})); }
 function tile(label, value, note, hero) {
   return el('div', {class: 'card tile' + (hero ? ' hero' : '')},
@@ -1257,7 +1219,7 @@ function setPhone(tab) {
   }
   if (tab === 'notebook') setTab('notebook'); else if (tab === 'review') setTab('changes'); else if (tab === 'act') setTab('act');
   if (tab === 'map') {   // laid out again for the room it now has
-    if (mode === 'brain' && current !== null) render(null, false); else if (mode === 'hive') { lv.aspect = liveAspect(); showLayout(); }
+    if (mode === 'brain' && current !== null) render(null, false); else if (mode === 'hive') showLayout();
   }
   scrollTo(0, 0);
 }
@@ -1294,30 +1256,20 @@ qBox.addEventListener('change', () => {
 qBox.addEventListener('input', () => { if (mode === 'hive') hiveQuery(qBox.value); });
 
 // ── the whole hive ───────────────────────────────────────────────────────────
-// Every subject as a mind map, packed side by side: the subject in the middle of
-// its patch, what sits under it branching out to both sides, and what sits under
-// those further out. Everything has a parent, so every item has exactly one place
-// and a line of its own: no name ever covers another. The lines between branches
-// are what relies on what (red: needs review) and other links. Hover an item to
-// light up what it connects to; click it to open it on the map.
-const gsvg = document.getElementById('graph'), gview = document.getElementById('view');
-const gBlocks = document.getElementById('hulls'), gEdges = document.getElementById('edges');
-const gNodes = document.getElementById('nodes');
+// Every item at once, drawn with Cytoscape.js (served with the page: /static/). Two layouts of
+// the same graph: Live, a force-directed layout (fcose) that spreads each subject's tree and
+// pushes leaves apart, and Mind maps, each subject as a tree (breadthfirst). A subject's area is
+// a bubble set: an outline around its items only, bending around everything else. What an item
+// is gives its colour and shape; what is wrong with it, a ring and a badge. Click an item to
+// light up what it connects to; double-click it to open it on the map.
+const cyBox = document.getElementById('graph');
 const circle = r => `M${-r} 0a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
-const triangle = r => `M0 ${-r * 1.25}L${r * 1.2} ${r * 0.95}L${-r * 1.2} ${r * 0.95}z`;
 const square = r => `M${-r} ${-r}h${2 * r}v${2 * r}h${-2 * r}z`;
 const check = r => `M${-r} ${r * 0.05}L${-r * 0.3} ${r * 0.75}L${r} ${-r * 0.7}`;
 const cross = r => `M${-r * 0.8} ${-r * 0.8}L${r * 0.8} ${r * 0.8}M${r * 0.8} ${-r * 0.8}L${-r * 0.8} ${r * 0.8}`;
-// The shape each look is drawn with: a to-do is a circle while open, a check once done, a cross at a dead end
-const SHAPE_OF = {subject: circle, note: square, todo: circle, done: check, dead: cross, link: circle, unread: circle,
-  project: r => SHAPES.project(r)};
-const SHAPES = {
-  subject: circle,
-  link: circle,
-  note: r => `M0 ${-r * 1.25}L${r * 1.25} 0L0 ${r * 1.25}L${-r * 1.25} 0z`,
-  todo: triangle,
-  project: r => `M${-r} ${-r + 3}a3 3 0 0 1 3 -3h${2 * r - 6}a3 3 0 0 1 3 3v${2 * r - 6}a3 3 0 0 1 -3 3h${-(2 * r - 6)}a3 3 0 0 1 -3 -3z`,
-};
+const rounded = r => `M${-r} ${-r + 3}a3 3 0 0 1 3 -3h${2 * r - 6}a3 3 0 0 1 3 3v${2 * r - 6}a3 3 0 0 1 -3 3h${-(2 * r - 6)}a3 3 0 0 1 -3 -3z`;
+// The shape each look is drawn with in the legend: a to-do is a circle while open, a check once done, a cross at a dead end
+const SHAPE_OF = {subject: circle, note: square, todo: circle, done: check, dead: cross, link: circle, unread: circle, project: rounded};
 // What an item is, as it is drawn: its colour and its mark
 function looks(n) {
   if (n.section === 'subject') return 'subject';
@@ -1327,256 +1279,23 @@ function looks(n) {
   if (n.section === 'done') return n.dead_end ? 'dead' : 'done';
   return 'note';
 }
-const GLYPH = {subject: '@', todo: '', done: '', dead: '', link: '↗', unread: '•', project: '', note: ''};
 const STATE = n => (n.stale ? ' stale' : '') + (n.changed ? ' changed' : '') + (n.upstream ? ' upstream' : '');
-// A ring for what is wrong with it, and a badge for each thing to know: needs review, changed,
-// no source, pinned, written by an agent no person reviewed
-function decorate(g, n, r, at = [0, 0], badges = true) {
-  if (n.stale || n.changed || n.upstream) {
-    const ring = sv('path', {class: 'ring', d: circle(r * 1.35 + 2.5)});
-    if (at[0] || at[1]) ring.setAttribute('transform', `translate(${at[0]},${at[1]})`);
-    g.append(ring);
-  }
-  if (!badges || n.section === 'subject') return;   // a subject is named by its area, not flagged
-  const marks = [n.stale ? ['stale', '!'] : n.changed ? ['changed', 'Δ'] : null, n.unsourced ? ['nosrc', '?'] : null,
-                 n.pinned ? ['pin', '★'] : null].filter(Boolean);
-  const spots = [[1, -1], [1, 1], [-1, -1], [-1, 1]];
-  marks.forEach(([cls, txt], i) => {
-    const [sx, sy] = spots[i], cx = at[0] + sx * r * 0.95, cy = at[1] + sy * r * 0.95;
-    g.append(sv('circle', {class: 'badge-dot ' + cls, cx, cy, r: txt ? 4.2 : 3}));
-    if (txt) { const t = sv('text', {class: 'badge-txt', x: cx, y: cy}); t.textContent = txt; g.append(t); }
+// The things to know about an item, each a badge: needs review, changed, no source, pinned
+const badgesOf = n => n.section === 'subject' ? [] : [n.stale ? ['stale', '!'] : n.changed ? ['changed', 'Δ'] : null,
+  n.unsourced ? ['nosrc', '?'] : null, n.pinned ? ['pin', '★'] : null].filter(Boolean);
+// The legend's small drawings: a ring for what is wrong, a badge for each thing to know
+function decorate(g, n, r) {
+  if (n.stale || n.changed || n.upstream) g.append(sv('path', {class: 'ring', d: circle(r * 1.35 + 2.5)}));
+  badgesOf(n).forEach(([cls, txt], i) => {
+    const [sx, sy] = [[1, -1], [1, 1], [-1, -1], [-1, 1]][i], cx = sx * r * 0.95, cy = sy * r * 0.95;
+    g.append(sv('circle', {class: 'badge-dot ' + cls, cx, cy, r: 4.2}));
+    const t = sv('text', {class: 'badge-txt', x: cx, y: cy}); t.textContent = txt; g.append(t);
   });
 }
-const hv = {built: false, items: new Map(), blocks: [], wires: [], q: '', hover: null};
-const cam = {x: 0, y: 0, k: 1};
-const ROW = 26, GAPX = 28, PAD = 22, GAPB = 44, LOOSE = '\u0000loose', OUTSIDE = '\u0000outside';
-const pen = document.createElement('canvas').getContext('2d');
-function widthOf(text, bold) {
-  pen.font = (bold ? '700 14px ' : '13px ') + 'system-ui, -apple-system, "Segoe UI", sans-serif';
-  return pen.measureText(text).width;
-}
-const clip = t => (t.length > 32 ? t.slice(0, 31).trimEnd() + '…' : t);
-const prefix = n => (n.stale ? '! ' : n.changed ? 'Δ ' : '');
-
-// Each item once, under its first parent; what has none goes in a patch of its own
-function treesOf() {
-  const under = new Map();
-  const add = (key, n) => { if (!under.has(key)) under.set(key, []); under.get(key).push(n); };
-  for (const n of DATA.nodes) {
-    if (n.section === 'subject' || !shownInHive(n)) continue;
-    if (n.external) { add(OUTSIDE, n); continue; }
-    add((parentsOf.get(n.id) || []).find(p => byId.has(p) && shownInHive(byId.get(p))) || LOOSE, n);
-  }
-  for (const [key, list] of under) under.set(key, sortKids(list));
-  return under;
-}
-function layoutBlock(rootId, label, under, seen) {
-  const rootW = widthOf(label, true) + 30;
-  const grow = n => {
-    const kids = (under.get(n.id) || []).filter(k => !seen.has(k.id));
-    kids.forEach(k => seen.add(k.id));
-    const t = {n, kids: kids.map(grow)};
-    t.rows = Math.max(1, t.kids.reduce((s, c) => s + c.rows, 0));
-    return t;
-  };
-  const top = (under.get(rootId) || []).filter(k => !seen.has(k.id));
-  top.forEach(k => seen.add(k.id));
-  const trees = top.map(grow);
-  // Branches on both sides of the subject suit a broad tree; all on one side, a deep one
-  const one = arrange(trees, rootW, false), both = arrange(trees, rootW, true);
-  const score = a => Math.max(a.w, a.h * 1.8);
-  return {rootId, label, rootW, ...(trees.length > 1 && score(both) < score(one) ? both : one)};
-}
-function arrange(trees, rootW, both) {
-  const right = [], left = [];
-  let r = 0, l = 0;
-  for (const t of trees) if (!both || r <= l) { right.push(t); r += t.rows; } else { left.push(t); l += t.rows; }
-  const items = [];
-  const side = (list, dir) => {
-    let row = 0;
-    const mine = [];
-    const put = (t, x, parent) => {
-      const text = prefix(t.n) + clip(t.n.title), w = widthOf(text) + 26;
-      const me = {n: t.n, text, x, w, dir, parent};
-      mine.push(me);
-      if (!t.kids.length) me.y = row++ * ROW;
-      else {
-        const ys = t.kids.map(c => put(c, dir > 0 ? x + w + GAPX : x - w - GAPX, me));
-        me.y = (ys[0] + ys[ys.length - 1]) / 2;
-      }
-      return me.y;
-    };
-    list.forEach(t => put(t, dir * (rootW / 2 + GAPX), null));
-    mine.forEach(m => { m.y -= (row - 1) * ROW / 2; });
-    items.push(...mine);
-  };
-  side(right, 1); side(left, -1);
-  let x0 = -rootW / 2, x1 = rootW / 2, y0 = -16, y1 = 16;
-  for (const m of items) {
-    x0 = Math.min(x0, m.dir > 0 ? m.x : m.x - m.w); x1 = Math.max(x1, m.dir > 0 ? m.x + m.w : m.x);
-    y0 = Math.min(y0, m.y - ROW / 2); y1 = Math.max(y1, m.y + ROW / 2);
-  }
-  return {items, x0: x0 - PAD, y0: y0 - PAD, w: x1 - x0 + 2 * PAD, h: y1 - y0 + 2 * PAD};
-}
-function buildHive() {
-  if (hv.built) return;
-  hv.built = true;
-  const under = treesOf(), seen = new Set();
-  const blocks = subjectNodes.filter(shownInHive).map(s => layoutBlock(s.id, s.title, under, seen));
-  // anything not reached from a subject (no parent, or a loop of parents)
-  const stray = DATA.nodes.filter(n => n.section !== 'subject' && !n.external && shownInHive(n) && !seen.has(n.id));
-  if (stray.length) { under.set(LOOSE, sortKids(stray)); blocks.push(layoutBlock(LOOSE, 'Not under a subject', under, seen)); }
-  if (under.has(OUTSIDE)) blocks.push(layoutBlock(OUTSIDE, 'In other hives', under, seen));
-  // packed in rows to the shape of the window, tallest first, each row centred
-  const box = gsvg.getBoundingClientRect(), aspect = box.width && box.height ? box.width / box.height : 1.3;
-  const area = blocks.reduce((s, b) => s + (b.w + GAPB) * (b.h + GAPB), 0);
-  const width = Math.max(...blocks.map(b => b.w), Math.sqrt(area * aspect));
-  const rows = [[]];
-  let x = 0;
-  for (const b of blocks.slice().sort((a, c) => c.h - a.h)) {
-    if (x > 0 && x + b.w > width) { rows.push([]); x = 0; }
-    rows[rows.length - 1].push(b); x += b.w + GAPB;
-  }
-  const rowW = row => row.reduce((s, b) => s + b.w, 0) + (row.length - 1) * GAPB;
-  const widest = Math.max(...rows.map(rowW));
-  let y = 0;
-  for (const row of rows) {
-    let at = (widest - rowW(row)) / 2;
-    for (const b of row) { b.ox = at - b.x0; b.oy = y - b.y0; at += b.w + GAPB; }
-    y += Math.max(...row.map(b => b.h)) + GAPB;
-  }
-  hv.blocks = blocks;
-  // draw: patches, then branches, then items
-  for (const b of blocks) {
-    gBlocks.append(sv('rect', {class: 'block', x: b.ox + b.x0, y: b.oy + b.y0, width: b.w, height: b.h, rx: 18}));
-    const root = sv('g', {class: 'root' + (byId.has(b.rootId) ? '' : ' pseudo'), transform: `translate(${b.ox},${b.oy})`});
-    root.append(sv('rect', {x: -b.rootW / 2, y: -15, width: b.rootW, height: 30, rx: 15}));
-    const t = sv('text', {}); t.textContent = b.label; root.append(t);
-    if (byId.has(b.rootId)) {
-      root.setAttribute('tabindex', '0'); root.setAttribute('role', 'button');
-      root.addEventListener('click', () => { if (!panned) selectHive(b.rootId); });
-      root.addEventListener('keydown', ev => { if (ev.key === 'Enter') selectHive(b.rootId); });
-      hv.items.set(b.rootId, {n: byId.get(b.rootId), el: root, cx: b.ox, cy: b.oy, wires: []});
-    }
-    gNodes.append(root);
-    for (const m of b.items) {
-      const wx = b.ox + m.x, wy = b.oy + m.y, n = m.n;
-      const it = {n, m, cx: wx + m.dir * 9, cy: wy, wires: [], el: null, home: m.parent ? m.parent.n.id : b.rootId};
-      const g = sv('g', {class: 'node k-' + looks(n) + ' ' + (m.dir > 0 ? 'right' : 'left') + (n.stale ? ' stale flag' : '') + (n.changed ? ' changed flag' : '') +
-        (n.upstream ? ' upstream' : '') + (n.section === 'done' ? ' done' : '') + (n.external ? ' external' : ''),
-        transform: `translate(${wx},${wy})`, tabindex: '0', role: 'button'});
-      g.setAttribute('aria-label', n.title + ', ' + KIND_LABEL[n.kind] + (n.stale ? ', needs review' : n.changed ? ', changed' : ''));
-      g.append(sv('rect', {class: 'hitbox', x: m.dir > 0 ? -2 : -m.w + 2, y: -ROW / 2 + 2, width: m.w, height: ROW - 4, rx: 6}));
-      const shape = sv('path', {class: 'shape', d: SHAPE_OF[looks(n)](4.6)});
-      shape.setAttribute('transform', `translate(${m.dir * 9},0)`);
-      g.append(shape);
-      decorate(g, n, 4.6, [m.dir * 9, 0], false);
-      const label = sv('text', {class: 'lbl', x: m.dir * 19});
-      label.textContent = m.text;
-      g.append(label);
-      g.addEventListener('pointerenter', ev => { hoverHive(it); tip(n, ev); });
-      g.addEventListener('pointermove', ev => tip(n, ev));
-      g.addEventListener('pointerleave', () => { hoverHive(null); hideTip(); });
-      g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectHive(n.id); } });
-      g.addEventListener('click', () => { if (!panned) selectHive(n.id); });
-      it.el = g; hv.items.set(n.id, it); gNodes.append(g);
-      // the branch from what it sits under
-      const from = m.parent
-        ? {x: b.ox + m.parent.x + m.dir * m.parent.w, y: b.oy + m.parent.y}
-        : {x: b.ox + m.dir * b.rootW / 2, y: b.oy};
-      const mid = (from.x + wx) / 2;
-      const path = sv('path', {class: 'branch', d: `M${from.x} ${from.y}C${mid} ${from.y} ${mid} ${wy} ${wx} ${wy}`});
-      gEdges.append(path);
-      const parentId = m.parent ? m.parent.n.id : b.rootId;
-      const wire = {el: path, a: parentId, b: n.id};
-      hv.wires.push(wire); it.wires.push(wire);
-      if (hv.items.has(parentId)) hv.items.get(parentId).wires.push(wire);
-    }
-  }
-  // links across branches: what relies on what, and the rest
-  for (const e of edges) {
-    const a = hv.items.get(e.s), z = hv.items.get(e.t);
-    if (!a || !z) continue;
-    if (e.rel === 'part-of' && a.home === e.t) continue;   // already its branch
-    const bad = e.rel === 'depends-on' && e.state && e.state !== 'fresh';
-    const dx = z.cx - a.cx, dy = z.cy - a.cy, bend = 0.18;
-    const qx = (a.cx + z.cx) / 2 - dy * bend, qy = (a.cy + z.cy) / 2 + dx * bend;
-    const path = sv('path', {class: 'cross ' + (e.rel === 'depends-on' ? 'dep' : e.rel === 'evidence' ? 'evidence' : 'other') + (bad ? ' stale' : ''),
-      d: `M${a.cx} ${a.cy}Q${qx} ${qy} ${z.cx} ${z.cy}`});
-    if (e.rel === 'depends-on') path.setAttribute('marker-end', bad ? 'url(#ar-stale)' : 'url(#ar)');
-    gEdges.append(path);
-    const wire = {el: path, a: e.s, b: e.t};
-    hv.wires.push(wire); a.wires.push(wire); z.wires.push(wire);
-  }
-}
-function applyCam() {
-  gview.setAttribute('transform', `translate(${cam.x},${cam.y}) scale(${cam.k})`);
-  gview.classList.toggle('far', cam.k < 0.55);   // names too small to read: keep those that need attention
-}
-function fitHive(animate = true) {
-  const box = gsvg.getBoundingClientRect();
-  if (!hv.blocks.length || !box.width) return;
-  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const b of hv.blocks) {
-    x0 = Math.min(x0, b.ox + b.x0); x1 = Math.max(x1, b.ox + b.x0 + b.w);
-    y0 = Math.min(y0, b.oy + b.y0); y1 = Math.max(y1, b.oy + b.y0 + b.h);
-  }
-  const k = Math.max(0.2, Math.min(1.3, (box.width - 32) / (x1 - x0), (box.height - 32) / (y1 - y0)));
-  moveCam({k, x: box.width / 2 - (x0 + x1) / 2 * k, y: box.height / 2 - (y0 + y1) / 2 * k}, animate);
-}
-let camAnim = 0;
-function moveCam(to, animate, c = cam, apply = applyCam) {
-  cancelAnimationFrame(camAnim);
-  if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { Object.assign(c, to); apply(); return; }
-  const from = {...c}, start = performance.now(), ease = t => 1 - Math.pow(1 - t, 3);
-  const step = now => {
-    const t = Math.min(1, (now - start) / 380), e = ease(t);
-    c.k = from.k + (to.k - from.k) * e; c.x = from.x + (to.x - from.x) * e; c.y = from.y + (to.y - from.y) * e;
-    apply();
-    if (t < 1) camAnim = requestAnimationFrame(step);
-  };
-  camAnim = requestAnimationFrame(step);
-}
-function hoverHive(it) {
-  it = it || (state.hiveSel ? hv.items.get(state.hiveSel) : null) || null;   // pointing at nothing: the selection
-  hv.hover = it;
-  const q = hv.q, match = n => !q || (n.title + ' ' + n.description + ' ' + n.tags.join(' ')).toLowerCase().includes(q);
-  const near = it ? new Set([it.n.id, ...it.wires.flatMap(w => [w.a, w.b])]) : null;
-  for (const [id, x] of hv.items) x.el.classList.toggle('dim', near ? !near.has(id) : !match(x.n));
-  for (const w of hv.wires) {
-    const on = !!it && it.wires.includes(w);
-    w.el.classList.toggle('dim', !!near && !on);
-    w.el.classList.toggle('hot', on);
-  }
-}
-
-
-// ── the whole hive, live ─────────────────────────────────────────────────────
-// The same items, laid out by pulls and pushes: an item pulls towards what it sits
-// under and what it relies on, everything pushes everything else away, and each
-// keeps the room its name takes, so names do not pile up. Each subject gathers into
-// a shaded patch with its name on it. Drag an item and the rest follow; hover to
-// light up what it connects to; click to open it on the map.
-const gLive = document.getElementById('live');
-const lHulls = document.getElementById('lhulls'), lEdges = document.getElementById('ledges');
-const lNodes = document.getElementById('lnodes'), lNames = document.getElementById('lnames');
-const lv = {nodes: [], links: [], hulls: [], alpha: 0, target: 0, raf: 0, built: false, drag: null, aspect: 1.3, refit: false};
-// The layout takes the shape of the window: wider than tall when the window is
-function liveAspect() {
-  const box = gsvg.getBoundingClientRect();
-  return box.width && box.height ? Math.max(0.5, Math.min(2.4, box.width / box.height)) : 1.3;
-}
-const lcam = {x: 0, y: 0, k: 1};
-// The forces, in one place: how hard items push each other away (and how far), how hard they are
-// held in, and how long and how stiff each kind of link is. Overlaps are undone by each item's box
-// (its mark and its name), so the pushing only needs to give the drawing some air. Measured on a
-// hive of 33 items (2026-11-28): stronger pushing only spread it out, so that it fitted the window
-// at a zoom where no name could be shown; these keep it compact and still with nothing overlapping.
-const LIVE = {push: 120, pushSubject: 400, reach: 400, hold: 0.04,
-              tree: 70, treeSubject: 100, dep: 90, other: 90, kTree: 0.5, kDep: 0.04, kOther: 0.03,
-              ring: 80, kOut: 0.2};   // a ring per level of the tree; how hard a branch keeps pointing outward
-// The subject an item belongs to on the drawing: the one at the top of its parents.
-// An item can carry several subjects, but it sits in one tree, and one patch.
+const hv = {q: ''};
+let cy = null, bubbles = null, cyRun = null;
+// The subject an item belongs to on the drawing: the one at the top of its parents, skipping a
+// subject left out. An item can carry several subjects, but it sits in one tree, and one area.
 function rootSubject(n) {
   if (!rootOf.has(n.id)) {
     let at = n.id, found = null;
@@ -1592,367 +1311,287 @@ function rootSubject(n) {
   }
   return rootOf.get(n.id);
 }
-// `previous` (id → where it is) is the layout already on screen: what is still there stays
-// where it is and moves little while the change settles; what is new starts next to what
-// it sits under, or in its subject's patch.
-function buildLive(previous) {
-  if (lv.built && !previous) return;
-  lv.built = true;
-  lv.aspect = liveAspect();
-  const subjects = subjectNodes.filter(shownInHive);
-  const R = 140 + 150 * Math.sqrt(subjects.length), sx = Math.sqrt(lv.aspect), sy = 1 / sx;
-  const anchor = new Map(subjects.map((s, i) => {
-    const a = 2 * Math.PI * i / Math.max(1, subjects.length) - Math.PI / 2;
-    return [s.title, {x: Math.cos(a) * R * sx, y: Math.sin(a) * R * sy}];
-  }));
-  const placed = new Map(previous || []);
-  const spot = (n, i, trail = new Set()) => {   // where a new item starts
-    if (placed.has(n.id)) return placed.get(n.id);
-    const j = i * 2.399963, d = n.section === 'subject' ? 0 : 50 + (i % 7) * 22;
-    let at = null;
-    if (previous) {
-      const up = (parentsOf.get(n.id) || []).map(p => byId.get(p)).find(p => p && !trail.has(p.id));
-      if (up) at = spot(up, i + 1, new Set(trail).add(n.id));
-      else {   // no parent on screen: the middle of its subject's patch
-        const mates = lv.nodes.filter(s => rootSubject(s.n) === rootSubject(n));
-        if (mates.length) at = {x: mates.reduce((t, s) => t + s.x, 0) / mates.length, y: mates.reduce((t, s) => t + s.y, 0) / mates.length};
-      }
-    }
-    at = at || anchor.get(rootSubject(n)) || {x: 0, y: 0};
-    const out = {x: at.x + Math.cos(j) * d, y: at.y + Math.sin(j) * d};
-    placed.set(n.id, out);
-    return out;
-  };
-  lv.nodes = DATA.nodes.filter(shownInHive).map((n, i) => {
-    const kept = previous && previous.has(n.id), at = spot(n, i);
-    return {n, x: at.x, y: at.y, vx: 0, vy: 0, r: 7, deg: 0, still: 1, fresh: !!previous && !kept};
+const cssOf = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const svgUri = body => 'data:image/svg+xml;utf8,' +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="-16 -16 32 32">${body}</svg>`);
+// What is drawn over an item's shape: its mark (@ ↗ • ✓ ✗) and its badges, as one picture
+function iconOf(n, look) {
+  const parts = [], font = 'font-family="system-ui,-apple-system,sans-serif" text-anchor="middle" dominant-baseline="central"';
+  const mark = {subject: ['@', cssOf('--surface')], link: ['↗', '#fff'], unread: ['•', cssOf('--k-link')]}[look];
+  if (mark) parts.push(`<text ${font} font-size="${look === 'subject' ? 12 : 11}" font-weight="700" fill="${mark[1]}">${mark[0]}</text>`);
+  if (look === 'done') parts.push(`<path d="M-8 0.5L-2.5 6L8 -6" fill="none" stroke="${cssOf('--k-done')}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`);
+  if (look === 'dead') parts.push(`<path d="M-6.5 -6.5L6.5 6.5M6.5 -6.5L-6.5 6.5" fill="none" stroke="${cssOf('--k-dead')}" stroke-width="3.2" stroke-linecap="round"/>`);
+  const colour = {stale: '--stale', changed: '--changed', nosrc: '--s-nosrc', pin: '--s-pin'};
+  badgesOf(n).forEach(([cls, txt], i) => {
+    const [sx, sy] = [[1, -1], [1, 1], [-1, -1], [-1, 1]][i], x = sx * 10.5, y = sy * 10.5;
+    parts.push(`<circle cx="${x}" cy="${y}" r="5" fill="${cssOf(colour[cls])}" stroke="${cssOf('--surface')}" stroke-width="1.2"/>`,
+               `<text x="${x}" y="${y}" ${font} font-size="7" font-weight="800" fill="#fff">${txt}</text>`);
   });
-  if (previous) {   // while a change settles, what is near an added item makes room; what is far holds still
-    const added = lv.nodes.filter(s => s.fresh);
-    for (const s of lv.nodes) if (!s.fresh) {
-      const d = Math.min(Infinity, ...added.map(a => Math.hypot(a.x - s.x, a.y - s.y)));
-      s.still = d < 140 ? 0.35 : d < 320 ? 0.1 : 0.02;
-    }
-  }
-  const at = new Map(lv.nodes.map(s => [s.n.id, s]));
-  lv.links = edges.filter(e => at.has(e.s) && at.has(e.t)).map(e => {
-    const tree = e.rel === 'part-of', dep = e.rel === 'depends-on';
-    // what sits under what holds things together; the links across hold them only loosely
-    return {e, a: at.get(e.s), b: at.get(e.t), k: tree ? LIVE.kTree : dep ? LIVE.kDep : LIVE.kOther,
-            len: tree ? (at.get(e.t).n.section === 'subject' ? LIVE.treeSubject : LIVE.tree) : dep ? LIVE.dep : LIVE.other};
+  return parts.length ? svgUri(parts.join('')) : 'none';
+}
+const cut = (t, k) => (t.length > k ? t.slice(0, k - 1).trimEnd() + '…' : t);
+// A colour for each subject, kept whatever else is shown or hidden
+// (no red, magenta or pink: those are a to-do still open and what needs review)
+const TOPIC = ['#2563eb', '#d97706', '#0d9488', '#65a30d', '#7c3aed', '#0891b2', '#ca8a04', '#4f46e5', '#059669', '#ea580c', '#0284c7', '#57534e'];
+function topicColour(name) {   // its place among every subject, shown or hidden: two never share one until there are 12
+  const i = subjectNodes.findIndex(n => n.title === name);
+  return i < 0 ? cssOf('--muted') : TOPIC[i % TOPIC.length];
+}
+const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
+// The graph Cytoscape draws: the items the tags shown pick, and the links between them
+function elementsOf() {
+  const shown = DATA.nodes.filter(shownInHive), ids = new Set(shown.map(n => n.id));
+  const nodes = shown.map(n => {
+    const look = looks(n);
+    return {group: 'nodes', data: {id: n.id, label: look === 'subject' ? n.title : cut(n.title, 30), icon: iconOf(n, look),
+                                   topic: topicColour(look === 'subject' ? n.title : rootSubject(n))},
+            classes: look + STATE(n) + (n.external ? ' external' : '')};
   });
-  lv.links.forEach(l => { l.a.deg++; l.b.deg++; });
-  const subjectAt = new Map(lv.nodes.filter(x => x.n.section === 'subject').map(x => [x.n.title, x]));
-  lv.nodes.forEach(x => { x.root = subjectAt.get(rootSubject(x.n)) || null; });
-  if (!previous) radialSeed();
-  pen.font = '12px system-ui, -apple-system, "Segoe UI", sans-serif';
-  lv.nodes.forEach(s => {
-    s.r = s.n.section === 'subject' ? 11 : 6 + Math.min(3, Math.max(0, s.deg - 1));
-    s.text = s.n.title.length > 28 ? s.n.title.slice(0, 27).trimEnd() + '…' : s.n.title;
-    s.tw = pen.measureText(s.text).width;
-    // The room it takes: its mark, and its name under it as names are drawn at zoom 1. Nothing
-    // overlaps anything at that zoom; zoomed out, the names that would are left out (labelsLive)
-    s.bw = (s.n.section === 'subject' ? 2 * s.r : Math.max(2 * s.r, s.tw)) + 16;
-    s.bh = 2 * s.r + 24;
+  const seen = new Set(), lines = [];
+  for (const e of edges) {
+    const id = e.s + '\u0000' + e.t + '\u0000' + e.rel;
+    if (e.s === e.t || !ids.has(e.s) || !ids.has(e.t) || seen.has(id)) continue;
+    seen.add(id);
+    const kind = e.rel === 'part-of' ? 'tree' : e.rel === 'depends-on' ? 'dep' : e.rel === 'evidence' ? 'evidence' : 'other';
+    lines.push({group: 'edges', data: {id, source: e.s, target: e.t, rel: e.rel},
+                classes: kind + (e.rel === 'depends-on' && e.state && e.state !== 'fresh' ? ' stale' : '')});
+  }
+  return [...nodes, ...lines];
+}
+function cyStyle() {
+  const c = cssOf, ink = c('--ink'), muted = c('--muted');
+  const ring = (colour, w = 3) => ({'outline-width': w, 'outline-color': colour, 'outline-offset': 2, 'outline-opacity': 1});
+  return [
+    {selector: 'node', style: {width: 16, height: 16, 'background-color': c('--surface'), 'border-width': 0, label: 'data(label)',
+      'font-size': 11, 'font-family': 'system-ui, -apple-system, "Segoe UI", sans-serif', color: c('--ink-2'),
+      'text-valign': 'bottom', 'text-margin-y': 4, 'text-background-color': c('--plane'), 'text-background-opacity': 0.85,
+      'text-background-padding': 1, 'text-background-shape': 'roundrectangle', 'min-zoomed-font-size': 7,
+      'background-image': 'data(icon)', 'background-width': 32, 'background-height': 32, 'background-clip': 'none',
+      'background-image-containment': 'over', 'bounds-expansion': 10, 'overlay-opacity': 0}},
+    {selector: 'node[icon = "none"]', style: {'background-image': 'none'}},
+    {selector: 'node.subject', style: {width: 26, height: 26, 'background-color': 'data(topic)', 'font-size': 15, 'font-weight': 700,
+      color: 'data(topic)', 'text-valign': 'top', 'text-margin-y': -6, 'min-zoomed-font-size': 3, 'text-background-opacity': 0.85}},
+    {selector: 'node.note', style: {shape: 'rectangle', 'background-color': c('--k-note')}},
+    {selector: 'node.todo', style: {'border-width': 3, 'border-color': c('--k-todo')}},
+    {selector: 'node.done, node.dead', style: {'background-opacity': 0, color: muted}},
+    {selector: 'node.link', style: {'background-color': c('--k-link')}},
+    {selector: 'node.unread', style: {'border-width': 2.5, 'border-color': c('--k-link')}},
+    {selector: 'node.project', style: {shape: 'round-rectangle', 'background-color': c('--k-project')}},
+    {selector: 'node.external', style: {'background-opacity': 0.35, 'border-width': 1.5, 'border-style': 'dashed', 'border-color': muted}},
+    {selector: 'node.upstream', style: ring(c('--warning'))},
+    {selector: 'node.changed', style: {...ring(c('--changed')), color: c('--changed'), 'font-weight': 600}},
+    {selector: 'node.stale', style: {...ring(c('--stale'), 3.5), color: c('--stale'), 'font-weight': 600}},
+    {selector: 'edge', style: {width: 1.2, 'line-color': c('--axis'), 'curve-style': 'straight', opacity: 0.9}},
+    {selector: 'edge.dep', style: {'line-color': c('--dep'), opacity: 0.6, 'target-arrow-shape': 'triangle',
+      'target-arrow-color': c('--dep'), 'arrow-scale': 0.8}},
+    {selector: 'edge.other', style: {'line-color': c('--k-link'), 'line-style': 'dashed', 'line-dash-pattern': [4, 4], opacity: 0.7}},
+    {selector: 'edge.evidence', style: {'line-color': muted, 'line-style': 'dotted', opacity: 0.7}},
+    {selector: 'edge.stale', style: {'line-color': c('--stale'), 'target-arrow-color': c('--stale'), width: 2.4, opacity: 1}},
+    {selector: '.faded', style: {opacity: 0.14}},
+    {selector: 'edge.hot', style: {'line-color': ink, 'target-arrow-color': ink, width: 2.2, opacity: 1}},
+    {selector: 'node.sel', style: {'underlay-color': ink, 'underlay-opacity': 0.12, 'underlay-padding': 9, 'underlay-shape': 'ellipse'}},
+  ];
+}
+// Each subject's area: an outline around its items, avoiding every other item. One set of
+// outlines per drawing, cleared before it is drawn again; drawn once a layout has settled,
+// not on every frame of it, and around the marks and lines only, not their names
+function clearAreas() { if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
+function drawAreas() {
+  if (!cy) return;
+  if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
+  clearAreas();
+  for (const s of subjectNodes.filter(shownInHive)) {
+    // every item carrying the tag: an item with several is in several areas, which overlap there
+    const mine = cy.nodes().filter(x => {
+      const n = byId.get(x.id());
+      return !!n && (n === s || (!n.external && (n.tags.includes(s.title) || rootSubject(n) === s.title)));
+    });
+    if (!mine.length) continue;
+    const colour = topicColour(s.title);
+    bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {
+      style: {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: '1.2'}, includeLabels: false,
+      // routed around the items in the way, so a topic spread out is still one area (without it, none is drawn)
+      virtualEdges: true, nodeR0: 12, nodeR1: 34, edgeR0: 6, edgeR1: 14, morphBuffer: 8, pixelGroup: 6, interactive: false});
+  }
+}
+// What is lit: the selected item and what it connects to, or what matches the search
+let pointed = null;   // the item under the pointer: lit like the selection while it is there
+function lightHive() {
+  if (!cy) return;
+  const at = pointed || state.hiveSel;
+  const sel = at ? cy.getElementById(at) : cy.collection();
+  cy.batch(() => {
+    cy.elements().removeClass('faded hot sel');
+    if (sel.nonempty()) {
+      sel.addClass('sel');
+      cy.elements().not(sel.closedNeighborhood()).addClass('faded');
+      sel.connectedEdges().addClass('hot');
+    } else if (hv.q) {
+      const match = cy.nodes().filter(x => {
+        const n = byId.get(x.id());
+        return !!n && (n.title + ' ' + n.description + ' ' + n.tags.join(' ')).toLowerCase().includes(hv.q);
+      });
+      cy.elements().not(match).addClass('faded');
+    }
   });
-  lHulls.replaceChildren(); lNames.replaceChildren(); lEdges.replaceChildren(); lNodes.replaceChildren();
-  lv.hulls = subjects.map(s => ({
-    members: lv.nodes.filter(x => x.n === s || (!x.n.external && rootSubject(x.n) === s.title)),
-    el: lHulls.appendChild(sv('path', {class: 'hull'})),
-    name: (() => { const t = sv('text', {class: 'hullname'}); t.textContent = s.title; lNames.append(t); return t; })(),
-    tw: widthOf(s.title, true),   // its name, as drawn: 14px bold, whatever the zoom
-  }));
-  for (const l of lv.links) {
-    const bad = l.e.rel === 'depends-on' && l.e.state && l.e.state !== 'fresh';
-    l.el = sv('path', {class: 'edge ' + (l.e.rel === 'part-of' ? 'tree' : l.e.rel === 'depends-on' ? 'dep' : l.e.rel === 'evidence' ? 'evidence' : 'other') + (bad ? ' stale' : '')});
-    if (l.e.rel === 'depends-on') l.el.setAttribute('marker-end', bad ? 'url(#ar-stale)' : 'url(#ar)');
-    lEdges.append(l.el);
-  }
-  for (const s of lv.nodes) {
-    const n = s.n;
-    const kind = looks(n);
-    const g = sv('g', {class: 'node k-' + kind + STATE(n) + (n.section === 'done' ? ' done' : '') +
-      (n.section === 'subject' ? ' subject' : '') + (n.external ? ' external' : ''), tabindex: '0', role: 'button'});
-    g.setAttribute('aria-label', n.title + ', ' + KIND_LABEL[n.kind] + (n.stale ? ', needs review' : n.changed ? ', changed' : ''));
-    g.append(sv('circle', {class: 'hit', r: s.r + 9}));
-    g.append(sv('path', {class: 'shape', d: SHAPE_OF[kind](s.r)}));
-    if (GLYPH[kind]) { const m = sv('text', {class: 'mark'}); m.textContent = GLYPH[kind]; g.append(m); }
-    decorate(g, n, s.r);
-    const label = sv('text', {class: 'lbl', y: s.r + 4});
-    label.textContent = s.text;
-    g.append(label);
-    g.addEventListener('pointerenter', ev => { if (!lv.drag) { hoverLive(s); tip(n, ev); } });
-    g.addEventListener('pointermove', ev => { if (!lv.drag) tip(n, ev); });
-    g.addEventListener('pointerleave', () => { if (!lv.drag) { hoverLive(null); hideTip(); } });
-    g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectHive(n.id); } });
-    s.el = g; s.lbl = label; lNodes.append(g);
-  }
-  // What was already there keeps its centre while a change settles: added items push their
-  // neighbours a little, they do not slide the whole drawing
-  const kept = lv.nodes.filter(s => !s.fresh);
-  lv.hold = previous && kept.length
-    ? {nodes: kept, x: kept.reduce((t, s) => t + s.x, 0) / kept.length, y: kept.reduce((t, s) => t + s.y, 0) / kept.length} : null;
-  if (previous) { lv.alpha = 0.25; return; }   // a change: settle on screen, the rest held almost still
-  lv.alpha = 1;
-  for (let i = 0; i < 450; i++) tickLive();   // most of the settling happens before the first frame…
-  lv.alpha = 0.3;                              // …the rest on screen
 }
-// A subject's tree, laid out the first time as a radial tree: what sits under the subject on a
-// ring around it, what sits under those on the next ring out, each branch in a slice of its own
-// sized by the leaves it holds, so no line crosses another to begin with
-function radialSeed() {
-  const kids = new Map();
-  for (const l of lv.links) if (l.e.rel === 'part-of') {
-    if (!kids.has(l.b)) kids.set(l.b, []);
-    if (l.a !== l.b && !kids.get(l.b).includes(l.a)) kids.get(l.b).push(l.a);
+// Where each item sits in the Live layout, kept in the browser for this hive: a reload, an
+// update or a trip to the mind maps puts everything back where it was, and only what is new
+// finds a place
+const SPOTS = 'hive-spots:' + DATA.path;
+let spots = (() => { try { return JSON.parse(localStorage.getItem(SPOTS) || '{}'); } catch (e) { return {}; } })();
+function keepSpots() {
+  if (!cy || layout !== 'live') return;
+  cy.nodes().forEach(x => { const p = x.position(); spots[x.id()] = [Math.round(p.x), Math.round(p.y)]; });
+  try { localStorage.setItem(SPOTS, JSON.stringify(spots)); } catch (e) { /* storage may be refused */ }
+}
+// The first layout of a hive comes out the same each time: the layout's random start, seeded
+function seeded(run) {
+  const real = Math.random;
+  let seed = 20261204;
+  Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  try { return run(); } finally { Math.random = real; }
+}
+const FORCES = {
+  nodeDimensionsIncludeLabels: true, nodeSeparation: 75, gravity: 0.25,
+  nodeRepulsion: x => (x.hasClass('subject') ? 30000 : 8000),
+  idealEdgeLength: e => (e.hasClass('tree') ? (e.target().hasClass('subject') ? 90 : 60) : 160),
+  edgeElasticity: e => (e.hasClass('tree') ? 0.45 : 0.05),
+};
+function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); }
+function runLayout(fresh) {
+  if (!cy) return;
+  if (cyRun) cyRun.stop();
+  clearAreas();
+  if (layout === 'mindmap') {   // a tree from its subject, left to right (an edge goes from an item to its parent)
+    cyRun = cy.nodes().union(cy.edges('.tree')).layout({name: 'dagre', rankDir: 'RL', rankSep: 60, nodeSep: 6, edgeSep: 4,
+      ranker: 'tight-tree', nodeDimensionsIncludeLabels: true, animate: !fresh, animationDuration: 400, fit: true, padding: 30});
+    cyRun.one('layoutstop', settled); cyRun.run();
+    return;
   }
-  const seen = new Set(), leaves = new Map();
-  const count = x => {   // the leaves under an item: the room its branch needs
-    if (leaves.has(x)) return leaves.get(x);
-    seen.add(x);
-    const mine = (kids.get(x) || []).filter(c => !seen.has(c));
-    const n = mine.length ? mine.reduce((t, c) => t + count(c), 0) : 1;
-    leaves.set(x, n); return n;
+  const known = cy.nodes().filter(x => spots[x.id()]), fresh_ = cy.nodes().not(known);
+  if (!fresh_.length) {   // every item has its place: put them there
+    cyRun = cy.layout({name: 'preset', positions: x => ({x: spots[x.id()][0], y: spots[x.id()][1]}),
+                       animate: !fresh, animationDuration: 350, fit: fresh, padding: 30});
+    cyRun.one('layoutstop', settled); cyRun.run();
+    return;
+  }
+  if (!known.length) {   // nothing placed yet: the whole layout, the same each time
+    cyRun = cy.layout({name: 'fcose', quality: 'default', randomize: true, animate: false, fit: true, padding: 30,
+                       packComponents: true, numIter: 2500, ...FORCES});
+    cyRun.one('layoutstop', settled);
+    seeded(() => cyRun.run());
+    return;
+  }
+  // some new: each starts next to what it sits under, and finds its place while the rest stay put
+  known.forEach(x => x.position({x: spots[x.id()][0], y: spots[x.id()][1]}));
+  fresh_.forEach(x => {
+    const up = x.outgoers('edge.tree').targets().filter(p => spots[p.id()])[0];
+    const at = up ? spots[up.id()] : [0, 0];
+    x.position({x: at[0] + (Math.random() - 0.5) * 80, y: at[1] + (Math.random() - 0.5) * 80});
+  });
+  cyRun = cy.layout({name: 'fcose', quality: 'default', randomize: false, animate: !fresh, animationDuration: 450,
+                     fit: fresh, padding: 30, packComponents: false, numIter: 1500, ...FORCES,
+                     fixedNodeConstraint: known.map(x => ({nodeId: x.id(), position: {x: spots[x.id()][0], y: spots[x.id()][1]}}))});
+  cyRun.one('layoutstop', settled); cyRun.run();
+}
+// Draw the hive, or draw it again as it is now: what was there keeps its place, what is new
+// starts next to what it sits under, and the layout settles from there
+function buildCy(relayout = false) {
+  const els = elementsOf();
+  if (!cy) {
+    if (cytoscape.use && window.cytoscapeFcose) cytoscape.use(window.cytoscapeFcose);
+    if (window.cytoscapeDagre) cytoscape.use(window.cytoscapeDagre);
+    if (window.CytoscapeBubbleSets && typeof cytoscape('core', 'bubbleSets') !== 'function') cytoscape.use(CytoscapeBubbleSets.default || CytoscapeBubbleSets);
+    cy = cytoscape({container: cyBox, elements: els, style: cyStyle(), minZoom: 0.05, maxZoom: 4,
+                    boxSelectionEnabled: false, selectionType: 'single'});
+    cy.on('tap', 'node', ev => selectHive(ev.target.id()));
+    cy.on('tap', ev => { if (ev.target === cy) selectHive(null); });
+    cy.on('dbltap', 'node', ev => go(ev.target.id()));
+    cy.on('dbltap', ev => { if (ev.target === cy) fitAll(); });
+    cy.on('mouseover', 'node', ev => {
+      const n = byId.get(ev.target.id());
+      if (n) { pointed = n.id; lightHive(); tip(n, ev.originalEvent); }
+    });
+    cy.on('mousemove', 'node', ev => { const n = byId.get(ev.target.id()); if (n) tip(n, ev.originalEvent); });
+    cy.on('mouseout', 'node', () => { pointed = null; lightHive(); hideTip(); });
+    cyBox.addEventListener('mouseleave', () => { if (pointed) { pointed = null; lightHive(); } hideTip(); });
+    // An item dropped somewhere: the rest settle around it, from where they are
+    cy.on('grab', 'node', () => clearAreas());
+    cy.on('free', 'node', ev => { if (layout === 'live') settleAround(ev.target); else drawAreas(); });
+    cy.on('pan zoom', () => hideTip());
+    runLayout(true);
+    return;
+  }
+  keepSpots();   // where things are now, before they are drawn again
+  const was = new Map(cy.nodes().map(x => [x.id(), {...x.position()}]));
+  clearAreas();
+  cy.batch(() => { cy.elements().remove(); cy.add(els); });
+  cy.nodes().forEach(x => { const at = was.get(x.id()); if (at) x.position(at); });
+  const changed = relayout || cy.nodes().some(x => !was.has(x.id())) || was.size !== cy.nodes().length;
+  // Live: what has a place goes back to it, only what is new finds one. Mind maps: laid out again if anything changed
+  if (layout === 'live' || changed) runLayout(false); else { drawAreas(); lightHive(); }
+}
+function settleAround(x) {   // an item dropped: it stays where it was put, the rest make room around it
+  if (!cy) return;
+  if (cyRun) cyRun.stop();
+  const p = x.position();
+  clearAreas();
+  cyRun = cy.layout({name: 'fcose', quality: 'default', randomize: false, animate: true, animationDuration: 450, fit: false,
+                     packComponents: false, numIter: 600, ...FORCES, fixedNodeConstraint: [{nodeId: x.id(), position: {x: p.x, y: p.y}}]});
+  cyRun.one('layoutstop', settled); cyRun.run();
+}
+// What just happened, drawn as it happens: a commit's items ring out, what an agent reads glows
+function flash(x, cls) {
+  const colour = cssOf('--changed');
+  if (cls === 'reading') {
+    x.style({'underlay-color': colour, 'underlay-shape': 'ellipse'});
+    x.animate({style: {'underlay-opacity': 0.28, 'underlay-padding': 14}}, {duration: 300})
+     .delay(3200).animate({style: {'underlay-opacity': 0, 'underlay-padding': 6}}, {duration: 500, complete: () => x.removeStyle('underlay-color underlay-shape underlay-opacity underlay-padding')});
+    return;
+  }
+  let n = 0;
+  const ring = () => {
+    if (n++ >= 2) { x.removeStyle('underlay-color underlay-shape underlay-opacity underlay-padding'); return; }
+    x.style({'underlay-color': colour, 'underlay-shape': 'ellipse', 'underlay-opacity': 0.55, 'underlay-padding': 2});
+    x.animate({style: {'underlay-opacity': 0, 'underlay-padding': 22}}, {duration: 1100, easing: 'ease-out', complete: ring});
   };
-  const placed = new Set();
-  const lay = (x, depth, from, to) => {
-    placed.add(x);
-    const mine = (kids.get(x) || []).filter(c => !placed.has(c) && c.n.section !== 'subject');
-    const total = mine.reduce((t, c) => t + leaves.get(c), 0) || 1;
-    let a = from;
-    for (const c of mine) {
-      const span = (to - from) * leaves.get(c) / total, mid = a + span / 2;
-      const r = LIVE.treeSubject + LIVE.ring * depth, centre = x.root || x;   // rings around the subject
-      c.x = centre.x + Math.cos(mid) * r; c.y = centre.y + Math.sin(mid) * r;
-      lay(c, depth + 1, a, a + span);
-      a += span;
-    }
-  };
-  for (const root of lv.nodes.filter(x => x.n.section === 'subject')) {
-    seen.clear(); count(root);
-    lay(root, 0, -Math.PI / 2, 3 * Math.PI / 2);
-  }
+  ring();
 }
-function tickLive() {
-  const N = lv.nodes, A = lv.alpha;
-  for (let i = 0; i < N.length; i++) {
-    const p = N[i];
-    for (let j = i + 1; j < N.length; j++) {
-      const q = N[j];
-      let dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
-      if (d2 < 0.01) { dx = (i - j) * 0.1; dy = 0.1; d2 = dx * dx + dy * dy; }
-      if (d2 > LIVE.reach * LIVE.reach) continue;   // farther than that: nothing worth pushing
-      const w = -(p.n.section === 'subject' || q.n.section === 'subject' ? LIVE.pushSubject : LIVE.push) * A / d2;
-      p.vx += dx * w; p.vy += dy * w; q.vx -= dx * w; q.vy -= dy * w;
-    }
-  }
-  // A branch keeps pointing outward: what sits under an item is drawn to the spot past it, away
-  // from its subject, so leaves fan out around their parent instead of folding back across others
-  for (const l of lv.links) {
-    const child = l.a, parent = l.b, root = parent.root;
-    if (l.e.rel !== 'part-of' || !root || parent === root || child === lv.drag) continue;
-    let ux = parent.x - root.x, uy = parent.y - root.y;
-    const u = Math.hypot(ux, uy) || 1;
-    ux /= u; uy /= u;
-    const tx = parent.x + ux * l.len, ty = parent.y + uy * l.len;
-    child.vx += (tx - child.x) * LIVE.kOut * A; child.vy += (ty - child.y) * LIVE.kOut * A;
-  }
-  for (const l of lv.links) {
-    let dx = l.b.x + l.b.vx - l.a.x - l.a.vx, dy = l.b.y + l.b.vy - l.a.y - l.a.vy;
-    const d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - l.len) / d * A * l.k, bias = l.a.deg / (l.a.deg + l.b.deg);
-    dx *= f; dy *= f;
-    l.b.vx -= dx * bias; l.b.vy -= dy * bias; l.a.vx += dx * (1 - bias); l.a.vy += dy * (1 - bias);
-  }
-  for (const s of N) {
-    // Held in, a little more across the short side: subjects, and what floats free of one. What
-    // sits in a subject's tree follows its subject, and so keeps its shape around it
-    const lean = Math.sqrt(lv.aspect), held = s.n.section === 'subject' || !s.root ? 1 : 0.15;
-    s.vx -= s.x * LIVE.hold * A * held / lean; s.vy -= s.y * LIVE.hold * A * held * lean;
-    if (s === lv.drag) { s.vx = s.vy = 0; continue; }
-    const m = s.still || 1;   // what was on screen before a change moves little while it settles
-    s.vx *= 0.6; s.vy *= 0.6; s.x += s.vx * m; s.y += s.vy * m;
-  }
-  // Nothing sits on anything, names included: each item keeps the box its mark and its name
-  // take. An overlap is undone the way the two sit from each other, side by side or one above
-  // the other for their boxes' shape: undone the shorter way, wide boxes would stack in columns
-  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
-    const p = N[i], q = N[j];
-    const dx = q.x - p.x, dy = q.y + q.bh / 2 - p.y - p.bh / 2;
-    const ox = (p.bw + q.bw) / 2 + 4 - Math.abs(dx), oy = (p.bh + q.bh) / 2 + 4 - Math.abs(dy);
-    if (ox <= 0 || oy <= 0) continue;
-    const mp = p === lv.drag ? 0 : p.still || 1, mq = q === lv.drag ? 0 : q.still || 1;
-    const share = mp + mq ? [mp / (mp + mq), mq / (mp + mq)] : [0.5, 0.5];
-    if (Math.abs(dx) / (p.bw + q.bw) > Math.abs(dy) / (p.bh + q.bh)) { const m = (dx < 0 ? -1 : 1) * ox; p.x -= m * share[0]; q.x += m * share[1]; }
-    else { const m = (dy < 0 ? -1 : 1) * oy; p.y -= m * share[0]; q.y += m * share[1]; }
-  }
-  if (lv.hold && !lv.drag) {
-    let x = 0, y = 0;
-    for (const s of lv.hold.nodes) { x += s.x; y += s.y; }
-    x = lv.hold.x - x / lv.hold.nodes.length; y = lv.hold.y - y / lv.hold.nodes.length;
-    for (const s of N) { s.x += x; s.y += y; }
-  }
-  lv.alpha += (lv.target - lv.alpha) * 0.03;
-}
-function hull(points) {   // the convex hull (monotone chain)
-  if (points.length < 3) return points;
-  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower = [], upper = [];
-  for (const q of p) { while (lower.length > 1 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
-  for (const q of p.reverse()) { while (upper.length > 1 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
-  return lower.slice(0, -1).concat(upper.slice(0, -1));
-}
-function drawLive() {
-  for (const s of lv.nodes) s.el.setAttribute('transform', `translate(${s.x},${s.y})`);
-  for (const l of lv.links) {
-    const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / d, uy = dy / d;
-    const end = l.b.r + (l.e.rel === 'depends-on' ? 5 : 2);
-    l.el.setAttribute('d', `M${l.a.x + ux * (l.a.r + 2)} ${l.a.y + uy * (l.a.r + 2)}L${l.b.x - ux * end} ${l.b.y - uy * end}`);
-  }
-  for (const h of lv.hulls) {
-    const pts = hull(h.members.map(s => [s.x, s.y]));
-    h.el.setAttribute('d', pts.length === 1 ? `M${pts[0][0]} ${pts[0][1]}l0.01 0` : 'M' + pts.map(p => p.join(' ')).join('L') + 'Z');
-    const top = Math.min(...h.members.map(s => s.y)), xs = h.members.map(s => s.x);
-    h.nx = (Math.min(...xs) + Math.max(...xs)) / 2; h.ny = top - 30 / Math.max(lcam.k, 0.6);
-    h.name.setAttribute('x', h.nx); h.name.setAttribute('y', h.ny);
-  }
-  labelsLive();
-}
-function frameLive() {
-  tickLive(); drawLive();
-  if (lv.refit) fitLive(false);   // while it settles into its shape, the camera keeps all of it in view
-  lv.raf = (lv.alpha > 0.003 || lv.target > 0) && mode === 'hive' && layout === 'live' ? requestAnimationFrame(frameLive) : 0;
-  if (!lv.raf) { lv.refit = false; lv.hold = null; lv.nodes.forEach(s => { s.still = 1; }); }   // settled: free again
-}
-function heatLive(alpha) {
-  lv.alpha = Math.max(lv.alpha, alpha);
-  if (!lv.raf && mode === 'hive' && layout === 'live') lv.raf = requestAnimationFrame(frameLive);
-}
-const markScale = k => Math.max(1, 0.6 / k);   // how much a mark is drawn larger, zoomed out, to stay visible
-function applyLiveCam() {
-  gLive.setAttribute('transform', `translate(${lcam.x},${lcam.y}) scale(${lcam.k})`);
-  gLive.style.setProperty('--ms', markScale(lcam.k).toFixed(3));   // a mark is never drawn smaller than about 4px
-  gLive.style.setProperty('--hs', (1.4 / lcam.k).toFixed(3));        // the touch area: about 22px around, whatever the zoom
-  lNames.style.fontSize = (14 / lcam.k) + 'px';
-  lNames.style.setProperty('--hsw', (4 / lcam.k) + 'px');   // its halo stays 4px on screen, as the name stays 14px
-  labelsLive();
-}
-function fitLive(animate = true) {
-  const box = gsvg.getBoundingClientRect();
-  if (!lv.nodes.length || !box.width) return;
-  // The marks and the names under them. A name is a fixed size on screen, so the room
-  // it takes in the drawing depends on the zoom being chosen: settle it in a few rounds.
-  let k = 1, x0, x1, y0, y1;
-  for (let round = 0; round < 4; round++) {
-    x0 = 1e9; x1 = -1e9; y0 = 1e9; y1 = -1e9;
-    for (const s of lv.nodes) {
-      const half = (s.tw || 0) / 2 / k;
-      x0 = Math.min(x0, s.x - half); x1 = Math.max(x1, s.x + half);
-      y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y + s.r + 18 / k);
-    }
-    // room around the edges for the patches' shading and the subjects' names
-    k = Math.max(0.12, Math.min(1.6, (box.width - 70) / (x1 - x0 + 1), (box.height - 90) / (y1 - y0 + 1)));
-  }
-  moveCam({k, x: box.width / 2 - (x0 + x1) / 2 * k, y: box.height / 2 - (y0 + y1) / 2 * k}, animate, lcam, applyLiveCam);
-}
-// Open where names can be read: all of it, when it fits at a zoom where names show; else at
-// zoom 1 on the middle of the largest subject, every name in view shown (⤢ shows all of it)
-function openLive() {
-  fitLive(false);
-  if (lcam.k >= 0.9) { lv.refit = true; return; }
-  const largest = lv.hulls.slice().sort((a, b) => b.members.length - a.members.length)[0];
-  const here = largest && largest.members.length ? largest.members : lv.nodes, box = gsvg.getBoundingClientRect();
-  const cx = here.reduce((t, s) => t + s.x, 0) / here.length, cy = here.reduce((t, s) => t + s.y, 0) / here.length;
-  lv.refit = false;
-  moveCam({k: 1, x: box.width / 2 - cx, y: box.height / 2 - cy}, false, lcam, applyLiveCam);
-}
-// Names are drawn at one readable size whatever the zoom, and placed like on a map:
-// most important first (what you point at and what it connects to, then what needs
-// review, then the best connected), each only where it touches no name already
-// placed, nor a subject's name. Zoomed out you get every name that fits cleanly;
-// zoom in and the rest appear.
-let lastNear = null;
-function labelsLive(near = lastNear) {
-  lastNear = near;
-  const k = lcam.k, placed = [], ms = markScale(k);
-  gLive.style.setProperty('--lfs', (12 / k) + 'px');
-  gLive.style.setProperty('--lsw', (3 / k) + 'px');
-  for (const s of lv.nodes) {   // every mark is a place no other name goes
-    const half = s.r * ms * k + 3, cx = lcam.x + s.x * k, cy = lcam.y + s.y * k;
-    placed.push({x: cx - half, y: cy - half, w: 2 * half, h: 2 * half, own: s});
-  }
-  // A subject's name too is placed, never drawn over another: the largest subject first, then each
-  // where it covers no name already placed. Zoomed out, the rest wait until there is room for them
-  const names = [];
-  const bySize = lv.hulls.filter(h => h.nx !== undefined).sort((a, b) => b.members.length - a.members.length);
-  for (const h of bySize) {
-    const w = h.tw + 8, x = lcam.x + h.nx * k - w / 2, y = lcam.y + h.ny * k - 16, r = {x, y, w, h: 20};
-    const free = names.every(o => x + w < o.x || o.x + o.w < x || r.y + r.h < o.y || o.y + o.h < r.y);
-    h.name.classList.toggle('hide', !free);
-    if (free) { names.push(r); placed.push(r); }
-  }
-  const rank = s => (near && near.has(s.n.id) ? 0 : s.n.stale || s.n.changed ? 1 : 2) * 1000 - s.deg;
-  const order = lv.nodes.filter(s => s.n.section !== 'subject').sort((a, b) => rank(a) - rank(b));
-  const clear = (list, x, y, w, h, s) => list.every(r => r.own === s || x + w < r.x || r.x + r.w < x || y + h < r.y || r.y + r.h < y);
-  for (const s of order) {
-    const w = s.tw + 6, x = lcam.x + s.x * k - w / 2, y = lcam.y + (s.y + s.r * ms) * k + 2, h = 15;
-    // What you point at and what it connects to may cover a mark, never another name: two names
-    // drawn over each other are no name at all. Zoom in and the rest have room
-    const show = clear(placed, x, y, w, h, s) || (near && near.has(s.n.id) && clear(names, x, y, w, h, s));
-    s.el.classList.toggle('named', !!show);
-    if (show) { const r = {x, y, w, h}; placed.push(r); names.push(r); s.lbl.setAttribute('y', s.r * ms + 2 / k); }
-  }
-}
-function hoverLive(s) {
-  s = s || (state.hiveSel ? lv.nodes.find(x => x.n.id === state.hiveSel) : null) || null;   // pointing at nothing: the selection
-  const q = hv.q, match = n => !q || (n.title + ' ' + n.description + ' ' + n.tags.join(' ')).toLowerCase().includes(q);
-  let near = null;
-  if (s) {
-    near = new Set([s.n.id]);
-    lv.links.forEach(l => { if (l.a === s) near.add(l.b.n.id); if (l.b === s) near.add(l.a.n.id); });
-  }
-  for (const x of lv.nodes) x.el.classList.toggle('dim', near ? !near.has(x.n.id) : !match(x.n));
-  for (const l of lv.links) {
-    l.el.classList.toggle('dim', near ? !(l.a === s || l.b === s) : !!q && !(match(l.a.n) && match(l.b.n)));
-    l.el.classList.toggle('hot', !!near && (l.a === s || l.b === s));
-  }
-  labelsLive(near || (q ? new Set(lv.nodes.filter(x => match(x.n)).map(x => x.n.id)) : null));
+function fitAll() { if (cy) cy.animate({fit: {eles: cy.elements(), padding: 30}}, {duration: 300}); }
+// The colours follow the theme: drawn again in the new one
+function restyleCy() {
+  if (!cy) return;
+  cy.style(cyStyle());
+  cy.nodes().forEach(x => { const n = byId.get(x.id()); if (n) x.data('icon', iconOf(n, looks(n))); });
+  drawAreas();
 }
 
 // ── one view, two layouts ────────────────────────────────────────────────────
 let layout = 'live';
-try { if (localStorage.getItem('hive-layout') === 'mindmap') layout = 'mindmap'; } catch (e) { /* a file: page may refuse */ }
+try { if (localStorage.getItem('hive-layout') === 'mindmap') layout = 'mindmap'; } catch (e) { /* storage may be refused */ }
 const fingers = matchMedia('(pointer: coarse)').matches;
 const HINTS = fingers ? {
   live: 'Tap an item to light up what it connects to · pinch or + − to zoom · drag to move around · double-tap to fit',
   mindmap: 'Tap an item to light up what it connects to · pinch or + − to zoom · drag to move around · double-tap to fit',
 } : {
-  live: 'Click an item to light up what it connects to · double-click to open it on the map · drag an item and the rest follow · scroll to zoom',
+  live: 'Click an item to light up what it connects to · double-click to open it on the map · drag an item to move it · scroll to zoom',
   mindmap: 'Click an item to light up what it connects to · double-click to open it on the map · drag to move · scroll to zoom',
 };
 function setLayout(l) {
+  const before = layout;
   layout = l;
-  try { localStorage.setItem('hive-layout', l); } catch (e) { /* a file: page may refuse */ }
+  try { localStorage.setItem('hive-layout', l); } catch (e) { /* storage may be refused */ }
   for (const name of ['live', 'mindmap']) {
     const b = document.getElementById('layout-' + name);
     b.classList.toggle('on', name === l); b.setAttribute('aria-selected', name === l);
   }
-  gview.classList.toggle('hide', l !== 'mindmap');
-  gLive.classList.toggle('hide', l !== 'live');
   document.getElementById('hivehint').textContent = HINTS[l];
-  if (mode === 'hive') showLayout();
+  if (mode === 'hive' && cy && before !== l) runLayout(false);
+  else if (mode === 'hive') showLayout();
 }
 function showLayout() {
-  if (layout === 'live') {
-    const first = !lv.built;
-    buildLive(); drawLive();
-    if (first) openLive(); else applyLiveCam();
-    heatLive(0.3);
-  } else {
-    const first = !hv.built;
-    buildHive();
-    if (first) fitHive(false); else applyCam();
-  }
+  if (!cy) buildCy(); else { cy.resize(); drawAreas(); }
   selectHive(state.hiveSel);
 }
 
@@ -1964,10 +1603,7 @@ const selCard = document.getElementById('selcard');
 function selectHive(id) {
   state.hiveSel = id && byId.has(id) ? id : null;
   hideTip();
-  if (lv.built) lv.nodes.forEach(s => s.el.classList.toggle('sel', s.n.id === state.hiveSel));
-  if (hv.built) for (const [key, it] of hv.items) it.el.classList.toggle('sel', key === state.hiveSel);
-  if (layout === 'live' && lv.built) hoverLive(null);
-  if (layout === 'mindmap' && hv.built) hoverHive(null);
+  lightHive();
   const n = state.hiveSel && byId.get(state.hiveSel);
   renderAct();
   if (!n) { selCard.classList.add('hide'); return; }
@@ -1989,134 +1625,25 @@ function selectHive(id) {
 }
 // Bring an item to the middle of the drawing, close enough to read
 function centerOn(id) {
-  const box = gsvg.getBoundingClientRect(), c = camNow();
-  const s = layout === 'live' ? lv.nodes.find(x => x.n.id === id) : null, it = layout === 'live' ? null : hv.items.get(id);
-  const at = s ? {x: s.x, y: s.y} : it ? {x: it.cx, y: it.cy} : null;
-  if (!at || !box.width) return;
-  lv.refit = false;
-  const k = Math.max(c.k, 1);
-  moveCam({k, x: box.width / 2 - at.x * k, y: box.height / 2 - at.y * k}, true, c, applyNow);
+  if (!cy) return;
+  const x = cy.getElementById(id);
+  if (x.nonempty()) cy.animate({center: {eles: x}, zoom: Math.max(cy.zoom(), 1)}, {duration: 300});
 }
 addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && mode === 'hive' && state.hiveSel && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) selectHive(null);
 });
 document.getElementById('layout-live').addEventListener('click', () => setLayout('live'));
 document.getElementById('layout-mindmap').addEventListener('click', () => setLayout('mindmap'));
-function hiveQuery(text) {
-  hv.q = text.trim().toLowerCase();
-  if (layout === 'live' && lv.built) hoverLive(null);
-  if (layout === 'mindmap' && hv.built) hoverHive(null);
-}
-
-// Moving around: drag the background to pan, scroll to zoom; in the live layout,
-// drag an item to move it (the rest follow)
-let panning = null, panned = false, dragging = null;
-const camNow = () => (layout === 'live' ? lcam : cam);
-const applyNow = () => (layout === 'live' ? applyLiveCam() : applyCam());
-// Zoom by `f` around a point on screen (default: the middle of the drawing)
-function zoomAt(f, sx, sy) {
-  cancelAnimationFrame(camAnim); lv.refit = false;
-  const c = camNow(), box = gsvg.getBoundingClientRect();
-  const x = sx ?? box.width / 2, y = sy ?? box.height / 2, k = Math.max(0.1, Math.min(4, c.k * f));
-  moveCam({k, x: x - (x - c.x) * k / c.k, y: y - (y - c.y) * k / c.k}, true, c, applyNow);
-}
-// The item drawn nearest a point on screen, within a finger's reach
-function nearestItem(clientX, clientY, reach = 30) {
-  const box = gsvg.getBoundingClientRect(), x = clientX - box.left, y = clientY - box.top;
-  let best = null, gap = reach;
-  if (layout === 'live') for (const s of lv.nodes) {
-    const d = Math.hypot(lcam.x + s.x * lcam.k - x, lcam.y + s.y * lcam.k - y);
-    if (d < gap) { gap = d; best = s.n.id; }
-  } else for (const [id, it] of hv.items) {
-    const d = Math.hypot(cam.x + it.cx * cam.k - x, cam.y + it.cy * cam.k - y);
-    if (d < gap) { gap = d; best = id; }
-  }
-  return best;
-}
-const fingersDown = new Map();   // the pointers on the drawing: two of them pinch
-let pinch = null, lastTap = null;
-gsvg.addEventListener('pointerdown', ev => {
-  fingersDown.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
-  if (fingersDown.size === 2) {   // two fingers: zoom around the point between them
-    const [a, b] = [...fingersDown.values()], c = camNow();
-    pinch = {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cam: {...c}};
-    panned = true; dragging = null; lv.drag = null; hideTip(); cancelAnimationFrame(camAnim); lv.refit = false;
-    return;
-  }
-  if (fingersDown.size > 2) return;
-  panning = {x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== 'mouse'}; panned = false;
-  const g = layout === 'live' && ev.target.closest && ev.target.closest('#live .node');
-  dragging = g ? lv.nodes.find(s => s.el === g) : null;
-});
-gsvg.addEventListener('pointermove', ev => {
-  if (fingersDown.has(ev.pointerId)) fingersDown.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
-  if (pinch && fingersDown.size >= 2) {
-    const [a, b] = [...fingersDown.values()], box = gsvg.getBoundingClientRect(), c = camNow(), o = pinch.cam;
-    const k = Math.max(0.1, Math.min(4, o.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
-    // what was under the fingers when they came down stays under them
-    const px = (pinch.mx - box.left - o.x) / o.k, py = (pinch.my - box.top - o.y) / o.k;
-    c.k = k; c.x = (a.x + b.x) / 2 - box.left - px * k; c.y = (a.y + b.y) / 2 - box.top - py * k;
-    applyNow();
-    return;
-  }
-  if (!panning) return;
-  const dx = ev.clientX - panning.x, dy = ev.clientY - panning.y;
-  // a finger is never still: it has to travel further than a mouse before it moves anything
-  if (!panned && Math.hypot(ev.clientX - panning.x0, ev.clientY - panning.y0) < (panning.touch ? 10 : 4)) return;
-  if (!panned) { panned = true; gsvg.setPointerCapture(ev.pointerId); hideTip(); if (dragging) { lv.drag = dragging; lv.hold = null; } lv.refit = false; }
-  panning = {...panning, x: ev.clientX, y: ev.clientY};
-  if (dragging) { dragging.x += dx / lcam.k; dragging.y += dy / lcam.k; lv.target = 0.12; heatLive(0.25); drawLive(); return; }
-  const c = camNow(); c.x += dx; c.y += dy; applyNow();
-});
-function lift(ev) {
-  fingersDown.delete(ev.pointerId);
-  if (pinch) {   // the pinch ends when a finger lifts; neither finger's lift is a tap
-    if (fingersDown.size < 2) { pinch = null; panning = null; dragging = null; setTimeout(() => { panned = false; }, 0); }
-    return;
-  }
-  const tap = panning && !panned && ev.type === 'pointerup';
-  // a tap on an item: the one whose mark is nearest, not whichever touch area was drawn on top
-  if (tap && dragging) selectHive(nearestItem(ev.clientX, ev.clientY) ?? dragging.n.id);
-  else if (tap && !(ev.target.closest && ev.target.closest('#live .node,#view .node,.root'))) {
-    // a tap beside the items: the nearest one within reach; on nothing, it clears the selection,
-    // and a second tap fits it all
-    const id = panning.touch ? nearestItem(ev.clientX, ev.clientY) : null;
-    if (id !== null) selectHive(id);
-    else if (state.hiveSel) selectHive(null);
-    if (id === null && panning.touch) {
-      const now = performance.now();
-      if (lastTap && now - lastTap.t < 350 && Math.hypot(ev.clientX - lastTap.x, ev.clientY - lastTap.y) < 30) {
-        lastTap = null; if (layout === 'live') fitLive(); else fitHive();
-      } else lastTap = {t: now, x: ev.clientX, y: ev.clientY};
-    }
-  }
-  panning = null; dragging = null; lv.drag = null; lv.target = 0;
-  setTimeout(() => { panned = false; }, 0);
-}
-gsvg.addEventListener('pointerup', lift);
-gsvg.addEventListener('pointercancel', lift);
-document.getElementById('zoom-in').addEventListener('click', () => zoomAt(1.5));
-document.getElementById('zoom-out').addEventListener('click', () => zoomAt(1 / 1.5));
-document.getElementById('zoom-fit').addEventListener('click', () => (layout === 'live' ? fitLive() : fitHive()));
-gsvg.addEventListener('wheel', ev => {
-  ev.preventDefault();
-  cancelAnimationFrame(camAnim);
-  lv.refit = false;
-  const c = camNow(), box = gsvg.getBoundingClientRect(), mx = ev.clientX - box.left, my = ev.clientY - box.top;
-  const k = Math.max(0.1, Math.min(4, c.k * Math.exp(-ev.deltaY * 0.0015)));
-  c.x = mx - (mx - c.x) * k / c.k; c.y = my - (my - c.y) * k / c.k; c.k = k; applyNow();
-}, {passive: false});
-gsvg.addEventListener('dblclick', ev => {   // on an item: open it on the map; on nothing: fit it all
-  const g = ev.target.closest && ev.target.closest('#live .node,#view .node,.root');
-  if (g) {
-    const s = lv.nodes.find(x => x.el === g), it = [...hv.items].find(([, x]) => x.el === g);
-    const id = layout === 'live' ? s && s.n.id : it && it[0];
-    if (id) go(id);
-    return;
-  }
-  if (layout === 'live') fitLive(); else fitHive();
-});
-document.getElementById('fit').addEventListener('click', () => (layout === 'live' ? fitLive() : fitHive()));
+function hiveQuery(text) { hv.q = text.trim().toLowerCase(); lightHive(); }
+const zoomBy = f => {
+  if (!cy) return;
+  const box = cyBox.getBoundingClientRect();
+  cy.animate({zoom: {level: Math.max(0.05, Math.min(4, cy.zoom() * f)), renderedPosition: {x: box.width / 2, y: box.height / 2}}}, {duration: 200});
+};
+document.getElementById('zoom-in').addEventListener('click', () => zoomBy(1.5));
+document.getElementById('zoom-out').addEventListener('click', () => zoomBy(1 / 1.5));
+document.getElementById('zoom-fit').addEventListener('click', fitAll);
+document.getElementById('fit').addEventListener('click', fitAll);
 
 // ── which tags the drawing shows ─────────────────────────────────────────────
 const tagBtn = document.getElementById('tagbtn'), tagMenu = document.getElementById('tagmenu');
@@ -2125,12 +1652,7 @@ function applyTags() {
   tagBtn.textContent = hiddenTags.size ? `Tags · ${hiddenTags.size} hidden` : 'Tags';
   tagBtn.classList.toggle('some', hiddenTags.size > 0);
   rootOf.clear();
-  if (lv.built) {
-    const shown = new Map(lv.nodes.map(s => [s.n.id, {x: s.x, y: s.y}]));
-    buildLive(shown);
-    if (mode === 'hive' && layout === 'live') { drawLive(); applyLiveCam(); hoverLive(null); lv.refit = true; heatLive(0.35); }
-  }
-  if (hv.built) { resetMindmap(); if (mode === 'hive' && layout === 'mindmap') { buildHive(); fitHive(); hoverHive(null); } }
+  if (cy) buildCy(true);
 }
 function renderTagMenu() {
   const count = t => DATA.nodes.filter(n => n.section !== 'subject' && n.tags.includes(t)).length;
@@ -2161,20 +1683,13 @@ tagBtn.classList.toggle('some', hiddenTags.size > 0);
 // The notebook, the tiles and the footer step aside and the map takes the window.
 // Both views lay themselves out again for the room they now have.
 const fullBtn = document.getElementById('full');
-function resetMindmap() {
-  hv.built = false; hv.items.clear(); hv.blocks = []; hv.wires = [];
-  gBlocks.replaceChildren(); gEdges.replaceChildren(); gNodes.replaceChildren();
-}
 function setFull(on, remember = true) {
   document.body.classList.toggle('full', on);
   fullBtn.textContent = on ? '⤡ Exit full view' : '⤢ Full view';
   fullBtn.setAttribute('aria-pressed', String(on));
   if (remember) try { localStorage.setItem('hive-full', on ? '1' : ''); } catch (e) { /* a file: page may refuse */ }
   if (mode === 'brain' && current !== null) render(null, false);
-  if (mode === 'hive') {
-    if (layout === 'live') { lv.aspect = liveAspect(); lv.refit = true; fitLive(false); heatLive(0.35); }
-    else { resetMindmap(); showLayout(); }
-  }
+  if (mode === 'hive' && cy) { cy.resize(); fitAll(); }
 }
 fullBtn.addEventListener('click', () => setFull(!document.body.classList.contains('full')));
 addEventListener('keydown', ev => {
@@ -2278,7 +1793,9 @@ const themeBtn = document.getElementById('theme'), THEMES = ['auto', 'light', 'd
 function setTheme(t) {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
   themeBtn.textContent = 'Theme: ' + t; themeBtn.dataset.t = t;
+  restyleCy();   // the drawing takes the theme's colours
 }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => restyleCy());
 themeBtn.addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(themeBtn.dataset.t || 'auto') + 1) % 3]));
 
 // the table view: every node, reachable without the graph
@@ -2565,7 +2082,6 @@ setPhone(startTab === 'changes' ? 'review' : 'map');
 // lights up for a moment, and so does what an agent is reading.
 function refresh(data, touched) {
   const before = current === null ? [] : ancestry(current);
-  const shown = lv.built ? new Map(lv.nodes.map(s => [s.n.id, {x: s.x, y: s.y}])) : null;
   DATA = data; derive();
   renderTiles(); renderCounts(); renderNames(); renderLegend(); renderRows();
   renderNotebook(); renderChanges();
@@ -2578,11 +2094,8 @@ function refresh(data, touched) {
     detail(current !== '' && byId.get(current).section !== 'subject' ? current : null);
     markChanges();
   }
-  if (shown) {
-    buildLive(shown);
-    if (mode === 'hive' && layout === 'live') { drawLive(); applyLiveCam(); hoverLive(null); heatLive(0.25); }
-  }
-  if (hv.built) { resetMindmap(); if (mode === 'hive' && layout === 'mindmap') { buildHive(); applyCam(); hoverHive(null); } }
+  rootOf.clear();
+  if (cy) buildCy();
   selectHive(state.hiveSel);   // kept while the item is there, its card said again
   if (act.open && act.target && !byId.has(act.target)) { act.open = null; act.message = message('err', 'The item you were acting on is gone.'); }
   renderAct();
@@ -2591,8 +2104,9 @@ function refresh(data, touched) {
 // Light up items wherever they are drawn: on the map, in the live layout, in the mind maps
 function light(ids, cls, ms) {
   for (const id of ids) {
-    const s = lv.nodes.find(x => x.n.id === id), it = hv.items.get(id);
-    for (const e of [live.get(id), s && s.el, it && it.el]) {
+    const x = cy && cy.getElementById(id);
+    if (x && x.nonempty()) flash(x, cls);
+    for (const e of [live.get(id)]) {
       if (!e) continue;
       e.classList.remove(cls); e.getBoundingClientRect();   // start the animation again
       e.classList.add(cls);

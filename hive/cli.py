@@ -89,7 +89,7 @@ GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             ("list", "what some @tags pick, as an outline; words search; nothing: every tag"),
             ("read", "one item in full, with what relies on it; also a URL into another hive"),
-            ("serve", "the hive in the browser, live (--static: a page to keep)"),
+            ("serve", "the hive in the browser, live, on this machine only"),
         ],
     ),
     (
@@ -377,8 +377,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--about", "--tag", dest="about", default="", metavar="@TAG", help="open on this tag").completer = _complete_tag  # type: ignore[attr-defined]
     p.add_argument("--no-open", action="store_true", help="print the address without opening it")
-    p.add_argument("--static", action="store_true", help="write the page once, to keep or send, instead of serving it")
-    p.add_argument("--out", metavar="FILE", help="with --static: where to write it (default: a temp file)")
 
     # Change
     p = command("edit")
@@ -1515,8 +1513,6 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
     from hive import server
 
     args.about = notebook.tag_name(args.about) if args.about else args.about
-    if args.static:  # the page once, to keep or send
-        return _static_page(args, root)
 
     def ready(address: str) -> None:
         ok(f"Serving {escape(_home(root))} at [accent]{escape(address)}[/accent]")
@@ -1530,21 +1526,6 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
 
     with contextlib.suppress(KeyboardInterrupt):
         server.serve(root, args.port, args.about, on_ready=ready, host=args.host)
-    return 0
-
-
-def _static_page(args: argparse.Namespace, root: Path) -> int:
-    import tempfile
-    import webbrowser
-
-    from hive.web import render
-
-    out = Path(args.out) if args.out else Path(tempfile.gettempdir()) / "hive-graph.html"
-    out.write_text(render(root, args.about), encoding="utf-8")
-    if args.no_open:
-        return raw_out(str(out))
-    webbrowser.open(out.resolve().as_uri())
-    ok(f"Opened the graph [dim]({escape(str(out))})[/dim]")
     return 0
 
 
