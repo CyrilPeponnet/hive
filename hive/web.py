@@ -1,6 +1,7 @@
 """The hive in a browser.
 
-One self-contained HTML page, no network needed. Served by `hive serve`, the same page
+One HTML page, served by `hive serve` with the libraries it draws the whole hive with
+(hive/static/: Cytoscape.js and its layouts and bubble sets; nothing from another site). It
 follows the hive live: each commit, whoever made it, redraws every view where it was,
 and what the change touched lights up (see the end of the script). It acts too: an Act
 panel adds notes, to-dos and links, closes, edits, moves and links items, records what
@@ -16,16 +17,17 @@ The right column is the map, in two views:
   what relies on it to the right, each a card that says its state in words.
   Clicking a card moves there, and the cards travel to their new places, so the
   way you came stays visible. It starts at the hive itself, with its subjects.
-- **Whole hive**: every item at once, in one of two layouts. *Live*: laid out
-  by pulls and pushes, each subject gathered into a named patch; drag an item and
-  the rest follow, and each item keeps the room its name takes. *Mind maps*: each
-  subject as a tree, every item on a line of its own. In both, hover lights up
-  what an item connects to, and a click opens it on the map.
+- **Whole hive**: every item at once, in one of two layouts. *Live*: each topic a tree
+  (topic, its sections, their items) spread out by a force layout that follows the tree
+  only; links across it are faint until an item is pointed at. *Mind maps*: each topic as a
+  tree, left to right. Each topic has its colour and an area around its items; a Tags menu
+  shows or hides topics, sections and labels; positions are kept per hive. Hover lights up
+  what an item connects to, a double-click opens it on the map.
 
-Colour does one job: state. Red is "needs review" and blue "changed", always
-with a mark and a word, never colour alone. Subjects are told apart by place
-and name, not by colour, so the view holds up for any number of subjects and
-for colour-blind readers.
+What an item is gives its shape and colour (a note a square, a to-do a red circle, a check
+once done, a cross at a dead end, a link a disc); what is wrong with it is a ring and a
+badge drawn on top: magenta for needs review, orange for its basis, blue for changed, each
+with its mark (! Δ) and a word in the card, never colour alone.
 """
 
 import json
@@ -2239,7 +2241,8 @@ async function fetchGraph(touched = []) {
   return data;
 }
 function follow() {
-  if (!DATA.live || !window.EventSource) return;
+  // ?still=1: a picture of the page, taken once it is drawn; it does not stay open for what comes next
+  if (!DATA.live || !window.EventSource || new URLSearchParams(location.search).has('still')) return;
   const pill = document.getElementById('livestate');
   const say = (cls, text) => { pill.className = 'livestate ' + cls; pill.textContent = text; };
   let head = DATA.head || '', timer = 0, fetching = false, waiting = new Set();
