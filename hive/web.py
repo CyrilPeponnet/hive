@@ -342,6 +342,14 @@ body.full #graph{height:calc(100vh - 170px)}
 body.full .brain{min-height:calc(100vh - 150px)}
 }
 #full[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
+.tagpick{position:relative}
+.tagmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:220px;max-height:60vh;overflow:auto;
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.tagmenu label{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px}
+.tagmenu label:hover{background:var(--wash)}
+.tagmenu .n{margin-left:auto;color:var(--muted);font-size:12px}
+.tagmenu .row{display:flex;gap:6px;padding:4px 6px 8px;border-bottom:1px solid var(--hairline);margin-bottom:4px}
+#tagbtn.some{background:var(--ink);color:var(--surface)}
 /* the whole hive: a mind map per subject */
 .hivebar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-2);font-size:12px;align-items:center}
@@ -575,7 +583,11 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
             <button id="layout-mindmap" role="tab" title="Each subject as a tree, every item on a line of its own">Mind maps</button>
           </div>
           <div class="legend" id="legend"></div>
-          <button class="btn" id="fit" style="margin-left:auto">Fit</button>
+          <div class="tagpick" style="margin-left:auto">
+            <button class="btn" id="tagbtn" aria-haspopup="true" aria-expanded="false" title="Choose the tags the drawing shows">Tags</button>
+            <div class="tagmenu hide" id="tagmenu" role="menu"></div>
+          </div>
+          <button class="btn" id="fit">Fit</button>
         </div>
         <div class="graphwrap">
         <svg id="graph" role="img" aria-label="Every item in the hive and how they connect">
@@ -630,6 +642,15 @@ const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'))
 let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, staleIds, dependentsOf, outOf,
   unsourced, changes, subjectNames, hasKids, unreadCount, kidsOf, parentsOf, subjectNodes, loose, names, present;
 const rootOf = new Map();   // the subject each item is drawn in (rootSubject), worked out once per DATA
+// The tags the drawing leaves out: a hidden tag's subject goes, and an item goes once every tag it
+// carries is hidden; until then it stays, in a subject still shown
+const hiddenTags = new Set((() => { try { return JSON.parse(localStorage.getItem('hive-hidden-tags') || '[]'); } catch (e) { return []; } })());
+const hiddenSubject = id => { const x = byId.get(id); return !!x && x.section === 'subject' && hiddenTags.has(x.title); };
+function shownInHive(n) {
+  if (n.external) return true;
+  if (n.section === 'subject') return !hiddenTags.has(n.title);
+  return !n.tags.length || n.tags.some(t => !hiddenTags.has(t));
+}
 function downstream(id) {            // everything that depends on id, directly or not
   const seen = new Set(), queue = [id];
   while (queue.length) for (const e of dependentsOf.get(queue.pop()) || []) if (!seen.has(e.s)) { seen.add(e.s); queue.push(e.s); }
@@ -1342,9 +1363,9 @@ function treesOf() {
   const under = new Map();
   const add = (key, n) => { if (!under.has(key)) under.set(key, []); under.get(key).push(n); };
   for (const n of DATA.nodes) {
-    if (n.section === 'subject') continue;
+    if (n.section === 'subject' || !shownInHive(n)) continue;
     if (n.external) { add(OUTSIDE, n); continue; }
-    add((parentsOf.get(n.id) || []).find(p => byId.has(p)) || LOOSE, n);
+    add((parentsOf.get(n.id) || []).find(p => byId.has(p) && shownInHive(byId.get(p))) || LOOSE, n);
   }
   for (const [key, list] of under) under.set(key, sortKids(list));
   return under;
@@ -1401,9 +1422,9 @@ function buildHive() {
   if (hv.built) return;
   hv.built = true;
   const under = treesOf(), seen = new Set();
-  const blocks = subjectNodes.map(s => layoutBlock(s.id, s.title, under, seen));
+  const blocks = subjectNodes.filter(shownInHive).map(s => layoutBlock(s.id, s.title, under, seen));
   // anything not reached from a subject (no parent, or a loop of parents)
-  const stray = DATA.nodes.filter(n => n.section !== 'subject' && !n.external && !seen.has(n.id));
+  const stray = DATA.nodes.filter(n => n.section !== 'subject' && !n.external && shownInHive(n) && !seen.has(n.id));
   if (stray.length) { under.set(LOOSE, sortKids(stray)); blocks.push(layoutBlock(LOOSE, 'Not under a subject', under, seen)); }
   if (under.has(OUTSIDE)) blocks.push(layoutBlock(OUTSIDE, 'In other hives', under, seen));
   // packed in rows to the shape of the window, tallest first, each row centred
@@ -1563,10 +1584,11 @@ function rootSubject(n) {
     while (at && !seen.has(at)) {
       seen.add(at);
       const x = byId.get(at);
-      if (x && x.section === 'subject') { found = x.title; break; }
-      at = (parentsOf.get(at) || [])[0];
+      if (x && x.section === 'subject' && !hiddenTags.has(x.title)) { found = x.title; break; }
+      const ups = parentsOf.get(at) || [];
+      at = ups.find(p => !hiddenSubject(p)) ?? ups[0];
     }
-    rootOf.set(n.id, found || n.tags[0] || null);
+    rootOf.set(n.id, found || n.tags.find(t => !hiddenTags.has(t)) || null);
   }
   return rootOf.get(n.id);
 }
@@ -1577,9 +1599,10 @@ function buildLive(previous) {
   if (lv.built && !previous) return;
   lv.built = true;
   lv.aspect = liveAspect();
-  const R = 140 + 150 * Math.sqrt(subjectNodes.length), sx = Math.sqrt(lv.aspect), sy = 1 / sx;
-  const anchor = new Map(subjectNodes.map((s, i) => {
-    const a = 2 * Math.PI * i / Math.max(1, subjectNodes.length) - Math.PI / 2;
+  const subjects = subjectNodes.filter(shownInHive);
+  const R = 140 + 150 * Math.sqrt(subjects.length), sx = Math.sqrt(lv.aspect), sy = 1 / sx;
+  const anchor = new Map(subjects.map((s, i) => {
+    const a = 2 * Math.PI * i / Math.max(1, subjects.length) - Math.PI / 2;
     return [s.title, {x: Math.cos(a) * R * sx, y: Math.sin(a) * R * sy}];
   }));
   const placed = new Map(previous || []);
@@ -1600,7 +1623,7 @@ function buildLive(previous) {
     placed.set(n.id, out);
     return out;
   };
-  lv.nodes = DATA.nodes.map((n, i) => {
+  lv.nodes = DATA.nodes.filter(shownInHive).map((n, i) => {
     const kept = previous && previous.has(n.id), at = spot(n, i);
     return {n, x: at.x, y: at.y, vx: 0, vy: 0, r: 7, deg: 0, still: 1, fresh: !!previous && !kept};
   });
@@ -1633,7 +1656,7 @@ function buildLive(previous) {
     s.bh = 2 * s.r + 24;
   });
   lHulls.replaceChildren(); lNames.replaceChildren(); lEdges.replaceChildren(); lNodes.replaceChildren();
-  lv.hulls = subjectNodes.map(s => ({
+  lv.hulls = subjects.map(s => ({
     members: lv.nodes.filter(x => x.n === s || (!x.n.external && rootSubject(x.n) === s.title)),
     el: lHulls.appendChild(sv('path', {class: 'hull'})),
     name: (() => { const t = sv('text', {class: 'hullname'}); t.textContent = s.title; lNames.append(t); return t; })(),
@@ -2094,6 +2117,45 @@ gsvg.addEventListener('dblclick', ev => {   // on an item: open it on the map; o
   if (layout === 'live') fitLive(); else fitHive();
 });
 document.getElementById('fit').addEventListener('click', () => (layout === 'live' ? fitLive() : fitHive()));
+
+// ── which tags the drawing shows ─────────────────────────────────────────────
+const tagBtn = document.getElementById('tagbtn'), tagMenu = document.getElementById('tagmenu');
+function applyTags() {
+  try { localStorage.setItem('hive-hidden-tags', JSON.stringify([...hiddenTags])); } catch (e) { /* a file: page may refuse */ }
+  tagBtn.textContent = hiddenTags.size ? `Tags · ${hiddenTags.size} hidden` : 'Tags';
+  tagBtn.classList.toggle('some', hiddenTags.size > 0);
+  rootOf.clear();
+  if (lv.built) {
+    const shown = new Map(lv.nodes.map(s => [s.n.id, {x: s.x, y: s.y}]));
+    buildLive(shown);
+    if (mode === 'hive' && layout === 'live') { drawLive(); applyLiveCam(); hoverLive(null); lv.refit = true; heatLive(0.35); }
+  }
+  if (hv.built) { resetMindmap(); if (mode === 'hive' && layout === 'mindmap') { buildHive(); fitHive(); hoverHive(null); } }
+}
+function renderTagMenu() {
+  const count = t => DATA.nodes.filter(n => n.section !== 'subject' && n.tags.includes(t)).length;
+  const tags = subjectNodes.map(s => s.title);
+  const box = (t, on) => {
+    const input = el('input', {type: 'checkbox'});
+    input.checked = on;
+    input.addEventListener('change', () => { if (input.checked) hiddenTags.delete(t); else hiddenTags.add(t); applyTags(); });
+    return el('label', {}, input, el('span', {text: '@' + t}), el('span', {class: 'n', text: String(count(t))}));
+  };
+  const all = el('button', {class: 'btn', text: 'Show all', on: {click: () => { hiddenTags.clear(); renderTagMenu(); applyTags(); }}});
+  const none = el('button', {class: 'btn', text: 'Hide all', on: {click: () => { tags.forEach(t => hiddenTags.add(t)); renderTagMenu(); applyTags(); }}});
+  tagMenu.replaceChildren(el('div', {class: 'row'}, all, none), ...tags.map(t => box(t, !hiddenTags.has(t))));
+}
+tagBtn.addEventListener('click', ev => {
+  ev.stopPropagation();
+  const open = tagMenu.classList.toggle('hide') === false;
+  tagBtn.setAttribute('aria-expanded', String(open));
+  if (open) renderTagMenu();
+});
+tagMenu.addEventListener('click', ev => ev.stopPropagation());
+document.addEventListener('click', () => { tagMenu.classList.add('hide'); tagBtn.setAttribute('aria-expanded', 'false'); });
+for (const t of [...hiddenTags]) if (!subjectNodes.some(s => s.title === t)) hiddenTags.delete(t);   // a tag gone since
+tagBtn.textContent = hiddenTags.size ? `Tags · ${hiddenTags.size} hidden` : 'Tags';
+tagBtn.classList.toggle('some', hiddenTags.size > 0);
 
 // ── full view ────────────────────────────────────────────────────────────────
 // The notebook, the tiles and the footer step aside and the map takes the window.
