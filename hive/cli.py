@@ -881,6 +881,11 @@ def cmd_done(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_drop(args: argparse.Namespace, root: Path) -> int:
+    words = _words(args)
+    if len(words) == 1 and notebook.is_tag_word(words[0]) and not args.force:  # a tag nothing carries: its description goes
+        name = notebook.drop_tag(root, words[0], args.trigger if hasattr(args, "trigger") else "")
+        ok(f"Dropped @{escape(name)}: its description, now that nothing carries it")
+        return 0
     if _many(args):
         return _each(args, root, cmd_drop, "drop dropped")
     node = notebook.drop(root, args.item, args.force)

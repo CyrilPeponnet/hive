@@ -1392,6 +1392,23 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:
     return node
 
 
+def drop_tag(root: Path, tag: str, trigger: str = "") -> str:
+    """Remove a tag's own item, its description, once nothing carries the tag any more."""
+    name = tag_name(tag)
+    node = load(root, subject_address(name))
+    if node is None:
+        raise HiveError(f"no tag @{name}")
+    carrying = [n for n in iter_nodes(root) if not is_subject(n) and has_tag(n, name)]
+    if carrying:
+        raise HiveError(f"{len(carrying)} item(s) still carry @{name}: take it off them first "
+                        f"(hive tag @{name} --remove @{name}), or drop them with hive drop @{name} --force")
+    with writer(root):
+        node_path(root, node.address).unlink()
+        index(root)
+        commit(root, format_commit("drop", f"@{name}", trigger))
+    return name
+
+
 def _prune_subjects(root: Path) -> None:
     """Remove a subject's node once nothing is filed under it any more, unless it says what the tag is."""
     nodes = iter_nodes(root)

@@ -387,3 +387,12 @@ def test_edit_takes_a_name_then_the_new_text(cli, root: Path) -> None:
     cli("add", "Out on 3 April.", "@trip", "--name", "dates")
     assert cli("edit", "dates", "Out on 4 April.")[0] == 0
     assert load(root, "trip/dates").content.strip() == "Out on 4 April."
+
+
+def test_a_tag_nothing_carries_can_be_dropped_with_its_description(cli, root: Path) -> None:
+    cli("edit", "@old", "What this tag was for")
+    cli("add", "Still here", "@old", "--name", "kept")
+    assert "still carry @old" in cli("drop", "@old")[2]
+    cli("tag", "old/kept", "@new", "--remove", "@old")
+    code, out, _ = cli("drop", "@old")
+    assert code == 0 and load(root, "_subjects/old") is None
