@@ -398,6 +398,19 @@ WRITES = {"add", "edit", "link", "move", "tag", "done", "drop", "review"}
 NO_HIVE = {"init", "completion", "mcp"}
 
 
+def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
+    try:
+        nodes = iter_nodes(hive_root(getattr(parsed_args, "hive", None)))
+    except Exception:  # noqa: BLE001
+        return []
+    if prefix.startswith("@"):
+        found = {f"@{tag}" for node in nodes for tag in items.tags(node)} | {"@todo", "@pinned"}
+    else:
+        found = {f"{place}/" for place in places.all_places(nodes)}
+        found |= {node.address.rsplit("/", 1)[-1] for node in nodes if node.kind != "place"}
+    return sorted(name for name in found if name.startswith(prefix))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hive", description="Hive: a shared notebook for you and your agents.",
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=overview())
@@ -416,17 +429,20 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--trigger", default="", help=argparse.SUPPRESS)
         return p
 
+    def completed(action: argparse.Action) -> None:
+        action.completer = complete  # type: ignore[attr-defined]
+
     def named(p: argparse.ArgumentParser, rest: str = "") -> argparse.ArgumentParser:
-        p.add_argument("item", help="its [id], address, a few words of it, or place/")
+        completed(p.add_argument("item", help="its [id], address, a few words of it, or place/"))
         if rest:
-            p.add_argument("rest", nargs="*", metavar=rest)
+            completed(p.add_argument("rest", nargs="*", metavar=rest))
         return writes(p)
 
     def several(p: argparse.ArgumentParser, flag: str, text: str) -> None:
-        p.add_argument(flag, action="append", default=[], metavar="ITEM", help=text)
+        completed(p.add_argument(flag, action="append", default=[], metavar="ITEM", help=text))
 
     p = writes(command("add"))
-    p.add_argument("words", nargs="*", metavar="TEXT | URL | place/ | @TAG")
+    completed(p.add_argument("words", nargs="*", metavar="TEXT | URL | place/ | @TAG"))
     several(p, "--source", "where it came from: a URL, a file, an item, place/ or words (repeatable)")
     several(p, "--reason", "what it rests on: an item, place/, @tag (its notes now) or words (a new note)")
     several(p, "--replaces", "the item of the same kind it replaces")
@@ -456,16 +472,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="also what it holds, and the links to it")
 
     p = command("list")
-    p.add_argument("words", nargs="*", metavar="place/ | @TAG | WORD")
+    completed(p.add_argument("words", nargs="*", metavar="place/ | @TAG | WORD"))
     p.add_argument("--since", default="", metavar="WHEN", help="7d, a date, or an item")
     p.add_argument("--all", dest="whole", action="store_true", help="every line, where a group is cut")
     p.add_argument("--json", action="store_true")
     p = command("read")
-    p.add_argument("item")
+    completed(p.add_argument("item"))
     p.add_argument("--diff", action="store_true", help="what changed in what it rests on")
     p.add_argument("--json", action="store_true")
     p = command("context")
-    p.add_argument("place", nargs="?", default="")
+    completed(p.add_argument("place", nargs="?", default=""))
     p.add_argument("--about", default="", metavar="WORDS")
     p.add_argument("--budget", type=int, default=0, metavar="CHARS", help=f"default {context.BUDGET}")
     p = writes(command("review"))
@@ -473,7 +489,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("rest", nargs="*", metavar="WHY")
     p.add_argument("--diff", action="store_true")
     p = command("use")
-    p.add_argument("place", nargs="?", default="")
+    completed(p.add_argument("place", nargs="?", default=""))
     p.add_argument("--remove", action="store_true")
 
     p = command("init")

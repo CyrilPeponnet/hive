@@ -131,3 +131,15 @@ def test_read_and_context(hive: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert "Finding in trip/" in out and "Source       japan-guide.com" in out
     _, out = run(capsys, "context", "trip/")
     assert "Pinned\n- Metric units" in out and "Found" in out
+
+
+def test_completion_offers_places_tags_and_names(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import argparse
+
+    from hive.cli.main import complete
+
+    run(capsys, "add", "Book the ryokan", "trip/kyoto/", "@todo", "@ask-sam")
+    asked = argparse.Namespace(hive=str(hive))
+    assert complete("t", asked) == ["trip/", "trip/kyoto/"]
+    assert complete("@a", asked) == ["@ask-sam"]
+    assert complete("book", asked) == ["book-the-ryokan"]
