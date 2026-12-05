@@ -183,8 +183,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_edit(item: str, text: str = "", source: list[str] | str | None = None, append: str = "",
                   title: str = "") -> str:
-        """Change an item's text (source= says why it changed; sources add up), or a place's where things
-        stand: item="trip/", text="Two weeks in Japan; flights booked"."""
+        """Replace an item's whole text, or append= a paragraph (source= says why it changed; sources add
+        up), or a place's where things stand: item="trip/", text="Two weeks in Japan; flights booked"."""
         return guarded(lambda: answer(verbs.edit(root, item, text, sources=_many(source), append=append,
                                                  title=title, trigger=caller())))
 
@@ -209,8 +209,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_done(item: str, result: str = "", reason: list[str] | str | None = None,
                   replaces: list[str] | str | None = None, dead_end: bool = False) -> str:
-        """Close a to-do or a source with what came of it. reason=: what it was decided on, which makes it a decision. replaces=: the decision
-        it supersedes. dead_end=true: ruled out, say why in result."""
+        """Close a to-do or a source with what came of it. reason=: what it was decided on (a decision).
+        replaces=: the decision it supersedes. dead_end=true: ruled out, say why in result."""
         return guarded(lambda: answer(verbs.done(root, item, result, reasons=_many(reason), replaces=_many(replaces),
                                                  dead_end=bool(dead_end), trigger=caller())))
 

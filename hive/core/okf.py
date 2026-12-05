@@ -5,29 +5,31 @@ directory of Markdown files, each a concept with YAML frontmatter, and a
 bundle-root `index.md` declaring `okf_version`. Every item says what it is
 (`type`), who wrote it and when (`generated`), what backs it (`sources`), who
 reviewed it (`verified`), and what replaced it (`status: deprecated`,
-`superseded_by`). Its `tags` group it: `@pinned`, `@done` and a person's own (a
-tag written without the `@` reads the same). What only Hive needs — short
-ids, who closed a to-do, where an item sits, typed links, dependency pins,
-kept files — is under `x-hive-` keys, which the spec leaves to producers;
-keys Hive does not know are kept as they are, at every level.
+`superseded_by`). Its `tags` group it: `@pinned`, the states `hive done` sets
+(`@done`, `@decided`, `@dead-end`) and a person's own (a tag written without
+the `@` reads the same). What only Hive needs — short ids, who closed a to-do,
+source and reason pins, pinned files — is under `x-hive-` keys, which the spec
+leaves to producers; keys Hive does not know are kept as they are, at every level.
 
 The rest of Hive works with the same fields it always had; this module is
 the one place that turns them into OKF and back:
 
     type                    Note, To-do, Link or Place
-    tags                    `@pinned`, `@done` and a person's own
+    tags                    `@pinned`, the states and a person's own
     resource                a link's URL
     generated {by, at}      `by` (an actor) and `created` (the last meaningful change)
-    sources [{resource}]    `evidence`, then each source that corroborated it,
-                            then each item it relies on (`x-hive-relies`: its pin)
-    status, superseded_by   `superseded_by`, for a replaced item
-    verified [{by, at}]     reviews recorded with `hive review <item> '<why>'`
+    sources [{resource}]    its sources as text, then each item it rests on: as a
+                            source (`x-hive-source`) or a reason (`x-hive-relies`), with its pin
+    status                  open or done for a to-do; deprecated for a replaced item
+    superseded_by           what replaced it
+    stale_after, x-hive-for when it is to refresh, and the duration given (`--for 3m`)
+    verified [{by, at}]     reviews by a person, recorded with `hive review ITEM 'why'`
     x-hive-handle           the short id, kept across moves
     x-hive-closed {by, at}  who closed a to-do or a link, and when (the result
                             is written under its text)
-    x-hive-under            the items it sits under
-    x-hive-links            other typed links (related, uses...), with their pins
-    x-hive-files            the files kept with it
+    x-hive-evidence-files   the files it cites as sources, each pinned to the version read
+
+`x-hive-under`, `x-hive-links` and `x-hive-files`, written by earlier versions, are still read.
 """
 
 import contextlib
