@@ -139,7 +139,7 @@ def build(
         if node and page.standing:
             stamp = str(node.metadata.get("created") or "")
             page.standing_age = age(stamp)
-            page.changes_since = sum(1 for n in here if _stamp(n) > stamp)
+            page.changes_since = sum(1 for n in current if places.inside(n.address, place) and _stamp(n) > stamp)
     page.needs = needs_lines(here + below, names, state)
     suffix = (lambda n: f" · {places.place_of(n.address)}/") if not place else (lambda n: "")
     by_group: dict[str, list[Node]] = {}

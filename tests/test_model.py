@@ -139,6 +139,13 @@ def test_a_repeat_is_refused_and_corroborate_adds_a_source(hive: Path) -> None:
     assert items.said_sources(made.node) == ["jrp.net", "japan-guide"]
 
 
+def test_reading_a_source_does_not_flag_what_was_found_in_it(hive: Path) -> None:
+    verbs.add(hive, url="https://www.japan-guide.com/", place="trip/", title="japan-guide.com")
+    verbs.add(hive, "A 7-day pass costs ¥50,000", place="trip/", sources=["japan-guide"])
+    verbs.done(hive, "japan-guide", "Read: the pass prices")
+    assert [d.state for d in deps.check(hive, load(hive, "trip/a-7-day-pass-costs-50-000"))] == [deps.FRESH]
+
+
 def test_for_writes_stale_after(hive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HIVE_NOW", "2026-01-01T00:00:00Z")
     made = verbs.add(hive, "Sam prefers a ryokan", place="trip/", sources=["Sam"], duration="3m").node
@@ -255,9 +262,15 @@ def test_a_person_s_review_verifies_what_an_agent_wrote(hive: Path) -> None:
     from hive.views import item
 
     verbs.add(hive, "The ferry runs every 20 min", place="trip/", sources=["timetable"], trigger="claude-code/2.1")
-    assert "not reviewed" in item.item_text(hive, "ferry")
-    verbs.reviewed(hive, "ferry", "checked the timetable", trigger="human:you")
-    assert "not reviewed" not in item.item_text(hive, "ferry")
+    verbs.add(hive, "Take the 9:20 boat", place="trip/", reasons=["ferry runs"], trigger="claude-code/2.1")
+    assert "not reviewed" in item.item_text(hive, "ferry runs")
+    verbs.reviewed(hive, "ferry runs", "checked the timetable", trigger="human:you")
+    assert "not reviewed" not in item.item_text(hive, "ferry runs")
+    verbs.edit(hive, "ferry runs", "The ferry runs every 30 min", trigger="human:you")
+    verbs.reviewed(hive, "9:20 boat", "30 min still fits", trigger="claude-code/2.1")
+    assert "not reviewed" in item.item_text(hive, "9:20 boat")
+    verbs.reviewed(hive, "9:20 boat", "read it", trigger="human:you")
+    assert "not reviewed" not in item.item_text(hive, "9:20 boat")
 
 
 def test_a_tag_written_without_at_is_a_tag(hive: Path) -> None:

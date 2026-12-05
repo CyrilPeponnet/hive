@@ -65,6 +65,13 @@ def is_decision(node: Node) -> bool:
     return node.kind == "note" and bool(reasons(node))
 
 
+def unreviewed(node: Node) -> bool:
+    """Written by an agent and not yet verified by a person."""
+    by = str(node.metadata.get("by") or "")
+    return bool(by) and not okf.is_human(by) and not any(
+        okf.is_human(str(e.get("by", ""))) for e in node.metadata.get("verified", []))
+
+
 def kind(node: Node) -> str:
     if node.kind == "place":
         return PLACE

@@ -22,6 +22,8 @@ class Value:
     target: str
 
     def shown(self) -> str:
+        if self.kind == HIVE:
+            return remote.parse(self.target)[0].label()
         return {TEXT: self.raw, PAGE: self.raw}.get(self.kind, self.target)
 
 

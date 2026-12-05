@@ -82,8 +82,14 @@ class Dependency:
     replaced_by: str = ""  # the item that replaces the target now, when replaced
 
 
+def _said(node: Node) -> str:
+    if node.kind == "link":  # reading a source adds what it said: the source itself did not change
+        return node.content.split("\n\n**Result.** ")[0].strip()
+    return node.content.strip()
+
+
 def _body(text: str) -> str:
-    return Node.from_text("x", text).content.strip()
+    return _said(Node.from_text("x", text))
 
 
 def _diff(target: str, old: str, new: str, was: str, now: str) -> str:
@@ -148,7 +154,7 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
         # The pin points at a commit or a path that is not there (rewritten
         # history). Not knowing is not the same as agreeing.
         return Dependency(dependent, link.to, link.seen, STALE, diff="(pinned version not found)")
-    old, new = _body(then), target.content.strip()
+    old, new = _body(then), _said(target)
     if old == new or textlinks.without_paths(old) == textlinks.without_paths(new):
         # The same words: a link's path changes when what it points to moves, and that says nothing new
         return Dependency(dependent, link.to, link.seen, FRESH)

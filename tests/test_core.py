@@ -272,7 +272,12 @@ def test_an_item_in_another_hive_can_be_a_reason_and_goes_stale(root: Path, tmp_
     save(other, Node(address="patterns/sizing", title="Sizing rule", description="How to size it",
                      content="Size for -2°C."), "learn: sizing")
     url = f"git+file://{other}#patterns/sizing.md"
-    plan = verbs.add(root, "Our plan.", place="patterns/", reasons=[url]).node.address
+    made = verbs.add(root, "Our plan.", place="patterns/", reasons=[url])
+    plan = made.node.address
+    assert made.tail() == " · reason: other: patterns/sizing"
+    read = item.item_text(root, url)
+    assert read.startswith("Sizing rule\nIn another hive: other: patterns/sizing") and "Size for -2°C." in read
+    assert "Rests on it  Our plan." in read
     (dep,) = deps.check(root, load(root, plan))
     assert (dep.state, len(dep.seen)) == ("fresh", 40) and dep.target == url
 

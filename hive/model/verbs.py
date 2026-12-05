@@ -590,15 +590,15 @@ def reviewed(root: Path, ref: str, why: str, trigger: str = "") -> Result:
     node = links.find_item(iter_nodes(root), ref)
     changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.FRESH, deps.MISSING)]
     person = okf.is_human(who(trigger))
-    unverified = person and not node.metadata.get("verified") and not okf.is_human(str(node.metadata.get("by") or "human:you"))
+    unverified = person and items.unreviewed(node)
     if not changed and not items.stale(node) and not unverified:
         raise HiveError(f'nothing to review on "{node.title}"')
     if changed:
         deps.confirm(root, node.address, trigger=trigger, evidence=why)
-    if unverified:
+    if unverified and not changed:  # confirming records the review as a verification already
         with batch(root, node.title, trigger, evidence=why, kind="review"):
             fresh = load(root, node.address) or node
-            fresh.metadata["verified"] = [{"by": who(trigger), "at": now()}]
+            fresh.metadata["verified"] = [*fresh.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
             save(root, fresh)
     if items.stale(node):
         with batch(root, node.title, trigger, evidence=why, kind="review"):
