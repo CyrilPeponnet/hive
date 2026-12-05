@@ -25,7 +25,7 @@ def group_of(node: Node, nodes: list[Node]) -> str:
         return "Pinned"
     if kind in (items.DECISION, items.DECIDED):
         return "Decided"
-    if kind in (items.TODO_KIND, items.QUESTION):
+    if kind == items.TODO_KIND:
         return "Open" if items.is_open(node) else "Done"
     if kind == items.SOURCE_KIND:
         return "To read" if items.unread(node, nodes) else "Done" if items.is_done(node) else ""

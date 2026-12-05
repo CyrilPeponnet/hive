@@ -57,7 +57,7 @@ def test_home_says_what_needs_you_and_what_to_continue(trip: Path) -> None:
     text = home.home(trip)
     assert labels(text) == ["Needs", "Continue", "Recent"]
     assert "○ 1 in inbox" in text
-    assert "trip/" in text and "1 open question" in text
+    assert "trip/" in text and "1 to do" in text
     assert "Added Call the bank" in text
 
 

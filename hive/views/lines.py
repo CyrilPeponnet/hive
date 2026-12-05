@@ -9,7 +9,7 @@ from hive.tracking import remote
 from hive.tracking.review import Review
 
 WIDTH = 12
-MARKS = {items.TODO_KIND: "○", items.QUESTION: "?", items.SOURCE_KIND: "↗"}
+MARKS = {items.TODO_KIND: "○", items.SOURCE_KIND: "↗"}
 
 
 def age(stamp: str, at: str = "") -> str:

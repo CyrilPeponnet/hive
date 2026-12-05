@@ -446,17 +446,17 @@ rest. A note that mixes parts ("okonomiyaki in Hiroshima, kaiseki in Kyoto") is 
   tag: tagging or untagging later changes no reason.
 - **Hive's own tags.** People type two, in any combination: **`@todo`** (something to do) and
   **`@pinned`** (always shown to agents). The states are set through commands, filtered by but
-  never typed: `@done` and `@dead-end` by `hive done`, `@unread` by saving a URL alone. Typing one
+  never typed: `@done`, `@dead-end` and `@decided` by `hive done`, `@unread` by saving a URL alone. Typing one
   says so ("@done is set by hive done, with what came of it"), so no combination is ever refused.
 
-Work toward a question is grouped by a tag:
+Work toward a choice is grouped by a tag:
 
 ```
 hive add "Heat pump or a new gas boiler?" @todo @boiler house/heating/
 hive add "Grant pays £7,500" house/heating/ @boiler --source gov-grant
 hive add "Survey says 7.2 kW minimum" house/heating/ @boiler --source survey.pdf
 hive add "Get three installer quotes" @todo house/heating/ @boiler
-hive list @boiler                      # the question, what is known, what is left
+hive list @boiler                      # the choice, what is known, what is left
 hive done boiler "Heat pump, GreenHeat" --reason @boiler
   ✓ Decided … reasons: Grant pays £7,500 [a1], Survey says 7.2 kW [b2], 3 quotes compared [c3]
 ```
@@ -470,9 +470,9 @@ What an item is follows from how it is written; it is never declared.
 | Text | A **note** |
 | Text and `--source` | A **finding** |
 | Text and `--reason` | A **decision**, listed under *Decided*, choice or conclusion alike ("Total budget £4,200 ← hotels, flights"): Hive cannot tell them apart; both links: the reason wins |
-| `@todo` | A **to-do**; an **open question** when its text ends with "?" |
-| An open question closed with `--reason` | **Decided** ("Decided: Should we buy 14 Maple Street? → No…"): it counts as a decision everywhere, so it can replace one and be replaced by one |
-| A plain to-do closed with `--reason` | **Done**, with what it rests on: kept and checked, listed under *Done* |
+| `@todo` | A **to-do**, whatever its text ("Nara or Uji?" included) |
+| A to-do closed with `--reason` | **Decided** ("Decided: Should we buy 14 Maple Street? → No…"): it counts as a decision everywhere, so it can replace one and be replaced by one |
+| A to-do closed without `--reason` | **Done**, even one that rested on something from the start: listed under *Done* |
 | A URL alone | A **source**, to read |
 | A URL and text | A source (if new) and a **finding** from it |
 | A URL, text and `@todo` | A **to-do** to read it, saying why (`"Read before the redesign" @todo`) |
@@ -517,7 +517,7 @@ claims.
   `hive read` shows them both ways ("mentioned in: ryokan with an onsen").
 - **No other links.** `--evidence`, files, a note under a link, `--corroborate`, an item in
   another hive used as a source: **source**. `depends-on`, a project relying on knowledge, a
-  to-do following a plan, the answer to a question: **reason**. `covers` and words of one's own:
+  to-do following a plan, what a choice was decided on: **reason**. `covers` and words of one's own:
   a **tag**. `related`: a mention. Replacing is an operation, not a link. There is no attaching,
   no `under` and no steps.
 
@@ -532,24 +532,25 @@ Underneath:
 
 A person's note with no source is just a note, flagged only when something rests on it; an agent's is flagged when it has neither a source nor a reason.
 
-### Decisions and questions
+### Decisions
 
 - **A decision is a note with reasons**: there is no `@decision` tag, and a decision cannot lack
   its reasons. Hive never picks them: a wrong one gives false alarms, or no alarm where one was
   trusted. A note that reads like a choice but has no reasons stays a note; an assistant may
   suggest what it rests on.
-- **An undecided choice is an open question**, a to-do ending with "?". While open, the leaning
+- **An undecided choice is a to-do** ("Should we buy 14 Maple Street?"). While open, the leaning
   is the place's "where things stand" ("Leaning no: roof risk and commute outweigh the price").
   `hive done "14 maple" "No: offer on 8 Oak Lane" --reason roof-work commute` decides it, in the
-  same item. No tentative state: undecided is a question still open.
+  same item. No tentative state and no question kind: undecided is a to-do still open, and a tag
+  of your own (`@decide`) groups the choices when you want them apart.
 - **Adjusting is an edit**: the same choice with its details changed (the itinerary moved a day
   when the flight moved) is `hive edit`, then "still holds" with why.
 - **Changing your mind is a new decision** that `--replaces` the old one, with its own reasons:
   `hive add "Rail pass after all" trip/ --reason new-fares --replaces "no rail pass"`. The page
   shows the current decision with the one it replaced and why, so nobody argues the old choice
   again; what followed from the old one may be affected.
-- **Unsure again** is an open question, while the decision stands; closing it `--reason …
-  --replaces` the old decision decides it again.
+- **Unsure again** is a to-do, while the decision stands; closing it `--reason … --replaces`
+  the old decision decides it again.
 - **A plan is a decision.** The to-dos that follow from it are taken `--reason` of it, so when
   the plan changes they may be affected. `@plan` is an ordinary tag, for whoever wants plans
   grouped.
@@ -596,7 +597,7 @@ The shell removes quotes, so `add` reads each argument by what it contains:
   `node.js` and `config.py` stay words.
 - **`--title` and `--name`** name what you wrote, the note or the to-do. A source saved alongside
   takes the page's own title; to title the source, give the URL alone.
-- **Questions go in quotes**: zsh expands `?` before Hive sees it. The guides say so.
+- **Text with `?` goes in quotes**: zsh expands `?` before Hive sees it. The guides say so.
 
 ### The verbs
 
@@ -670,7 +671,7 @@ Needs you
   ○ 3 in inbox
 
 Continue
-  trip/           Two weeks in Japan, Apr 3–17          2 open questions · 1 may be affected
+  trip/           Two weeks in Japan, Apr 3–17          2 to do · 1 may be affected
   house/          Leaning no on 14 Maple Street         waiting on roofer quote
   ideas/m-d/      Build extraction first                1 source to read
 
@@ -758,7 +759,7 @@ Hive knows a source changed in only two ways: it compares the content exactly, o
   - **it still holds**: `hive review d4e5 "still ¥25k cheaper"`, recorded with why (after an edit
     if its details had to move); for a stale item, a new `stale_after` from `x-hive-for`;
   - **it changes**: a new decision `--replaces` it;
-  - **unsure again**: an open question, closed `--reason … --replaces` it once decided.
+  - **unsure again**: a to-do, closed `--reason … --replaces` it once decided.
 - **Propose, never rewrite.** When a source changes, the old finding stays; a new one is proposed
   next to it, and what rests on the old one may be affected until someone accepts or dismisses
   it. Dismissing a change that does not matter is a short form of `hive review`.
@@ -847,7 +848,7 @@ hive_add     Write one thing, in a place (required). Text: a note. url: a source
              own links. for="3m": how long it holds. A repeat is refused: corroborate=true adds
              your source to it instead.
 
-hive_done    Close a to-do or a source with what came of it. reason=: decides a question.
+hive_done    Close a to-do or a source with what came of it. reason=: decides it.
              replaces=: the decision it supersedes. dead_end=true: ruled out, say why.
 
 hive_review  What may be affected, and what changed. With item= and why=: record that you checked it.
@@ -857,9 +858,9 @@ hive_review  What may be affected, and what changed. With item= and why=: record
 
 | Who | Does what | Examples |
 |---|---|---|
-| **Hive**, saying so in one line, one command to undo | Fixed rules, always the same answer | Finding, decision or note (its links); open question (a "?"); what follows `--source`/`--reason` (item or text); what `--reason @tag` expands to; a place from a unique shortcut; what may be affected |
+| **Hive**, saying so in one line, one command to undo | Fixed rules, always the same answer | Finding, decision or note (its links); what follows `--source`/`--reason` (item or text); what `--reason @tag` expands to; a place from a unique shortcut; what may be affected |
 | **An assistant suggests**, a person accepts | Judgement about meaning | Where an inbox item belongs; which tags; a decision's likely reasons; "6 things tagged @otter: make it a place?"; two notes that may say the same thing; whether a page still says what a finding claims |
-| **Only a person** | What changes what we believe | Accepting a changed source; replacing findings; deciding a question; choosing a decision's reasons; merging duplicates; dismissing a change |
+| **Only a person** | What changes what we believe | Accepting a changed source; replacing findings; deciding a choice; choosing a decision's reasons; merging duplicates; dismissing a change |
 
 Hive never interprets meaning: it has no model.
 
@@ -871,7 +872,7 @@ $ hive edit ideas/meeting-decisions/ "Is a decision log worth building? Explorin
 
 $ hive add "Can a model detect decisions reliably?" i/m/extraction/ @todo
 ✓ New place ideas/meeting-decisions/extraction/
-✓ Open question "Can a model detect decisions reliably?" [b3b7] in …/extraction/
+✓ To do "Can a model detect decisions reliably?" [b3b7] in …/extraction/
 
 $ hive add https://arxiv.org/abs/2403.01234 "Decision detection in meetings: 0.81 F1 on AMI" extraction/
 ✓ Source arxiv.org/abs/2403.01234 [9e41] in …/extraction/

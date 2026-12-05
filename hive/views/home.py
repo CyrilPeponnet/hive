@@ -16,12 +16,10 @@ DONE_AS = {"add": "Added", "edit": "Edited", "done": "Done", "move": "Moved", "d
 
 def _counts(work: str, nodes: list[Node], state: Review) -> str:
     inside = [n for n in nodes if places.under(n.address, work)]
-    questions = sum(1 for n in inside if items.is_open(n) and items.is_question(n))
-    todos = sum(1 for n in inside if items.is_open(n) and not items.is_question(n))
+    todos = sum(1 for n in inside if items.is_open(n))
     unread = sum(1 for n in inside if items.unread(n, nodes))
     flagged = sum(1 for n in inside if state.flagged(n.address))
-    said = [f"{questions} open question{'s' * (questions != 1)}" if questions else "",
-            f"{todos} to do" if todos else "", f"{unread} to read" if unread else "",
+    said = [f"{todos} to do" if todos else "", f"{unread} to read" if unread else "",
             f"{flagged} need{'s' * (flagged == 1)} you" if flagged else ""]
     return " · ".join(part for part in said if part) or f"{len(inside)} item{'s' * (len(inside) != 1)}"
 

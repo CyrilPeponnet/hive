@@ -13,7 +13,7 @@ from hive.views.lines import WIDTH, age, short
 
 _ID = re.compile(r"\[([0-9a-f]{4,8})\]")
 _PLACE = re.compile(r"(?<![\w/.@-])([a-z0-9][a-z0-9._-]*(?:/[a-z0-9._-]+)*)/(?=[\s:)]|$)")
-_MARK = {"!": "flag", "⏱": "stale", "✓": "done", "✗": "out", "○": "open", "?": "open", "↗": "read"}
+_MARK = {"!": "flag", "⏱": "stale", "✓": "done", "✗": "out", "○": "open", "↗": "read"}
 
 
 def _linked(text: str, known: set[str], base: str) -> str:
@@ -152,7 +152,7 @@ async function draw() {
                  "text-wrap": "wrap", "text-max-width": 140, width: 12, height: 12}},
                 {selector: "node[flag != '']", style: {"background-color": c("--flag")}},
                 {selector: "node[kind = 'decision'], node[kind = 'decided']", style: {"background-color": c("--accent"), shape: "diamond"}},
-                {selector: "node[kind = 'to-do'], node[kind = 'question']", style: {"background-color": c("--open")}},
+                {selector: "node[kind = 'to-do']", style: {"background-color": c("--open")}},
                 {selector: "edge", style: {width: 1, "line-color": c("--line"), "target-arrow-shape": "triangle",
                  "target-arrow-color": c("--line"), "curve-style": "bezier"}},
                 {selector: "edge[rel = 'source']", style: {"line-style": "dashed"}}] })

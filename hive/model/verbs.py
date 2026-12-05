@@ -34,6 +34,7 @@ _STATE_HELP = {
     items.DONE: "@done is set by hive done, with what came of it",
     items.DEAD_END: "@dead-end is set by hive done --dead-end, with why",
     items.UNREAD: "@unread is set by saving a URL alone",
+    items.DECIDED_STATE: "@decided is set by hive done --reason, with what was decided",
 }
 
 
@@ -386,6 +387,8 @@ def done(
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
         if dead_end:
             node.labels.add(items.DEAD_END)
+        elif reasons:
+            node.labels.add(items.DECIDED_STATE)
         if outcome.strip():
             node.metadata["result"] = outcome.strip()
             node.content = node.content.rstrip() + "\n\n**Result.** " + outcome.strip()
@@ -396,7 +399,7 @@ def done(
         if replaces:
             _replace(root, node, replaces, result)
         pages = [t for t in items.source_links(node) if (page := load(root, t)) and items.is_source(page)]
-        if pages and outcome.strip() and not dead_end and items.is_todo(node) and not items.is_question(node):
+        if pages and outcome.strip() and not dead_end and items.is_todo(node) and not reasons:
             found = add(root, outcome.strip(), place=places.place_of(node.address), sources=pages, new=True,
                         trigger=trigger).node
             result.lines.append(f"Finding \"{_short(found.title, 80)}\" {_ref(iter_nodes(root), found.address)}"

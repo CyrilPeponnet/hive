@@ -72,7 +72,7 @@ EXAMPLES = {
 }
 console = Console(highlight=False, soft_wrap=True)
 errors = Console(stderr=True, highlight=False, soft_wrap=True)
-MARKS = {"!": "red", "⏱": "yellow", "✓": "green", "✗": "dim", "○": "cyan", "?": "magenta", "↗": "blue"}
+MARKS = {"!": "red", "⏱": "yellow", "✓": "green", "✗": "dim", "○": "cyan", "↗": "blue"}
 
 
 def show(text: str) -> int:

@@ -54,8 +54,13 @@ def test_kinds_follow_links(hive: Path) -> None:
     assert items.kind(finding) == items.FINDING
     decision = verbs.add(hive, "Visit Gion in the morning", place="trip/", reasons=[finding.address]).node
     assert items.kind(decision) == items.DECISION
-    question = verbs.add(hive, "Nara or Uji on day 3?", place="trip/", tags=["@todo"]).node
-    assert items.kind(question) == items.QUESTION
+    choice = verbs.add(hive, "Nara or Uji on day 3?", place="trip/", tags=["@todo"]).node
+    assert items.kind(choice) == items.TODO_KIND
+    follow = verbs.add(hive, "Book the morning tour", place="trip/", tags=["@todo"], reasons=[decision.address]).node
+    verbs.done(hive, follow.address, "booked")
+    assert items.kind(load(hive, follow.address)) == items.TODO_KIND
+    verbs.done(hive, choice.address, "Nara", reasons=[finding.address])
+    assert items.kind(load(hive, choice.address)) == items.DECIDED
     assert items.kind(verbs.add(hive, "Budget £6,000", place="trip/").node) == items.NOTE
 
 

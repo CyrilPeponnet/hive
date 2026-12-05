@@ -7,12 +7,12 @@ from hive.core.store import DEPENDS_ON, SOURCE, Node, now, replacements
 from hive.model.keywords import likeness, terms
 
 OPEN, DONE = "open", "done"
-TODO, PINNED, DEAD_END, UNREAD = "todo", "pinned", "dead-end", "unread"
-STATES = (DONE, DEAD_END, UNREAD)
+TODO, PINNED, DEAD_END, UNREAD, DECIDED_STATE = "todo", "pinned", "dead-end", "unread", "decided"
+STATES = (DONE, DEAD_END, UNREAD, DECIDED_STATE)
 SAME = 0.4
 
-NOTE, FINDING, DECISION, TODO_KIND, QUESTION, DECIDED, SOURCE_KIND, PLACE = (
-    "note", "finding", "decision", "to-do", "question", "decided", "source", "place",
+NOTE, FINDING, DECISION, TODO_KIND, DECIDED, SOURCE_KIND, PLACE = (
+    "note", "finding", "decision", "to-do", "decided", "source", "place",
 )
 
 
@@ -55,13 +55,9 @@ def is_dead_end(node: Node) -> bool:
     return DEAD_END in node.labels
 
 
-def is_question(node: Node) -> bool:
-    return is_todo(node) and node.title.rstrip().endswith("?")
-
-
 def is_decision(node: Node) -> bool:
     if is_todo(node):
-        return is_question(node) and is_done(node) and bool(reasons(node))
+        return is_done(node) and DECIDED_STATE in node.labels
     return node.kind == "note" and bool(reasons(node))
 
 
@@ -80,7 +76,7 @@ def kind(node: Node) -> str:
     if is_todo(node):
         if is_decision(node):
             return DECIDED
-        return QUESTION if is_question(node) else TODO_KIND
+        return TODO_KIND
     if reasons(node):
         return DECISION
     return FINDING if has_source(node) else NOTE

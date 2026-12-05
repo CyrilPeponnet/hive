@@ -28,7 +28,7 @@ Hive is a notebook shared with the person and other agents; it outlives your con
 - Call hive_context first: what is pinned, what needs the person, the place you work in.
 - Write one thing per item, in a place (trip/kyoto/): hive_add with source= (where it came from: a page, \
 a file, a person) or reason= (the items it rests on). An item with neither is flagged "no source".
-- Close with hive_done and what came of it; reason= decides a question; dead_end=true rules a lead out, with why.
+- Close with hive_done and what came of it; reason= makes it a decision; dead_end=true rules a lead out, with why.
 - Name items by [id], address or a few words; places end with / (trip/kyoto/, or kyoto/).
 - hive_review: what may be affected by a change, and what is to refresh. After checking one, \
 hive_review(item, why=what you checked): a record that you looked, not proof.
@@ -159,8 +159,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         reason: list[str] | str | None = None, replaces: list[str] | str | None = None, holds_for: str = "",
         title: str = "", name: str = "", corroborate: bool = False, new: bool = False,
     ) -> str:
-        """Write one thing, in a place (required). text: a note. url: a source. tags="@todo": a to-do (ending
-        in "?": a question). source=: where it came from (a page, a file, a person): a finding. reason=: the
+        """Write one thing, in a place (required). text: a note. url: a source. tags="@todo": a to-do.
+        source=: where it came from (a page, a file, a person): a finding. reason=: the
         items it rests on: a decision. replaces=: a new version of the same kind, with its own links.
         holds_for="3m": how long it holds. A repeat is refused: corroborate=true adds your source to it."""
 
@@ -209,7 +209,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_done(item: str, result: str = "", reason: list[str] | str | None = None,
                   replaces: list[str] | str | None = None, dead_end: bool = False) -> str:
-        """Close a to-do or a source with what came of it. reason=: decides a question. replaces=: the decision
+        """Close a to-do or a source with what came of it. reason=: what it was decided on, which makes it a decision. replaces=: the decision
         it supersedes. dead_end=true: ruled out, say why in result."""
         return guarded(lambda: answer(verbs.done(root, item, result, reasons=_many(reason), replaces=_many(replaces),
                                                  dead_end=bool(dead_end), trigger=caller())))

@@ -56,11 +56,11 @@ def test_a_folder_fills_in_a_missing_place(hive: Path, tmp_path: Path, capsys: p
 def test_list_shows_a_place_and_nothing_shows_the_home(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "Nara or Uji?", "trip/", "@todo")
     _, out = run(capsys, "list", "trip/")
-    assert out.startswith("trip/") and "Open         ? Nara or Uji? [" in out
+    assert out.startswith("trip/") and "Open         ○ Nara or Uji? [" in out
     _, out = run(capsys)
-    assert "Continue" in out and "1 open question" in out
+    assert "Continue" in out and "1 to do" in out
     _, out = run(capsys, "list", "--json", "@todo")
-    assert json.loads(out)[0]["kind"] == "question"
+    assert json.loads(out)[0]["kind"] == "to-do"
 
 
 def test_done_with_a_reason_decides(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
