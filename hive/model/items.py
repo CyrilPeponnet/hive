@@ -102,7 +102,7 @@ def stale(node: Node, at: str = "") -> bool:
 
 def current(nodes: list[Node]) -> list[Node]:
     gone = replacements(nodes)
-    return [node for node in nodes if node.address not in gone and node.kind not in ("subject", "project")]
+    return [node for node in nodes if node.address not in gone]
 
 
 def unread(node: Node, nodes: list[Node]) -> bool:

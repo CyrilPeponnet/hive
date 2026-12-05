@@ -88,17 +88,17 @@ def recall(
 
     items: list[RecallItem] = []
     for address, node in nodes.items():
-        if node.kind in ("place", "subject", "project"):
+        if node.kind == "place":
             continue
         if node.metadata.get("type") == "checkpoint":
             continue  # the active plane has its own resident section, not a finding
         rel = relevance.get(address, 0.0)
-        subj = 1.0 if wanted & set(node.tags) else 0.0
+        subj = 1.0 if wanted & node.labels else 0.0
         graph = min(1.0, links(address) / 4.0)
         score = 1.0 * rel + 0.5 * subj + 0.3 * _recency(node) + 0.2 * graph
         if rel == 0.0 and subj == 0.0 and score < 0.15:
             continue  # about neither the goal nor a relevant subject: not in the set
-        subject = next(iter(sorted(node.tags)), "")
+        subject = next(iter(sorted(node.labels)), "")
         snippet = (node.description or node.content).strip().replace("\n", " ")
         items.append(RecallItem(address, node.title, round(score, 3), subject, snippet))
     items.sort(key=lambda item: item.score, reverse=True)

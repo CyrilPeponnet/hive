@@ -1,13 +1,11 @@
 """Nodes: markdown files with YAML frontmatter in a git repository.
 
-A node has a title, a one-line description, subjects, labels and typed links.
-What it is to a reader (a note, a link, a to-do, a subject) is the notebook's
-business (`hive.notebook.kind`), worked out from its fields.
+A node has a title, a one-line description, tags and typed links. What it is to
+a reader (a note, a finding, a decision, a to-do) is inferred in `hive.model.items`.
 
 - A node's **address** is its path in the repository without the extension:
   `trip/dates`. Folders carry no meaning here: every markdown file with
-  frontmatter is a node, wherever it sits. The notebook files an item in its
-  subject's folder; a person may arrange files however they like.
+  frontmatter is a node, wherever it sits; a folder is a place (`hive.model.places`).
 - Its **handle**, the short id people and agents use (`[1dc6]`), is stored in
   the file when Hive creates it, so it stays the same when the file moves.
   A node with none (one written by hand, say) gets one derived from its address.
@@ -15,9 +13,7 @@ business (`hive.notebook.kind`), worked out from its fields.
   reviewed against its target. That pin is what `hive.deps` checks.
 - `superseded_by` says a node was **replaced**: the old one stays, readable
   and in history, but is no longer current (`replacements`).
-- Its `tags` are its subjects; those starting `@` are labels instead:
-  `@pinned` (loaded in full by `hive context`), `@done`, and any of a
-  person's own (`@urgent`).
+- Its `tags` group it with others (`labels`, without the `@`); `@pinned` pins it.
 - Every change is a commit (`commit`), except inside a `batch`, which makes
   all of its changes one commit, or none if any of them fails.
 """
@@ -48,15 +44,10 @@ DEPENDS_ON = "depends-on"
 SOURCE = "source"
 TRACKED = (DEPENDS_ON, SOURCE)  # pinned links: a change to the target flags the item
 SUPERSEDES = "supersedes"
-PART_OF = "part-of"
 # Labels Hive acts on; any other `@word` is a person's own
 PINNED, DONE = "pinned", "done"
 
-# Folders Hive keeps for itself. A subject can never be called this: subjects
-# are cleaned to start with a letter or a digit.
-SUBJECTS = "_subjects"  # one node per subject
-PROJECTS = "_projects"  # one node per project directory
-FILES = "_files"  # files kept with items
+FILES = "_files"  # kept out of the hive's items
 
 _ADDRESS = re.compile(r"^(?!_files(/|$))[a-z0-9_][a-z0-9._-]*(/[a-z0-9_][a-z0-9._-]*)*(/README)?$")
 _SKIP_DIRS = {FILES}
@@ -120,9 +111,8 @@ def require_hive(root: Path) -> Path:
 _ABOUT = """A notebook shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive) as an
 [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) bundle.
 
-- Each folder is a subject; each Markdown file in it is an item: a note, a link or a to-do.
-- `_subjects/` holds one file per subject, `_projects/` one per project, `_files/` the files
-  kept with items.
+- Each folder is a place; its README.md says where things stand. Each other Markdown file is an
+  item: a note, a finding, a decision, a to-do or a source.
 - Every change is a commit saying who made it and why: `git log` is the history of why.
 
 Read it with `hive list`, or open it in the browser with `hive serve`."""
@@ -152,32 +142,20 @@ def init_hive(root: Path, in_repo: bool = False) -> None:
             raise HiveError(f"a hive already exists at {root}")
         root.mkdir(parents=True, exist_ok=True)
         git.init(root)
-    write_index(root, [])
+    write_index(root)
     commit(root, format_commit("init", "new hive", trigger="operator"))
 
 
-def write_index(root: Path, subjects: list[tuple[str, str]]) -> None:
-    """The bundle-root `index.md`: `okf_version`, the hive's name, and its subjects (OKF §8).
-
-    Its frontmatter is kept as it is (§8.1): only `okf_version`, `title` and
-    `description` are filled in when missing. The body lists each subject with
-    its one line, linked to the subject's item.
-
-    Args:
-        root: The hive.
-        subjects: (name, one line) for each subject.
-    """
+def write_index(root: Path) -> None:
+    """The bundle-root `index.md` (OKF §8): its frontmatter kept, `okf_version`, `title` and
+    `description` filled in when missing."""
     path = root / okf.INDEX
     meta, _ = parse_node(path.read_text()) if path.exists() else ({}, "")
     meta = dict(meta)
     meta.setdefault("okf_version", okf.OKF_VERSION)
     meta.setdefault("title", root.resolve().name)
     meta.setdefault("description", "A notebook shared by people and their agents.")
-    lines = [f"# {meta['title']}", "", _ABOUT, ""]
-    if subjects:
-        lines += ["## Subjects", ""]
-        lines += [f"- [{name}](/{SUBJECTS}/{name}.md)" + (f" — {line}" if line else "") for name, line in subjects]
-    save_node(path, meta, "\n".join(lines).rstrip() + "\n")
+    save_node(path, meta, f"# {meta['title']}\n\n{_ABOUT}\n")
 
 
 def valid_address(address: str) -> bool:
@@ -275,13 +253,11 @@ class Node:
     links: list[Link] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
     described: bool = True  # False → description was derived, not authored
-    tags: set[str] = field(default_factory=set)  # its subjects; what `scope` selects on
     labels: set[str] = field(default_factory=set)  # its own `@` labels, without the `@` (`urgent`)
     original: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)  # OKF mappings as read
 
     def __post_init__(self) -> None:
         self.links = [Link.parse(link) for link in self.links]
-        self.tags = {clean for clean in map(clean_tag, self.tags) if clean}
         self.labels = {clean for clean in map(clean_tag, self.labels) if clean}
         if not self.description:
             # A fallback so no node is invisible on the map; flagged so the
@@ -305,11 +281,6 @@ class Node:
     def _build(cls, address: str, metadata: dict[str, Any], content: str) -> "Node":
         fields = okf.read(metadata, here=address, body=content)
         links = fields["links"]
-        subjects = {clean for clean in map(clean_tag, fields["tags"]) if clean}
-        is_subject = okf.KINDS.get(str(fields["metadata"].get("type") or "").lower()) == "subject"
-        if not is_subject and not any(link["rel"] == PART_OF for link in links):
-            # Not written down, since its tags say it: an item sits under its subjects
-            links += [{"to": f"{SUBJECTS}/{name}", "rel": PART_OF} for name in sorted(subjects)]
         # Links in the text are read with the text, so a hand edit counts at once; one also
         # in the frontmatter (a pinned dependency) is that one. Not written back: the text has it.
         held = {(link["to"], link["rel"]) for link in links}
@@ -323,21 +294,16 @@ class Node:
             pinned=fields["pinned"],
             links=links,
             metadata=fields["metadata"],
-            tags=subjects,
-            labels=set(fields["labels"]),
+            labels=set(fields["labels"]) | set(fields["tags"]),
             original=fields["original"],
         )
 
     @property
     def kind(self) -> str:
-        """What it is: note, todo, link, subject or project — as its `type` says, else from its fields."""
+        """Its stored type: note, todo, link or place; `hive.model.items.kind` is what a reader sees."""
         written = okf.KINDS.get(str(self.metadata.get("type") or "").lower())
         if written:
             return written
-        if self.metadata.get("subject"):
-            return "subject"
-        if self.address.startswith(PROJECTS + "/"):
-            return "project"
         if self.metadata.get("url"):
             return "link"
         return "todo" if self.metadata.get("status") in ("open", "done") else "note"
@@ -369,75 +335,9 @@ def _parsed(path: Path) -> tuple[dict[str, Any], str]:
     return metadata, content
 
 
-def link_resolver(nodes: list["Node"]) -> Callable[[str], str | None]:
-    """A function turning a link target into the address it means.
-
-    Links are normally full addresses. Older nodes link by bare name
-    ('redis-cache'), which resolves when exactly one node has that name.
-    """
-    addresses = {node.address for node in nodes}
-    bare: dict[str, str | None] = {}
-    for node in nodes:
-        name = node.address.rsplit("/", 1)[-1]
-        bare[name] = None if name in bare else node.address
-
-    def resolve_link(target: str) -> str | None:
-        if target in addresses:
-            return target
-        return bare.get(target.rsplit("/", 1)[-1]) if "/" not in target else None
-
-    return resolve_link
-
-
 def clean_tag(raw: object) -> str:
     """A tag as stored: lowercase, no leading '#', dashes for anything odd."""
     return re.sub(r"[^a-z0-9._-]+", "-", str(raw).lower().lstrip("#")).strip("-")
-
-
-def scope(
-    nodes: list[Node], tags: set[str], also: Callable[[Node], bool] | None = None
-) -> tuple[set[str], set[str], set[str]]:
-    """The sub-graph a set of tags selects, and whatever `also` picks (`@project`, `@urgent`).
-
-    - **core**: every node carrying one of the tags, or that `also` picks.
-    - **linked**: everything the core links to, and what those link to in
-      turn — the knowledge it relies on and the parents it is part of. Kept
-      whether or not tagged, because they connect the tagged nodes together.
-    - **dependents**: everything that depends on a core node, directly or
-      through other dependents — what has to follow when the scope changes.
-
-    A dependent's *other* links are not followed: a project that relies on
-    one tagged node does not bring the rest of what it relies on with it.
-
-    Returns:
-        (core, linked, dependents) as disjoint sets of addresses.
-    """
-    by_address = {node.address: node for node in nodes}
-    resolve_link = link_resolver(nodes)
-    core = {node.address for node in nodes if node.tags & tags or (also is not None and also(node))}
-
-    linked: set[str] = set()
-    queue = list(core)
-    while queue:
-        for link in by_address[queue.pop()].links:
-            target = resolve_link(link.to)
-            if target and target not in core and target not in linked:
-                linked.add(target)
-                queue.append(target)
-
-    reverse: dict[str, list[str]] = {}
-    for node in nodes:
-        for link in node.links:
-            if link.rel in TRACKED:
-                reverse.setdefault(link.to, []).append(node.address)
-    dependents: set[str] = set()
-    queue = list(core)
-    while queue:
-        for address in reverse.get(queue.pop(), []):
-            if address not in core and address not in dependents:
-                dependents.add(address)
-                queue.append(address)
-    return core, linked - dependents, dependents
 
 
 def replacements(nodes: list[Node]) -> dict[str, str]:
@@ -599,76 +499,6 @@ def new_handle(root: Path, address: str) -> str:
     taken = set(handles(iter_nodes(root)).values())
     digest = hashlib.sha1(address.encode()).hexdigest()  # noqa: S324
     return next(digest[:size] for size in (4, 6, 8, 40) if digest[:size] not in taken or size == 40)
-
-
-_HANDLE = re.compile(r"^\[?#?([0-9a-f]{4,8})\]?$")
-
-
-def find(root: Path, ref: str, pool: list[Node] | None = None) -> Node:
-    """A node by address, by name, or by a few words of it.
-
-    Words are looked for in the title and address first (what lists show),
-    then anywhere in the node. Exactly one node must match.
-
-    Args:
-        root: The hive.
-        ref: An address, a unique bare name, `#subject` for a subject's own
-            item, or words to look for.
-        pool: The nodes the words may match (default: all of them).
-    """
-    if ref.strip().startswith("#"):  # a subject's own item: its summary
-        name = clean_tag(ref.strip())
-        subject = load(root, f"{SUBJECTS}/{name}")
-        if subject is None:
-            raise HiveError(f"no subject {name!r}: nothing is filed under it")
-        return subject
-    address = resolve(root, ref)
-    node = load(root, address) if address else None
-    if node is not None:
-        return node
-    everything = iter_nodes(root)
-    short = _HANDLE.match(ref.strip().lower())
-    if short:
-        by_handle = {handle: address for address, handle in handles(everything).items()}
-        if short.group(1) in by_handle:
-            return load(root, by_handle[short.group(1)])  # type: ignore[return-value]
-    if pool is None:
-        pool = everything
-    words = ref.lower().split()
-
-    def text(n: Node) -> str:
-        url = n.metadata.get("url", "")
-        return f"{n.address} {n.title} {n.description} {url} {n.content}".lower()
-
-    for haystack in (lambda n: f"{n.address} {n.title}".lower(), text):
-        matches = [n for n in pool if words and all(w in haystack(n) for w in words)]
-        if len(matches) == 1:
-            return matches[0]
-        if matches:
-            listed = "; ".join(f"{n.title} [{n.address}]" for n in matches[:5])
-            raise HiveError(f"{ref!r} matches {len(matches)} items — be more specific: {listed}")
-    near = sorted(pool, key=lambda n: -sum(w in text(n) for w in words))[:3]
-    hint = "; ".join(f"{n.title} [{n.address}]" for n in near if any(w in text(n) for w in words))
-    raise HiveError(f"nothing matches {ref!r}" + (f" — closest: {hint}" if hint else ""))
-
-
-def exact_item(root: Path, ref: str) -> str | None:
-    """The address `ref` names exactly, as an address with its folder or as an [id]; None otherwise.
-
-    Not a bare name nor words: those may be part of a phrase.
-    """
-    ref = ref.strip().removesuffix(".md")
-    if "/" in ref and valid_address(ref) and node_path(root, ref).exists():
-        return ref
-    short = _HANDLE.match(ref.lower())
-    if short is None:
-        return None
-    return {handle: address for address, handle in handles(iter_nodes(root)).items()}.get(short.group(1))
-
-
-def must_load(root: Path, ref: str) -> Node:
-    """Load by address, unique bare name, or a few words — or fail saying what was close."""
-    return find(root, ref)
 
 
 _writer_lock = threading.RLock()

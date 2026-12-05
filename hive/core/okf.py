@@ -5,8 +5,8 @@ directory of Markdown files, each a concept with YAML frontmatter, and a
 bundle-root `index.md` declaring `okf_version`. Every item says what it is
 (`type`), who wrote it and when (`generated`), what backs it (`sources`), who
 reviewed it (`verified`), and what replaced it (`status: deprecated`,
-`superseded_by`). Its `tags` are its subjects, and, starting with `@`, its
-labels: `@pinned`, `@done` and a person's own. What only Hive needs — short
+`superseded_by`). Its `tags` group it: `@pinned`, `@done` and a person's own (a
+tag written without the `@` reads the same). What only Hive needs — short
 ids, who closed a to-do, where an item sits, typed links, dependency pins,
 kept files — is under `x-hive-` keys, which the spec leaves to producers;
 keys Hive does not know are kept as they are, at every level.
@@ -14,8 +14,8 @@ keys Hive does not know are kept as they are, at every level.
 The rest of Hive works with the same fields it always had; this module is
 the one place that turns them into OKF and back:
 
-    type                    the kind: Note, To-do, Link, Subject, Project
-    tags                    the subjects, then `@pinned`, `@done` and own labels
+    type                    Note, To-do, Link or Place
+    tags                    `@pinned`, `@done` and a person's own
     resource                a link's URL
     generated {by, at}      `by` (an actor) and `created` (the last meaningful change)
     sources [{resource}]    `evidence`, then each source that corroborated it,
@@ -43,7 +43,7 @@ OKF_VERSION = "0.3"
 INDEX, LOG = "index.md", "log.md"  # reserved: never items (§3.1)
 
 #: Hive's kinds as OKF types, and back (a type Hive does not know is read as a note)
-TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "subject": "Subject", "project": "Project", "place": "Place"}
+TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "place": "Place"}
 KINDS = {name.lower(): kind for kind, name in TYPES.items()}
 
 X = "x-hive-"
@@ -169,8 +169,7 @@ def address(value: str, here: str = "") -> str:
 # --- reading and writing ----------------------------------------------------
 
 _DEPENDS, _SOURCE, _PART_OF = "depends-on", "source", "part-of"
-_SUBJECTS = "_subjects/"  # `store.SUBJECTS`: an item's link to its subject is not written; its tags say it
-LABEL = "@"  # a tag starting with it is a label, not a subject
+LABEL = "@"
 PINNED, DONE = "pinned", "done"  # the labels Hive acts on
 _PIN_KEYS = ("seen", "reviewed", "by", "evidence")  # what a pinned link records, with `seen-path`
 _RESULT = re.compile(r"(?:^|\n\n)\*\*Result\.\*\* (.+)\Z", re.S)
@@ -179,8 +178,8 @@ _RESULT = re.compile(r"(?:^|\n\n)\*\*Result\.\*\* (.+)\Z", re.S)
 def read(raw: dict[str, Any], here: str = "", body: str = "") -> dict[str, Any]:
     """OKF frontmatter as Hive's fields: title, description, tags, labels, pinned, links, metadata, original.
 
-    `tags` are the subjects; those starting with `@` are labels: `@pinned`,
-    `@done`, and a person's own, which come back in `labels` without the `@`.
+    `@pinned` and `@done` set those fields; a person's own tags come back in `labels`, without
+    the `@`, and tags written without one in `tags`.
     `original` keeps the OKF mappings as read, so writing the item back keeps
     whatever another producer put in them (§4.1).
     """
@@ -192,8 +191,6 @@ def read(raw: dict[str, Any], here: str = "", body: str = "") -> dict[str, Any]:
     kind = str(raw.pop("type", "") or "")
     meta["type"] = kind
     known = KINDS.get(kind.lower())
-    if known == "subject":
-        meta["subject"] = True
     resource = raw.pop("resource", None)
     if resource:
         meta["url" if known == "link" else "resource"] = _text(resource)
@@ -326,7 +323,7 @@ def write(node: Any, kind: str) -> dict[str, Any]:
     out["title"] = node.title
     if node.described:
         out["description"] = node.description
-    tags = sorted(node.tags) + [LABEL + PINNED] * node.pinned + [LABEL + DONE] * done
+    tags = [LABEL + PINNED] * node.pinned + [LABEL + DONE] * done
     tags += sorted(LABEL + label for label in node.labels)
     if tags:
         out["tags"] = tags
@@ -366,8 +363,6 @@ def write(node: Any, kind: str) -> dict[str, Any]:
         if link.rel in (_DEPENDS, _SOURCE):
             key = f"{X}relies" if link.rel == _DEPENDS else f"{X}source"
             sources.append({**kept.get(path(link.to), {}), "resource": path(link.to), key: pins})
-        elif link.rel == _PART_OF and link.to.startswith(_SUBJECTS):
-            continue  # its tags say it
         elif link.rel == _PART_OF and not pins:
             under.append(path(link.to))
         else:

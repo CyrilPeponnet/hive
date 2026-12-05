@@ -92,7 +92,7 @@ def _to_data(node: Node) -> str:
         "title": node.title, "content": node.content, "description": node.description,
         "pinned": node.pinned, "described": node.described,
         "links": [link.to_dict() for link in node.links],
-        "metadata": node.metadata, "tags": sorted(node.tags), "labels": sorted(node.labels),
+        "metadata": node.metadata, "labels": sorted(node.labels),
         "original": node.original,
     })
 
@@ -102,7 +102,7 @@ def _from_data(address: str, data: str) -> Node:
     return Node(
         address=address, title=d["title"], content=d["content"], description=d["description"],
         pinned=d.get("pinned", False), links=d.get("links", []), metadata=d.get("metadata", {}),
-        described=d.get("described", True), tags=set(d.get("tags", [])), labels=set(d.get("labels", [])),
+        described=d.get("described", True), labels=set(d.get("labels", [])) | set(d.get("tags", [])),
         original=d.get("original", {}),
     )
 
@@ -116,7 +116,7 @@ def _upsert(con: sqlite3.Connection, node: Node, mtime: int, size: int) -> None:
     ).fetchone()
     node_id = row[0]
     con.execute("DELETE FROM node_subject WHERE address=?", (node.address,))
-    for subject in sorted(set(node.tags) | {"@" + label for label in node.labels}):
+    for subject in sorted("@" + label for label in node.labels):
         con.execute("INSERT INTO node_subject(subject, address) VALUES(?,?)", (subject, node.address))
     con.execute("DELETE FROM edge WHERE src=?", (node.address,))
     for link in node.links:

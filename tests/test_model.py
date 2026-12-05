@@ -258,3 +258,10 @@ def test_a_person_s_review_verifies_what_an_agent_wrote(hive: Path) -> None:
     assert "not reviewed" in item.item_text(hive, "ferry")
     verbs.reviewed(hive, "ferry", "checked the timetable", trigger="human:you")
     assert "not reviewed" not in item.item_text(hive, "ferry")
+
+
+def test_a_tag_written_without_at_is_a_tag(hive: Path) -> None:
+    (hive / "trip").mkdir()
+    (hive / "trip" / "hand.md").write_text("---\ntype: Note\ntitle: Written by hand\ntags: [roof, '@sam']\n---\nHi\n")
+    node = load(hive, "trip/hand")
+    assert items.tags(node) == ["roof", "sam"] and node.links == []
