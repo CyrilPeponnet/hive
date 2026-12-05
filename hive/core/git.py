@@ -154,3 +154,13 @@ def last_changed(base: str, cwd: str | Path) -> dict[str, str]:
             if path.strip():
                 found.setdefault(path.strip(), lines[0].strip())
     return found
+
+
+def recent(cwd: str | Path, limit: int = 10) -> list[tuple[str, str, str]]:
+    """The newest commits touching this folder: (date, subject, who)."""
+    out = _run(
+        "log", f"-{limit}", "--format=%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1e",
+        "--", ".", cwd=cwd, check=False,
+    ).stdout
+    rows = [record.strip("\n").split("\x1f") for record in out.split("\x1e")]
+    return [(r[0], r[1], r[2].strip()) for r in rows if len(r) == 3 and r[0]]

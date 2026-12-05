@@ -1,0 +1,164 @@
+"""A place as one page, and any selection of items as the same groups: what to act on first."""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from hive.core.store import HiveError, Node, iter_nodes, load, now
+from hive.model import items, links, places
+from hive.tracking.review import Review, review
+from hive.views.lines import Names, age, block, columns, line, short
+
+CAP = 10
+GROUPS = ("Open", "Done", "Decided", "Found", "Notes", "To read", "Ruled out")
+NEVER_CUT = ("Ruled out",)
+
+
+def group_of(node: Node, nodes: list[Node]) -> str:
+    kind = items.kind(node)
+    if items.is_dead_end(node):
+        return "Ruled out"
+    if kind in (items.DECISION, items.DECIDED):
+        return "Decided"
+    if kind in (items.TODO_KIND, items.QUESTION):
+        return "Open" if items.is_open(node) else "Done"
+    if kind == items.SOURCE_KIND:
+        return "To read" if items.unread(node, nodes) else "Done" if items.is_done(node) else ""
+    return {items.FINDING: "Found", items.NOTE: "Notes"}.get(kind, "")
+
+
+def _stamp(node: Node) -> str:
+    return max(str(node.metadata.get("created") or ""), str(node.metadata.get("done") or ""))
+
+
+def since(nodes: list[Node], when: str) -> str:
+    when = when.strip()
+    found = re.fullmatch(r"(\d+)([hdw])", when)
+    if found:
+        step = {"h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=1)}[found.group(2)]
+        start = datetime.fromisoformat(now().replace("Z", "+00:00")) - int(found.group(1)) * step
+        return start.isoformat().replace("+00:00", "Z")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", when):
+        return when
+    return _stamp(links.find_item(nodes, when))
+
+
+def picker(nodes: list[Node], tags: list[str], words: list[str], after: str) -> Callable[[Node], bool]:
+    wanted = [places.slug(tag.lstrip("@")) for tag in tags]
+    state = {items.TODO: items.is_open, items.DONE: items.is_done, items.DEAD_END: items.is_dead_end,
+             items.PINNED: lambda n: n.pinned, items.UNREAD: lambda n: items.unread(n, nodes)}
+    cutoff = since(nodes, after) if after else ""
+    lowered = [word.lower() for word in words]
+
+    def keep(node: Node) -> bool:
+        if any(not (state[t](node) if t in state else t in node.labels) for t in wanted):
+            return False
+        text = f"{node.title} {node.content} {node.metadata.get('url', '')}".lower()
+        if any(word not in text for word in lowered):
+            return False
+        return not cutoff or _stamp(node) >= cutoff
+
+    return keep
+
+
+@dataclass
+class Page:
+    place: str
+    standing: str = ""
+    standing_age: str = ""
+    changes_since: int = 0
+    needs: list[str] = field(default_factory=list)
+    groups: dict[str, list[str]] = field(default_factory=dict)
+    hidden: dict[str, int] = field(default_factory=dict)
+    parts: list[str] = field(default_factory=list)
+
+    def sections(self) -> list[tuple[str, list[str]]]:
+        head = f"{self.place}/" if self.place else ""
+        if self.standing:
+            since = f", {self.changes_since} changes since" if self.changes_since else ""
+            when = f"   ({self.standing_age}{since})" if self.standing_age else ""
+            head = f"{head} — {short(self.standing, 100)}{when}" if head else self.standing
+        out = [("", [head])] if head else []
+        out.append(("Needs you", block("Needs you", self.needs)))
+        more = f"hive list {self.place}/ --all" if self.place else "hive list --all"
+        for name in GROUPS:
+            rows = list(self.groups.get(name) or [])
+            if self.hidden.get(name):
+                rows.append(f"+{self.hidden[name]} more: {more}")
+            out.append((name, block(name, rows)))
+        out.append(("Parts", block("Parts", self.parts)))
+        return [(name, rows) for name, rows in out if rows]
+
+    def text(self) -> str:
+        return "\n".join(row for _, rows in self.sections() for row in rows) or "Nothing here yet."
+
+
+def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
+    rows: list[str] = []
+    for node in selected:
+        flag = state.flagged(node.address)
+        if not flag:
+            continue
+        if flag == "to refresh":
+            rows.append(f"⏱ {short(node.title)} {names.ref(node.address)} is to refresh")
+            continue
+        changed = [dep for dep in state.for_item(node.address) if dep.state != "fresh"]
+        what = ", ".join(sorted({names.title(dep.target) for dep in changed})) or "what it rests on"
+        rows.append(f"! {short(node.title)} {names.ref(node.address)} {flag}: {short(what, 60)} changed"
+                    if changed else f"! {short(node.title)} {names.ref(node.address)} {flag}")
+    return rows
+
+
+def build(
+    root: Path, place: str = "", tags: list[str] | None = None, words: list[str] | None = None,
+    after: str = "", whole: bool = False, nodes: list[Node] | None = None, state: Review | None = None,
+) -> Page:
+    nodes = iter_nodes(root) if nodes is None else nodes
+    state = review(root, nodes) if state is None else state
+    names = Names(nodes)
+    keep = picker(nodes, tags or [], words or [], after)
+    current = [n for n in items.current(nodes) if n.kind != "place"]
+    filtered = bool(tags or words or after)
+    if place:
+        here = [n for n in current if places.inside(n.address, place) and keep(n)]
+        below = [n for n in current if places.under(n.address, place) and not places.inside(n.address, place)]
+    else:
+        here, below = [n for n in current if keep(n)] if filtered else [], []
+    page = Page(place=place)
+    if place:
+        node = places.page(root, place)
+        page.standing = node.content.strip() if node else ""
+        if node and page.standing:
+            stamp = str(node.metadata.get("created") or "")
+            page.standing_age = age(stamp)
+            page.changes_since = sum(1 for n in here if _stamp(n) > stamp)
+    page.needs = needs_lines(here + below, names, state)
+    suffix = (lambda n: f" · {places.place_of(n.address)}/") if not place else (lambda n: "")
+    by_group: dict[str, list[Node]] = {}
+    for node in here:
+        name = group_of(node, nodes)
+        if name:
+            by_group.setdefault(name, []).append(node)
+    for name, members in by_group.items():
+        members.sort(key=_stamp, reverse=True)
+        shown = members if whole or name in NEVER_CUT else members[:CAP]
+        page.groups[name] = [line(n, names, state) + suffix(n) for n in shown]
+        if len(members) > len(shown):
+            page.hidden[name] = len(members) - len(shown)
+    if place:
+        for part in places.parts_of(place, nodes):
+            inside = [n for n in current if places.under(n.address, part)]
+            flagged = sum(1 for n in inside if state.flagged(n.address))
+            counts = f"({len(inside)}" + (f", {flagged} need{'s' * (flagged == 1)} you" if flagged else "") + ")"
+            page.parts.append(columns(part.rsplit("/", 1)[-1] + "/", places.standing(root, part), counts, said_width=50))
+    return page
+
+
+def place_text(root: Path, typed: str, **options: object) -> str:
+    nodes = iter_nodes(root)
+    place = places.resolve(nodes, typed).path
+    if load(root, places.page_address(place)) is None and not any(places.under(n.address, place) for n in nodes):
+        raise HiveError(f"no place {typed}")
+    return build(root, place, nodes=nodes, **options).text()  # type: ignore[arg-type]

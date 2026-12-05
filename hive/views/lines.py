@@ -1,0 +1,104 @@
+"""How an item reads in one line, the same for people and agents."""
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from hive.core.store import Node, handles, now
+from hive.model import items
+from hive.tracking import remote
+from hive.tracking.review import Review
+
+WIDTH = 12
+MARKS = {items.TODO_KIND: "○", items.QUESTION: "?", items.SOURCE_KIND: "↗"}
+
+
+def age(stamp: str, at: str = "") -> str:
+    if not stamp:
+        return ""
+    try:
+        then = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        here = datetime.fromisoformat((at or now()).replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    seconds = max(0, int((here - then).total_seconds()))
+    for size, unit in ((86400 * 30, "month"), (86400 * 7, "week"), (86400, "day"), (3600, "hour"), (60, "minute")):
+        if seconds >= size:
+            count = seconds // size
+            return f"{count} {unit}{'s' * (count != 1)} ago"
+    return "just now"
+
+
+def short(text: str, limit: int = 90) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+@dataclass
+class Names:
+    nodes: list[Node]
+
+    def __post_init__(self) -> None:
+        self.ids = handles(self.nodes)
+        self.by_address = {node.address: node for node in self.nodes}
+
+    def ref(self, address: str) -> str:
+        return f"[{self.ids.get(address, address)}]"
+
+    def title(self, address: str) -> str:
+        if remote.is_external(address):
+            return remote.parse(address)[0].label() if _parses(address) else address
+        node = self.by_address.get(address)
+        return node.title if node else address
+
+    def named(self, address: str) -> str:
+        return self.title(address) if remote.is_external(address) else f"{self.title(address)} {self.ref(address)}"
+
+
+def _parses(address: str) -> bool:
+    try:
+        remote.parse(address)
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+def mark(node: Node, flag: str = "") -> str:
+    if flag.startswith("may be affected"):
+        return "!"
+    if flag == "to refresh":
+        return "⏱"
+    if items.is_dead_end(node):
+        return "✗"
+    if items.is_done(node) and not items.is_source(node):
+        return "✓"
+    return MARKS.get(items.kind(node), "·")
+
+
+def rests(node: Node, names: Names, limit: int = 2) -> str:
+    targets = items.reasons(node) or [*items.source_links(node)]
+    said = [] if items.reasons(node) else items.said_sources(node)
+    shown = [names.named(t) for t in targets] + [short(s, 40) for s in said]
+    if not shown:
+        return ""
+    extra = f" +{len(shown) - limit}" if len(shown) > limit else ""
+    return " ← " + ", ".join(shown[:limit]) + extra
+
+
+def line(node: Node, names: Names, review: Review | None = None, with_rests: bool = True) -> str:
+    flag = review.flagged(node.address) if review else ""
+    text = f"{mark(node, flag)} {short(node.title)} {names.ref(node.address)}"
+    if with_rests:
+        text += rests(node, names)
+    result = str(node.metadata.get("result") or "")
+    if result:
+        text += f" → {short(result, 70)}"
+    return text
+
+
+def block(label: str, rows: list[str]) -> list[str]:
+    return [f"{(label if i == 0 else ''):<{WIDTH}} {row}" for i, row in enumerate(rows)]
+
+
+def columns(name: str, said: str, counts: str, width: int = 12, said_width: int = 40) -> str:
+    said = short(said.split("\n")[0], said_width) if said else ""
+    return f"{name:<{width}} {said:<{said_width}} {counts}" if said else f"{name:<{width}} {counts}"

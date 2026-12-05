@@ -1,0 +1,70 @@
+"""One item in full: what it is, where it lives, what it rests on and what rests on it."""
+
+from pathlib import Path
+
+from hive.core import okf
+from hive.core.store import Node, iter_nodes, replacements
+from hive.model import items, links, places
+from hive.tracking import deps
+from hive.tracking.review import review, reviewed_by
+from hive.views.lines import Names, age, block, line
+from hive.views.page import place_text
+
+
+def _rest_row(dep: deps.Dependency, names: Names, state: str, diff: bool) -> list[str]:
+    said = deps.LABEL.get(state, state)
+    row = f"{names.named(dep.target)} · {said}"
+    if state == deps.FRESH and (dep.reviewed or dep.by):
+        row += f", {reviewed_by(dep)}"
+    if dep.replaced_by:
+        row += f" by {names.named(dep.replaced_by)}"
+    return [row, *(f"  {text}" for text in dep.diff.splitlines() if diff and dep.diff)]
+
+
+def _header(node: Node) -> str:
+    kind = items.kind(node).replace("-", " ").capitalize()
+    where = places.place_of(node.address)
+    by = str(node.metadata.get("by") or "")
+    who = f" by {okf.shown(by)}" if by else ""
+    agent = "" if not by or okf.is_human(by) or node.metadata.get("verified") else ", not reviewed"
+    return f"{kind} in {where}/ · {age(str(node.metadata.get('created') or ''))}{who}{agent}"
+
+
+def item_text(root: Path, ref: str, diff: bool = False) -> str:
+    nodes = iter_nodes(root)
+    if places.is_place_word(ref):
+        return place_text(root, ref)
+    node = links.find_item(nodes, ref)
+    names = Names(nodes)
+    state = review(root, nodes)
+    flag = state.flagged(node.address)
+    out = [line(node, names, state, with_rests=False), _header(node)]
+    if flag:
+        out.append(f"{'!' if flag != 'to refresh' else '⏱'} {flag}")
+    if node.metadata.get("url"):
+        out.append(str(node.metadata["url"]))
+    text = node.content.strip()
+    if text and text != node.title:
+        out += ["", text]
+    out.append("")
+    tracked = {dep.target: dep for dep in state.for_item(node.address)}
+    for label, targets in (("Reason", items.reasons(node)), ("Source", items.source_links(node))):
+        rows = [row for t in targets for row in (_rest_row(tracked[t], names, state.state(tracked[t]), diff)
+                                                  if t in tracked else [names.named(t)])]
+        out += block(label, rows)
+    out += block("Source", items.said_sources(node))
+    resting = [n for n in items.current(nodes) if any(link.to == node.address and link.rel in deps.TRACKED
+                                                      for link in n.links)]
+    out += block("Rests on it", [line(n, names, state, with_rests=False) for n in resting])
+    replaced = replacements(nodes)
+    if node.address in replaced:
+        out += block("Replaced by", [names.named(replaced[node.address])])
+    olds = [n for n in nodes if n.metadata.get("superseded_by") == node.address]
+    out += block("Replaces", [names.named(n.address) for n in olds])
+    if node.metadata.get("x-hive-for"):
+        out += block("Holds for", [f"{node.metadata['x-hive-for']}, until {str(node.metadata.get('stale_after'))[:10]}"])
+    mentioned = [n for n in nodes if n is not node and node.address in {link.to for link in n.links if link.via}]
+    out += block("Mentioned in", [names.named(n.address) for n in mentioned])
+    if items.tags(node):
+        out += block("Tags", [" ".join(f"@{t}" for t in items.tags(node))])
+    return "\n".join(out).rstrip()

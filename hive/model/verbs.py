@@ -1,4 +1,4 @@
-"""The verbs: add, edit, link, move, tag, done and drop. Each is one commit, and says what it did."""
+"""The verbs: add, edit, link, move, tag, done, drop and review. Each is one commit, and says what it did."""
 
 import re
 from dataclasses import dataclass, field
@@ -247,7 +247,7 @@ def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: 
     if not sources:
         raise HiveError("corroborate with what? Give --source")
     result = Result(node=same)
-    with batch(root, f"corroborate {same.title}", trigger, kind="corroborate"):
+    with batch(root, same.title, trigger, kind="corroborate"):
         attach_sources(root, same, sources, trigger, result)
     result.node = load(root, same.address)
     result.lines.insert(0, f"Corroborated {same.title} {_ref(iter_nodes(root), same.address)}")
@@ -276,7 +276,7 @@ def add(
     if spot.new:
         result.lines.append(f"New place {spot.path}/")
     head = title or _first_line(text) or url
-    with batch(root, f"add {head}", trigger, kind="add"):
+    with batch(root, head, trigger, kind="add"):
         source = _ensure_source(root, url, spot.path, title if not text.strip() else "", trigger, result) if url else None
         if not text.strip() and not todo:
             assert source is not None
@@ -350,7 +350,7 @@ def done(
     if dead_end and not outcome.strip():
         raise HiveError("a dead end needs its reason, so nobody tries it again")
     result = Result()
-    with batch(root, f"done {node.title}", trigger, outcome, kind="dead end" if dead_end else "done"):
+    with batch(root, node.title, trigger, outcome, kind="dead-end" if dead_end else "done"):
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
         if dead_end:
             node.labels.add(items.DEAD_END)
@@ -387,7 +387,7 @@ def edit(
     if not (text.strip() or sources or append.strip() or title or description):
         raise HiveError("edit what? Give the new text, --append, --title, --description or --source")
     result = Result()
-    with batch(root, f"edit {node.title}", trigger, kind="edit"):
+    with batch(root, node.title, trigger, kind="edit"):
         if text.strip():
             node.content = text.strip()
             if not title:
@@ -463,7 +463,7 @@ def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
     spot = places.resolve(nodes, to, create=True)
     result = Result(lines=[f"New place {spot.path}/"] if spot.new else [])
     picked = _picked(nodes, ref)
-    with batch(root, f"move {len(picked) if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
+    with batch(root, f"{len(picked) if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
                kind="move"):
         for node in picked:
             if node.kind == "place":
@@ -488,7 +488,7 @@ def _move_place(root: Path, source: str, to: str, trigger: str) -> Result:
         raise HiveError(f"{source}/ cannot move into itself")
     merging = target in existing
     result = Result(lines=[f"{'Merged' if merging else 'Moved'} {source}/ into {target}/"])
-    with batch(root, f"move {source}/ to {target}/", trigger, kind="move"):
+    with batch(root, f"{source}/ to {target}/", trigger, kind="move"):
         kept_page = places.page(root, target) if merging else None
         for node in [n for n in nodes if places.under(n.address, source)]:
             current = load(root, node.address)
@@ -518,7 +518,7 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     nodes = iter_nodes(root)
     picked = _picked(nodes, ref)
     result = Result()
-    with batch(root, f"tag {len(picked) if len(picked) > 1 else picked[0].title}", trigger, kind="tag"):
+    with batch(root, f"{len(picked) if len(picked) > 1 else picked[0].title}", trigger, kind="tag"):
         for node in picked:
             node.labels = (node.labels | added) - taken
             node.pinned = (node.pinned or pin) and not unpin
@@ -548,7 +548,7 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
     if inbound and not force:
         listed = ", ".join(n.title for n in inbound[:5])
         raise HiveError(f"{len(inbound)} item(s) link to it ({listed}): --force to cut those links")
-    with batch(root, f"drop {label}", trigger, kind="drop"):
+    with batch(root, label, trigger, kind="drop"):
         for other in inbound:
             other.links = [link for link in other.links if link.to not in gone]
             save(root, other)
@@ -557,3 +557,20 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
             path.unlink()
             places.prune_folders(root, path.parent)
     return Result(lines=[f"Dropped {label}"])
+
+
+def reviewed(root: Path, ref: str, why: str, trigger: str = "") -> Result:
+    if not why.strip():
+        raise HiveError('say why it still holds: hive review ITEM "why"')
+    node = links.find_item(iter_nodes(root), ref)
+    changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.FRESH, deps.MISSING)]
+    if not changed and not items.stale(node):
+        raise HiveError(f'nothing to review on "{node.title}"')
+    if changed:
+        deps.confirm(root, node.address, trigger=trigger, evidence=why)
+    if items.stale(node):
+        with batch(root, node.title, trigger, evidence=why, kind="review"):
+            fresh = load(root, node.address) or node
+            _set_for(fresh, str(fresh.metadata.get("x-hive-for") or "ever"))
+            save(root, fresh)
+    return Result(node=load(root, node.address), lines=[f'Reviewed "{node.title}": {why.strip()}'])
