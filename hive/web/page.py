@@ -69,30 +69,34 @@ def history(root: Path, place: str, limit: int = 50) -> list[dict[str, str]]:
 
 
 def graph(root: Path, place: str) -> dict[str, list[dict[str, object]]]:
-    """Each place a box holding its items and the places below it; reasons and sources as arrows."""
+    """Each place a hub its items hang from (the tree the layout follows), and reasons and sources across."""
     nodes = iter_nodes(root)
     ids, state = handles(nodes), review(root, nodes)
     shown = [n for n in items.current(nodes) if n.kind != "place" and (not place or places.under(n.address, place))]
     inside = {n.address for n in shown}
-    boxes = [p for p in places.all_places(nodes) if p == place or not place or places.under(p, place)]
+    hubs = [p for p in places.all_places(nodes) if not place or p == place or places.under(p, place)]
 
-    def box(path: str) -> str:
-        return f"place:{path}" if path in boxes else ""
+    def hub(path: str) -> str:
+        return f"place:{path}" if path in hubs else ""
 
     elements: list[dict[str, object]] = [
         {"data": {"id": f"place:{p}", "label": f"{p.rsplit('/', 1)[-1]}/", "kind": "place", "path": p,
-                  "flag": state.flagged(places.page_address(p)), **({"parent": box(places.place_of(p))}
-                                                                   if box(places.place_of(p)) else {})}}
-        for p in boxes]
+                  "top": p.split("/")[0], "flag": state.flagged(places.page_address(p))}} for p in hubs]
     elements += [
-        {"data": {"id": n.address, "label": short(n.title, 60), "kind": items.kind(n), "ref": ids.get(n.address, ""),
-                  "flag": state.flagged(n.address), **({"parent": box(places.place_of(n.address))}
-                                                      if box(places.place_of(n.address)) else {})}}
-        for n in shown]
+        {"data": {"id": n.address, "label": short(n.title, 32), "title": n.title, "kind": items.kind(n),
+                  "ref": ids.get(n.address, ""), "place": places.place_of(n.address),
+                  "top": n.address.split("/")[0], "flag": state.flagged(n.address),
+                  "state": "dead" if items.is_dead_end(n) else "done" if items.is_done(n) else
+                           "unread" if items.unread(n, nodes) else "", "pinned": n.pinned}} for n in shown]
+    elements += [{"data": {"id": f"{p}>up", "source": f"place:{p}", "target": hub(places.place_of(p)), "rel": "tree"}}
+                 for p in hubs if hub(places.place_of(p))]
+    elements += [{"data": {"id": f"{n.address}>up", "source": n.address, "target": hub(places.place_of(n.address)),
+                           "rel": "tree"}} for n in shown if hub(places.place_of(n.address))]
+    changed = {(dep.dependent, dep.target) for dep in state.attention()}
     for node in shown:
         for rel, targets in (("reason", items.reasons(node)), ("source", items.source_links(node))):
-            elements += [{"data": {"id": f"{node.address}>{t}", "source": node.address, "target": t, "rel": rel}}
-                         for t in targets if t in inside]
+            elements += [{"data": {"id": f"{node.address}>{t}", "source": node.address, "target": t, "rel": rel,
+                                   "changed": (node.address, t) in changed}} for t in targets if t in inside]
     return {"elements": elements}
 
 
@@ -127,8 +131,11 @@ a:hover { text-decoration:underline } a.id { color:var(--dim); font-size:.86em }
 .open { color:var(--open) } .read { color:var(--read) } b { font-weight:600; margin-right:2px }
 #map { height:78vh; border:1px solid var(--line); border-radius:8px }
 .legend { display:flex; flex-wrap:wrap; gap:14px; margin-top:8px; color:var(--dim); font-size:.85em }
-.legend span[class]::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px;
-  margin-right:5px; vertical-align:-1px; border:1.5px solid currentColor }
+.legend span[class]::before { content:""; display:inline-block; width:9px; height:9px; margin-right:5px;
+  vertical-align:-1px; background:currentColor }
+.legend .k-decision::before { transform:rotate(45deg) scale(.85) } .legend .k-todo::before { background:none;
+  border:2.5px solid currentColor; border-radius:50%; width:5px; height:5px } .legend .k-source::before { border-radius:50% }
+.legend .k-flag::before { background:none; border:2.5px solid currentColor; border-radius:50%; width:6px; height:6px }
 .k-decision { color:var(--accent) } .k-todo { color:var(--open) } .k-finding { color:var(--dim) }
 .k-source { color:var(--read) } .k-flag { color:var(--flag) } .when { color:var(--dim); width:110px;
   display:inline-block } .by { color:var(--dim) } .err { color:var(--flag) }
@@ -139,6 +146,7 @@ a:hover { text-decoration:underline } a.id { color:var(--dim); font-size:.86em }
 <main id="main">Loading…</main>
 <script src="/static/cytoscape.min.js"></script><script src="/static/layout-base.js"></script>
 <script src="/static/cose-base.js"></script><script src="/static/cytoscape-fcose.js"></script>
+<script src="/static/cytoscape-layers.min.js"></script><script src="/static/cytoscape-bubblesets.min.js"></script>
 <script>
 const main = document.getElementById("main"), tabs = document.getElementById("tabs");
 let current = "", shown = "page", place = "";
@@ -166,38 +174,95 @@ async function draw() {
       const data = await get("/api/graph?place=" + encodeURIComponent(place));
       const box = Object.assign(document.createElement("div"), {id: "map"});
       const legend = text("div", "legend", "");
-      for (const [cls, label] of [["k-decision", "decision"], ["k-todo", "to-do"], ["k-finding", "finding or note"],
+      for (const [cls, label] of [["k-decision", "decision"], ["k-finding", "finding or note"], ["k-todo", "to-do"],
                                   ["k-source", "source"], ["k-flag", "may be affected"]])
         legend.append(text("span", cls, label));
-      legend.append(text("span", "", "→ reason   ⇢ source"));
+      legend.append(text("span", "", "areas: places · → reason · ⇢ source · point at an item to see its links"));
       main.replaceChildren(text("div", "head", (place ? place + "/" : "Everything") + " · map"), box, legend);
-      const css = getComputedStyle(document.documentElement), c = (n) => css.getPropertyValue(n).trim();
-      const kind = (k, color) => ({selector: k.map((x) => `node[kind = '${x}']`).join(", "),
-                                   style: {"border-color": c(color), "background-color": c(color), "background-opacity": 0.12}});
-      const map = cytoscape({ container: box, elements: data.elements, minZoom: 0.2, maxZoom: 2.5,
-        layout: {name: "fcose", animate: false, quality: "proof", nodeDimensionsIncludeLabels: true, padding: 20,
-                 nodeRepulsion: 6500, idealEdgeLength: 60, nestingFactor: 0.15, gravity: 0.3, gravityCompound: 1.2,
-                 gravityRangeCompound: 1.8, tilingPaddingVertical: 14, tilingPaddingHorizontal: 14, packComponents: true},
-        style: [
-          {selector: "node", style: {label: "data(label)", "font-size": 11, color: c("--fg"), shape: "round-rectangle",
-            width: (n) => Math.min(160, 6.2 * n.data("label").length),
-            height: (n) => 14 * Math.ceil(6.2 * n.data("label").length / 160), padding: 6, "text-valign": "center", "text-halign": "center",
-            "text-wrap": "wrap", "text-max-width": 150, "border-width": 1, "border-color": c("--dim"),
-            "background-color": c("--bg")}},
-          kind(["decision", "decided"], "--accent"), kind(["to-do"], "--open"), kind(["source"], "--read"),
-          {selector: "node[flag != '']", style: {"border-color": c("--flag"), "border-width": 2.5}},
-          {selector: "node[kind = 'place']", style: {"text-valign": "top", "text-halign": "center", "font-size": 13,
-            "font-weight": 600, color: c("--dim"), padding: 18, "background-color": c("--fg"),
-            "background-opacity": 0.03, "border-color": c("--line"), "border-width": 1, "text-margin-y": -4}},
-          {selector: "edge", style: {width: 1.2, "line-color": c("--dim"), "target-arrow-shape": "triangle",
-            "target-arrow-color": c("--dim"), "curve-style": "bezier", "arrow-scale": 0.8, opacity: 0.7}},
-          {selector: "edge[rel = 'source']", style: {"line-style": "dashed"}}] })
-        .on("tap", "node", (e) => { const d = e.target.data();
-          location.hash = d.kind === "place" ? "#/p/" + d.path + "!map" : "#/i/" + d.ref; });
-      const zoom = Math.min(1.1, Math.max(0.5, map.zoom()));
-      if (zoom !== map.zoom()) { map.zoom(zoom); map.center(); }
+      drawMap(data, box);
     } else { main.innerHTML = page.html; }
   } catch (error) { main.replaceChildren(text("p", "err", String(error.message || error))); }
+}
+// The map: each place a hub its items hang from, inside a coloured area (a bubble set) that bends
+// around everything else; reasons and sources faint until an item is pointed at
+const TOPIC = ["#2563eb", "#d97706", "#0d9488", "#65a30d", "#7c3aed", "#0891b2", "#ca8a04", "#4f46e5", "#059669",
+               "#ea580c", "#0284c7", "#57534e"];
+if (window.CytoscapeBubbleSets && typeof cytoscape("core", "bubbleSets") !== "function")
+  cytoscape.use(CytoscapeBubbleSets.default || CytoscapeBubbleSets);
+const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, "0");
+function seeded(run) {
+  const real = Math.random; let seed = 20261204;
+  Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  try { return run(); } finally { Math.random = real; }
+}
+function drawMap(data, box) {
+  const css = getComputedStyle(document.documentElement), c = (n) => css.getPropertyValue(n).trim();
+  const tops = [...new Set(data.elements.filter((e) => e.data.top).map((e) => e.data.top))].sort();
+  for (const e of data.elements) if (e.data.top) e.data.colour = TOPIC[tops.indexOf(e.data.top) % TOPIC.length];
+  const ring = (colour) => ({"outline-width": 3, "outline-color": colour, "outline-offset": 2, "outline-opacity": 1});
+  const map = cytoscape({ container: box, elements: data.elements, minZoom: 0.1, maxZoom: 3, boxSelectionEnabled: false,
+    style: [
+      {selector: "node", style: {width: 14, height: 14, label: "data(label)", "font-size": 10.5, color: c("--fg"),
+        "text-valign": "bottom", "text-margin-y": 3, "text-background-color": c("--bg"), "text-background-opacity": 0.85,
+        "text-background-padding": 1, "min-zoomed-font-size": 6, "border-width": 0, "background-color": c("--dim"),
+        "overlay-opacity": 0}},
+      {selector: "node[kind = 'finding'], node[kind = 'note']", style: {shape: "rectangle"}},
+      {selector: "node[kind = 'decision'], node[kind = 'decided']", style: {shape: "diamond", width: 17, height: 17,
+        "background-color": c("--accent")}},
+      {selector: "node[kind = 'to-do']", style: {"background-color": c("--bg"), "border-width": 3, "border-color": c("--open")}},
+      {selector: "node[kind = 'source']", style: {"background-color": c("--read")}},
+      {selector: "node[state = 'unread']", style: {"background-color": c("--bg"), "border-width": 2.5, "border-color": c("--read")}},
+      {selector: "node[state = 'done'], node[state = 'dead']", style: {"background-opacity": 0.3, "border-opacity": 0.4,
+        color: c("--dim")}},
+      {selector: "node[state = 'dead']", style: {"text-decoration": "line-through"}},
+      {selector: "node[kind = 'place']", style: {width: 24, height: 24, "background-color": "data(colour)", "font-size": 14,
+        "font-weight": 700, color: "data(colour)", "text-valign": "top", "text-margin-y": -5, "min-zoomed-font-size": 3}},
+      {selector: "node[kind = 'place'][path *= '/']", style: {width: 17, height: 17, "font-size": 12, "background-opacity": 0.75}},
+      {selector: "node[flag != '']", style: {...ring(c("--flag")), color: c("--flag"), "font-weight": 600}},
+      {selector: "edge", style: {width: 1, "line-color": c("--line"), "curve-style": "straight"}},
+      {selector: "edge[rel = 'reason'], edge[rel = 'source']", style: {"line-color": c("--accent"), opacity: 0.18,
+        "target-arrow-shape": "triangle", "target-arrow-color": c("--accent"), "arrow-scale": 0.8, "curve-style": "bezier"}},
+      {selector: "edge[rel = 'source']", style: {"line-style": "dashed", "line-color": c("--read"), "target-arrow-color": c("--read")}},
+      {selector: "edge[?changed]", style: {"line-color": c("--flag"), "target-arrow-color": c("--flag"), width: 2.2, opacity: 1}},
+      {selector: ".faded", style: {opacity: 0.12}},
+      {selector: "edge.hot", style: {opacity: 1, width: 2}}] });
+  const bubbles = map.bubbleSets({throttle: 120});
+  const areas = () => {
+    for (const path of bubbles.getPaths()) bubbles.removePath(path);
+    for (const hub of map.nodes("[kind = 'place']").sort((a, b) => a.data("path").length - b.data("path").length)) {
+      const at = hub.data("path"), top = !at.includes("/"), colour = hub.data("colour");
+      const mine = map.nodes().filter((x) => x === hub || (x.data("kind") === "place" ? x.data("path").startsWith(at + "/")
+                                                                                     : (x.data("place") + "/").startsWith(at + "/")));
+      bubbles.addPath(mine, mine.edgesWith(mine).filter("[rel = 'tree']"), map.nodes().not(mine), {
+        style: top ? {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: "1.2"}
+                   : {fill: tint(colour, 0.08), stroke: tint(colour, 0.55), strokeWidth: "1", strokeDasharray: "3 3"},
+        includeLabels: false, virtualEdges: true, nodeR0: 14, nodeR1: 40, edgeR0: 10, edgeR1: 22, morphBuffer: 8,
+        pixelGroup: 6, interactive: false});
+    }
+  };
+  const light = (x) => map.batch(() => {
+    map.elements().removeClass("faded hot");
+    if (!x) return;
+    map.elements().not(x.closedNeighborhood()).addClass("faded");
+    x.connectedEdges().addClass("hot");
+  });
+  map.on("mouseover", "node", (e) => { light(e.target); box.title = e.target.data("title") || e.target.data("label"); });
+  map.on("mouseout", "node", () => { light(null); box.title = ""; });
+  map.on("tap", "node", (e) => { const d = e.target.data();
+    location.hash = d.kind === "place" ? "#/p/" + d.path + "!map" : "#/i/" + d.ref; });
+  map.on("grab", "node", () => { for (const path of bubbles.getPaths()) bubbles.removePath(path); });
+  map.on("free", "node", areas);
+  const run = map.nodes().union(map.edges("[rel = 'tree']")).layout({name: "fcose", quality: "proof", randomize: true,
+    animate: false, fit: true, padding: 30, packComponents: true, numIter: 2500, nodeDimensionsIncludeLabels: true,
+    nodeSeparation: 75, gravity: 0.25, nodeRepulsion: (x) => (x.data("kind") === "place" ? 30000 : 8000),
+    idealEdgeLength: (e) => (e.target().data("kind") === "place" && e.source().data("kind") === "place" ? 110 : 55),
+    edgeElasticity: 0.45});
+  run.one("layoutstop", () => {
+    const zoom = Math.min(1.3, Math.max(0.45, map.zoom()));
+    if (zoom !== map.zoom()) { map.zoom(zoom); map.center(); }
+    areas();
+  });
+  seeded(() => run.run());
 }
 window.addEventListener("hashchange", draw); draw();
 const events = new EventSource("/api/events");

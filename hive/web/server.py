@@ -29,7 +29,8 @@ from hive.web import page as web
 INTERVAL = 1.0  # seconds between two looks at the hive
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
 STATIC = Path(__file__).parent / "static"
-LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js")
+LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
+             "cytoscape-bubblesets.min.js")
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
 
