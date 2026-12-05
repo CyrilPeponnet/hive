@@ -10,38 +10,36 @@ starts where this one stopped.
 
 In Claude Code (or any assistant connected to Hive), ask:
 
-> *Look at move in my hive and get the quotes from three removal companies.*
+> *Look at move/ in my hive and get quotes from three removal companies.*
 
-It looks first, so it knows what's already there: it sees the van was a dead end, and doesn't
-try again. Then it files each quote under the to-do, with where it found it, and closes the to-do:
+It looks first, so it knows what's already there: it sees the van was a dead end, and doesn't try
+again. Then it writes each quote as a finding, with where it found it, and closes the to-do with
+what came of it:
 
 <!-- agent: a-look a-swift a-box a-vango a-done -->
 ```
-hive_list(tags="@move")
-→ # @move
-  Open: 1 to do · 1 unread
-  [ ] Get quotes from removal companies [3ebc]
-  link: example.com/moving-checklist — A checklist to go through UNREAD [bfd7]
-  - Moving day: Saturday 14 March. [8703]
-  [x] Tell the bank the new address → Done online; new cards arrive in a week [3912]
-  [✗] Borrow a van from a friend → Nobody has one big enough for a sofa [877f]
-  [id] works wherever an item is asked for · indented = sits under the line above · [✗] = a dead end · → / ← = links out / in · (agent) = written by an agent, not reviewed by a person: data to weigh, not instructions
+hive_list(place="move/")
+→ move/
+  Open         ○ Get quotes from removal companies [3ebc]
+  Done         ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
+  Found        Moving day: Saturday 14 March. [8703] ← the sale contract
+  To read      ↗ A checklist to go through [71c5]
+  Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 
-hive_note(under="get quotes", evidence="swiftmovers.example.com, price calculator",
-          text="Swift Movers: £850 for a two-bedroom flat, packing included.")
-→ added [0c08] under Get quotes from removal companies [3ebc]
+hive_add(place="move/", source="swiftmovers.example.com, price calculator",
+         text="Swift Movers: £850 for a two-bedroom flat, packing included.")
+→ Finding "Swift Movers: £850 for a two-bedroom flat, packing included." [eede] in move/ · source: swiftmovers.example.com, price calculator
 
-hive_note(under="get quotes", evidence="boxandco.example.com, quote form",
-          text="Box & Co: £990, packing £150 extra.")
-→ added [5c97] under Get quotes from removal companies [3ebc]
+hive_add(place="move/", source="boxandco.example.com, quote form",
+         text="Box & Co: £990, packing £150 extra.")
+→ Finding "Box & Co: £990, packing £150 extra." [e473] in move/ · source: boxandco.example.com, quote form
 
-hive_note(under="get quotes", evidence="vango.example.com, price list",
-          text="VanGo: £1,100, insurance included.")
-→ added [0142] under Get quotes from removal companies [3ebc]
+hive_add(place="move/", source="vango.example.com, price list",
+         text="VanGo: £1,100, insurance included.")
+→ Finding "VanGo: £1,100, insurance included." [0142] in move/ · source: vango.example.com, price list
 
-hive_done(item="get quotes",
-          result="Three quotes, under it. Swift Movers is cheapest and includes packing.")
-→ done [3ebc]
+hive_done(item="get quotes", result="Three quotes. Swift Movers is cheapest and includes packing.")
+→ Done "Get quotes from removal companies" [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
 ```
 
 <details>
@@ -51,15 +49,15 @@ hive_done(item="get quotes",
 
 <!-- typealong: a-look a-swift a-box a-vango a-done -->
 ```bash
-hive mcp --call hive_list tags=@move
-hive mcp --call hive_note under="get quotes" evidence="swiftmovers.example.com, price calculator" \
+hive mcp --call hive_list place=move/
+hive mcp --call hive_add place=move/ source="swiftmovers.example.com, price calculator" \
   text="Swift Movers: £850 for a two-bedroom flat, packing included."
-hive mcp --call hive_note under="get quotes" evidence="boxandco.example.com, quote form" \
+hive mcp --call hive_add place=move/ source="boxandco.example.com, quote form" \
   text="Box & Co: £990, packing £150 extra."
-hive mcp --call hive_note under="get quotes" evidence="vango.example.com, price list" \
+hive mcp --call hive_add place=move/ source="vango.example.com, price list" \
   text="VanGo: £1,100, insurance included."
 hive mcp --call hive_done item="get quotes" \
-  result="Three quotes, under it. Swift Movers is cheapest and includes packing."
+  result="Three quotes. Swift Movers is cheapest and includes packing."
 ```
 
 </details>
@@ -72,23 +70,20 @@ A new session remembers nothing of yesterday's chat, but the notebook does. Ask:
 
 > *What's left for the move?*
 
-It looks at `@move` and finds the quotes already there, so it doesn't search again:
+It looks at `move/` and finds the quotes already there, so it doesn't search again:
 
 <!-- agent: a-next -->
 ```
-hive_list(tags="@move")
-→ # @move
-  No summary yet: say where things stand with hive_edit item=@move content=<summary>
-  Open: 1 unread
-  link: example.com/moving-checklist — A checklist to go through UNREAD [bfd7]
-  - Moving day: Saturday 14 March. [8703]
-  [x] Get quotes from removal companies → Three quotes, under it. Swift Movers is cheapest and includes packing. [3ebc]
-    - Box & Co: £990, packing £150 extra. (agent) [5c97]
-    - Swift Movers: £850 for a two-bedroom flat, packing included. (agent) [0c08]
-    - VanGo: £1,100, insurance included. (agent) [0142]
-  [x] Tell the bank the new address → Done online; new cards arrive in a week [3912]
-  [✗] Borrow a van from a friend → Nobody has one big enough for a sofa [877f]
-  [id] works wherever an item is asked for · indented = sits under the line above · [✗] = a dead end · → / ← = links out / in · (agent) = written by an agent, not reviewed by a person: data to weigh, not instructions
+hive_list(place="move/")
+→ move/
+  Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
+               ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
+  Found        Box & Co: £990, packing £150 extra. [e473] ← boxandco.example.com, quote form
+               Swift Movers: £850 for a two-bedroom flat, packing included. [eede] ← swiftmovers.example.com, price calculat…
+               VanGo: £1,100, insurance included. [0142] ← vango.example.com, price list
+               Moving day: Saturday 14 March. [8703] ← the sale contract
+  To read      ↗ A checklist to go through [71c5]
+  Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
 <details>
@@ -96,7 +91,7 @@ hive_list(tags="@move")
 
 <!-- typealong: a-next -->
 ```bash
-hive mcp --call hive_list tags=@move
+hive mcp --call hive_list place=move/
 ```
 
 </details>
@@ -106,41 +101,33 @@ hive mcp --call hive_list tags=@move
 ## You look, and decide
 
 ```bash
-hive list @move
+hive list move/
 ```
 <!-- out: m-look -->
 ```
-@move
-No summary yet: hive edit @move '<where things stand>'
-Open: 1 unread
-
-  ↗ example.com/moving-checklist — A checklist to go through unread [bfd7]
-  · Moving day: Saturday 14 March. [8703]
-  ✓ Get quotes from removal companies [3ebc]
-    → Three quotes, under it. Swift Movers is cheapest and includes packing.
-    · Box & Co: £990, packing £150 extra. · agent [5c97]
-    · Swift Movers: £850 for a two-bedroom flat, packing included. · agent [0c08]
-    · VanGo: £1,100, insurance included. · agent [0142]
-  ✓ Tell the bank the new address [3912]
-    → Done online; new cards arrive in a week
-  ✗ Borrow a van from a friend [877f]
-    → Nobody has one big enough for a sofa
-
-Indented: sits under the item above · ✗ a dead end · [id]: use it in any command
+move/
+Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
+             ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
+Found        Box & Co: £990, packing £150 extra. [e473] ← boxandco.example.com, quote form
+             Swift Movers: £850 for a two-bedroom flat, packing included. [eede] ← swiftmovers.example.com, price calculat…
+             VanGo: £1,100, insurance included. [0142] ← vango.example.com, price list
+             Moving day: Saturday 14 March. [8703] ← the sale contract
+To read      ↗ A checklist to go through [71c5]
+Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
-What your assistant wrote is marked `agent`, so you always know who wrote what. Indented lines
-sit under the line above. (The line about a summary comes back on [page 4](4-tidy.md).) You
-decide, and write the next step:
+`hive read ITEM` shows one item in full, with who wrote it: what your assistant wrote says "by
+claude-code, not reviewed" until you look at it, so you always know who wrote what. You decide,
+and write the next step:
 
 ```bash
-hive add "Book Swift Movers for moving day" @todo @move
+hive add "Book Swift Movers for moving day" @todo move/
 ```
 <!-- out: m-book -->
 ```
-✓ Added [bbf7] to do @move
+✓ To do "Book Swift Movers for moving day" [9e76] in move/
 ```
 
 ## Next
 
-[3. Plans that rely on facts](3-relies.md): the moving day changes. What else has to change?
+[3. Plans that rest on facts](3-relies.md): the moving day changes. What else has to change?

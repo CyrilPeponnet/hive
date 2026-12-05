@@ -16,77 +16,72 @@ hive init                                     # creates your notebook in ~/.hive
 claude mcp add --scope user hive -- hive mcp  # lets Claude Code use it (any MCP client works)
 ```
 
-Your notebook is a folder of text files at `~/.hive`. Your assistant uses the same one.
+Your notebook is a folder of plain text files at `~/.hive`, kept in git. Your assistant uses the
+same one.
 
 ---
 
 ## Write things down
 
-Everything you write is an **item**. Give it a **tag**, a word starting with `@` for what it's
-about: here, `@move`. You don't create tags; you just use them.
+Everything you write is an **item**, and it lives in a **place**: a folder, written with a slash at
+the end. Here, `move/`. You don't create places; the first item in one makes it.
 
-A **note** is something worth remembering. Say how you know it with `--evidence`:
+What you know, and where it came from, is a **finding**: `--source` says how you know it.
 
 ```bash
-hive add "Moving day: Saturday 14 March." @move --name moving-day --evidence "the sale contract"
+hive add "Moving day: Saturday 14 March." move/ --name moving-day --source "the sale contract"
 ```
 <!-- out: m-date -->
 ```
-✓ Added [8703] @move
+✓ New place move/
+✓ Finding "Moving day: Saturday 14 March." [8703] in move/ · source: the sale contract
 ```
 
 `--name` gives it a short name to use later: `moving-day`.
 
-A few tags mean something to Hive. With `@todo`, the item is a **to-do**, something left to do.
-With a web address, it's a **link**; `@unread` keeps it to read later, and the text says why:
+With `@todo`, an item is a **to-do**, something left to do. A web address saves a **link** to
+read later:
 
 ```bash
-hive add "Get quotes from removal companies" @todo @move
-hive add "Tell the bank the new address" @todo @move
-hive add "Borrow a van from a friend" @todo @move
-hive add https://www.example.com/moving-checklist "A checklist to go through" @move @unread
+hive add "Get quotes from removal companies" @todo move/
+hive add "Tell the bank the new address" @todo move/
+hive add "Borrow a van from a friend" @todo move/
+hive add https://www.example.com/moving-checklist move/ --title "A checklist to go through"
 ```
 <!-- out: m-quotes m-bank m-van m-save -->
 ```
-✓ Added [3ebc] to do @move
-✓ Added [3912] to do @move
-✓ Added [877f] to do @move
-✓ Added [bfd7] @move · unread
+✓ To do "Get quotes from removal companies" [3ebc] in move/
+✓ To do "Tell the bank the new address" [19aa] in move/
+✓ To do "Borrow a van from a friend" [97bd] in move/
+✓ Source A checklist to go through [71c5] in move/
 ```
 
-A link is named by its address, `example.com/moving-checklist`. Its text says why to read it;
-without `@unread`, it says what you found there.
+Each item gets a short id in brackets, like `[3ebc]`. Wherever Hive asks for an item, give the id,
+its name, or a few words of it.
 
-Each item gets a short id in brackets, like `[3ebc]`. You can use it, a name, or a few words of
-the item wherever Hive asks for one.
+Text with no place goes to `inbox/`, to sort out later with `hive move ITEM move/`. Text with no
+`--source` is a plain **note**.
 
 ---
 
 ## Look
 
 ```bash
-hive list @move
+hive list move/
 ```
 <!-- out: m-about -->
 ```
-@move
-Open: 3 to do · 1 unread
-
-  ○ Borrow a van from a friend [877f]
-  ○ Get quotes from removal companies [3ebc]
-  ○ Tell the bank the new address [3912]
-  ↗ example.com/moving-checklist — A checklist to go through unread [bfd7]
-  · Moving day: Saturday 14 March. [8703]
-
-Indented: sits under the item above · ✗ a dead end · [id]: use it in any command
+move/
+Open         ○ Borrow a van from a friend [97bd]
+             ○ Get quotes from removal companies [3ebc]
+             ○ Tell the bank the new address [19aa]
+Found        Moving day: Saturday 14 March. [8703] ← the sale contract
+To read      ↗ A checklist to go through [71c5]
 ```
 
-To-dos first, then links, then notes. `hive list` on its own lists all your tags, `hive list
-@todo` every open to-do, and `hive serve` opens it all as a map in your browser.
-
-Listing `@move` also makes it **the topic you are on**: from now on, `hive add` with no tag files
-under `@move`, and a new tag such as `@packing` becomes a section of it. A tag that is a topic of
-its own files there instead.
+What is still open comes first, then what was found, then what is left to read. `hive` on its own
+shows what needs you and where you left off; `hive list @todo` shows every open to-do, in every
+place.
 
 ---
 
@@ -101,8 +96,8 @@ hive done "borrow a van" "Nobody has one big enough for a sofa" --dead-end
 ```
 <!-- out: m-done m-dead -->
 ```
-✓ Done: Tell the bank the new address [3912]
-✓ Dead end: Borrow a van from a friend [877f]
+✓ Done "Tell the bank the new address" [19aa] → Done online; new cards arrive in a week
+✓ Ruled out "Borrow a van from a friend" [97bd] → Nobody has one big enough for a sofa
 ```
 
 ## Next

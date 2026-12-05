@@ -1,67 +1,51 @@
-# 3. Plans that rely on facts
+# 3. Plans that rest on facts
 
 Bookings are built on facts. When a fact changes, something built on it may now be wrong, and
 it's easy to forget one. Hive can tell you which.
 
 ---
 
-## Say what relies on what
+## Say what it rests on
 
-You book the movers and the van's parking permit, both for moving day. Say so with `--link`:
-the booking *depends on* moving day.
+You book the movers and the van's parking permit, both for moving day. Say so with `--reason`:
+the booking rests on moving day. An item with a reason is a **decision**.
 
 ```bash
-hive add "Swift Movers booked for Saturday 14 March, 8am." @move --name booking --link moving-day:depends-on
-hive add "Parking permit for the van on Saturday 14 March." @move --name permit --link moving-day:depends-on
+hive add "Swift Movers booked for Saturday 14 March, 8am." move/ --name booking --reason moving-day
+hive add "Parking permit for the van on Saturday 14 March." move/ --name permit --reason moving-day
 hive done "book swift movers" "Booked for the 14th, 8am"
 ```
 <!-- out: r-booking r-permit r-booked -->
 ```
-✓ Added [d292] @move
-  relies on Moving day: Saturday 14 March. [8703]
-✓ Added [4660] @move
-  relies on Moving day: Saturday 14 March. [8703]
-✓ Done: Book Swift Movers for moving day [bbf7]
+✓ Decision "Swift Movers booked for Saturday 14 March, 8am." [d292] in move/ · reason: Moving day: Saturday 14 March. [8703]
+✓ Decision "Parking permit for the van on Saturday 14 March." [4660] in move/ · reason: Moving day: Saturday 14 March. [8703]
+✓ Done "Book Swift Movers for moving day" [9e76] → Booked for the 14th, 8am
 ```
+
+Two words for two kinds of link: `--source` is where you got something (a page, a person, a
+document), `--reason` is what a decision rests on.
 
 ---
 
 ## A fact changes
 
-The buyers ask for one more week. Update moving day:
+The buyers ask for one more week. Update moving day, and say where the new date came from:
 
 ```bash
-hive edit moving-day --content "Moving day: Saturday 21 March." --evidence "the buyers asked for one more week"
-```
-<!-- out: r-change -->
-```
-✓ Updated Moving day: Saturday 21 March. [8703]
-2 items relied on the previous version and now need review
-  ✗ Swift Movers booked for Saturday 14 March, 8am. [d292]
-  ✗ Parking permit for the van on Saturday 14 March. [4660]
-Review, bring in line, then: hive review <item> '<what you checked>'
-```
-
-Hive tells you right away: the booking and the permit were made for the old date.
-`hive review` lists what needs a second look, any time:
-
-```bash
+hive edit moving-day "Moving day: Saturday 21 March." --source "the buyers asked for one more week"
 hive review
 ```
-<!-- out: r-status -->
+<!-- out: r-change r-status -->
 ```
-Swift Movers booked for Saturday 14 March, 8am. [d292]
-  ✗ changed        Moving day: Saturday 21 March. [8703] — changed since reviewed 2026-02-05 by
-                   you
+✓ Edited "Moving day: Saturday 21 March." [8703] · source: the buyers asked for one more week
 
-Parking permit for the van on Saturday 14 March. [4660]
-  ✗ changed        Moving day: Saturday 21 March. [8703] — changed since reviewed 2026-02-05 by
-                   you
-
-2 items need review — something they rely on changed since they were reviewed
-  Review, bring in line, then: hive review <item> '<what you checked>' · `--diff` shows what
-  changed
+Needs you
+  ! Swift Movers booked for Saturday 14 March, 8am. [d292] may be affected: Moving day: Saturday 21 March. changed
+  ! Parking permit for the van on Saturday 14 March. [4660] may be affected: Moving day: Saturday 21 March. changed
 ```
+
+`hive review` lists what needs you: the booking and the permit were made for the old date, so they
+**may be affected**. `hive review --diff` also shows what changed, line by line.
 
 ---
 
@@ -70,16 +54,17 @@ Parking permit for the van on Saturday 14 March. [4660]
 Call the movers, update the booking, and say what you checked:
 
 ```bash
-hive edit booking --content "Swift Movers booked for Saturday 21 March, 8am."
+hive edit booking "Swift Movers booked for Saturday 21 March, 8am."
 hive review booking "Swift moved the booking to the 21st"
 ```
 <!-- out: r-fix r-confirm -->
 ```
-✓ Updated Swift Movers booked for Saturday 21 March, 8am. [d292]
-✓ Recorded: Swift Movers booked for Saturday 21 March, 8am. [d292] reviewed against the current
-  version of
-  ✓ Moving day: Saturday 21 March. [8703]
+✓ Edited "Swift Movers booked for Saturday 21 March, 8am." [d292]
+✓ Reviewed "Swift Movers booked for Saturday 21 March, 8am.": Swift moved the booking to the 21st
 ```
+
+`hive review ITEM "why"` records that you looked, and why it holds: a note of who checked, not a
+proof.
 
 Leave the permit to your assistant. Ask it:
 
@@ -90,17 +75,15 @@ It asks Hive what needs review, fixes the permit, and says what it checked:
 <!-- agent: r-a-status r-a-edit r-a-confirm -->
 ```
 hive_review()
-→ Parking permit for the van on Saturday 14 March. [4660] relies on Moving day: Saturday 21 March. [8703]: changed since reviewed 2026-02-05 by you
-    -Moving day: Saturday 14 March.
-    +Moving day: Saturday 21 March.
-  1 needs review: something it relies on changed since it was reviewed. Review it, bring it in line, then hive_review(item, why=what you checked).
+→ Needs you
+    ! Parking permit for the van on Saturday 14 March. [4660] may be affected: Moving day: Saturday 21 March. changed
 
-hive_edit(item="permit", content="Parking permit for the van on Saturday 21 March.",
-          evidence="the council's website: permit moved online")
-→ updated [4660]
+hive_edit(item="permit", text="Parking permit for the van on Saturday 21 March.",
+          source="the council's website: permit moved online")
+→ Edited "Parking permit for the van on Saturday 21 March." [4660] · source: the council's website: permit moved online
 
 hive_review(item="permit", why="moved the permit to the 21st")
-→ recorded: Parking permit for the van on Saturday 21 March. [4660] reviewed against the current version of Moving day: Saturday 21 March. [8703]
+→ Reviewed "Parking permit for the van on Saturday 21 March.": moved the permit to the 21st
 ```
 
 <details>
@@ -109,8 +92,8 @@ hive_review(item="permit", why="moved the permit to the 21st")
 <!-- typealong: r-a-status r-a-edit r-a-confirm -->
 ```bash
 hive mcp --call hive_review
-hive mcp --call hive_edit item=permit content="Parking permit for the van on Saturday 21 March." \
-  evidence="the council's website: permit moved online"
+hive mcp --call hive_edit item=permit text="Parking permit for the van on Saturday 21 March." \
+  source="the council's website: permit moved online"
 hive mcp --call hive_review item=permit why="moved the permit to the 21st"
 ```
 
@@ -121,13 +104,11 @@ hive review
 ```
 <!-- out: r-status-2 -->
 ```
-✓ None of the 2 dependencies changed since they were reviewed
-  Only recorded dependencies are checked: a basis nobody recorded, or a change nobody wrote
-  down, is not seen.
+Nothing needs you.
 ```
 
-All clear. Hive only checks what was recorded: something that never said it relies on moving
-day can't be flagged, so say it when you write it.
+Nothing needs you. Hive only checks what was recorded: something that never said it rests on
+moving day can't be flagged, so say it when you write it.
 
 ## Next
 

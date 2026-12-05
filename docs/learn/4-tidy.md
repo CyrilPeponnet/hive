@@ -1,57 +1,46 @@
 # 4. Keep it tidy
 
-Two weeks before the move, `@move` is full. Four small habits keep it easy to read, for you and
+Two weeks before the move, `move/` is full. Four small habits keep it easy to read, for you and
 your assistant.
 
 ---
 
 ## Pin what always matters
 
-Your assistant should never have to look up the moving day. **Pin** it with the tag `@pinned`,
-and every session sees it from the start:
+Your assistant should never have to look up the moving day. **Pin** it with `@pinned`, and every
+session sees it from the start:
 
 ```bash
 hive tag moving-day @pinned
 ```
 <!-- out: t-pin -->
 ```
-✓ Moving day: Saturday 21 March. [8703] @move pinned
+✓ Tagged 1 item: +@pinned
 ```
 
-Up to five things can be pinned; `hive tag moving-day --remove @pinned` unpins it.
+Keep pins few: `hive review` says when they no longer fit. `hive tag moving-day --remove @pinned`
+unpins it.
 
 ---
 
 ## Tags of your own
 
-A tag is any word you like. Put a second one on this week's to-dos (`@move` first: the first tag
-is where an item lives, the others say what it's about):
+A place is where an item lives; a **tag** is a group of your own, across places. Any word with an
+`@` will do:
 
 ```bash
-hive add "Pack the kitchen" @todo @move @this-week
-hive add "Cancel the internet" @todo @move @this-week
-```
-<!-- out: t-kitchen t-internet -->
-```
-✓ Added [f66c] to do @move @this-week
-✓ Added [f04b] to do @move @this-week
-```
-
-Then see everything with that tag, whatever else it's about:
-
-```bash
+hive add "Pack the kitchen" @todo @this-week move/
+hive add "Cancel the internet" @todo @this-week move/
 hive list @this-week
 ```
-<!-- out: t-week -->
+<!-- out: t-kitchen t-internet t-week -->
 ```
-@this-week
-Open: 2 to do
+✓ To do "Pack the kitchen" [f66c] in move/
 
-@move 2
-  ○ Cancel the internet [f04b]
-  ○ Pack the kitchen [f66c]
+✓ To do "Cancel the internet" [f04b] in move/
 
-Indented: sits under the item above · ✗ a dead end · [id]: use it in any command
+Open         ○ Cancel the internet [f04b] · move/
+             ○ Pack the kitchen [f66c] · move/
 ```
 
 `hive tag` gives a tag to something already written. The booking is this week too:
@@ -61,83 +50,62 @@ hive tag booking @this-week
 ```
 <!-- out: t-tag -->
 ```
-✓ Swift Movers booked for Saturday 21 March, 8am. [d292] @move @this-week
+✓ Tagged 1 item: +@this-week
 ```
 
 `--remove` takes a tag off again.
 
 ---
 
-## Fold notes into one
+## Fold findings into one
 
-The three quotes have done their job. Fold them into one note with `--replaces`, naming each
-with a few of its words (or its id):
+The three quotes have done their job. Fold them into one finding with `--replaces`, naming each
+with a few of its words (or its id). A finding keeps its sources, so give them again:
 
 ```bash
-hive add "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swift." @move --replaces "swift movers £850" --replaces "box & co" --replaces vango
+hive add "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swift." move/ \
+  --replaces "swift movers £850" --replaces "box & co" --replaces vango --source "swiftmovers.example.com, price calculator" \
+  --source "boxandco.example.com, quote form" --source "vango.example.com, price list"
 ```
 <!-- out: t-fold -->
 ```
-✓ Added [b503] @move
-  replaces Box & Co: £990, packing £150 extra. [5c97], Swift Movers: £850 for a two-bedroom
-           flat, packing included. [0c08], VanGo: £1,100, insurance included. [0142]
+✓ Finding "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swi…" [b8e5] in move/ · sources: swiftmovers.example.com, price calculator, boxandco.example.com, quote form, vango.example.com, price list · replaces Swift Movers: £850 for a two-bedroom flat, packing included. [eede], Box & Co: £990, packing £150 extra. [e473], VanGo: £1,100, insurance included. [0142]
 ```
 
-The old notes leave every list, but they're not deleted: `hive read vango` still shows them.
+The old findings leave every list, but they're not deleted: `hive read vango` still shows them,
+and what replaced them.
 
 ---
 
 ## Write where things stand
 
-A tag can have a few lines of its own, on where things stand. They come first wherever the tag
-shows up:
+A place has a few lines of its own, on where things stand. They come first wherever the place
+shows up, for you and your assistant:
 
 ```bash
-hive edit @move "Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet."
+hive edit move/ "Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet."
+hive list move/
 ```
-<!-- out: t-summary -->
+<!-- out: t-summary t-about -->
 ```
-✓ @move described; it comes first wherever @move is listed
-  @move is now the topic you are on: hive add files under it
+✓ Where things stand in move/
+
+move/ — Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitch…   (just now)
+Pinned       Moving day: Saturday 21 March. [8703] ← the sale contract, the buyers asked for one more week
+Open         ○ Cancel the internet [f04b]
+             ○ Pack the kitchen [f66c]
+Done         ✓ Book Swift Movers for moving day [9e76] → Booked for the 14th, 8am
+             ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
+             ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
+Decided      Swift Movers booked for Saturday 21 March, 8am. [d292] ← Moving day: Saturday 21 March. [8703]
+             Parking permit for the van on Saturday 21 March. [4660] ← Moving day: Saturday 21 March. [8703]
+Found        Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swi… [b8e5] ← swiftmovers.example.com, price calculat…, boxandco.example.com, quote form +1
+To read      ↗ A checklist to go through [71c5]
+Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
-```bash
-hive list @move
-```
-<!-- out: t-about -->
-```
-@move
-Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet.
-— 2026-03-09 by you
-Open: 2 to do · 1 unread
-
-@this-week 3
-  ○ Cancel the internet [f04b]
-  ○ Pack the kitchen [f66c]
-  · Swift Movers booked for Saturday 21 March, 8am. [d292]
-    relies on Moving day: Saturday 21 March. [8703]
-
-Other 8
-  ↗ example.com/moving-checklist — A checklist to go through unread [bfd7]
-  · Moving day: Saturday 21 March. pinned [8703]
-  · Parking permit for the van on Saturday 21 March. · agent [4660]
-    relies on Moving day: Saturday 21 March. [8703]
-  · Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swift. [b503]
-  ✓ Get quotes from removal companies [3ebc]
-    → Three quotes, under it. Swift Movers is cheapest and includes packing.
-  ✓ Tell the bank the new address [3912]
-    → Done online; new cards arrive in a week
-  ✓ Book Swift Movers for moving day [bbf7]
-    → Booked for the 14th, 8am
-  ✗ Borrow a van from a friend [877f]
-    → Nobody has one big enough for a sofa
-
-Indented: sits under the item above · ✗ a dead end · [id]: use it in any command
-```
-
-Your own tags become the sections: everything with `@this-week` is gathered at the top, and the
-rest of `@move` follows, open to-dos first, then what's done (✓) and the dead end (✗), each with
-what came of it.
+What is pinned comes first, then what is open, what is done (✓) or ruled out (✗) with what came of
+it, the decisions with what they rest on, and the findings with where they came from.
 
 ---
 
@@ -147,11 +115,11 @@ You know Hive. Five commands do most of it:
 
 | Command | What it does |
 |---|---|
-| `hive add "…" @tag` | Write something down; with `@todo`, something to do |
-| `hive list @tag` | See everything with a tag; `hive list @todo` every open to-do |
-| `hive done "…" "what came of it"` | Close a to-do; `--dead-end` if it went nowhere |
+| `hive add "…" place/` | Write something down: `--source` where it came from, `--reason` what it rests on, `@todo` to do |
+| `hive list place/` | See a place; `hive list @tag` a tag across places; `hive` what needs you |
+| `hive done "…" "what came of it"` | Close a to-do; `--dead-end` if it went nowhere, `--reason` to decide |
 | `hive tag "…" @tag` | Tag something later: your own tags, or `@pinned` |
-| `hive review` | What needs a second look because a fact changed |
+| `hive review` | What may be affected because something it rests on changed |
 
 The rest your assistant does: ask it to look first, write down what it finds, and close what it
 finishes.
