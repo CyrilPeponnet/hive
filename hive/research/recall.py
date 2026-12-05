@@ -18,7 +18,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from hive.core import index, store
-from hive.model import notebook
 
 _EMPTY = frozenset()
 
@@ -89,7 +88,7 @@ def recall(
 
     items: list[RecallItem] = []
     for address, node in nodes.items():
-        if notebook.kind(node) not in ("note", "todo", "link"):
+        if node.kind in ("place", "subject", "project"):
             continue
         if node.metadata.get("type") == "checkpoint":
             continue  # the active plane has its own resident section, not a finding
@@ -120,9 +119,9 @@ def recall_text(
     the model can act on, each line a handle one `hive_read` away. Past the budget
     it says how much more there is, so the model knows what it was not shown.
     """
-    from hive.views import brief
+    from hive.views.lines import Names, line
 
-    brief_ = brief.Brief(root)
+    names = Names(store.iter_nodes(root))
     items = recall(root, query, subjects=subjects, exclude=exclude, limit=50)
     if not items:
         return f"Nothing in the hive matches '{query}'."
@@ -130,15 +129,14 @@ def recall_text(
     size = len(lines[0])
     shown = 0
     for item in items:
-        node = brief_.by_address.get(item.address)
+        node = names.by_address.get(item.address)
         if node is None:
             continue
-        line = "\n".join([brief_.line(node, subjects=True).strip(),
-                          *("  " + change for change in brief_.what_changed(item.address))])
-        if size + len(line) + 1 > budget:
+        row = line(node, names)
+        if size + len(row) + 1 > budget:
             lines.append(f"… {len(items) - shown} more in the recall set (hive_list words= finds them)")
             break
-        lines.append(line)
-        size += len(line) + 1
+        lines.append(row)
+        size += len(row) + 1
         shown += 1
     return "\n".join(lines)

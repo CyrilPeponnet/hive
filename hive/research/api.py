@@ -30,15 +30,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from hive.core import index, store
-from hive.model import notebook
-from hive.model.actions import add
+from hive.model import places
 from hive.research.checkpoint import Checkpoint
 from hive.research.checkpoint import read as checkpoint
 from hive.research.checkpoint import text as checkpoint_text
 from hive.research.checkpoint import write as save_checkpoint
 from hive.research.recall import RecallItem, recall, recall_text
 from hive.research.record import verify
-from hive.views.brief import about_text, read_text, search_text, subjects_text
+from hive.research.write import add
+from hive.views import home, page
+from hive.views.item import item_text as read_text
 
 __all__ = [
     "RecallItem",
@@ -66,7 +67,26 @@ __all__ = [
 
 load = store.load
 count = index.count
-subjects = notebook.subjects
+
+
+def subjects(root: Path) -> list[str]:
+    return places.all_places(store.iter_nodes(root))
+
+
+def subjects_text(root: Path) -> str:
+    return home.home(root)
+
+
+def about_text(root: Path, subject: str | None = None, whole: bool = False) -> str:
+    if not subject:
+        return home.home(root)
+    if subject.startswith("@"):
+        return page.build(root, tags=[subject], whole=whole).text()
+    return page.place_text(root, subject, whole=whole)
+
+
+def search_text(root: Path, query: str, limit: int = 15) -> str:
+    return page.build(root, words=query.split(), whole=True).text()
 
 
 def warm(root: Path) -> int:

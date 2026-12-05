@@ -17,9 +17,9 @@ def write_record(doc: dict, root: Path, cwd: Path, *, dry_run: bool = False) -> 
     """
     import re
 
-    from hive.model import actions
     from hive.research import checkpoint as cp
     from hive.research import record as rec
+    from hive.research import write
 
     project = doc.get("project") or "default"
 
@@ -49,7 +49,7 @@ def write_record(doc: dict, root: Path, cwd: Path, *, dry_run: bool = False) -> 
         content = claim + (("\n\nvalues:\n" + values_txt) if values_txt else "")
         title = claim[:60] or address.rsplit("/", 1)[-1]
         try:
-            _, created = actions.upsert(
+            _, created = write.upsert(
                 root, address, title, f.get("description") or title, content,
                 tags=[project], trigger="flush", evidence="; ".join(f.get("evidence", [])), start=cwd,
             )
