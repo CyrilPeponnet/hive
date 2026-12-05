@@ -28,6 +28,7 @@ from hive.core import git
 from hive.core.store import (
     DEPENDS_ON,
     PENDING,
+    TRACKED,
     HiveError,
     Link,
     Node,
@@ -160,7 +161,7 @@ def check(root: Path, node: Node, replaced: dict[str, str] | None = None) -> lis
         replaced = replacements(iter_nodes(root))
     found = []
     for link in node.links:
-        if link.rel != DEPENDS_ON:
+        if link.rel not in TRACKED:
             continue
         dep = _check_link(root, node.address, link, replaced)
         dep.reviewed, dep.by, dep.evidence = link.reviewed, link.by, link.evidence
@@ -190,7 +191,7 @@ def dependents(root: Path, target: str) -> list[Node]:
     return [
         node
         for node in nodes
-        if node.address not in replaced and any(link.rel == DEPENDS_ON and link.to == target for link in node.links)
+        if node.address not in replaced and any(link.rel in TRACKED and link.to == target for link in node.links)
     ]
 
 
@@ -207,7 +208,7 @@ def impact(root: Path, target: str) -> list[tuple[str, int]]:
         if node.address in replaced:
             continue
         for link in node.links:
-            if link.rel == DEPENDS_ON:
+            if link.rel in TRACKED:
                 reverse.setdefault(link.to, []).append(node.address)
     seen = {target}
     queue = [(target, 0)]
@@ -222,7 +223,9 @@ def impact(root: Path, target: str) -> list[tuple[str, int]]:
     return found
 
 
-def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence: str = "") -> bool:
+def depend(
+    root: Path, dependent: str, target: str, trigger: str = "", evidence: str = "", rel: str = DEPENDS_ON
+) -> bool:
     """Record that `dependent` relies on `target` as it is now.
 
     An existing dependency is left alone, pin included: reading a node again
@@ -234,7 +237,7 @@ def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence:
     if dependent == target:
         raise HiveError("a node cannot depend on itself")
     if remote.is_external(target):
-        return _depend_external(root, dependent, target, trigger, evidence)
+        return _depend_external(root, dependent, target, trigger, evidence, rel)
     with writer(root):
         settle(root)
         node = load(root, dependent)
@@ -243,11 +246,11 @@ def depend(root: Path, dependent: str, target: str, trigger: str = "", evidence:
         replaced = replacements(iter_nodes(root))
         if target in replaced:
             raise HiveError(f"{target} has been replaced by {replaced[target]}: rely on that instead")
-        if node.link_to(target, DEPENDS_ON):
+        if node.link_to(target, rel):
             return False
         if any(address == target for address, _ in impact(root, dependent)):
             raise HiveError(f"{target} already depends on {dependent} — that would be a cycle")
-        link = Link(to=target, rel=DEPENDS_ON)
+        link = Link(to=target, rel=rel)
         link.mark_reviewed(pin_now(root), trigger, evidence)  # in a batch: its commit, once made
         node.links.append(link)
         target_node = load(root, target)
@@ -269,14 +272,14 @@ def external_link(target: str, rel: str) -> Link:
     return Link(to=where.url(), rel=rel, seen=sha)
 
 
-def _depend_external(root: Path, dependent: str, target: str, trigger: str, evidence: str) -> bool:
-    link = external_link(target, DEPENDS_ON)  # fetch before taking the lock: it can be slow
+def _depend_external(root: Path, dependent: str, target: str, trigger: str, evidence: str, rel: str) -> bool:
+    link = external_link(target, rel)  # fetch before taking the lock: it can be slow
     with writer(root):
         settle(root)
         node = load(root, dependent)
         if node is None:
             raise HiveError(f"no node {dependent}")
-        if node.link_to(link.to, DEPENDS_ON):
+        if node.link_to(link.to, rel):
             return False
         link.mark_reviewed(link.seen, trigger, evidence)
         node.links.append(link)
@@ -323,7 +326,7 @@ def confirm(
         repinned: list[str] = []
         for link in node.links:
             dep = found.get(link.to)
-            if link.rel != DEPENDS_ON or dep is None or dep.state in (FRESH, MISSING):
+            if link.rel not in TRACKED or dep is None or dep.state in (FRESH, MISSING):
                 continue
             if target is None or target in (link.to, dep.replaced_by):
                 if dep.state == REPLACED:
@@ -340,8 +343,8 @@ def confirm(
         # Moving onto a replacement it already relied on leaves two links to it: keep the one just reviewed
         node.links = [
             link for link in node.links
-            if link.rel != DEPENDS_ON or link.to not in repinned
-            or link is max((x for x in node.links if x.rel == DEPENDS_ON and x.to == link.to), key=lambda x: x.reviewed)
+            if link.rel not in TRACKED or link.to not in repinned
+            or link is max((x for x in node.links if x.rel == link.rel and x.to == link.to), key=lambda x: x.reviewed)
         ]
         if repinned:
             # OKF §5.2: the review is a verification event on the item reviewed

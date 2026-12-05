@@ -45,6 +45,8 @@ from hive.model.keywords import extract_keywords, folded
 from hive.tracking import textlinks
 
 DEPENDS_ON = "depends-on"
+SOURCE = "source"
+TRACKED = (DEPENDS_ON, SOURCE)  # pinned links: a change to the target flags the item
 SUPERSEDES = "supersedes"
 PART_OF = "part-of"
 # Labels Hive acts on; any other `@word` is a person's own
@@ -56,7 +58,7 @@ SUBJECTS = "_subjects"  # one node per subject
 PROJECTS = "_projects"  # one node per project directory
 FILES = "_files"  # files kept with items
 
-_ADDRESS = re.compile(r"^(?!_files(/|$))[a-z0-9_][a-z0-9._-]*(/[a-z0-9_][a-z0-9._-]*)*$")
+_ADDRESS = re.compile(r"^(?!_files(/|$))[a-z0-9_][a-z0-9._-]*(/[a-z0-9_][a-z0-9._-]*)*(/README)?$")
 _SKIP_DIRS = {FILES}
 
 
@@ -426,7 +428,7 @@ def scope(
     reverse: dict[str, list[str]] = {}
     for node in nodes:
         for link in node.links:
-            if link.rel == DEPENDS_ON:
+            if link.rel in TRACKED:
                 reverse.setdefault(link.to, []).append(node.address)
     dependents: set[str] = set()
     queue = list(core)
@@ -800,7 +802,9 @@ def commit(root: Path, message: str) -> str:
 
 
 @contextmanager
-def batch(root: Path, summary: str, trigger: str = "", evidence: str = "") -> Iterator[list[str]]:
+def batch(
+    root: Path, summary: str, trigger: str = "", evidence: str = "", kind: str = "batch"
+) -> Iterator[list[str]]:
     """Make every change inside one commit, or none of them if anything fails.
 
     Folding several notes and rewriting a subject's summary is one change to
@@ -834,7 +838,8 @@ def batch(root: Path, summary: str, trigger: str = "", evidence: str = "") -> It
             raise
         _batches.pop(key, None)
         if done or git.dirty(root):
-            made = git.commit(format_commit("batch", summary, trigger, evidence, details=done), cwd=root)
+            details = done if kind == "batch" or len(done) > 1 else None
+            made = git.commit(format_commit(kind, summary, trigger, evidence, details=details), cwd=root)
             if made:
                 done.pinned = _pin_to_batch(root, made[:12], summary, trigger)
 

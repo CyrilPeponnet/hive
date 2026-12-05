@@ -1,0 +1,101 @@
+"""Reading what follows --source and --reason: a page, a file, another hive's item, an item, or text."""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from hive.core.store import HiveError, Node, handles
+from hive.model import items, places
+from hive.tracking import remote
+
+PAGE, FILE, HIVE, ITEM, TEXT, GROUP = "page", "file", "hive", "item", "text", "group"
+_HANDLE = re.compile(r"^\[?([0-9a-f]{4,8})\]?$")
+_FILE = re.compile(r"^(?P<path>[^\s:#@]+\.[A-Za-z0-9]+)(?:[:#].*)?$")
+
+
+@dataclass(frozen=True)
+class Value:
+    raw: str
+    kind: str
+    target: str
+
+    def shown(self) -> str:
+        return {TEXT: f"'{self.raw}' (text)", PAGE: self.raw, FILE: self.raw}.get(self.kind, self.target)
+
+
+def is_hive_url(raw: str) -> bool:
+    try:
+        remote.parse(raw)
+    except HiveError:
+        return False
+    return True
+
+
+def is_url(raw: str) -> bool:
+    return bool(re.match(r"^https?://\S+$", raw))
+
+
+def _is_file(raw: str) -> bool:
+    found = _FILE.match(raw)
+    if not found:
+        return False
+    path = Path(found.group("path")).expanduser()
+    return path.is_file() or (Path.cwd() / path).is_file()
+
+
+def match_items(nodes: list[Node], raw: str, skip: str = "") -> list[Node]:
+    typed = raw.strip()
+    pool = [node for node in items.current(nodes) if node.address != skip]
+    by_address = {node.address: node for node in pool}
+    short = _HANDLE.match(typed.lower())
+    if short:
+        ids = {handle: address for address, handle in handles(nodes).items()}
+        if short.group(1) in ids and ids[short.group(1)] in by_address:
+            return [by_address[ids[short.group(1)]]]
+    if typed.removesuffix(".md") in by_address:
+        return [by_address[typed.removesuffix(".md")]]
+    name = places.slug(typed)
+    named = [node for node in pool if node.address.rsplit("/", 1)[-1] == name]
+    if named:
+        return named
+    words = typed.lower().split()
+    return [node for node in pool if words and node.kind != "place"
+            and all(word in f"{node.title} {node.metadata.get('url', '')}".lower() for word in words)]
+
+
+def find_item(nodes: list[Node], raw: str) -> Node:
+    found = match_items(nodes, raw)
+    if len(found) == 1:
+        return found[0]
+    if found:
+        listed = "; ".join(f"{node.title} [{handles(nodes)[node.address]}]" for node in found[:5])
+        raise HiveError(f"{raw!r} matches {len(found)} items: {listed}")
+    raise HiveError(f"nothing matches {raw!r}")
+
+
+def read(nodes: list[Node], raw: str, skip: str = "") -> Value:
+    raw = raw.strip()
+    if not raw:
+        raise HiveError("an empty source or reason")
+    if raw.startswith("@"):
+        return Value(raw, GROUP, places.slug(raw[1:]))
+    if is_hive_url(raw):
+        return Value(raw, HIVE, raw)
+    if is_url(raw):
+        return Value(raw, PAGE, raw)
+    if places.is_place_word(raw):
+        return Value(raw, ITEM, places.page_address(places.resolve(nodes, raw).path))
+    if _is_file(raw):
+        return Value(raw, FILE, raw)
+    found = match_items(nodes, raw, skip)
+    if len(found) == 1:
+        return Value(raw, ITEM, found[0].address)
+    if found:
+        find_item(nodes, raw)
+    return Value(raw, TEXT, raw)
+
+
+def group(nodes: list[Node], tag: str) -> list[Node]:
+    return [node for node in items.current(nodes)
+            if tag in node.labels and not items.is_source(node) and not items.is_todo(node)
+            and node.kind != "place"]

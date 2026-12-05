@@ -43,7 +43,7 @@ OKF_VERSION = "0.3"
 INDEX, LOG = "index.md", "log.md"  # reserved: never items (§3.1)
 
 #: Hive's kinds as OKF types, and back (a type Hive does not know is read as a note)
-TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "subject": "Subject", "project": "Project"}
+TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "subject": "Subject", "project": "Project", "place": "Place"}
 KINDS = {name.lower(): kind for kind, name in TYPES.items()}
 
 X = "x-hive-"
@@ -168,7 +168,7 @@ def address(value: str, here: str = "") -> str:
 
 # --- reading and writing ----------------------------------------------------
 
-_DEPENDS, _PART_OF = "depends-on", "part-of"
+_DEPENDS, _SOURCE, _PART_OF = "depends-on", "source", "part-of"
 _SUBJECTS = "_subjects/"  # `store.SUBJECTS`: an item's link to its subject is not written; its tags say it
 LABEL = "@"  # a tag starting with it is a label, not a subject
 PINNED, DONE = "pinned", "done"  # the labels Hive acts on
@@ -214,9 +214,11 @@ def read(raw: dict[str, Any], here: str = "", body: str = "") -> dict[str, Any]:
         if not isinstance(entry, dict) or not entry.get("resource"):
             continue
         resource = _text(entry["resource"])
-        relies = entry.get(f"{X}relies")
+        relies, source = entry.get(f"{X}relies"), entry.get(f"{X}source")
         if isinstance(relies, dict):
             links.append({"to": address(resource, here), "rel": _DEPENDS, **_pins(relies, here)})
+        elif isinstance(source, dict):
+            links.append({"to": address(resource, here), "rel": _SOURCE, **_pins(source, here)})
         elif "evidence" not in meta:
             meta["evidence"] = resource
         else:
@@ -361,8 +363,9 @@ def write(node: Any, kind: str) -> dict[str, Any]:
         if getattr(link, "via", "") == "text" and not link.seen:
             continue  # it is in the text (hive.textlinks); a pinned dependency is kept here for its pin
         pins = _pinned(link)
-        if link.rel == _DEPENDS:
-            sources.append({**kept.get(path(link.to), {}), "resource": path(link.to), f"{X}relies": pins})
+        if link.rel in (_DEPENDS, _SOURCE):
+            key = f"{X}relies" if link.rel == _DEPENDS else f"{X}source"
+            sources.append({**kept.get(path(link.to), {}), "resource": path(link.to), key: pins})
         elif link.rel == _PART_OF and link.to.startswith(_SUBJECTS):
             continue  # its tags say it
         elif link.rel == _PART_OF and not pins:
