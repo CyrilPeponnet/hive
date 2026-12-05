@@ -52,15 +52,14 @@ class Guide:
     dest: str  # where the example is built: under WORK, and under your home for pictures
     hive: str  # the example's hive, inside dest ("" when dest is the hive)
     final: str  # what typing the whole guide must end up printing
-    # pictures: (file name, `hive serve` options, what the page opens on); `{item:WORDS}`
-    # in the last is replaced by the address of the item those words find
+    # pictures: (file name, `hive serve` arguments, a tab to open: "", "!map" or "!history")
     shots: tuple[tuple[str, tuple[str, ...], str], ...] = ()
     after: str = ""  # the page before it in a series: typed first, into the same home
 
 
 GUIDES = {
-    "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "1 item needs review",
-                          (("hive-by-hive", ("--about", "hive"), "#view=hive&layout=mindmap"),)),
+    "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "may be affected",
+                          (("hive-by-hive", ("hive",), "!map"),)),
     # The beginner series: four short pages, one story and one notebook
     "1-start": Guide("learn/1-start.md", "learn/move.sh", "hive-move", "", "Done: Tell the bank the new address"),
     "2-assistant": Guide("learn/2-assistant.md", "learn/move.sh", "hive-move", "", "Swift Movers is cheapest",
@@ -69,14 +68,13 @@ GUIDES = {
                       "None of the 2 dependencies changed since they were reviewed", after="2-assistant"),
     "4-tidy": Guide("learn/4-tidy.md", "learn/move.sh", "hive-move", "", "This week: pack the kitchen",
                     after="3-relies"),
-    "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "None of the 5 dependencies changed since they were reviewed",
-                  (("notebook", ("--about", "getting-around"), ""),
-                   ("needs-review", (), "#tab=changes"),
-                   ("whole-hive", (), "#view=hive&layout=live"),
-                   ("whole-hive-mindmap", (), "#view=hive&layout=mindmap"),
-                   ("hero", (), "#view=hive&layout=live&full=1"))),  # the README's picture
-    "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "None of the 3 dependencies changed since they were reviewed",
-                 (("dev-map", (), "#node={item:rate limits}"),)),
+    "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "Pinned",
+                  (("notebook", ("trip/getting-around",), ""),
+                   ("needs-review", (), ""),
+                   ("whole-hive", ("trip",), "!map"),
+                   ("hero", ("trip",), ""))),  # the README's picture
+    "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "Nothing needs you.",
+                 (("dev-map", ("rate-limits",), "!map"),)),
 }
 
 MARKER = re.compile(r"<!-- (out|agent|typealong|run): ([^>]*?) -->\n(```[a-z]*\n)(.*?)```", re.S)
@@ -117,8 +115,7 @@ def run_block(guide: Guide, label: str, block: str) -> dict:
     env = {
         **os.environ,
         **GIT,
-        "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_TRIGGER": "you",
-        "HIVE_PLAIN": "0", "HIVE_WIDTH": "96",
+        "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_TRIGGER": "human:you",
         "HIVE_NOW": "2026-11-20T10:00:00Z",
         "GIT_AUTHOR_DATE": "2026-11-20T10:00:00Z", "GIT_COMMITTER_DATE": "2026-11-20T10:00:00Z",
     }
@@ -265,6 +262,8 @@ def fill(spec_guide: Guide, guide: str, records: dict[str, dict]) -> tuple[str, 
 
 # ── checking the guide ───────────────────────────────────────────────────────
 
+AGENT_ENV = {"CLAUDECODE", "AI_AGENT"}
+
 # Lines that set up the reader's machine rather than use Hive
 SETUP = re.compile(r"^(uv tool install|claude mcp add|examples/\w+\.sh|export HIVE_HOME|eval )")
 
@@ -299,8 +298,9 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
         lines = [line for line in block.splitlines() if not SETUP.match(line)]
         body = "\n".join(lines)
         script.append(f'export BLOCK={i}; echo "@@{i}@@"; echo "@@{i}@@" >&2\n{body}')
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("HIVE_", "GIT_"))}
-    env.update(HOME=str(home), HIVE_TYPED=str(typed), HIVE_PLAIN="0", HIVE_WIDTH="96")
+    # A person types the guide (an agent's shell would take them for the agent); its tool calls are the agent's
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HIVE_", "GIT_")) and k not in AGENT_ENV}
+    env.update(HOME=str(home), HIVE_TYPED=str(typed), HIVE_TRIGGER="human:you", **GIT)
     result = subprocess.run(["bash", "-c", "\n".join(script)], env=env, cwd=home, text=True, capture_output=True)
     problems = []
     # A refusal the guide shows on purpose (writing the same note twice) is not a problem
@@ -310,7 +310,9 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
             continue
         if line.startswith("✗") or "Traceback" in line or "command not found" in line or "syntax error" in line:
             problems.append(f"error while typing the guide: {line}")
-    problems += [f"an agent call failed: {line}" for line in result.stdout.splitlines() if line.startswith("error:")]
+    refused = {records[label]["output"][:40] for label in records if records[label].get("refused")}
+    problems += [f"an agent call failed: {line}" for line in result.stdout.splitlines()
+                 if line.startswith("error:") and line[:40] not in refused]
     if spec_guide.final not in result.stdout:
         problems.append(f"typing the guide never reached {spec_guide.final!r}; the last output was:\n{result.stdout[-600:]}")
 
@@ -377,10 +379,6 @@ def screenshots(guide: Guide) -> None:
         raise SystemExit(f"no example at {built}: build it first with examples/{guide.script} ~/{guide.dest}")
     with tempfile.TemporaryDirectory() as tmp:
         for name, extra, fragment in guide.shots:
-            for words in re.findall(r"\{item:([^}]*)\}", fragment):
-                found = subprocess.run(["hive", "--hive", str(hive), "read", words, "--json"],
-                                       check=True, capture_output=True, text=True).stdout
-                fragment = fragment.replace(f"{{item:{words}}}", json.loads(found)["address"])
             # The page is served, with the libraries it draws the whole hive with: hive serve, as a reader runs it
             serving = subprocess.Popen(["hive", "--hive", str(hive), "serve", *extra, "--no-open"], cwd=tmp,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -390,7 +388,7 @@ def screenshots(guide: Guide) -> None:
                     address = (re.findall(r"http://127\.0\.0\.1:\d+/\S+", line) or [""])[0]
                 if not address:
                     raise SystemExit("hive serve did not say where it listens")
-                shoot(address + "&still=1" + fragment, IMAGES / (name + ".png"))
+                shoot(address + fragment, IMAGES / (name + ".png"))  # a tab follows its place: #/p/trip!map
             finally:
                 serving.terminate()
             print(f"retook {IMAGES / (name + '.png')}")

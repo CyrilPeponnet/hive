@@ -129,11 +129,11 @@ function text(tag, cls, value) { const e = document.createElement(tag); if (cls)
   e.textContent = value; return e; }
 function setTabs() { tabs.replaceChildren(); if (!place) return;
   for (const [key, label] of [["page", "Page"], ["history", "History"], ["map", "Map"]]) {
-    const a = text("a", key === shown ? "on" : "", label); a.href = "#"; a.onclick = (e) => { e.preventDefault();
-      shown = key; draw(); }; tabs.appendChild(a); } }
+    const a = text("a", key === shown ? "on" : "", label);
+    a.href = "#/" + current + (key === "page" ? "" : "!" + key); tabs.appendChild(a); } }
 async function draw() {
-  const at = location.hash.replace(/^#\\/?/, "") || "";
-  if (at !== current) { current = at; shown = "page"; }
+  const [at, tab] = (location.hash.replace(/^#\\/?/, "") || "").split("!");
+  current = at; shown = ["history", "map"].includes(tab) ? tab : "page";
   try {
     const page = await get("/api/view?at=" + encodeURIComponent(at));
     place = page.place; document.title = page.title + " · hive"; setTabs();
