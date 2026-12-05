@@ -66,6 +66,10 @@ def discard(cwd: str | Path) -> None:
     _run("clean", "-fdq", "--", ".", cwd=cwd)
 
 
+class GitError(RuntimeError):
+    pass
+
+
 def commit(message: str, cwd: str | Path) -> str:
     """Stage everything and commit.
 
@@ -80,9 +84,8 @@ def commit(message: str, cwd: str | Path) -> str:
     if result.returncode != 0:
         if "nothing to commit" in result.stdout:
             return ""
-        raise subprocess.CalledProcessError(
-            result.returncode, "git commit", result.stdout, result.stderr
-        )
+        said = (result.stderr or result.stdout).strip().splitlines()
+        raise GitError(f"git commit failed: {said[-1] if said else result.returncode}")
     return head(cwd)
 
 

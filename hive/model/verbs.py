@@ -58,7 +58,7 @@ class RepeatError(HiveError):
     def __init__(self, node: Node, ref: str) -> None:
         self.node, self.ref = node, ref
         if items.is_done(node):
-            said = f" → {node.metadata['result']}" if node.metadata.get("result") else ""
+            said = f" → {str(node.metadata['result']).rstrip('.')}" if node.metadata.get("result") else ""
             super().__init__(f'this looks like {ref} "{node.title}", already done{said}. '
                              "Pass --new if it is another one.")
         else:
