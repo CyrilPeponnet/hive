@@ -10,7 +10,7 @@ lands; delete this file when the list is empty.
 - [ ] examples/dev.sh: two repositories, `hive use`, an agent in each
 - [ ] examples/house.sh
 - [ ] examples/demo.sh
-- [ ] examples/hive-by-hive.sh
+- [x] examples/hive-by-hive.sh
 - [x] examples/_capture.py: still sets HIVE_PLAIN and HIVE_WIDTH, which the new CLI ignores
 - [ ] Every case the examples find awkward or broken: fixed, or recorded below
 
