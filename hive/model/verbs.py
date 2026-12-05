@@ -179,7 +179,7 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
         if value.kind in (links.ITEM, links.HIVE):
             tracked.append(value.target)
         else:
-            said.append(str(Path(value.target).expanduser()) if value.kind == links.FILE else value.target)
+            said.append(value.target)
         result.sources.append(_display(root, value))
     fresh = load(root, node.address) or node
     if said:

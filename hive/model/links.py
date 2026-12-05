@@ -4,9 +4,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from hive.core import git
 from hive.core.store import HiveError, Node, handles
 from hive.model import items, places
-from hive.tracking import remote
+from hive.tracking import evidence, remote
 
 PAGE, FILE, HIVE, ITEM, TEXT, GROUP = "page", "file", "hive", "item", "text", "group"
 _HANDLE = re.compile(r"^\[?([0-9a-f]{4,8})\]?$")
@@ -35,12 +36,17 @@ def is_url(raw: str) -> bool:
     return bool(re.match(r"^https?://\S+$", raw))
 
 
-def _is_file(raw: str) -> bool:
+def _file(raw: str) -> str:
     found = _FILE.match(raw)
     if not found:
-        return False
-    path = Path(found.group("path")).expanduser()
-    return path.is_file() or (Path.cwd() / path).is_file()
+        return ""
+    given = Path(found.group("path")).expanduser()
+    path = given if given.is_absolute() else Path.cwd() / given
+    if not path.is_file():
+        return ""
+    if git.toplevel(path.parent) is not None and not given.is_absolute():
+        return raw
+    return evidence.home_relative(path) + raw[found.end("path"):]
 
 
 def match_items(nodes: list[Node], raw: str, skip: str = "") -> list[Node]:
@@ -85,8 +91,9 @@ def read(nodes: list[Node], raw: str, skip: str = "") -> Value:
         return Value(raw, PAGE, raw)
     if places.is_place_word(raw):
         return Value(raw, ITEM, places.page_address(places.resolve(nodes, raw).path))
-    if _is_file(raw):
-        return Value(raw, FILE, raw)
+    stored = _file(raw)
+    if stored:
+        return Value(raw, FILE, stored)
     found = match_items(nodes, raw, skip)
     if len(found) == 1:
         return Value(raw, ITEM, found[0].address)

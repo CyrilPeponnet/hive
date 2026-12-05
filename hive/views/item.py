@@ -5,7 +5,7 @@ from pathlib import Path
 from hive.core import okf
 from hive.core.store import Node, iter_nodes, replacements
 from hive.model import items, links, places
-from hive.tracking import deps
+from hive.tracking import deps, evidence
 from hive.tracking.review import review, reviewed_by
 from hive.views.lines import Names, age, block, line
 from hive.views.page import place_text
@@ -52,7 +52,9 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
         rows = [row for t in targets for row in (_rest_row(tracked[t], names, state.state(tracked[t]), diff)
                                                   if t in tracked else [names.named(t)])]
         out += block(label, rows)
-    out += block("Source", items.said_sources(node))
+    unknown = {evidence.label(c.pin) for c in evidence.check(node) if not c.state}
+    out += block("Source", [f"{said} (can't check here)" if said.split(":")[0].split("#")[0] in unknown else said
+                            for said in items.said_sources(node)])
     resting = [n for n in items.current(nodes) if any(link.to == node.address and link.rel in deps.TRACKED
                                                       for link in n.links)]
     out += block("Rests on it", [line(n, names, state, with_rests=False) for n in resting])

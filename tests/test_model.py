@@ -212,3 +212,23 @@ def test_edit_source_adds_up(hive: Path) -> None:
     item = verbs.add(hive, "Out Sat 3 April", place="trip/", sources=["booking"]).node
     verbs.edit(hive, item.address, "Out Sun 4 April", sources=["Sky Airways email"])
     assert items.said_sources(load(hive, item.address)) == ["booking", "Sky Airways email"]
+
+
+def test_a_file_outside_a_repository_is_kept_home_relative(hive: Path, tmp_path: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive.views import item
+
+    home = tmp_path / "home"
+    (home / "Docs").mkdir(parents=True)
+    (home / "Docs" / "quote.txt").write_text("Roof: £6,400\n")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("HIVE_CACHE", str(tmp_path / "cache"))
+    made = verbs.add(hive, "The roofer quoted £6,400", place="house/", sources=[str(home / "Docs" / "quote.txt")]).node
+    assert items.said_sources(made) == ["~/Docs/quote.txt"]
+    assert [d.state for d in deps.check(hive, made)] == [deps.FRESH]
+    (home / "Docs" / "quote.txt").write_text("Roof: £7,100\n")
+    assert [d.state for d in deps.check(hive, made)] == [deps.STALE]
+    (home / "Docs" / "quote.txt").unlink()
+    (home / "Docs").rmdir()
+    assert deps.check(hive, made) == []
+    assert "~/Docs/quote.txt (can't check here)" in item.item_text(hive, made.address)

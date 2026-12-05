@@ -40,6 +40,7 @@ from typing import Any
 
 from hive.core.store import Node, now, who
 
+HOME = "~"  # the repo of a file outside any repository: stored home-relative, never as an absolute path
 KEY = "evidence_files"  # in a node's metadata; written as `x-hive-evidence-files`
 PREFIX = "file:"  # a pinned file as the target of a dependency: `file:shop/pricing.py`
 
@@ -48,7 +49,7 @@ FRESH, STALE, MISSING = "fresh", "stale", "missing"  # the same words as hive.de
 # A path-like word: segments of letters, digits, `.`, `_`, `-`, joined by `/`, ending in an
 # extension; optionally `:14`, `:14-20` or `#a-heading` after it.
 _WORD = re.compile(
-    r"(?<![\w/.:-])((?:\.{0,2}/)?(?:[\w.-]+/)*[\w-][\w.-]*\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*)"
+    r"(?<![\w/.:~-])((?:~/|\.{0,2}/)?(?:[\w.-]+/)*[\w-][\w.-]*\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*)"
     r"(?::(\d+)(?:-(\d+))?|#([\w-]+))?(?![\w/])"
 )  # an extension has a letter: `0.2` is a number, not a file
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t#]*$")
@@ -65,7 +66,8 @@ def target(path: str) -> str:
 
 def label(pin: dict[str, Any]) -> str:
     """A pin as a source names it: the file's path, and the part of it when it is a part."""
-    return str(pin["path"]) + str(pin.get("section") or "")
+    home = "~/" if pin.get("repo") == HOME else ""
+    return home + str(pin["path"]) + str(pin.get("section") or "")
 
 
 def is_target(name: str) -> bool:
@@ -292,8 +294,17 @@ def _remember(name: str, top: Path) -> None:
     path.write_text(json.dumps(known, indent=1, sort_keys=True) + "\n")
 
 
+def home_relative(path: Path) -> str:
+    try:
+        return "~/" + path.resolve().relative_to(Path.home().resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def locate(name: str) -> Path | None:
     """Where the repository called `name` is on this machine: the one here, else where it was last seen."""
+    if name == HOME:
+        return Path.home().resolve()
     here = _toplevel(str(Path.cwd()))
     if here is not None and identity(here) == name:
         return here
@@ -321,18 +332,23 @@ def pin(sources: list[str], start: Path | None = None, trigger: str = "") -> lis
     pins: dict[tuple[str, str, str], dict[str, str]] = {}
     for source in sources:
         for word, part, version in cited(source):
-            given = Path(word)
+            given = Path(word).expanduser()
             candidates = [given] if given.is_absolute() else [start / given] + ([here / given] if here else [])
             found = next((c.resolve() for c in candidates if c.is_file()), None)
             if found is None:
                 continue
             top = _toplevel(str(found.parent))
             if top is None:
-                continue
-            name, path = identity(top), found.relative_to(top).as_posix()
+                home = Path.home().resolve()
+                if not found.is_relative_to(home):
+                    continue
+                top, name, path = home, HOME, found.relative_to(home).as_posix()
+            else:
+                name, path = identity(top), found.relative_to(top).as_posix()
             if (name, path, part) in pins:
                 continue
-            _remember(name, top)
+            if name != HOME:
+                _remember(name, top)
             # The version it says it read, when it says one; else the file as it is now
             blob = _blob_at(top, path, version) if version else ""
             if not blob:
@@ -470,7 +486,7 @@ def check(node: Node) -> list[Checked]:
         if top is None:
             item.state = ""
         elif not (top / p["path"]).is_file():
-            item.state = MISSING
+            item.state = MISSING if p.get("repo") != HOME or (top / p["path"]).parent.is_dir() else ""
         else:
             data = (top / p["path"]).read_bytes()
             if blob_id(data) != p["blob"]:
