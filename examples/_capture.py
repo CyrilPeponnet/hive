@@ -13,7 +13,7 @@ Kinds:
 Recording is on when $HIVE_GUIDE_OUT names a file: one JSON object per line,
 {"label", "kind", "args", "output", "cwd"}, plus "stdin" when a body was read. The
 body is read from stdin only when "-" is one of the arguments, as `hive add -`
-expects. $HIVE_GUIDE_WIDTH is the width a person's terminal is taken to have (96).
+expects. An agent's tool takes a list as the same name given twice (source=a source=b).
 """
 
 import json
@@ -29,10 +29,6 @@ def main() -> int:
     if kind in ("show", "seen", "sh") and not out_file:
         return 0
     env = dict(os.environ)
-    if kind in ("do", "show", "sh"):
-        env.update(HIVE_PLAIN="0", HIVE_WIDTH=os.environ.get("HIVE_GUIDE_WIDTH", "96"))  # what a person sees
-    else:
-        env["HIVE_PLAIN"] = "1"  # what an agent sees
     command = (["hive", "mcp", "--call", *args] if kind == "agent" else ["bash", "-c", args[0]] if kind == "sh"
                else ["hive", *args])
     body = sys.stdin.read() if "-" in args else None

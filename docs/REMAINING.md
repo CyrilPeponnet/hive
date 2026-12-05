@@ -5,13 +5,13 @@ lands; delete this file when the list is empty.
 
 ## Examples (now)
 
-- [ ] examples/trip.sh: the paper test, in the new syntax
+- [x] examples/trip.sh: the paper test, in the new syntax
 - [ ] examples/learn/move.sh
 - [ ] examples/dev.sh: two repositories, `hive use`, an agent in each
 - [ ] examples/house.sh
 - [ ] examples/demo.sh
 - [ ] examples/hive-by-hive.sh
-- [ ] examples/_capture.py: still sets HIVE_PLAIN and HIVE_WIDTH, which the new CLI ignores
+- [x] examples/_capture.py: still sets HIVE_PLAIN and HIVE_WIDTH, which the new CLI ignores
 - [ ] Every case the examples find awkward or broken: fixed, or recorded below
 
 ## Built differently from the design
