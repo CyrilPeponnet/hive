@@ -56,8 +56,13 @@ class Result:
 class RepeatError(HiveError):
     def __init__(self, node: Node, ref: str) -> None:
         self.node, self.ref = node, ref
-        super().__init__(f'this looks like {ref} "{node.title}". Pass --new if it says something else, '
-                         "or --corroborate to add your source to it.")
+        if items.is_done(node):
+            said = f" → {node.metadata['result']}" if node.metadata.get("result") else ""
+            super().__init__(f'this looks like {ref} "{node.title}", already done{said}. '
+                             "Pass --new if it is another one.")
+        else:
+            super().__init__(f'this looks like {ref} "{node.title}". Pass --new if it says something else, '
+                             "or --corroborate to add your source to it.")
 
 
 def _short(text: str, limit: int) -> str:
@@ -154,6 +159,10 @@ def _track(root: Path, address: str, target: str, rel: str, trigger: str) -> Non
     if target.endswith("/" + places.PAGE) and load(root, target) is None:
         places.write_page(root, places.place_of(target), "", trigger)
     deps.depend(root, address, target, trigger, rel=rel)
+
+
+def _quoted(node: Node) -> str:
+    return f"{places.place_of(node.address)}/" if places.is_page(node) else f'"{node.title}"'
 
 
 def _display(root: Path, value: links.Value) -> str:
@@ -336,8 +345,9 @@ def _replace(root: Path, node: Node, refs: list[str], result: Result) -> None:
     gone = replacements(nodes)
     if items.is_todo(node) and not items.is_decision(node):
         raise HiveError("a to-do is edited or closed, never replaced")
+    others = [n for n in nodes if n.address != node.address]
     for ref in refs:
-        old = links.find_item(nodes, ref)
+        old = links.find_item(others, ref)
         if old.address in gone:
             raise HiveError(f"{old.title} was already replaced by {gone[old.address]}")
         if items.is_todo(old) and not items.is_decision(old):
@@ -385,6 +395,12 @@ def done(
         node = load(root, node.address) or node
         if replaces:
             _replace(root, node, replaces, result)
+        pages = [t for t in items.source_links(node) if (page := load(root, t)) and items.is_source(page)]
+        if pages and outcome.strip() and not dead_end and items.is_todo(node) and not items.is_question(node):
+            found = add(root, outcome.strip(), place=places.place_of(node.address), sources=pages, new=True,
+                        trigger=trigger).node
+            result.lines.append(f"Finding \"{_short(found.title, 80)}\" {_ref(iter_nodes(root), found.address)}"
+                                f" from {', '.join(_display(root, links.Value(p, links.ITEM, p)) for p in pages)}")
         result.node = load(root, node.address)
     word = "Ruled out" if dead_end else "Decided" if items.is_decision(result.node) else "Done"
     result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}"
@@ -398,7 +414,7 @@ def edit(
 ) -> Result:
     nodes = iter_nodes(root)
     if places.is_place_word(ref):
-        spot = places.resolve(nodes, ref, create=True)
+        spot = places.resolve(nodes, ref, create=True, shortcut=False)
         if not text.strip():
             raise HiveError("say where things stand: the text is empty")
         with batch(root, f"where things stand in {spot.path}/", trigger, kind="edit"):
@@ -445,7 +461,7 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
             attach_reasons(root, node, targets, trigger, result)
         result.node = load(root, node.address)
     if not remove:
-        result.lines.insert(0, f"Linked \"{node.title}\" {_ref(iter_nodes(root), node.address)}" + result.tail())
+        result.lines.insert(0, f"Linked {_quoted(node)} {_ref(iter_nodes(root), node.address)}" + result.tail())
     return result
 
 
@@ -587,7 +603,8 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
 def reviewed(root: Path, ref: str, why: str, trigger: str = "") -> Result:
     if not why.strip():
         raise HiveError('say why it still holds: hive review ITEM "why"')
-    node = links.find_item(iter_nodes(root), ref)
+    nodes = iter_nodes(root)
+    node = links.find_item(nodes, ref)
     changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.FRESH, deps.MISSING)]
     person = okf.is_human(who(trigger))
     unverified = person and items.unreviewed(node)
@@ -605,4 +622,4 @@ def reviewed(root: Path, ref: str, why: str, trigger: str = "") -> Result:
             fresh = load(root, node.address) or node
             _set_for(fresh, str(fresh.metadata.get("x-hive-for") or "ever"))
             save(root, fresh)
-    return Result(node=load(root, node.address), lines=[f'Reviewed "{node.title}": {why.strip()}'])
+    return Result(node=load(root, node.address), lines=[f"Reviewed {_quoted(node)}: {why.strip()}"])

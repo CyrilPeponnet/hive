@@ -67,7 +67,8 @@ class Review:
 
 def review(root: Path, nodes: list[Node] | None = None) -> Review:
     nodes = iter_nodes(root) if nodes is None else nodes
-    result = Review(found=deps.check_all(root))
+    closed = {n.address for n in nodes if items.is_done(n) and items.kind(n) != items.DECIDED}
+    result = Review(found=[dep for dep in deps.check_all(root) if dep.dependent not in closed])
     result.needs = {dep.dependent for dep in result.found if dep.state in ATTENTION}
     changed = True
     while changed:

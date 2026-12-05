@@ -71,11 +71,21 @@ def match_items(nodes: list[Node], raw: str, skip: str = "", replaced: bool = Fa
     if named:
         return named
     words = typed.lower().split()
-    return [node for node in pool if words and node.kind != "place"
-            and all(word in f"{node.title} {node.metadata.get('url', '')}".lower() for word in words)]
+    if not words:
+        return []
+    claims = [node for node in pool if node.kind != "place"]
+    titled = [node for node in claims if all(word in f"{node.title} {node.metadata.get('url', '')}".lower()
+                                              for word in words)]
+    return titled or [node for node in claims if len(words) > 1 and typed.lower() in " ".join(node.content.lower().split())]
 
 
 def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
+    if places.is_place_word(raw):
+        place = places.resolve(nodes, raw).path
+        page = next((n for n in nodes if n.address == places.page_address(place)), None)
+        if page is None:
+            raise HiveError(f'{place}/ has no page yet: hive edit {place}/ "where things stand"')
+        return page
     found = match_items(nodes, raw) or (match_items(nodes, raw, replaced=True) if replaced else [])
     if len(found) == 1:
         return found[0]

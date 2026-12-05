@@ -278,3 +278,42 @@ def test_a_tag_written_without_at_is_a_tag(hive: Path) -> None:
     (hive / "trip" / "hand.md").write_text("---\ntype: Note\ntitle: Written by hand\ntags: [roof, '@sam']\n---\nHi\n")
     node = load(hive, "trip/hand")
     assert items.tags(node) == ["roof", "sam"] and node.links == []
+
+
+def test_a_place_rests_on_reasons_and_is_reviewed(hive: Path) -> None:
+    from hive.views import check
+
+    verbs.add(hive, "Errors are JSON envelopes", place="tally/contract/", name="errors", sources=["spec"])
+    verbs.add(hive, "Old notes", place="tally/api-notes/", sources=["x"])
+    verbs.edit(hive, "tally/api/", "FastAPI service")
+    assert places.page(hive, "tally/api") is not None
+    verbs.link(hive, "tally/api/", "reason", ["errors"])
+    verbs.edit(hive, "errors", "Errors are problem+json")
+    assert "! tally/api/ " in check.check(hive).text
+    verbs.reviewed(hive, "tally/api/", "moved to problem+json")
+    assert "tally/api/" not in check.check(hive).text
+
+
+def test_closing_a_to_do_to_read_writes_the_finding(hive: Path) -> None:
+    verbs.add(hive, "Why keyset beats offset", url="https://use-the-index-luke.com/no-offset", place="t/",
+              tags=["@todo"])
+    verbs.done(hive, "keyset", "Keyset needs a unique indexed sort key.")
+    found = [n for n in iter_nodes(hive) if items.kind(n) == items.FINDING]
+    assert [n.title for n in found] == ["Keyset needs a unique indexed sort key."]
+
+
+def test_what_is_closed_does_not_need_you(hive: Path) -> None:
+    from hive.views import check
+
+    verbs.add(hive, "Limits are 100/min", place="api/", name="limits", sources=["spec"])
+    verbs.add(hive, "Show the limit", place="api/", tags=["@todo"], reasons=["limits"])
+    verbs.done(hive, "show the limit", "shipped")
+    verbs.edit(hive, "limits", "Limits are 50/min")
+    assert "Show the limit" not in check.check(hive).text
+
+
+def test_replaces_never_matches_the_item_being_added(hive: Path) -> None:
+    verbs.add(hive, "Swift Movers £850", place="move/", sources=["quote"])
+    made = verbs.add(hive, "Quotes: Swift Movers £850, Box Co £900", place="move/", sources=["quote"],
+                     replaces=["swift movers £850"], new=True)
+    assert made.replaced and made.replaced[0].startswith("Swift Movers £850")

@@ -79,11 +79,11 @@ def under(address: str, place: str) -> bool:
     return address.startswith(place + "/")
 
 
-def _matches(typed: list[str], places: list[str]) -> list[str]:
+def _matches(typed: list[str], places: list[str], shortcut: bool = True) -> list[str]:
     exact = "/".join(typed)
     if exact in places:
         return [exact]
-    by_start = [p for p in places if len(p.split("/")) == len(typed)
+    by_start = [p for p in places if shortcut and len(p.split("/")) == len(typed)
                 and all(part.startswith(t) for part, t in zip(p.split("/"), typed, strict=True))]
     if by_start or len(typed) > 1:
         return by_start
@@ -100,12 +100,13 @@ def _near(word: str, candidates: list[str]) -> str:
     return names[close[0]] if close else ""
 
 
-def resolve(nodes: list[Node], typed: str, create: bool = False) -> Resolved:
+def resolve(nodes: list[Node], typed: str, create: bool = False, shortcut: bool = True) -> Resolved:
+    """A place from what was typed: in full, by its last name, or (shortcut) by the start of each part."""
     words = [slug(part) for part in typed.strip().strip("/").split("/")]
     if not all(words):
         raise HiveError(f"not a place: {typed!r}")
     places = all_places(nodes)
-    found = _matches(words, places)
+    found = _matches(words, places, shortcut)
     if len(found) == 1:
         return Resolved(found[0])
     if found:
@@ -113,7 +114,7 @@ def resolve(nodes: list[Node], typed: str, create: bool = False) -> Resolved:
     if not create:
         near = _near(words[-1], places)
         raise HiveError(f"no place {typed}" + (f": did you mean {near}/?" if near else ""))
-    parent = resolve(nodes, "/".join(words[:-1]), create=True).path if len(words) > 1 else ""
+    parent = resolve(nodes, "/".join(words[:-1]), create=True, shortcut=shortcut).path if len(words) > 1 else ""
     near = _near(words[-1], [p for p in places if place_of(p) == parent] if parent else places)
     if near:
         raise HiveError(f"{typed} would be a new place, close to {near}/: did you mean {near}/?")

@@ -110,12 +110,12 @@ def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
         if not flag:
             continue
         if flag == "to refresh":
-            rows.append(f"⏱ {short(node.title)} {names.ref(node.address)} is to refresh")
+            rows.append(f"⏱ {short(names.title(node.address))} {names.ref(node.address)} is to refresh")
             continue
         changed = [dep for dep in state.for_item(node.address) if dep.state != deps.FRESH]
         what = "; ".join(sorted({f"{_target(names, dep.target)} {deps.LABEL.get(dep.state, dep.state)}"
                                  for dep in changed}))
-        rows.append(f"! {short(node.title)} {names.ref(node.address)} {flag}" + (f": {short(what, 80)}" if what else ""))
+        rows.append(f"! {short(names.title(node.address))} {names.ref(node.address)} {flag}" + (f": {short(what, 80)}" if what else ""))
     return rows
 
 
@@ -141,8 +141,9 @@ def build(
         if node and page.standing:
             stamp = str(node.metadata.get("created") or "")
             page.standing_age = age(stamp)
-            page.changes_since = sum(1 for n in current if places.inside(n.address, place) and _stamp(n) > stamp)
-    page.needs = needs_lines(here + below, names, state)
+            page.changes_since = sum(1 for n in current if places.under(n.address, place) and _stamp(n) > stamp)
+    pages = [n for n in nodes if places.is_page(n) and (not place or places.under(n.address, place))]
+    page.needs = needs_lines(pages + here + below, names, state)
     suffix = (lambda n: f" · {places.place_of(n.address)}/") if not place else (lambda n: "")
     by_group: dict[str, list[Node]] = {}
     for node in here:
@@ -158,7 +159,7 @@ def build(
     if place:
         for part in places.parts_of(place, nodes):
             inside = [n for n in current if places.under(n.address, part)]
-            flagged = sum(1 for n in inside if state.flagged(n.address))
+            flagged = sum(1 for n in [*inside, *pages] if places.under(n.address, part) and state.flagged(n.address))
             counts = f"({len(inside)}" + (f", {flagged} need{'s' * (flagged == 1)} you" if flagged else "") + ")"
             page.parts.append(columns(part.rsplit("/", 1)[-1] + "/", places.standing(root, part), counts, said_width=50))
     return page

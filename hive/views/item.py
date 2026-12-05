@@ -62,18 +62,17 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
         out += ["", text]
     out.append("")
     tracked = {dep.target: dep for dep in state.for_item(node.address)}
-    for label, targets in (("Reason", items.reasons(node)), ("Source", items.source_links(node))):
+    unknown = {evidence.label(c.pin) for c in evidence.check(node) if not c.state}
+    said = [f"{s} (can't check here)" if s.split(":")[0].split("#")[0] in unknown else s for s in items.said_sources(node)]
+    for label, targets, extra in (("Reason", items.reasons(node), []), ("Source", items.source_links(node), said)):
         rows = [row for t in targets for row in (_rest_row(tracked[t], names, state.state(tracked[t]), diff)
                                                   if t in tracked else [names.named(t)])]
-        out += block(label, rows)
+        out += block(label, rows + extra)
     files = [dep for dep in state.for_item(node.address) if evidence.is_target(dep.target)]
     out += block("Files", [row for dep in files for row in [f"{dep.target[len(evidence.PREFIX):]} · "
                                                               f"{deps.LABEL.get(dep.state, dep.state)}",
                                                               *(f"  {t}" for t in dep.diff.splitlines() if diff)]
                            if dep.state != deps.FRESH])
-    unknown = {evidence.label(c.pin) for c in evidence.check(node) if not c.state}
-    out += block("Source", [f"{said} (can't check here)" if said.split(":")[0].split("#")[0] in unknown else said
-                            for said in items.said_sources(node)])
     resting = [n for n in items.current(nodes) if any(link.to == node.address and link.rel in deps.TRACKED
                                                       for link in n.links)]
     out += block("Rests on it", [line(n, names, state, with_rests=False) for n in resting])

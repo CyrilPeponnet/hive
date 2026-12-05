@@ -22,13 +22,14 @@ def check(root: Path, place: str = "", diff: bool = False, budget: int = 0) -> C
     state = review(root, nodes)
     names = Names(nodes)
     current = [n for n in items.current(nodes) if n.kind != "place"]
+    flaggable = [n for n in items.current(nodes) if n.kind == "place"] + current
     if place:
-        current.sort(key=lambda n: not places.under(n.address, place))
-    needs = needs_lines(current, names, state)
+        flaggable.sort(key=lambda n: not places.under(n.address, place))
+    needs = needs_lines(flaggable, names, state)
     count = len(needs)
     if diff:
         detailed = []
-        for row, node in zip(needs, [n for n in current if state.flagged(n.address)], strict=True):
+        for row, node in zip(needs, [n for n in flaggable if state.flagged(n.address)], strict=True):
             detailed.append(row)
             for dep in state.for_item(node.address):
                 detailed += [f"    {text}" for text in dep.diff.splitlines() if dep.state != deps.FRESH]
@@ -39,7 +40,7 @@ def check(root: Path, place: str = "", diff: bool = False, budget: int = 0) -> C
         if page is None or not page.content.strip():
             continue
         stamp = str(page.metadata.get("created") or "")
-        later = sum(1 for n in current if places.inside(n.address, work)
+        later = sum(1 for n in current if places.under(n.address, work)
                     and max(str(n.metadata.get("created") or ""), str(n.metadata.get("done") or "")) > stamp)
         if later >= 5:
             tidy.append(f"· {work}/ where things stand is {age(stamp)}, {later} changes since: hive edit {work}/ \"…\"")

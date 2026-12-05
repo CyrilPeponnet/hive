@@ -8,7 +8,7 @@ from hive.core.store import Node, iter_nodes, search
 from hive.model import items, places
 from hive.tracking.review import review
 from hive.views.home import home
-from hive.views.lines import Names, line, short
+from hive.views.lines import Names, line
 from hive.views.page import NEVER_CUT, build
 
 BUDGET = 16_000
@@ -31,7 +31,9 @@ def budget_of(root: Path, given: int = 0) -> int:
 def _pins(pins: list[Node], room: int) -> list[str]:
     full, titles, used = [], [], 0
     for node in pins:
-        text = f"- {node.title}" + (f": {short(node.content, 400)}" if node.content.strip() != node.title else "")
+        body = node.content.strip()
+        body = body if len(body) <= 1500 else body[:1499].rstrip() + "…"
+        text = f"- {node.title}" + ("".join(f"\n  {row}" for row in body.splitlines()) if body != node.title else "")
         if used + len(text) <= room:
             full.append(text)
             used += len(text)

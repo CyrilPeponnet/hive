@@ -211,6 +211,7 @@ def _json_list(root: Path, place: str, tags: list[str], words: list[str], since:
 
 
 def cmd_read(args: argparse.Namespace, root: Path) -> int:
+    args.item = " ".join(args.item)
     if args.json:
         node = links.find_item(iter_nodes(root), args.item)
         print(json.dumps({"address": node.address, **node.frontmatter(), "content": node.content}, indent=2,
@@ -477,7 +478,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--all", dest="whole", action="store_true", help="every line, where a group is cut")
     p.add_argument("--json", action="store_true")
     p = command("read")
-    completed(p.add_argument("item"))
+    completed(p.add_argument("item", nargs="+"))
     p.add_argument("--diff", action="store_true", help="what changed in what it rests on")
     p.add_argument("--json", action="store_true")
     p = command("context")

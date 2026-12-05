@@ -41,7 +41,7 @@ def used(root: Path, cwd: Path) -> Used | None:
 
 
 def use(root: Path, cwd: Path, typed: str) -> Used:
-    spot = places.resolve(iter_nodes(root), typed, create=True)
+    spot = places.resolve(iter_nodes(root), typed, create=True, shortcut=False)
     page = load(root, places.page_address(spot.path))
     if page is None:
         with batch(root, f"{spot.path}/", kind="edit"):
