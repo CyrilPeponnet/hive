@@ -232,3 +232,20 @@ def test_a_file_outside_a_repository_is_kept_home_relative(hive: Path, tmp_path:
     (home / "Docs").rmdir()
     assert deps.check(hive, made) == []
     assert "~/Docs/quote.txt (can't check here)" in item.item_text(hive, made.address)
+
+
+def test_what_the_trip_walkthrough_found(hive: Path) -> None:
+    page = verbs.add(hive, url="https://smart-ex.jp/en/", place="trip/", title="smartEX").node
+    assert verbs.add(hive, url="https://smart-ex.jp/en/", place="trip/").lines[0].startswith("Already saved: smartEX")
+    verbs.add(hive, "smartEX sells seats a month ahead", place="trip/", sources=["smartex"])
+    fares = verbs.add(hive, "Single tickets cost 51k", place="trip/", sources=["smartex"]).node
+    assert items.source_links(fares) == [page.address]
+    assert verbs.done(hive, "smartex", "Read: fares and how to book").lines[0].startswith("Done")
+    dates = verbs.add(hive, "Out Sat 3 April", place="trip/", title="Dates and flights", sources=["booking"]).node
+    verbs.edit(hive, dates.address, "Out Sun 4 April")
+    assert load(hive, dates.address).title == "Dates and flights"
+    plan = verbs.add(hive, "Itinerary (draft): Tokyo first", place="trip/", title="Itinerary", reasons=["dates"]).node
+    verbs.edit(hive, plan.address, "Itinerary (draft): Kyoto first")
+    assert load(hive, plan.address).title == "Itinerary"
+    note = verbs.add(hive, "Budget 6k", place="trip/").node
+    assert verbs.edit(hive, note.address, "Budget 7k").node.title == "Budget 7k"

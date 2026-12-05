@@ -255,7 +255,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     return found
 
 
-def call(root: Path, name: str, arguments: dict[str, str]) -> str:
+def call(root: Path, name: str, arguments: dict[str, Any]) -> str:
     """Run one tool as an agent would, and return its answer."""
     require_hive(root)
     available = tools(root)
@@ -265,7 +265,7 @@ def call(root: Path, name: str, arguments: dict[str, str]) -> str:
     params = inspect.signature(fn).parameters
     typed: dict[str, object] = dict(arguments)
     for key, value in arguments.items():
-        if key in params and params[key].annotation in (bool, "bool", bool | None):  # new=true, as a client sends it
+        if key in params and params[key].annotation in (bool, "bool", bool | None) and isinstance(value, str):
             typed[key] = value.strip().lower() in ("1", "true", "yes")
     try:
         return fn(**typed)

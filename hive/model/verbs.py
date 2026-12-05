@@ -130,7 +130,7 @@ def _ensure_source(root: Path, url: str, place: str, title: str, trigger: str, r
         content=url, metadata={"url": url, "handle": new_handle(root, address), "created": now(), "by": who(trigger)},
     )
     save(root, node, format_commit("save", node.title, trigger))
-    result.lines.append(f"Source {shown} {_ref(iter_nodes(root), address)} in {place}/")
+    result.lines.append(f"Source {node.title} {_ref(iter_nodes(root), address)} in {place}/")
     return node
 
 
@@ -168,7 +168,7 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
     said: list[str] = []
     tracked: list[str] = []
     for raw in raws:
-        value = links.read(iter_nodes(root), raw, node.address)
+        value = links.read(iter_nodes(root), raw, node.address, prefer=items.is_source)
         if value.kind == links.GROUP:
             raise HiveError("a tag groups items; it is not where something came from")
         if value.kind == links.PAGE:
@@ -299,6 +299,9 @@ def add(
         source = _ensure_source(root, url, spot.path, title if not text.strip() else "", trigger, result) if url else None
         if not text.strip() and not todo:
             assert source is not None
+            if not any(line.startswith("Source ") for line in result.lines):
+                result.lines.append(f"Already saved: {source.title} {_ref(iter_nodes(root), source.address)} "
+                                    f"in {places.place_of(source.address)}/")
             if own or pinned:
                 source.labels |= own
                 source.pinned = source.pinned or pinned
@@ -350,7 +353,7 @@ def _replace(root: Path, node: Node, refs: list[str], result: Result) -> None:
 
 def closable(nodes: list[Node], ref: str) -> Node:
     current = items.current(nodes)
-    pool = [n for n in current if items.is_open(n)] + [n for n in current if items.unread(n, nodes)]
+    pool = [n for n in current if items.is_open(n) or (items.is_source(n) and not items.is_done(n))]
     found = [n for n in links.match_items(nodes, ref) if n in pool]
     if len(found) == 1:
         return found[0]
@@ -408,8 +411,9 @@ def edit(
     result = Result()
     with batch(root, node.title, trigger, kind="edit"):
         if text.strip():
+            derived = node.title == _short(_first_line(node.content), 200 if items.is_todo(node) else 80)
             node.content = text.strip()
-            if not title:
+            if not title and derived:
                 node.title = _short(_first_line(text), 200 if items.is_todo(node) else 80)
         if append.strip():
             node.content = node.content.rstrip() + "\n\n" + append.strip()
@@ -484,7 +488,7 @@ def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
     spot = places.resolve(nodes, to, create=True)
     result = Result(lines=[f"New place {spot.path}/"] if spot.new else [])
     picked = _picked(nodes, ref)
-    with batch(root, f"{len(picked) if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
+    with batch(root, f"{f'{len(picked)} items' if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
                kind="move"):
         for node in picked:
             if node.kind == "place":
@@ -539,7 +543,7 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     nodes = iter_nodes(root)
     picked = _picked(nodes, ref)
     result = Result()
-    with batch(root, f"{len(picked) if len(picked) > 1 else picked[0].title}", trigger, kind="tag"):
+    with batch(root, f"{len(picked)} items" if len(picked) > 1 else picked[0].title, trigger, kind="tag"):
         for node in picked:
             node.labels = (node.labels | added) - taken
             node.pinned = (node.pinned or pin) and not unpin

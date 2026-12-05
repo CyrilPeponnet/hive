@@ -284,7 +284,11 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
         pairs = [param.partition("=") for param in args.params]
         if any(not sep for _, sep, _ in pairs):
             raise HiveError("give the tool's arguments as name=value")
-        print(server.call(root, args.call, {name: value for name, _, value in pairs}))
+        given: dict[str, str | list[str]] = {}
+        for name, _, value in pairs:
+            held = given.get(name)
+            given[name] = value if held is None else [*([held] if isinstance(held, str) else held), value]
+        print(server.call(root, args.call, given))
         return 0
     if args.http:
         def ready(url: str, token: str) -> None:

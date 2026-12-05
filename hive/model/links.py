@@ -1,6 +1,7 @@
 """Reading what follows --source and --reason: a page, a file, another hive's item, an item, or text."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,7 +22,7 @@ class Value:
     target: str
 
     def shown(self) -> str:
-        return {TEXT: self.raw, PAGE: self.raw, FILE: self.raw}.get(self.kind, self.target)
+        return {TEXT: self.raw, PAGE: self.raw}.get(self.kind, self.target)
 
 
 def is_hive_url(raw: str) -> bool:
@@ -79,7 +80,7 @@ def find_item(nodes: list[Node], raw: str) -> Node:
     raise HiveError(f"nothing matches {raw!r}")
 
 
-def read(nodes: list[Node], raw: str, skip: str = "") -> Value:
+def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], bool] | None = None) -> Value:
     raw = raw.strip()
     if not raw:
         raise HiveError("an empty source or reason")
@@ -95,6 +96,9 @@ def read(nodes: list[Node], raw: str, skip: str = "") -> Value:
     if stored:
         return Value(raw, FILE, stored)
     found = match_items(nodes, raw, skip)
+    preferred = [node for node in found if prefer(node)] if prefer and len(found) > 1 else []
+    if len(preferred) == 1:
+        found = preferred
     if len(found) == 1:
         return Value(raw, ITEM, found[0].address)
     if found:
