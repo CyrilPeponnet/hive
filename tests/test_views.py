@@ -34,6 +34,8 @@ def test_a_place_reads_in_the_order_to_act(trip: Path) -> None:
     assert "may be affected: Kikunoya is 12k cheaper changed" in text
     assert "✗ Stay in Osaka? " in text and "→ 45 min each way" in text
     assert "food/" in text and "(1)" in text
+    verbs.add(trip, "Metric units", place="trip/kyoto/", tags=["@pinned"])
+    assert labels(page.place_text(trip, "kyoto/"))[1:3] == ["Needs", "Pinned"]
 
 
 def test_a_long_group_is_cut_but_ruled_out_never(tmp_path: Path) -> None:

@@ -13,7 +13,7 @@ from hive.tracking.review import Review, review
 from hive.views.lines import Names, age, block, columns, line, short
 
 CAP = 10
-GROUPS = ("Open", "Done", "Decided", "Found", "Notes", "To read", "Ruled out")
+GROUPS = ("Pinned", "Open", "Done", "Decided", "Found", "Notes", "To read", "Ruled out")
 NEVER_CUT = ("Ruled out",)
 
 
@@ -21,6 +21,8 @@ def group_of(node: Node, nodes: list[Node]) -> str:
     kind = items.kind(node)
     if items.is_dead_end(node):
         return "Ruled out"
+    if node.pinned and not items.is_done(node):
+        return "Pinned"
     if kind in (items.DECISION, items.DECIDED):
         return "Decided"
     if kind in (items.TODO_KIND, items.QUESTION):
