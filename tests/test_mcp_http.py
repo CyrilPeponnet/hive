@@ -15,7 +15,7 @@ pytest.importorskip("uvicorn")
 
 from hive.core.store import init_hive, iter_nodes  # noqa: E402
 from hive.mcp import server as mcp_server
-from hive.model import notebook
+from hive.model import verbs
 from hive.web import server  # noqa: E402
 
 TOKEN = "an-mcp-token"
@@ -33,7 +33,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.setenv(key, value)
     path = tmp_path / "hive"
     init_hive(path)
-    notebook.note(path, "Bursts of 20 per key.", ["limits"], evidence="the design")
+    verbs.add(path, "Bursts of 20 per key.", place="limits/", sources=["the design"])
     return path
 
 
@@ -81,13 +81,13 @@ def test_a_harness_connects_by_address_with_the_token(root: Path, mcp_url: str) 
     session = headers.get("mcp-session-id", "")
     _post(mcp_url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
     _, _, listed = _post(mcp_url, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session)
-    assert {"hive_list", "hive_note", "hive_batch"} <= {tool["name"] for tool in listed["result"]["tools"]}
+    assert [tool["name"] for tool in listed["result"]["tools"]] == list(mcp_server.TOOLS)
     _, _, about = _post(mcp_url, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                                  "params": {"name": "hive_list", "arguments": {"tags": "@limits"}}}, session)
+                                  "params": {"name": "hive_list", "arguments": {"place": "limits/"}}}, session)
     assert "Bursts of 20 per key." in about["result"]["content"][0]["text"]
     _, _, noted = _post(mcp_url, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-                                  "params": {"name": "hive_note", "arguments": {"text": "Refill every second.", "tags": "@limits",
-                                                                                "evidence": "the design"}}}, session)
-    assert noted["result"]["content"][0]["text"].startswith("added [")
+                                  "params": {"name": "hive_add", "arguments": {"text": "Refill every second.", "place": "limits/",
+                                                                               "source": ["the design"]}}}, session)
+    assert noted["result"]["content"][0]["text"].startswith('Finding "Refill every second."')
     written = next(n for n in iter_nodes(root) if n.title == "Refill every second.")
     assert written.metadata["by"] == "test-harness/1.0"   # signed by the harness that wrote it, as over stdio
