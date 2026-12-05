@@ -249,3 +249,12 @@ def test_what_the_trip_walkthrough_found(hive: Path) -> None:
     assert load(hive, plan.address).title == "Itinerary"
     note = verbs.add(hive, "Budget 6k", place="trip/").node
     assert verbs.edit(hive, note.address, "Budget 7k").node.title == "Budget 7k"
+
+
+def test_a_person_s_review_verifies_what_an_agent_wrote(hive: Path) -> None:
+    from hive.views import item
+
+    verbs.add(hive, "The ferry runs every 20 min", place="trip/", sources=["timetable"], trigger="claude-code/2.1")
+    assert "not reviewed" in item.item_text(hive, "ferry")
+    verbs.reviewed(hive, "ferry", "checked the timetable", trigger="human:you")
+    assert "not reviewed" not in item.item_text(hive, "ferry")
