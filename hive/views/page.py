@@ -8,6 +8,7 @@ from pathlib import Path
 
 from hive.core.store import HiveError, Node, iter_nodes, load, now
 from hive.model import items, links, places
+from hive.tracking import deps, evidence
 from hive.tracking.review import Review, review
 from hive.views.lines import Names, age, block, columns, line, short
 
@@ -96,6 +97,10 @@ class Page:
         return "\n".join(row for _, rows in self.sections() for row in rows) or "Nothing here yet."
 
 
+def _target(names: Names, target: str) -> str:
+    return target[len(evidence.PREFIX):] if evidence.is_target(target) else names.title(target)
+
+
 def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
     rows: list[str] = []
     for node in selected:
@@ -105,10 +110,10 @@ def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
         if flag == "to refresh":
             rows.append(f"⏱ {short(node.title)} {names.ref(node.address)} is to refresh")
             continue
-        changed = [dep for dep in state.for_item(node.address) if dep.state != "fresh"]
-        what = ", ".join(sorted({names.title(dep.target) for dep in changed})) or "what it rests on"
-        rows.append(f"! {short(node.title)} {names.ref(node.address)} {flag}: {short(what, 60)} changed"
-                    if changed else f"! {short(node.title)} {names.ref(node.address)} {flag}")
+        changed = [dep for dep in state.for_item(node.address) if dep.state != deps.FRESH]
+        what = "; ".join(sorted({f"{_target(names, dep.target)} {deps.LABEL.get(dep.state, dep.state)}"
+                                 for dep in changed}))
+        rows.append(f"! {short(node.title)} {names.ref(node.address)} {flag}" + (f": {short(what, 80)}" if what else ""))
     return rows
 
 

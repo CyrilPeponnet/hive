@@ -34,7 +34,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     nodes = iter_nodes(root)
     if places.is_place_word(ref):
         return place_text(root, ref)
-    node = links.find_item(nodes, ref)
+    node = links.find_item(nodes, ref, replaced=True)
     names = Names(nodes)
     state = review(root, nodes)
     flag = state.flagged(node.address)
@@ -52,6 +52,11 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
         rows = [row for t in targets for row in (_rest_row(tracked[t], names, state.state(tracked[t]), diff)
                                                   if t in tracked else [names.named(t)])]
         out += block(label, rows)
+    files = [dep for dep in state.for_item(node.address) if evidence.is_target(dep.target)]
+    out += block("Files", [row for dep in files for row in [f"{dep.target[len(evidence.PREFIX):]} · "
+                                                              f"{deps.LABEL.get(dep.state, dep.state)}",
+                                                              *(f"  {t}" for t in dep.diff.splitlines() if diff)]
+                           if dep.state != deps.FRESH])
     unknown = {evidence.label(c.pin) for c in evidence.check(node) if not c.state}
     out += block("Source", [f"{said} (can't check here)" if said.split(":")[0].split("#")[0] in unknown else said
                             for said in items.said_sources(node)])

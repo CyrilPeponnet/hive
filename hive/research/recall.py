@@ -119,9 +119,11 @@ def recall_text(
     the model can act on, each line a handle one `hive_read` away. Past the budget
     it says how much more there is, so the model knows what it was not shown.
     """
+    from hive.tracking.review import review
     from hive.views.lines import Names, line
 
     names = Names(store.iter_nodes(root))
+    state = review(root, names.nodes)
     items = recall(root, query, subjects=subjects, exclude=exclude, limit=50)
     if not items:
         return f"Nothing in the hive matches '{query}'."
@@ -132,7 +134,7 @@ def recall_text(
         node = names.by_address.get(item.address)
         if node is None:
             continue
-        row = line(node, names)
+        row = line(node, names, state)
         if size + len(row) + 1 > budget:
             lines.append(f"… {len(items) - shown} more in the recall set (hive_list words= finds them)")
             break

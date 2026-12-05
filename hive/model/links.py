@@ -47,12 +47,15 @@ def _file(raw: str) -> str:
         return ""
     if git.toplevel(path.parent) is not None and not given.is_absolute():
         return raw
-    return evidence.home_relative(path) + raw[found.end("path"):]
+    stored = evidence.home_relative(path)
+    if not stored.startswith("~/"):
+        raise HiveError(f"{raw} is outside your home and any repository: Hive keeps no absolute paths")
+    return stored + raw[found.end("path"):]
 
 
-def match_items(nodes: list[Node], raw: str, skip: str = "") -> list[Node]:
+def match_items(nodes: list[Node], raw: str, skip: str = "", replaced: bool = False) -> list[Node]:
     typed = raw.strip()
-    pool = [node for node in items.current(nodes) if node.address != skip]
+    pool = [node for node in (nodes if replaced else items.current(nodes)) if node.address != skip]
     by_address = {node.address: node for node in pool}
     short = _HANDLE.match(typed.lower())
     if short:
@@ -70,8 +73,8 @@ def match_items(nodes: list[Node], raw: str, skip: str = "") -> list[Node]:
             and all(word in f"{node.title} {node.metadata.get('url', '')}".lower() for word in words)]
 
 
-def find_item(nodes: list[Node], raw: str) -> Node:
-    found = match_items(nodes, raw)
+def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
+    found = match_items(nodes, raw) or (match_items(nodes, raw, replaced=True) if replaced else [])
     if len(found) == 1:
         return found[0]
     if found:
