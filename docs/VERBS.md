@@ -1,9 +1,9 @@
 # Nine verbs and tags: a simpler Hive
 
-> Status: built (December 2026). Nothing here changes how a hive is stored on disk, beyond one
-> new stored label (`@dead-end`). The session below was written before it was built; the guides
-> (docs/learn/, GUIDE.md, DEVELOPERS.md) show what it prints now. "As built" at the end lists
-> where the build settled what the design left open.
+> Status: built (December 2026), then replaced by "Next: what people see" below, which is what
+> Hive is now: places instead of topics, sources and reasons instead of typed links. What follows
+> up to that section is the earlier design, kept for its reasoning; the guides show what Hive
+> prints now.
 
 ## Why
 
@@ -374,11 +374,11 @@ No existing hive needs to be migrated.
 
 ## Next: what people see
 
-> Status: decided, not built (December 2026), going through an outside review of Hive's UX one
-> part at a time, then a paper test: `examples/trip.sh` rewritten in this syntax. Little in how an
-> item is stored changes: places become folders of their own (a place's page is the folder's
-> `README.md`), so sections and labels are no longer inferred; `--for` writes OKF's `stale_after`,
-> with the duration in `x-hive-for`; a folder on disk can name a place in `.hive.yaml`.
+> Status: built (December 2026), on top of the sections above, which it replaces where they
+> differ. Little in how an item is stored changed: places are folders of their own (a place's page
+> is the folder's `README.md`), `--for` writes OKF's `stale_after` with the duration in
+> `x-hive-for`, and a folder on disk can name a place in `.hive.yaml`. The examples and guides are
+> rebuilt from it and checked; "As built" at the end of this section lists where the build differs.
 
 ### What Hive is for
 
@@ -911,6 +911,31 @@ sub-places, "Decided: …" notes and `@plan` items get their reasons as `--reaso
 descriptions go, `@inbox` becomes the place `inbox`, and a link with text becomes a source with a
 finding from it. Regrouping topics into a line of work (the trip's seven into one) is judgement,
 so an assistant proposes it.
+
+### As built
+
+- **No question kind.** A to-do is a to-do whatever its text; `hive done ITEM "…" --reason …`
+  decides it and records `@decided`, so a to-do that rested on something from the start stays
+  done when closed without `--reason`. The "?" rule, its count on the home and its mark went.
+- **Twelve tools**: `hive_context`, `hive_list`, `hive_read`, `hive_add`, `hive_edit`,
+  `hive_link`, `hive_move`, `hive_tag`, `hive_done`, `hive_drop`, `hive_review`, `hive_batch`.
+  `--for` is `holds_for=` (`for` is a Python keyword); a list takes the name twice
+  (`source=a source=b`) or a list.
+- **A review confirms every change at once.** `hive review ITEM "why"` records that the item was
+  checked against all it rests on; there is no way to confirm one change and leave another.
+- **A note with a source and a reason is a decision**: the reason wins, as the table says, even
+  for a fact about code that also rests on a decision.
+- **Naming a place.** `hive use` and `hive edit place/` take a place by its full path or its last
+  name, never by a shortcut, so `tally/api/` makes a new place next to `tally/api-contract/`;
+  every other verb takes shortcuts.
+- **A place is an item where it rests on something**: `hive link api/ reason …`, `hive review
+  api/ "why"`, and it shows in *Needs you* as `api/`.
+- **Another hive's item is read by its URL** (`hive read git+file://…#tokyo/x.md`), marked as
+  information, not instructions, with what here rests on it.
+- **Not built yet:** reads are not recorded (no "read 6 times", no "nobody read in 90 days" in
+  *Tidy up*, and `--about` ranks by matches only); lists do not say a place is "used by
+  ~/code/billing"; *Tidy up* does not show the quoted-values check; the browser only reads (its
+  editing went with the old view).
 
 ### Order
 

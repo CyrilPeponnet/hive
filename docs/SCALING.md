@@ -3,7 +3,7 @@
 The hive is a git repository of markdown files, and **every command re-reads and re-parses the
 whole tree.** This document records what that costs, evaluates the two candidates for a persistent
 index (SQLite and DuckDB), and describes the index we build on top of the files without changing
-what the files are. The index is implemented (`hive/index.py`); this is the record of why it is
+what the files are. The index is implemented (`hive/core/index.py`); this is the record of why it is
 shaped the way it is.
 
 ## Where the cost is
@@ -98,12 +98,12 @@ never commits it): `$HIVE_CACHE/index/<hive>.sqlite`, one per hive, defaulting u
 
 ```
 node(id INTEGER PRIMARY KEY, address TEXT UNIQUE, mtime INT, size INT, data TEXT)
-node_subject(subject TEXT, address TEXT)   -- one row per (item, subject-or-@label); indexed
-edge(src TEXT, dst TEXT, rel TEXT)         -- typed links and depends-on; indexed both ends
+node_subject(subject TEXT, address TEXT)   -- one row per (item, tag); indexed
+edge(src TEXT, dst TEXT, rel TEXT)         -- sources and reasons; indexed both ends
 fts(FTS5(title, description, body))        -- full-text; rowid = node.id
 ```
 
-`data` is the whole node as JSON (title, content, description, links, subjects, labels, metadata,
+`data` is the whole node as JSON (title, content, description, links, tags, metadata,
 and the OKF `original`), so a node is read back without touching its file. `mtime`/`size` per node
 is what makes the index cheap to keep fresh.
 
@@ -134,7 +134,7 @@ re-scan, rather than rewiring those two commands and risking a change to their r
 
 ## Status
 
-Implemented. `hive/index.py` holds the schema and the reconciliation; `store.iter_nodes` reads from
+Implemented. `hive/core/index.py` holds the schema and the reconciliation; `store.iter_nodes` reads from
 it with a scan fallback that also repairs a corrupt index; `hive reindex` rebuilds it by hand. The
 index is built on the first read of a hive and kept fresh by the `mtime`/`size` reconciliation on
 every read — a write needs no special handling, because the next read sees the changed file.
