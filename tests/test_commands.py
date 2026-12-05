@@ -5,9 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from hive import brief, mcp_server, notebook
-from hive.cli import batch_commands, main
-from hive.store import HiveError, handles, init_hive, iter_nodes, load
+from hive.cli.main import batch_commands, main
+from hive.core.store import HiveError, handles, init_hive, iter_nodes, load
+from hive.mcp import server as mcp_server
+from hive.model import notebook
+from hive.views import brief
 
 
 @pytest.fixture
@@ -201,8 +203,9 @@ def _log(root: Path) -> list[str]:
 
 
 def test_a_dependency_recorded_in_a_batch_is_pinned_to_the_batch_commit(cli, root: Path) -> None:
-    from hive import actions, deps
-    from hive.store import batch
+    from hive.core.store import batch
+    from hive.model import actions
+    from hive.tracking import deps
 
     with batch(root, "plan") as done:
         fact = notebook.note(root, "Bursts of 20.", ["limits"], name="burst", evidence="design")
@@ -222,7 +225,7 @@ def test_a_dependency_recorded_in_a_batch_is_pinned_to_the_batch_commit(cli, roo
 
 
 def test_a_text_link_and_a_command_in_a_batch_rely_on_items_the_batch_writes(cli, root: Path) -> None:
-    from hive import deps
+    from hive.tracking import deps
 
     code, out, error = cli("batch", "-m", "plan", stdin=(
         "add 'Bursts of 20.' @limits --name burst\n"
@@ -238,8 +241,8 @@ def test_a_text_link_and_a_command_in_a_batch_rely_on_items_the_batch_writes(cli
 
 
 def test_a_dependency_left_marked_reads_as_not_reviewed_and_confirming_pins_it(root: Path) -> None:
-    from hive import deps
-    from hive.store import PENDING, save
+    from hive.core.store import PENDING, save
+    from hive.tracking import deps
 
     fact = notebook.note(root, "Bursts of 20.", ["limits"], evidence="design").address
     plan = notebook.note(root, "Plan: a token bucket.", ["plans"], evidence="design").address
@@ -256,7 +259,7 @@ def test_a_dependency_left_marked_reads_as_not_reviewed_and_confirming_pins_it(r
 
 
 def test_an_agent_using_the_cli_is_recorded_as_itself(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import okf
+    from hive.core import okf
 
     assert okf.environment_agent({"AI_AGENT": "claude-code_2-1-332_agent"}) == "claude-code/2.1.332"
     assert okf.environment_agent({"CLAUDECODE": "1"}) == "claude-code/unknown"
@@ -301,7 +304,7 @@ def test_a_note_restating_what_it_relies_on_sits_under_or_links_is_not_a_repeat(
 
 
 def test_a_todo_can_be_named_and_rely_on_what_it_rests_on(cli, root: Path) -> None:
-    from hive import deps
+    from hive.tracking import deps
 
     decision = notebook.note(root, "Decided: Starlette for the server.", ["web"], name="starlette", evidence="review")
     code, _, error = cli("add", "Build hive serve", "@todo", "@web", "--name", "serve", "--link", f"{decision.address}:depends-on")
@@ -314,7 +317,7 @@ def test_a_todo_can_be_named_and_rely_on_what_it_rests_on(cli, root: Path) -> No
 
 
 def test_an_agent_writes_a_plan_in_one_call(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from hive import deps
+    from hive.tracking import deps
 
     plan = (
         "add 'Every write is a git commit.' @web --name commits --evidence 'usage.py'\n"
@@ -343,8 +346,9 @@ def test_an_item_under_another_lands_in_its_parent_s_folder(root: Path) -> None:
 
 
 def test_an_edit_in_a_batch_says_it_changed_the_item(cli, root: Path) -> None:
-    from hive import actions, deps
-    from hive.store import batch
+    from hive.core.store import batch
+    from hive.model import actions
+    from hive.tracking import deps
 
     fact = notebook.note(root, "Bursts of 20.", ["limits"], name="burst", evidence="design")
     plan = notebook.note(root, "Plan: a token bucket.", ["plans"], evidence="design", depends_on=[fact.address])
@@ -356,7 +360,8 @@ def test_an_edit_in_a_batch_says_it_changed_the_item(cli, root: Path) -> None:
 
 
 def test_a_new_title_is_what_lists_show(root: Path) -> None:
-    from hive import actions, brief
+    from hive.model import actions
+    from hive.views import brief
 
     plan = notebook.note(root, "Order: serve, then the live map.", ["web"], title="Plan: review first", evidence="review")
     actions.edit(root, plan.address, title="Plan: one page, actions first")

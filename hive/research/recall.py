@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from hive import index, notebook, store
+from hive.core import index, store
+from hive.model import notebook
 
 _EMPTY = frozenset()
 
@@ -119,7 +120,7 @@ def recall_text(
     the model can act on, each line a handle one `hive_read` away. Past the budget
     it says how much more there is, so the model knows what it was not shown.
     """
-    from hive import brief
+    from hive.views import brief
 
     brief_ = brief.Brief(root)
     items = recall(root, query, subjects=subjects, exclude=exclude, limit=50)

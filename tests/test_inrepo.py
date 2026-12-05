@@ -5,9 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from hive import actions, deps, git, notebook
-from hive.map import map_health
-from hive.store import HiveError, batch, init_hive, is_hive, load, node_path
+from hive.core import git
+from hive.core.store import HiveError, batch, init_hive, is_hive, load, node_path
+from hive.model import actions, notebook
+from hive.tracking import deps
+from hive.views.map import map_health
 
 APP = "LIMIT = 50\n\ndef allowed(n):\n    return n <= LIMIT\n"
 
@@ -107,7 +109,7 @@ def test_init_in_a_repository_refuses_what_would_mix(tmp_path: Path, repo: Path)
 
 
 def test_a_repository_holding_a_hive_in_a_folder_is_not_itself_a_hive(tmp_path: Path) -> None:
-    from hive.store import HiveError, hive_inside, init_hive, is_hive, require_hive
+    from hive.core.store import HiveError, hive_inside, init_hive, is_hive, require_hive
 
     repo = tmp_path / "research"
     repo.mkdir()

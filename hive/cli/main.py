@@ -17,22 +17,9 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from hive import (
-    __version__,
-    actions,
-    brief,
-    deps,
-    editor,
-    files,
-    interpret,
-    notebook,
-    okf,
-    project,
-    remote,
-    usage,
-)
-from hive import review as reviewing
-from hive.console import (
+from hive import __version__
+from hive.cli import editor
+from hive.cli.console import (
     HELP_STYLES,
     console,
     err,
@@ -49,8 +36,8 @@ from hive.console import (
     table,
     warn,
 )
-from hive.map import map_health
-from hive.store import (
+from hive.core import files, okf
+from hive.core.store import (
     DEPENDS_ON,
     Changes,
     HiveError,
@@ -66,6 +53,12 @@ from hive.store import (
     replacements,
     require_hive,
 )
+from hive.model import actions, notebook, project
+from hive.research import interpret
+from hive.tracking import deps, remote
+from hive.tracking import review as reviewing
+from hive.views import brief, usage
+from hive.views.map import map_health
 
 TAGLINE = "a shared notebook for you and your agents"
 
@@ -509,7 +502,7 @@ def _exact(root: Path, words: list[str]) -> list[str | None]:
     `hive done 3f2a 9c1d` is two items, `hive done rate limits` the words of one: only exact
     names are taken one by one, so words that happen to name an item are still read as a phrase.
     """
-    from hive.store import exact_item
+    from hive.core.store import exact_item
 
     return [word.strip() if remote.is_external(word.strip()) else exact_item(root, word) for word in words]
 
@@ -942,7 +935,7 @@ def _tags_table(root: Path, as_json: bool) -> int:
 
 
 def cmd_list(args: argparse.Namespace, root: Path) -> int:
-    from hive import listing
+    from hive.views import listing
 
     tags = [word for word in args.words if notebook.is_tag_word(word)]
     words = [word for word in args.words if word not in tags]
@@ -1083,7 +1076,7 @@ def _print_summary(root: Path, subject: str, names: "brief.Brief") -> None:
 
 
 def cmd_reindex(args: argparse.Namespace, root: Path) -> int:
-    from hive import index
+    from hive.core import index
 
     count = index.rebuild(root)
     ok(f"index rebuilt: {count} item{'s' if count != 1 else ''} in {index.path(root)}")
@@ -1100,9 +1093,9 @@ def _write_record(doc: dict, root: Path, cwd: Path, *, dry_run: bool = False) ->
     """
     import re
 
-    from hive import actions
-    from hive import checkpoint as cp
-    from hive import record as rec
+    from hive.model import actions
+    from hive.research import checkpoint as cp
+    from hive.research import record as rec
 
     project = doc.get("project") or "default"
 
@@ -1165,7 +1158,7 @@ def cmd_flush(args: argparse.Namespace, root: Path) -> int:
     """
     import json
 
-    from hive import project as proj
+    from hive.model import project as proj
 
     raw = Path(args.json).read_text() if args.json else sys.stdin.read()
     if not raw.strip():
@@ -1193,8 +1186,8 @@ def cmd_interpret(args: argparse.Namespace, root: Path) -> int:
     """
     import json
 
-    from hive import interpret
-    from hive import project as proj
+    from hive.model import project as proj
+    from hive.research import interpret
 
     raw = Path(args.json).read_text() if args.json else sys.stdin.read()
     if not raw.strip():
@@ -1259,7 +1252,7 @@ def cmd_usage(args: argparse.Namespace, root: Path) -> int:
 
 
 def _changes(args: argparse.Namespace, root: Path) -> int:
-    from hive import changes
+    from hive.tracking import changes
 
     named = args.about[0].strip() if args.about else ""
     subject = (named if named.startswith("@") else clean_tag(named)) or None
@@ -1530,7 +1523,7 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
 def cmd_serve(args: argparse.Namespace, root: Path) -> int:
     import webbrowser
 
-    from hive import server
+    from hive.web import server
 
     args.about = notebook.tag_name(args.about) if args.about else args.about
 
@@ -1604,7 +1597,7 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     if words and notebook.is_tag_word(words[0]) and (text_given or not others):  # its description; else every item with it
         return _edit_tag(args, root, words)
     if len(words) > 1 and args.content is None and not args.append:
-        from hive.store import resolve
+        from hive.core.store import resolve
 
         exact = _exact(root, words[:1])[0]
         if not exact and len(words) == 2:  # `hive edit dates 'the new text'`: a name, then one quoted text
@@ -1808,7 +1801,7 @@ def cmd_link(args: argparse.Namespace, root: Path) -> int:
 
 def _render_evidence_files(node: Node) -> None:
     """Each file its evidence names: unchanged, changed (with the difference), gone, or not here."""
-    from hive import evidence as evidence_files
+    from hive.tracking import evidence as evidence_files
 
     checked = evidence_files.check(node)
     for i, item in enumerate(checked):
@@ -2040,7 +2033,7 @@ def run(args: argparse.Namespace) -> int:
     if args.command == "completion":
         return cmd_completion(args, root)
     if args.command == "mcp":
-        from hive.mcp_server import call, serve
+        from hive.mcp.server import call, serve
 
         brief.SURFACE.set("mcp")  # an agent reads what this answers: hints are tool calls
 
@@ -2052,7 +2045,7 @@ def run(args: argparse.Namespace) -> int:
         if args.params:
             raise HiveError("arguments need --call <tool>")
         if args.http:
-            from hive.mcp_server import serve_http
+            from hive.mcp.server import serve_http
 
             def ready(url: str, token: str) -> None:
                 folder = root.resolve().parent.name   # a hive in a project's notebook/ is named after the project

@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import okf, store
+from hive.core import okf, store
 
 PLANE = "_checkpoints"  # the reserved subject that holds the active checkpoints
 

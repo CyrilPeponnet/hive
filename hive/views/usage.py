@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from hive.store import handles, iter_nodes, now
+from hive.core.store import handles, iter_nodes, now
 
 SHOWN, READ = "shown", "read"
 DAYS = 90  # the window `hive usage` looks back over by default

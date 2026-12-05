@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from hive import interpret, record
-from hive.cli import _write_record
-from hive.store import init_hive
+from hive.cli.main import _write_record
+from hive.core.store import init_hive
+from hive.research import interpret, record
 
 
 @pytest.fixture
@@ -112,5 +112,5 @@ def test_interpret_then_write_stores_and_supersedes(root: Path, tmp_path: Path) 
     # a re-interpret of the same captures supersedes in place (updated), never duplicates
     report2 = _write_record(doc, root, tmp_path)
     assert report2["updated"] == ["config.yaml", "worker.py"]
-    from hive import api
+    from hive.research import api
     assert "cache-02.payments.internal:6381" in api.read_text(root, "config.yaml")

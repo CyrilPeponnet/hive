@@ -15,9 +15,12 @@ import pytest
 pytest.importorskip("starlette")
 pytest.importorskip("uvicorn")
 
-from hive import deps, notebook, server, usage  # noqa: E402
-from hive.cli import batch_commands  # noqa: E402
-from hive.store import HiveError, init_hive, load  # noqa: E402
+from hive.cli.main import batch_commands  # noqa: E402
+from hive.core.store import HiveError, init_hive, load  # noqa: E402
+from hive.model import notebook
+from hive.tracking import deps
+from hive.views import usage  # noqa: E402
+from hive.web import server
 
 PORT = 8765
 TOKEN = "s3cret-token"
@@ -277,7 +280,7 @@ def _do(app: Any, action: str, **fields: Any) -> tuple[int, dict[str, Any]]:
 
 
 def test_the_page_writes_as_the_person_through_the_cli_s_functions(app: Any, root: Path) -> None:
-    from hive import okf
+    from hive.core import okf
 
     status, said = _do(app, "note", text="Each key refills 100 tokens a minute.", about=["limits"], evidence="the design")
     assert status == 200 and said["done"] == "noted"
@@ -298,7 +301,7 @@ def test_the_page_writes_as_the_person_through_the_cli_s_functions(app: Any, roo
 
 
 def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: Any, root: Path) -> None:
-    from hive import actions
+    from hive.model import actions
 
     fact = _do(app, "note", text="Each key refills 100 tokens a minute.", about=["limits"], evidence="the design")[1]["id"]
     status, _, body = _request(app, "/api/item", query=f"id={fact}", authorization=f"Bearer {TOKEN}")
@@ -321,7 +324,7 @@ def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
 
 
 def test_relying_on_an_item_and_confirming_a_review_from_the_page(app: Any, root: Path) -> None:
-    from hive import actions
+    from hive.model import actions
 
     fact = _do(app, "note", text="Each key refills 100 tokens a minute.", about=["limits"], evidence="design")[1]["id"]
     plan = _do(app, "note", text="Plan: a token bucket in front of the API.", about=["plans"], evidence="design")[1]["id"]

@@ -13,10 +13,21 @@ from here, so an agent gets the same words whichever way it asks.
 from contextvars import ContextVar
 from pathlib import Path
 
-from hive import deps, files, notebook, okf, remote
-from hive import evidence as evidence_files
-from hive import review as reviewing
-from hive.store import Node, clean_tag, handles, iter_nodes, load, must_load, replacements, search
+from hive.core import files, okf
+from hive.core.store import (
+    Node,
+    clean_tag,
+    handles,
+    iter_nodes,
+    load,
+    must_load,
+    replacements,
+    search,
+)
+from hive.model import notebook
+from hive.tracking import deps, remote
+from hive.tracking import evidence as evidence_files
+from hive.tracking import review as reviewing
 
 LINE = 160  # characters of an item's text shown in a list
 CAPS = {"todo": 50, "links": 25, "notes": 25, "done": 15}
@@ -275,7 +286,7 @@ def list_text(
     against: str = "", flat: bool = False, rel: str = "",
 ) -> str:
     """`list` as compact text: a topic as an outline, a state or some words as a list, nothing asked: the tags."""
-    from hive import listing
+    from hive.views import listing
 
     if not tags and not words and not flat:
         return tags_text(root)

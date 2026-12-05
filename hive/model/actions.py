@@ -8,9 +8,8 @@ human typing a command get the same behaviour and the same words.
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from hive import deps, files, project, remote
-from hive.map import check_pin, pinned_nodes
-from hive.store import (
+from hive.core import files
+from hive.core.store import (
     DEPENDS_ON,
     PINNED,
     SUPERSEDES,
@@ -32,9 +31,12 @@ from hive.store import (
     who,
     writer,
 )
+from hive.model import project
+from hive.tracking import deps, remote
+from hive.views.map import check_pin, pinned_nodes
 
 if TYPE_CHECKING:
-    from hive import brief
+    from hive.views import brief
 
 
 def _address(root: Path, ref: str) -> str:
@@ -68,7 +70,7 @@ def add(
     start: Path | None = None,
 ) -> str:
     """Create a node; its evidence is its source, and the files it names are pinned (hive.evidence)."""
-    from hive import evidence as evidence_files
+    from hive.tracking import evidence as evidence_files
 
     if not valid_address(address):
         raise HiveError(
@@ -156,8 +158,8 @@ def upsert(
     )
     node.pinned = existing.pinned
     if evidence.strip():  # a refined record: its evidence, pinned as it says it read it
-        from hive import evidence as evidence_files
-        from hive import notebook
+        from hive.model import notebook
+        from hive.tracking import evidence as evidence_files
 
         node.metadata["evidence"] = evidence.strip()
         evidence_files.merge(node, evidence_files.pin([evidence], start, trigger))
@@ -191,8 +193,8 @@ def edit(
     with it (`attach`), and labels (`label`, `unlabel`: `urgent` or `@urgent`;
     `@pinned` pins it): none of them makes anything need review.
     """
-    from hive import evidence as evidence_files
-    from hive import notebook
+    from hive.model import notebook
+    from hive.tracking import evidence as evidence_files
 
     added = {notebook.label_named("@" + name.strip().lstrip("@")) for name in label or [] if name.strip()}
     removed = {notebook.label_named("@" + name.strip().lstrip("@")) for name in unlabel or [] if name.strip()}
@@ -294,14 +296,14 @@ def read(root: Path, ref: str) -> str:
     """One item in full, compact; or an item from another hive, marked as such."""
     if remote.is_external(ref):
         return read_external(ref)
-    from hive import brief
+    from hive.views import brief
 
     return brief.read_text(root, ref)
 
 
 def use(root: Path, ref: str, for_node: str, trigger: str = "", evidence: str = "") -> str:
     """Record that `for_node` relies on an item as it is now, and show the item."""
-    from hive import brief
+    from hive.views import brief
 
     dependent = _address(root, for_node)
     if remote.is_external(ref):
@@ -371,7 +373,7 @@ def use_all(
     Returns:
         (dependent, target, created) for each.
     """
-    from hive import notebook
+    from hive.model import notebook
 
     many_items, many_for = item.strip().startswith("@"), for_node.strip().startswith("@")
     if many_items and many_for:
@@ -392,8 +394,8 @@ def link_all(root: Path, name: str, target: str, rel: str = "related", trigger: 
     commit of its own. Several items cannot all replace one, so `supersedes`
     is refused.
     """
-    from hive import notebook
-    from hive.store import batch
+    from hive.core.store import batch
+    from hive.model import notebook
 
     if rel == SUPERSEDES:
         raise HiveError("one item replaces another: link them one at a time")
@@ -407,7 +409,8 @@ def link_all(root: Path, name: str, target: str, rel: str = "related", trigger: 
 
 def _as_okf(root: Path, source: str, target: str, rel: str, trigger: str) -> str:
     """`evidence` as a source of the item, `supersedes` as the target's `superseded_by`."""
-    from hive import notebook, okf
+    from hive.core import okf
+    from hive.model import notebook
 
     source_address = _address(root, source)
     outside = remote.is_external(target)
@@ -436,7 +439,7 @@ def tag(
     root: Path, ref: str, add_tags: list[str] | None = None, remove: list[str] | None = None, trigger: str = ""
 ) -> str:
     """Add or remove subjects (`heating`) and labels (`@urgent`, `@pinned`) on a node. Never makes anything stale."""
-    from hive import notebook
+    from hive.model import notebook
 
     node = must_load(root, ref)
     add_subjects, add_labels = notebook.split_about(add_tags)
@@ -454,7 +457,7 @@ def tag(
 
 def find(root: Path, query: str, limit: int = 15) -> str:
     """Search items by the terms they contain."""
-    from hive import brief
+    from hive.views import brief
 
     return brief.search_text(root, query, limit)
 
@@ -465,7 +468,7 @@ def status(root: Path, for_node: str | None = None, diff: bool = False) -> tuple
     Returns:
         (text, ok) — ok is False when anything needs attention.
     """
-    from hive import brief
+    from hive.views import brief
 
     return brief.status_text(root, for_node, diff)
 
@@ -474,7 +477,7 @@ def confirm(
     root: Path, for_node: str, target: str | None = None, trigger: str = "", evidence: str = ""
 ) -> str:
     """Record that a dependent was reviewed against what changed, by whom and why."""
-    from hive import brief
+    from hive.views import brief
 
     dependent = _address(root, for_node)
     target_address = _target(root, target) if target else None
@@ -526,7 +529,8 @@ def context(
     is named with the command that shows it: the agent knows what it was
     not shown and how to ask for it.
     """
-    from hive import brief, notebook
+    from hive.model import notebook
+    from hive.views import brief
 
     names = brief.Brief(root)
     head = [
@@ -573,7 +577,7 @@ def context(
         parts.append((brief.list_text(root, [f"@{subject}"]).splitlines(), f"hive list @{subject}"))
     parts.append((brief.tags_text(root).splitlines(), "hive list"))
     text = _fit(head, parts, budget)
-    from hive import usage
+    from hive.views import usage
 
     usage.shown_in(root, text, "context")
     return text
@@ -587,8 +591,9 @@ def _about_goal(root: Path, names: "brief.Brief", goal: str, shown: set[str]) ->
     newest first. One term in common is not being about it, unless the goal
     has only one. Replaced items are history, not listed.
     """
-    from hive import notebook, usage
-    from hive.keywords import terms
+    from hive.model import notebook
+    from hive.model.keywords import terms
+    from hive.views import usage
 
     asked = terms(goal)
     if not asked:

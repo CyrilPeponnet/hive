@@ -24,7 +24,7 @@ dev = [
 ]
 
 [project.scripts]
-hive = "hive.cli:main"
+hive = "hive.cli.main:main"
 
 [build-system]
 requires = ["hatchling"]

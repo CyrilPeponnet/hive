@@ -29,15 +29,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from hive import index, notebook, store
-from hive.actions import add
-from hive.brief import about_text, read_text, search_text, subjects_text
-from hive.checkpoint import Checkpoint
-from hive.checkpoint import read as checkpoint
-from hive.checkpoint import text as checkpoint_text
-from hive.checkpoint import write as save_checkpoint
-from hive.recall import RecallItem, recall, recall_text
-from hive.record import verify
+from hive.core import index, store
+from hive.model import notebook
+from hive.model.actions import add
+from hive.research.checkpoint import Checkpoint
+from hive.research.checkpoint import read as checkpoint
+from hive.research.checkpoint import text as checkpoint_text
+from hive.research.checkpoint import write as save_checkpoint
+from hive.research.recall import RecallItem, recall, recall_text
+from hive.research.record import verify
+from hive.views.brief import about_text, read_text, search_text, subjects_text
 
 __all__ = [
     "RecallItem",

@@ -5,9 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from hive import brief, deps, mcp_server, notebook
-from hive.cli import main
-from hive.store import HiveError, handles, init_hive, iter_nodes, load
+from hive.cli.main import main
+from hive.core.store import HiveError, handles, init_hive, iter_nodes, load
+from hive.mcp import server as mcp_server
+from hive.model import notebook
+from hive.tracking import deps
+from hive.views import brief
 
 
 @pytest.fixture
@@ -235,7 +238,7 @@ def test_list_in_a_terminal_shows_the_outline_and_the_table(cli, root: Path, mon
 
 
 def test_a_heading_needs_no_source(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import review
+    from hive.tracking import review
 
     monkeypatch.setenv("HIVE_TRIGGER", "agent:test")
     heading = notebook.note(root, "Competitors", ["idea"])

@@ -26,7 +26,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from hive.store import HiveError
+from hive.core.store import HiveError
 
 FIELDS = ("title", "description", "evidence")
 

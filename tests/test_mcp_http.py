@@ -13,8 +13,10 @@ import pytest
 pytest.importorskip("mcp")
 pytest.importorskip("uvicorn")
 
-from hive import mcp_server, notebook, server  # noqa: E402
-from hive.store import init_hive, iter_nodes  # noqa: E402
+from hive.core.store import init_hive, iter_nodes  # noqa: E402
+from hive.mcp import server as mcp_server
+from hive.model import notebook
+from hive.web import server  # noqa: E402
 
 TOKEN = "an-mcp-token"
 

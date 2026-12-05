@@ -46,10 +46,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import okf, project, textlinks
-from hive.keywords import likeness, terms
-from hive.remote import is_external
-from hive.store import (
+from hive.core import okf
+from hive.core.store import (
     DEPENDS_ON,
     PENDING,
     PINNED,
@@ -74,6 +72,10 @@ from hive.store import (
     who,
     writer,
 )
+from hive.model import project
+from hive.model.keywords import likeness, terms
+from hive.tracking import textlinks
+from hive.tracking.remote import is_external
 
 INBOX = "inbox"
 OPEN, DONE = "open", "done"
@@ -243,7 +245,7 @@ def split_about(about: list[str] | None) -> tuple[list[str], set[str]]:
 
 def _labelled(root: Path, node: Node, labels: set[str], pin: bool = False) -> None:
     """Give `node` its labels; `@pinned` (or `pin`) pins it, unless as many are pinned as every session loads."""
-    from hive.map import check_pin
+    from hive.views.map import check_pin
 
     if pin or PINNED in labels:
         check_pin(iter_nodes(root), node.address)
@@ -453,7 +455,7 @@ def corroborate(root: Path, ref: str, evidence: str, trigger: str = "") -> tuple
     Returns:
         (item, added) — added is False when it already gave this source.
     """
-    from hive import evidence as evidence_files
+    from hive.tracking import evidence as evidence_files
 
     evidence = evidence.strip()
     if not evidence:
@@ -588,7 +590,7 @@ def _ensure_subject(root: Path, name: str) -> str:
 
 def index(root: Path) -> None:
     """Write the hive's `index.md` with its subjects, each with its summary's first line (OKF §8)."""
-    from hive.store import write_index
+    from hive.core.store import write_index
 
     subjects = []
     for node in sorted((n for n in iter_nodes(root) if is_subject(n)), key=lambda n: n.title):
@@ -678,9 +680,9 @@ def note(
     Raises:
         AlreadySaidError: an existing note says what this one says (unless `new`).
     """
-    from hive import deps
-    from hive import evidence as evidence_files
-    from hive import files as kept
+    from hive.core import files as kept
+    from hive.tracking import deps
+    from hive.tracking import evidence as evidence_files
 
     if not text.strip():
         raise HiveError("nothing to note: the text is empty")
@@ -939,7 +941,7 @@ def todo(
         _labelled(root, node, labels)
         save(root, node, format_commit("todo", node.title, trigger))
     if depends_on:
-        from hive import deps
+        from hive.tracking import deps
 
         for ref in depends_on:
             target = ref if is_external(ref) else find(root, ref).address
@@ -1055,7 +1057,7 @@ def add(
         (node, created) — created is False when it was already there (the same open
         to-do, or a link already saved).
     """
-    from hive import actions
+    from hive.model import actions
 
     own, reserved = split_tags(tags)
     _refuse_reserved(reserved, "add")
@@ -1083,7 +1085,7 @@ def add(
             target, rel = parse_link(raw)
             actions.link(root, node.address, target, rel, trigger)
         for target in relied:
-            from hive import deps
+            from hive.tracking import deps
 
             deps.depend(root, node.address, target if is_external(target) else find(root, target).address, trigger)
         return load(root, node.address) or node, created
@@ -1113,7 +1115,7 @@ def to_section(root: Path, ref: str, tag: str, trigger: str = "") -> tuple[list[
     Returns:
         (the items moved, whether the note was dropped).
     """
-    from hive.store import batch
+    from hive.core.store import batch
 
     name = tag_name(tag)
     if not name or name in RESERVED:
@@ -1151,8 +1153,8 @@ def retag(
     to it follows; one given a tag while it was only in the inbox leaves the inbox.
     `@todo`, `@done`, `@dead-end` and `@unread` are given by `add` and `done`, not here.
     """
-    from hive import actions
-    from hive.store import batch
+    from hive.core.store import batch
+    from hive.model import actions
 
     added, reserved_added = split_tags(add_tags)
     removed, reserved_removed = split_tags(remove)
@@ -1309,7 +1311,7 @@ def _move_branch(
     root: Path, ref: str, about: list[str] | None, under: list[str] | None, trigger: str, top: bool
 ) -> tuple[Node, bool]:
     """Move an item and everything under it, as one commit: each keeps its parent, all take its subjects."""
-    from hive.store import batch
+    from hive.core.store import batch
 
     head = find_item(root, ref)
     below = descendants(root, head.address)
@@ -1363,7 +1365,7 @@ def move_all(
     Returns:
         (node, renamed) for each item moved, as `move` gives them.
     """
-    from hive.store import batch
+    from hive.core.store import batch
 
     if not about and not under and not top:
         raise HiveError("move them where? Give --about <subject>, --under <item>, or --top")
@@ -1394,7 +1396,7 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Node:
             save(root, other)
         node_path(root, node.address).unlink()
         _prune_subjects(root)
-        from hive import files
+        from hive.core import files
 
         files.prune(root)
         commit(root, format_commit("drop", node.title, trigger))
@@ -1524,6 +1526,6 @@ def about(root: Path, subject: str) -> Page:
 
 def about_text(root: Path, subject: str | None = None, whole: bool = False) -> str:
     """`about`, as compact text for an agent (see `hive.brief`)."""
-    from hive import brief
+    from hive.views import brief
 
     return brief.about_text(root, subject, whole)

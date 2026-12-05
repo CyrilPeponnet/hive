@@ -38,7 +38,7 @@ def _resolve_ref(root: Path, hive: Path, ref: str) -> bool:
     base = _file_part(ref)
     if base is not None:
         return (Path(base) if Path(base).is_absolute() else root / base).exists()
-    from hive import api
+    from hive.research import api
 
     try:
         api.read_text(hive, ref)
@@ -52,7 +52,7 @@ def _source_text(root: Path, hive: Path, source: str) -> str:
     if base is not None:
         p = Path(base) if Path(base).is_absolute() else root / base
         return p.read_text() if p.exists() else ""
-    from hive import api
+    from hive.research import api
 
     try:
         return api.read_text(hive, source)

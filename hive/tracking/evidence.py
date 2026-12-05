@@ -38,7 +38,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from hive.store import Node, now, who
+from hive.core.store import Node, now, who
 
 KEY = "evidence_files"  # in a node's metadata; written as `x-hive-evidence-files`
 PREFIX = "file:"  # a pinned file as the target of a dependency: `file:shop/pricing.py`

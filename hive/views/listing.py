@@ -18,8 +18,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import notebook, project
-from hive.store import HiveError, Node, iter_nodes, replacements, search
+from hive.core.store import HiveError, Node, iter_nodes, replacements, search
+from hive.model import notebook, project
 
 CAP = 40  # top-level items shown in a group, the newest; all=True shows every one
 UNGROUPED = ""

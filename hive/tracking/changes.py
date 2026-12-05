@@ -20,12 +20,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from hive import git, notebook
-from hive.frontmatter import parse_node
-from hive.store import HiveError, Node, clean_tag, find, iter_nodes, now
+from hive.core import git
+from hive.core.frontmatter import parse_node
+from hive.core.store import HiveError, Node, clean_tag, find, iter_nodes, now
+from hive.model import notebook
 
 if TYPE_CHECKING:
-    from hive import brief
+    from hive.views import brief
 
 ORDER = ("dropped", "added", "done", "edited", "corroborated", "moved", "sourced", "summary")
 TITLES = {
@@ -183,7 +184,7 @@ def changes_from(
 
 def changes_text(root: Path, since: str, subject: str | None = None) -> str:
     """`changes`, as compact text for an agent: one line per item, grouped by what happened."""
-    from hive import brief
+    from hive.views import brief
 
     found = changes(root, since, subject)
     names = brief.Brief(root)
@@ -199,7 +200,7 @@ def changes_text(root: Path, since: str, subject: str | None = None) -> str:
 
 
 def _line(names: "brief.Brief", change: Change) -> str:
-    from hive.brief import _cut
+    from hive.views.brief import _cut
 
     tail = f" {change.when}" if change.when else ""
     if change.also:

@@ -1,5 +1,5 @@
 """`python -m hive`."""
 
-from hive.cli import main
+from hive.cli.main import main
 
 raise SystemExit(main())

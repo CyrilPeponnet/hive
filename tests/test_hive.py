@@ -5,9 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from hive import actions, deps, project
-from hive.cli import main
-from hive.store import HiveError, handles, init_hive, iter_nodes, load, node_path
+from hive.cli.main import main
+from hive.core.store import HiveError, handles, init_hive, iter_nodes, load, node_path
+from hive.model import actions, project
+from hive.tracking import deps
 
 
 @pytest.fixture
@@ -63,7 +64,7 @@ def test_search_finds_nested_nodes_by_content(root: Path) -> None:
 
 
 def test_index_is_built_and_kept_in_sync_with_the_files(root: Path) -> None:
-    from hive import index
+    from hive.core import index
 
     _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
     _add(root, "entities/scheduler", "Dispatches inference jobs.")
@@ -82,7 +83,7 @@ def test_index_is_built_and_kept_in_sync_with_the_files(root: Path) -> None:
 
 
 def test_index_falls_back_to_the_files_when_it_cannot_be_used(root: Path) -> None:
-    from hive import index
+    from hive.core import index
 
     _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
     assert [n.address for n in iter_nodes(root)] == ["patterns/api/retry-policy"]
@@ -95,7 +96,7 @@ def test_index_falls_back_to_the_files_when_it_cannot_be_used(root: Path) -> Non
 
 
 def test_index_answers_search_and_subject_queries(root: Path) -> None:
-    from hive import index
+    from hive.core import index
 
     _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
     actions.add(
@@ -109,7 +110,7 @@ def test_index_answers_search_and_subject_queries(root: Path) -> None:
 
 
 def test_recall_ranks_the_relevant_items_and_keeps_them_within_budget(root: Path) -> None:
-    from hive import api
+    from hive.research import api
 
     _add(root, "perf/fts-speed", "retrieval is fast with the index")
     _add(root, "perf/scan-cost", "scanning is slow without the index")
@@ -130,7 +131,7 @@ def test_recall_ranks_the_relevant_items_and_keeps_them_within_budget(root: Path
 
 
 def test_recall_omits_the_active_plane(root: Path) -> None:
-    from hive import api
+    from hive.research import api
 
     _add(root, "perf/fts-speed", "retrieval is fast with the index")
     api.save_checkpoint(root, "scaling", objective="make retrieval fast",
@@ -140,7 +141,8 @@ def test_recall_omits_the_active_plane(root: Path) -> None:
 
 
 def test_recall_falls_back_to_keywords_when_fts_is_silent(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import api, index
+    from hive.core import index
+    from hive.research import api
 
     _add(root, "perf/fts-speed", "retrieval is fast with the index")
     monkeypatch.setattr(index, "fts_scored", lambda *a, **k: [])
@@ -148,7 +150,7 @@ def test_recall_falls_back_to_keywords_when_fts_is_silent(root: Path, monkeypatc
 
 
 def test_checkpoint_round_trips_and_is_replaced_in_place(root: Path) -> None:
-    from hive import api
+    from hive.research import api
 
     api.save_checkpoint(root, "scaling", objective="go fast", current_state="day one", next_action="build index",
                         tried=["duckdb: needs a network install"], working_set=["perf/a"], who="agent")
@@ -167,7 +169,7 @@ def test_checkpoint_round_trips_and_is_replaced_in_place(root: Path) -> None:
 
 
 def test_a_second_agent_resumes_from_the_firsts_checkpoint(root: Path) -> None:
-    from hive import api
+    from hive.research import api
 
     # agent A investigates and leaves the active plane
     _add(root, "perf/fts-speed", "retrieval is fast with the index at 100k items")
@@ -211,7 +213,7 @@ def test_flush_verifies_writes_and_reports(root: Path, tmp_path: Path,
                                             capsys: pytest.CaptureFixture) -> None:
     import json
 
-    from hive import api
+    from hive.research import api
 
     record = _record(tmp_path)
     monkeypatch.setenv("HIVE_HOME", str(root))
@@ -231,7 +233,7 @@ def test_flush_dry_run_verifies_without_writing(root: Path, tmp_path: Path,
                                                  capsys: pytest.CaptureFixture) -> None:
     import json
 
-    from hive import api
+    from hive.research import api
 
     record = _record(tmp_path)
     monkeypatch.setenv("HIVE_HOME", str(root))
@@ -263,7 +265,7 @@ def test_flush_upsert_supersedes_by_key(root: Path, tmp_path: Path,
                                          capsys: pytest.CaptureFixture) -> None:
     import json
 
-    from hive import api
+    from hive.research import api
 
     monkeypatch.setenv("HIVE_HOME", str(root))
     assert main(["flush", "--json", str(_keyed_record(tmp_path, "cache-02.payments.internal:6381")),
@@ -287,7 +289,7 @@ def test_flush_upsert_same_content_is_idempotent(root: Path, tmp_path: Path,
                                                   capsys: pytest.CaptureFixture) -> None:
     import json
 
-    from hive import api
+    from hive.research import api
 
     monkeypatch.setenv("HIVE_HOME", str(root))
     rec = _keyed_record(tmp_path, "cache-02.payments.internal:6381")
@@ -384,7 +386,7 @@ def test_map_reports_health(root: Path) -> None:
     _add(root, "patterns/a", links=[])
     _add(root, "patterns/b", links=["patterns/a:uses"])
     node_path(root, "patterns/a").unlink()
-    from hive.map import map_health
+    from hive.views.map import map_health
 
     health = map_health(root)
     assert health.dead_links == [("patterns/b", "patterns/a")]
@@ -440,7 +442,7 @@ def test_tag_scope_keeps_linked_parents_and_dependents(root: Path) -> None:
     _add(root, "_projects/app", depends_on=["_projects/billing"])
     _add(root, "events/note", links=["patterns/retry:evidence"])  # points in, but does not depend
 
-    from hive.store import scope
+    from hive.core.store import scope
 
     core, linked, dependents = scope(iter_nodes(root), {"api"})
     assert core == {"patterns/retry", "patterns/errors"}
@@ -455,7 +457,7 @@ def test_tagging_is_normalised_and_never_makes_dependents_stale(root: Path) -> N
     _add(root, "entities/client", depends_on=["patterns/retry"])
     assert actions.tag(root, "retry", ["#Reliability", "API v2"]) == "patterns/retry: @api-v2 @reliability"
     assert actions.tag(root, "retry", remove=["api-v2"]) == "patterns/retry: @reliability"
-    from hive import notebook
+    from hive.model import notebook
 
     assert notebook.subjects(root)["reliability"]["notes"] == 1
     assert "\n@reliability · by t " in actions.read(root, "retry")
@@ -464,8 +466,8 @@ def test_tagging_is_normalised_and_never_makes_dependents_stale(root: Path) -> N
 
 def test_library_surface(root: Path) -> None:
     """Bare-name links, optional commits, the commit grammar."""
-    from hive.map import map_health
-    from hive.store import Node, format_commit, save, search
+    from hive.core.store import Node, format_commit, save, search
+    from hive.views.map import map_health
 
     save(root, Node(address="entities/db", title="DB", content="Store."))  # written, not committed
     assert load(root, "entities/db").title == "DB"
@@ -590,7 +592,7 @@ def test_cli_empty_states_and_errors(cli, root: Path) -> None:
 
 
 def test_web_page_carries_what_changed_and_cannot_be_broken_by_content(root: Path) -> None:
-    from hive.web import graph_data, render
+    from hive.web.page import graph_data, render
 
     _seed(root)
     _add(root, "patterns/nasty", "</script><script>alert(1)</script>", links=["retry"])
@@ -605,7 +607,7 @@ def test_web_page_carries_what_changed_and_cannot_be_broken_by_content(root: Pat
     kinds = {n["id"]: n["kind"] for n in data["nodes"]}
     assert kinds["_projects/gateway"] == "project" and kinds["patterns/nasty"] == "note"
 
-    from hive import notebook
+    from hive.model import notebook
 
     task, _ = notebook.todo(root, "Try cursors", ["api"])
     link, _ = notebook.save_link(root, "https://example.com/x", ["api"])
@@ -615,7 +617,7 @@ def test_web_page_carries_what_changed_and_cannot_be_broken_by_content(root: Pat
     assert sections["patterns/api/retry"][0] == "notes"
 
     page = render(root, tag="#API")
-    from hive.server import LIBRARIES
+    from hive.web.server import LIBRARIES
 
     # node content cannot close the script block: the only ones closed are the libraries' and the page's own
     assert page.count("</script>") == len(LIBRARIES) + 1
@@ -623,7 +625,7 @@ def test_web_page_carries_what_changed_and_cannot_be_broken_by_content(root: Pat
 
 
 def test_notebook_note_save_todo_done_about(cli, root: Path) -> None:
-    from hive import notebook
+    from hive.model import notebook
 
     code, out, _ = cli("add", "Token bucket per tenant tested: fine up to 2k req/s.", "@Rate-Limiting")
     assert code == 0 and "@rate-limiting" in out
@@ -662,8 +664,8 @@ def test_notebook_note_save_todo_done_about(cli, root: Path) -> None:
 
 def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypatch) -> None:
     """A note, a link, a to-do and a subject are nodes like any other; what each is follows from its fields."""
-    from hive import notebook
-    from hive.map import map_health
+    from hive.model import notebook
+    from hive.views.map import map_health
 
     monkeypatch.chdir(tmp_path)  # no project here: things go to the inbox
     assert notebook.default_subject() == "inbox"
@@ -691,7 +693,7 @@ def test_notebook_nodes_are_ordinary_nodes(root: Path, tmp_path: Path, monkeypat
 
 
 def test_notebook_everything_has_a_parent_and_unread_follows_from_it(cli, root: Path, monkeypatch) -> None:
-    from hive import notebook
+    from hive.model import notebook
 
     question, _ = notebook.todo(root, "Which tools let an agent claim a task?", ["tools"])
     beads, _ = notebook.save_link(root, "https://example.com/beads", ["tools"], "Task graph?")
@@ -766,7 +768,7 @@ def test_about_lists_a_nested_to_do_and_link_once(cli, root: Path) -> None:
 
 
 def test_notebook_refuses_swallowed_options_and_can_move_and_drop(cli, root: Path) -> None:
-    from hive import notebook
+    from hive.model import notebook
 
     code, _, error = cli("add", "A finding --under tools")
     assert code == 2 and "`--under`" in error and iter_nodes(root) == []
@@ -795,7 +797,7 @@ def test_notebook_refuses_swallowed_options_and_can_move_and_drop(cli, root: Pat
 
 
 def test_under_matches_words_anywhere_and_suggests_near_misses(root: Path) -> None:
-    from hive import notebook
+    from hive.model import notebook
 
     ref, _ = notebook.save_link(
         root, "https://example.com/docs/CLI_REFERENCE.md", ["tools"], "Generated CLI reference: claim leases"
@@ -819,7 +821,7 @@ def test_under_matches_words_anywhere_and_suggests_near_misses(root: Path) -> No
 
 
 def test_remote_urls_are_parsed_without_the_network() -> None:
-    from hive import remote
+    from hive.tracking import remote
 
     where, pinned = remote.parse("https://github.com/someone/heat-hive/blob/main/patterns/sizing.md")
     assert (where.repo, where.ref, where.path, pinned) == (
@@ -842,9 +844,9 @@ def test_remote_urls_are_parsed_without_the_network() -> None:
 def test_an_item_in_another_hive_can_be_read_relied_on_and_goes_stale(
     cli, root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from hive import deps, remote
-    from hive.map import map_health
-    from hive.store import Node, save
+    from hive.core.store import Node, save
+    from hive.tracking import deps, remote
+    from hive.views.map import map_health
 
     monkeypatch.setenv("HIVE_CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(remote, "_FRESH_FOR", 0.0)  # always look again, so edits show at once
@@ -888,7 +890,7 @@ def test_an_item_in_another_hive_can_be_read_relied_on_and_goes_stale(
 
 
 def test_cli_add_with_a_name_files_it_under_its_tag(cli, root: Path) -> None:
-    from hive import notebook
+    from hive.model import notebook
 
     _add(root, "entities/survey", "Surveyed.")
     code, _, _ = cli(
@@ -924,7 +926,7 @@ def test_cli_items_take_words_and_commands_fail_clearly(cli, root: Path) -> None
     code, _, error = cli("edit", "retry", "policy")
     assert code == 2 and "nothing to change" in error
     # a note's summary follows its first line when edited
-    from hive import notebook
+    from hive.model import notebook
 
     n = notebook.note(root, "First version.\nDetail.", ["x"])
     cli("edit", n.address, "--content", "Second version.\nDetail.")
@@ -941,7 +943,7 @@ def test_mcp_server_offers_the_verbs_as_simple_tools_that_work(root: Path, tmp_p
     from mcp.client.stdio import stdio_client
     from mcp_types import Implementation
 
-    from hive.mcp_server import TOOLS
+    from hive.mcp.server import TOOLS
 
     work = tmp_path / "work"
     work.mkdir()
@@ -1000,7 +1002,8 @@ def test_mcp_server_offers_the_verbs_as_simple_tools_that_work(root: Path, tmp_p
 
 def test_agent_text_is_compact(root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """What an agent reads: handles not addresses, one line per item, nothing repeated."""
-    from hive import brief, notebook
+    from hive.model import notebook
+    from hive.views import brief
 
     link, _ = notebook.save_link(root, "https://example.com/guide", ["heating"], "Plain guide")
     note = notebook.note(root, "Radiators may need upsizing. " + "Detail. " * 60, under=[link.address], evidence="guide")
@@ -1029,7 +1032,8 @@ def test_agent_text_is_compact(root: Path, monkeypatch: pytest.MonkeyPatch, caps
 
 
 def test_any_agent_tool_can_be_run_from_the_terminal(root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    from hive import deps, mcp_server
+    from hive.mcp import server as mcp_server
+    from hive.tracking import deps
 
     _add(root, "entities/dates", "Out on the 3rd.")
     monkeypatch.setenv("HIVE_HOME", str(root))
@@ -1046,7 +1050,7 @@ def test_any_agent_tool_can_be_run_from_the_terminal(root: Path, monkeypatch: py
 
 
 def test_a_review_records_who_when_and_why(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import deps
+    from hive.tracking import deps
 
     monkeypatch.setenv("HIVE_NOW", "2026-10-04T09:00:00Z")
     _add(root, "entities/dates", "Out on the 3rd.")
@@ -1063,7 +1067,7 @@ def test_a_review_records_who_when_and_why(root: Path, monkeypatch: pytest.Monke
     assert (link.reviewed, link.by, link.evidence) == ("2026-11-02T09:00:00Z", "human:you", "moved day 1")
     # OKF §5.2: the review is a verification event on the plan, by a person
     assert load(root, "patterns/plan").metadata["verified"] == [{"by": "human:you", "at": "2026-11-02T09:00:00Z"}]  # type: ignore[union-attr]
-    from hive import brief
+    from hive.views import brief
 
     read = brief.read_text(root, "patterns/plan")
     assert "depends-on → dates [" in read and "(unchanged since reviewed 2026-11-02 by you)" in read
@@ -1071,7 +1075,7 @@ def test_a_review_records_who_when_and_why(root: Path, monkeypatch: pytest.Monke
 
 def test_what_rests_on_something_that_needs_review_says_so(root: Path) -> None:
     """A plan whose own dependency is unchanged, but whose basis changed upstream, is not shown as fine."""
-    from hive import deps, review
+    from hive.tracking import deps, review
 
     _add(root, "entities/dates", "Out on the 3rd.")
     _add(root, "patterns/itinerary", "Day 1 Tokyo.", depends_on=["entities/dates"])
@@ -1093,7 +1097,9 @@ def test_what_rests_on_something_that_needs_review_says_so(root: Path) -> None:
 
 
 def test_claims_with_nothing_behind_them_are_shown(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import brief, notebook, review
+    from hive.model import notebook
+    from hive.tracking import review
+    from hive.views import brief
 
     _add(root, "entities/dates", "Out on the 3rd.")  # a person's fact, relied on, no source
     _add(root, "patterns/plan", "Day 1.", depends_on=["entities/dates"], evidence="the dates")
@@ -1136,7 +1142,7 @@ def test_status_says_what_it_cannot_check(cli, root: Path) -> None:
 
 
 def test_an_agent_is_told_when_its_note_has_no_source(root: Path) -> None:
-    from hive import mcp_server
+    from hive.mcp import server as mcp_server
 
     bare = mcp_server.call(root, "hive_note", {"text": "Trains stop at midnight.", "tags": "tokyo"})
     assert bare.startswith("added [") and "no source" in bare
@@ -1149,7 +1155,10 @@ def test_an_agent_is_told_when_its_note_has_no_source(root: Path) -> None:
 
 
 def test_a_file_is_kept_with_its_item(cli, root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import brief, files, mcp_server, review
+    from hive.core import files
+    from hive.mcp import server as mcp_server
+    from hive.tracking import review
+    from hive.views import brief
 
     pdf = tmp_path / "booking.pdf"
     pdf.write_bytes(b"%PDF-1.4 booking KX7Q2P")
@@ -1192,7 +1201,7 @@ def test_a_file_is_kept_with_its_item(cli, root: Path, tmp_path: Path, monkeypat
     assert load(root, "patterns/trip/big") is None
 
     # the browser view lists them, with a link that opens them
-    from hive.web import graph_data
+    from hive.web.page import graph_data
 
     page = {n["id"]: n for n in graph_data(root)["nodes"]}
     assert [f["name"] for f in page["trip/dates"]["files"]] == ["view.jpg"]
@@ -1205,7 +1214,7 @@ def test_a_file_is_kept_with_its_item(cli, root: Path, tmp_path: Path, monkeypat
 
 
 def test_an_item_can_be_written_and_changed_in_an_editor(cli, root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import editor
+    from hive.cli import editor
 
     script = tmp_path / "person.py"
     script.write_text(
@@ -1259,8 +1268,8 @@ def test_an_item_can_be_written_and_changed_in_an_editor(cli, root: Path, tmp_pa
 
 
 def test_items_are_filed_by_subject_and_keep_a_stored_handle(root: Path) -> None:
-    from hive import notebook
-    from hive.store import handles
+    from hive.core.store import handles
+    from hive.model import notebook
 
     note = notebook.note(root, "Out on the 3rd.", ["trip"], name="dates")
     link, _ = notebook.save_link(root, "https://example.com/rail", ["trip"])
@@ -1277,8 +1286,8 @@ def test_items_are_filed_by_subject_and_keep_a_stored_handle(root: Path) -> None
 
 
 def test_moving_an_item_keeps_its_links_handle_and_reviews(cli, root: Path) -> None:
-    from hive import notebook
-    from hive.store import handles
+    from hive.core.store import handles
+    from hive.model import notebook
 
     notebook.note(root, "Out on Saturday 3 April.", ["trip"], name="dates", evidence="booking")
     notebook.note(root, "Day 1: land and sleep.", ["trip"], name="plan", depends_on=["trip/dates"], evidence="dates")
@@ -1303,7 +1312,7 @@ def test_moving_an_item_keeps_its_links_handle_and_reviews(cli, root: Path) -> N
 
 
 def test_an_agent_can_name_the_link_it_saves(root: Path) -> None:
-    from hive import mcp_server
+    from hive.mcp import server as mcp_server
 
     named = mcp_server.call(root, "hive_add", {"url": "https://en.wikipedia.org/wiki/Token_bucket",
                                                "tags": "rate-limiting", "title": "Token bucket (Wikipedia)"})
@@ -1315,7 +1324,8 @@ def test_an_agent_can_name_the_link_it_saves(root: Path) -> None:
 
 
 def test_a_note_or_to_do_said_again_is_refused_naming_the_first(cli, root: Path) -> None:
-    from hive import mcp_server, notebook
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
 
     first = notebook.note(root, "A token bucket allows a burst up to its size, then a steady rate; a fixed window "
                                 "lets a client send twice its limit across a window boundary.", ["rate-limiting"])
@@ -1355,7 +1365,7 @@ def test_a_note_or_to_do_said_again_is_refused_naming_the_first(cli, root: Path)
 
 
 def test_context_puts_what_matters_first_and_stays_within_its_budget(root: Path, tmp_path: Path) -> None:
-    from hive import notebook
+    from hive.model import notebook
 
     _seed(root)  # _projects/gateway relies on a changed item: out of date
     notebook.note(root, "Use the staging cluster for load tests.\nNever production.", ["ops"], pin=True)
@@ -1390,8 +1400,8 @@ def test_context_puts_what_matters_first_and_stays_within_its_budget(root: Path,
 def test_a_batch_is_one_commit_or_none(cli, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import io
 
-    from hive import notebook
-    from hive.store import batch
+    from hive.core.store import batch
+    from hive.model import notebook
 
     def log() -> list[str]:
         out = subprocess.run(["git", "log", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
@@ -1434,7 +1444,9 @@ def test_a_batch_is_one_commit_or_none(cli, root: Path, monkeypatch: pytest.Monk
 
 
 def test_a_note_can_replace_others_and_what_relied_on_them_follows(cli, root: Path) -> None:
-    from hive import brief, mcp_server, notebook
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
+    from hive.views import brief
 
     a = notebook.note(root, "Burst of 20 per key.", ["limits"], name="burst", evidence="the decision")
     b = notebook.note(root, "Refill of 100 a minute.", ["limits"], name="refill", evidence="the decision")
@@ -1478,7 +1490,9 @@ def test_a_note_can_replace_others_and_what_relied_on_them_follows(cli, root: Pa
 
 
 def test_a_subject_says_where_things_stand(cli, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import brief, mcp_server, notebook
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
+    from hive.views import brief
 
     monkeypatch.setenv("HIVE_NOW", "2026-10-01T09:00:00")
     for i in range(brief.SUMMARY_AFTER):
@@ -1518,7 +1532,9 @@ def test_a_subject_says_where_things_stand(cli, root: Path, monkeypatch: pytest.
 
 
 def test_usage_is_kept_outside_the_hive_and_follows_an_item(cli, root: Path) -> None:
-    from hive import mcp_server, notebook, usage
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
+    from hive.views import usage
 
     a = notebook.note(root, "Check-in from 15:00.", ["trip"], name="checkin", evidence="hotel")
     b = notebook.note(root, "Breakfast is included.", ["trip"], name="breakfast", evidence="hotel")
@@ -1544,7 +1560,9 @@ def _on(monkeypatch: pytest.MonkeyPatch, day: str) -> None:
 
 
 def test_what_changed_since_a_date_a_span_an_item_or_a_commit(cli, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive import changes, mcp_server, notebook
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
+    from hive.tracking import changes
 
     _on(monkeypatch, "2026-11-01")
     notebook.note(root, "Rate limits: 100 a minute, bursts of 20.", ["limits"], name="plan", evidence="design")
@@ -1594,7 +1612,9 @@ def test_what_changed_since_a_date_a_span_an_item_or_a_commit(cli, root: Path, m
 
 
 def test_a_finding_from_another_source_corroborates_the_one_written(cli, root: Path) -> None:
-    from hive import brief, mcp_server, notebook
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
+    from hive.views import brief
 
     first = notebook.note(root, "vLLM 0.12 adds speculative decoding for Qwen models.", ["engines"],
                           evidence="https://github.com/vllm-project/vllm/releases/tag/v0.12.0")
@@ -1628,9 +1648,9 @@ def test_a_finding_from_another_source_corroborates_the_one_written(cli, root: P
 
 def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """On disk a hive is an OKF v0.3 bundle: OKF fields, Hive's own as x-hive-, another producer's kept."""
-    from hive import notebook
-    from hive.frontmatter import parse_node
-    from hive.map import map_health
+    from hive.core.frontmatter import parse_node
+    from hive.model import notebook
+    from hive.views.map import map_health
 
     def on_disk(address: str) -> dict:
         return parse_node(node_path(root, address).read_text())[0]
@@ -1716,7 +1736,8 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
 def test_an_agent_is_named_by_its_client_never_as_a_person(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
-    from hive import mcp_server, okf
+    from hive.core import okf
+    from hive.mcp import server as mcp_server
 
     assert mcp_server.client_actor(SimpleNamespace(name="Claude Code", version="2.1.3")) == "claude-code/2.1.3"
     assert mcp_server.client_actor(SimpleNamespace(name="cursor", version="")) == "cursor/unknown"
@@ -1732,7 +1753,9 @@ def test_an_agent_is_named_by_its_client_never_as_a_person(monkeypatch: pytest.M
 
 def test_a_kind_works_wherever_a_subject_does(root: Path, cli) -> None:  # noqa: ANN001
     """`@todo`, `@link`...: every item of that kind, whatever its subject, in about, map and changes."""
-    from hive import brief, changes, notebook
+    from hive.model import notebook
+    from hive.tracking import changes
+    from hive.views import brief
 
     notebook.todo(root, "Get three quotes", ["heating"])
     flights, _ = notebook.todo(root, "Book flights", ["trip"])
@@ -1758,9 +1781,11 @@ def test_a_kind_works_wherever_a_subject_does(root: Path, cli) -> None:  # noqa:
 
 def test_labels_and_pins_are_tags_starting_with_at(root: Path, cli, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ANN001
     """`@pinned`, `@done` and a person's own `@urgent` are tags; a pin past the limit is refused, for anyone."""
-    from hive import brief, mcp_server, notebook
-    from hive.frontmatter import parse_node
-    from hive.map import PINNED_MAX
+    from hive.core.frontmatter import parse_node
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
+    from hive.views import brief
+    from hive.views.map import PINNED_MAX
 
     quotes, _ = notebook.todo(root, "Get three quotes", ["heating", "@urgent"])
     assert (quotes.tags, quotes.labels) == ({"heating"}, {"urgent"})
@@ -1809,8 +1834,8 @@ def test_labels_and_pins_are_tags_starting_with_at(root: Path, cli, monkeypatch:
 
 
 def test_evidence_and_supersedes_links_are_written_as_okf(root: Path, cli) -> None:  # noqa: ANN001
-    from hive import notebook
-    from hive.store import replacements
+    from hive.core.store import replacements
+    from hive.model import notebook
 
     dates = notebook.note(root, "Out 3 April, back 17 April.", ["trip"], name="dates")
     old = notebook.note(root, "Plan: fly to Osaka.", ["trip"], name="old-plan")
@@ -1826,8 +1851,8 @@ def test_evidence_and_supersedes_links_are_written_as_okf(root: Path, cli) -> No
 
 
 def test_search_folds_plurals_and_a_title_follows_its_text(root: Path) -> None:
-    from hive import notebook
-    from hive.store import search
+    from hive.core.store import search
+    from hive.model import notebook
 
     notebook.note(root, "Ferries leave at 8:00 and 14:00 on Saturdays.", ["weekend"], name="ferries")
     assert [node.address for node, _ in search(root, "ferry")] == ["weekend/ferries"]
@@ -1840,7 +1865,8 @@ def test_search_folds_plurals_and_a_title_follows_its_text(root: Path) -> None:
 
 def test_a_label_stands_for_every_item_with_it_in_change_commands(root: Path, cli) -> None:  # noqa: ANN001
     """`hive edit @models --under inference`, and link, tag, done, edit, drop: one commit, or none."""
-    from hive import mcp_server, notebook
+    from hive.mcp import server as mcp_server
+    from hive.model import notebook
 
     def commits() -> int:
         return int(subprocess.run(["git", "rev-list", "--count", "HEAD"], cwd=root, capture_output=True, text=True).stdout)
@@ -1883,7 +1909,8 @@ def test_a_label_stands_for_every_item_with_it_in_change_commands(root: Path, cl
 
 
 def test_use_with_a_label_on_either_side(root: Path, cli) -> None:  # noqa: ANN001
-    from hive import deps, notebook
+    from hive.model import notebook
+    from hive.tracking import deps
 
     plan = notebook.note(root, "Plan: pick one model for the demo.", ["ml"], name="demo-plan")
     gpu = notebook.note(root, "GPU: 24 GB.", ["ml"], name="gpu")
@@ -1902,7 +1929,7 @@ def test_use_with_a_label_on_either_side(root: Path, cli) -> None:  # noqa: ANN0
 
 
 def test_help_shows_the_everyday_commands_and_two_old_ones_live_on_elsewhere(root: Path, cli) -> None:  # noqa: ANN001
-    from hive import notebook
+    from hive.model import notebook
 
     code, out, _ = cli()
     assert code == 0 and "  add " in out and "  review " in out and "hive help" in out and "  note " not in out

@@ -19,7 +19,7 @@ import os
 import shutil
 from pathlib import Path
 
-from hive.store import FILES, HiveError, Node, iter_nodes
+from hive.core.store import FILES, HiveError, Node, iter_nodes
 
 
 def limit() -> int:

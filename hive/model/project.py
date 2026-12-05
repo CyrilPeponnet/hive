@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from hive.store import PROJECTS as PROJECTS  # noqa: F401  (where project nodes live)
+from hive.core.store import PROJECTS as PROJECTS  # noqa: F401  (where project nodes live)
 
 POINTER = ".hive.yaml"
 

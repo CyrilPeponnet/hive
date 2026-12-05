@@ -34,9 +34,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from hive import brief, files, notebook, okf, remote
-from hive import review as reviewing
-from hive.store import (
+from hive.core import files, okf
+from hive.core.store import (
     DEPENDS_ON,
     clean_tag,
     handles,
@@ -44,6 +43,10 @@ from hive.store import (
     link_resolver,
     replacements,
 )
+from hive.model import notebook
+from hive.tracking import remote
+from hive.tracking import review as reviewing
+from hive.views import brief
 
 
 def graph_data(root: Path) -> dict[str, object]:

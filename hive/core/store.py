@@ -39,9 +39,10 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX
     fcntl = None  # type: ignore[assignment]
 
-from hive import git, okf, textlinks
-from hive.frontmatter import load_node, parse_node, save_node
-from hive.keywords import extract_keywords, folded
+from hive.core import git, okf
+from hive.core.frontmatter import load_node, parse_node, save_node
+from hive.model.keywords import extract_keywords, folded
+from hive.tracking import textlinks
 
 DEPENDS_ON = "depends-on"
 SUPERSEDES = "supersedes"
@@ -521,7 +522,7 @@ def iter_nodes(root: Path) -> list[Node]:
     corrupt, or the cache is not writable, this falls back to scanning the files.
     """
     try:
-        from hive import index
+        from hive.core import index
 
         return index.read_nodes(root)
     except Exception:  # noqa: BLE001 - the index is a cache, never a reason a read fails
@@ -537,7 +538,7 @@ def _heal_index(root: Path) -> None:
     not fail, slow down, or print because the cache is in a place it cannot reach.
     """
     try:
-        from hive import index
+        from hive.core import index
 
         target = index.path(root)
         for side in (target, Path(str(target) + "-wal"), Path(str(target) + "-shm")):

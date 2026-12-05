@@ -8,8 +8,8 @@ than `hive context` shows (pinned by hand: Hive refuses a pin past the limit).
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive.remote import is_external
-from hive.store import HiveError, Node, handles, iter_nodes, link_resolver, not_items
+from hive.core.store import HiveError, Node, handles, iter_nodes, link_resolver, not_items
+from hive.tracking.remote import is_external
 
 # Every pinned node is paid for in every session that loads the context, so the
 # shelf is small by construction: a pin past it is refused (`check_pin`), and

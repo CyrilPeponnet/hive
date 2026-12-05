@@ -10,7 +10,7 @@ docs/RECORD-PROTOCOL.md). These tests pin the mechanical contract.
 import os
 from pathlib import Path
 
-from hive.record import verify
+from hive.research.record import verify
 
 VALUE = "cache-02.payments.internal:6381"
 
@@ -20,7 +20,8 @@ def _setup(tmp_path: Path) -> Path:
         GIT_AUTHOR_NAME="t", GIT_COMMITTER_NAME="t",
         GIT_AUTHOR_EMAIL="t@e.com", GIT_COMMITTER_EMAIL="t@e.com",
     )
-    from hive import api, store
+    from hive.core import store
+    from hive.research import api
 
     hive = tmp_path / "hive"
     store.init_hive(hive)

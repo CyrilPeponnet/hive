@@ -24,9 +24,8 @@ import difflib
 from dataclasses import dataclass
 from pathlib import Path
 
-from hive import evidence as evidence_files
-from hive import git, remote, textlinks
-from hive.store import (
+from hive.core import git
+from hive.core.store import (
     DEPENDS_ON,
     PENDING,
     HiveError,
@@ -44,6 +43,8 @@ from hive.store import (
     who,
     writer,
 )
+from hive.tracking import evidence as evidence_files
+from hive.tracking import remote, textlinks
 
 FRESH, STALE, UNPINNED, MISSING = "fresh", "stale", "unpinned", "missing"
 UNREACHABLE = "unreachable"  # in another hive that cannot be fetched right now

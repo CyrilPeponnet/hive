@@ -23,9 +23,12 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from hive import actions, brief, notebook, okf, project, remote, usage
-from hive import review as reviewing
-from hive.store import HiveError, Node, iter_nodes, must_load, require_hive
+from hive.core import okf
+from hive.core.store import HiveError, Node, iter_nodes, must_load, require_hive
+from hive.model import actions, notebook, project
+from hive.tracking import remote
+from hive.tracking import review as reviewing
+from hive.views import brief, usage
 
 INSTRUCTIONS = """\
 Hive is a notebook shared with the user and other agents; it outlives your context.
@@ -71,8 +74,8 @@ _CALLER: ContextVar[str] = ContextVar("hive_caller", default="agent")
 
 def code_stamp() -> str:
     """Hive's code as it is now: when each of its files last changed (a reinstall or an edit changes it)."""
-    here = Path(__file__).parent
-    seen = "|".join(f"{path.name}:{path.stat().st_mtime_ns}" for path in sorted(here.glob("*.py")))
+    here = Path(__file__).parent.parent
+    seen = "|".join(f"{path}:{path.stat().st_mtime_ns}" for path in sorted(here.rglob("*.py")))
     return hashlib.sha1(seen.encode()).hexdigest()  # noqa: S324 - a fingerprint, not a secret
 
 
@@ -183,7 +186,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         a span (7d) or an item. against="@tag": each item against those with that tag. Nothing: every tag.
         all=true: every item, where a long list is cut short.
         """
-        from hive import changes
+        from hive.tracking import changes
 
         picked = _tags(tags)
         if since.strip():
@@ -321,7 +324,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                 raise HiveError("tag it how? Give tags= to add, or remove=")
             targets = (notebook.picked_items(root, item, "tag") if item.strip().startswith("@")
                        else [notebook.find_item(root, item).address])
-            from hive.store import batch
+            from hive.core.store import batch
 
             with batch(root, f"tag {item.strip()}", caller()):
                 done = [notebook.retag(root, address, _tags(tags), _tags(remove), caller()) for address in targets]
@@ -436,7 +439,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             import contextlib
             import io
 
-            from hive.cli import batch_commands, run_batch
+            from hive.cli.main import batch_commands, run_batch
 
             if not batch_commands(commands):
                 return "nothing to do: give hive commands, one per line"
@@ -549,7 +552,7 @@ def serve_http(root: Path, port: int = 0, host: str = "127.0.0.1",
 
     The token is $HIVE_MCP_TOKEN when set, so a harness's configuration outlives a restart; else a new one.
     """
-    from hive import server as web
+    from hive.web import server as web
 
     sock = web.listen(port, host)
     token = os.environ.get("HIVE_MCP_TOKEN", "").strip() or secrets.token_urlsafe(24)

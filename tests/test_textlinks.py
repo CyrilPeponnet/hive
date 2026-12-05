@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from hive import actions, brief, deps, notebook, textlinks
-from hive.map import map_health
-from hive.store import handles, init_hive, iter_nodes, load, node_path, replacements, save
+from hive.core.store import handles, init_hive, iter_nodes, load, node_path, replacements, save
+from hive.model import actions, notebook
+from hive.tracking import deps, textlinks
+from hive.views import brief
+from hive.views.map import map_health
 
 
 @pytest.fixture

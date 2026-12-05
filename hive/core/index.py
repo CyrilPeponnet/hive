@@ -31,7 +31,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from hive.store import Node, _markdown, _parsed, node_path
+from hive.core.store import Node, _markdown, _parsed, node_path
 
 SCHEMA_VERSION = 1
 

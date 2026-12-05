@@ -45,9 +45,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-from hive import actions, changes, deps, git, notebook, remote, usage, web
-from hive import evidence as evidence_files
-from hive.store import HiveError, handles, iter_nodes, must_load, node_path
+from hive.core import git
+from hive.core.store import HiveError, handles, iter_nodes, must_load, node_path
+from hive.model import actions, notebook
+from hive.tracking import changes, deps, remote
+from hive.tracking import evidence as evidence_files
+from hive.views import usage
+from hive.web import page as web
 
 INTERVAL = 1.0  # seconds between two looks at the hive
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site

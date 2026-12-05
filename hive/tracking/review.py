@@ -19,9 +19,11 @@ someone looked at that version, and nothing recorded has moved since.
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive import deps, files, notebook, okf, remote
-from hive.project import is_project
-from hive.store import DEPENDS_ON, Node, iter_nodes, replacements
+from hive.core import files, okf
+from hive.core.store import DEPENDS_ON, Node, iter_nodes, replacements
+from hive.model import notebook
+from hive.model.project import is_project
+from hive.tracking import deps, remote
 
 ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE, deps.REPLACED)
 
