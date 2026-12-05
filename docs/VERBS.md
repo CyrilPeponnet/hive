@@ -374,11 +374,11 @@ No existing hive needs to be migrated.
 
 ## Next: what people see
 
-> Status: decided, not built (December 2026). Decided one part at a time, going through an
-> outside review of Hive's UX. Little in how an item is stored changes: places become folders of
-> their own (a place's page is the folder's `README.md`), so sections and labels are no longer
-> inferred; `--for` writes OKF's `stale_after`, with the duration in `x-hive-for`; a folder on disk
-> can name a place in `.hive.yaml`.
+> Status: decided, not built (December 2026), going through an outside review of Hive's UX one
+> part at a time, then a paper test: `examples/trip.sh` rewritten in this syntax. Little in how an
+> item is stored changes: places become folders of their own (a place's page is the folder's
+> `README.md`), so sections and labels are no longer inferred; `--for` writes OKF's `stale_after`,
+> with the duration in `x-hive-for`; a folder on disk can name a place in `.hive.yaml`.
 
 ### What Hive is for
 
@@ -392,161 +392,64 @@ to reason in the structures Hive needs internally: the first tag decides the fol
 into a topic, a section or a label depending on where its items sit, an item can sit under
 another for three different reasons. All of that goes, or goes underneath.
 
-### Places and tags
+### The model on one page
 
-An item lives in **one place** and carries **any number of tags**. Only places have a page.
-
-- **A place is a folder**, shown and typed as a path: `trip`, `trip/kyoto`,
-  `ideas/meeting-decisions/extraction`. The top of a path is a line of work (*Japan trip*, *14
-  Maple Street*, *the meeting-decisions product*), never a subject; the folders below it are its
-  parts (Kyoto, the roof, a feature, the competitors). A place has a page: its own "where things
-  stand", what lives in it, and its parts. A part of a line of work is a place if things go inside
-  it; something that states, does or points at something is an item.
-- **A tag is an `@word`**: `@sam`, `@urgent`, `@food`. It is a filter: `hive list @sam` shows
-  everything carrying it, across places. A tag has no page and no description; it exists while
-  an item carries it. Of Hive's own tags, people type two: **`@todo`** (something to do) and
-  **`@pinned`** (always shown to agents), in any combination. The states are set by Hive,
-  through commands, and can be filtered by but not typed: `@done` and `@dead-end` by `hive done`
-  (with what came of it, or why), `@unread` by adding a link with nothing said about it. Typing
-  one says so: "@done is set by hive done, with what came of it". So no combination of tags is
-  ever refused.
-- **An item is a file**: a note, a to-do or a link. It never holds other items. A
-  folder and an item never share an address.
-
-Things in the world (a person, a competitor) are tags, or their own item: Sam is `@sam`; Otter's
-page is its source, `otter.ai`, with the findings that came from it under it. Something that needs its own "where things stand" is a place (`competitors/otter/`).
-
-This replaces the first-tag rule, sections and labels as inferred roles, the 80% rule,
-`--as-section`, and tag descriptions: the tags described today were topics, and become the
-descriptions of places. An item that belongs to two parts lives in one and carries the other as
-a tag (`trip/kyoto @food`).
-
-### The kinds, as people see them
-
-| Kind | Typed as | Shown as |
+| Concept | What it is | Example |
 |---|---|---|
-| Note | `hive add "…"` | A **finding** with `--source`; a **decision** with `--reason`; a note otherwise |
-| To-do | `@todo` | An **open question** when its text ends with "?"; **decided** when closed with `--reason`; a to-do otherwise |
-| Link | A URL | A **source**: to read, or read. It never holds a claim |
+| **Place** | Where an item lives: a folder. The top is a line of work; only places have a page | `trip/`, `trip/kyoto/` |
+| **Tag** | A group: for display and for operations, never a link | `@sam`, `@boiler` |
+| **Item** | One file: a note, a to-do or a source | `[4c1e]` |
+| **source** | Where an item came from | `--source japan-guide` |
+| **reason** | Why it is thought or done | `--reason dates` |
+| **States** | Set by commands, never typed | done, ruled out, to read, may be affected, to refresh |
 
-**A source never holds a claim.** What you write is always a note; a URL is always a source.
-Given both, Hive makes both, the finding with the page as its source: `hive add https://otter.ai "Otter lists action
-items, not decisions" competitors/` saves the source `otter.ai` (if it is new) and the finding,
-from it. A URL alone is a source to read; it stops being one when a finding comes from it, or
-when it is closed (`hive done granola "nothing new"`). Lists show a source with its findings
-under it. So a decision rests on the claim, not on a whole page, and when a page changes, Hive
-knows which findings came from it: those are what is proposed for re-checking. When a word after
-`--reason` matches both a source and a finding, the finding is taken, and the line says so: a
-decision rests on claims.
+One tool per job: a place says where, a tag what goes together, `--source` and `--reason` where
+from and why. Hive applies fixed rules and says what it did; an assistant suggests; a person
+confirms what changes what we believe.
 
-What an item is follows from how it is justified: a source makes it a finding, a reason makes it a
-decision. A note that rests on other notes without being a choice ("Total budget £4,200", for
-the hotels and the flights) is a conclusion, shown with the decisions: a decision about what is
-true. A to-do that follows from a plan stays a to-do.
+### Places
 
-States, shown in plain words: done (with what came of it), ruled out (with why), to read, may be
-affected, to refresh, pinned. People never need sections, parents, `depends-on`,
-`evidence` or typed links.
+- **A place is a folder**, shown and typed as a path ending in `/`. The top of a path is a line
+  of work (*Japan trip*, *14 Maple Street*, *the meeting-decisions product*), never a subject;
+  the folders below are its parts (Kyoto, the roof, a feature, the competitors). A part is a
+  place if things go inside it; something that states, does or points at something is an item.
+  A folder and an item never share an address.
+- **A place has a page**: its "where things stand", stored as the folder's `README.md` (browsing
+  the folder on GitHub shows it; moving the folder moves it). It replaces `_subjects/` and tag
+  descriptions.
+- **New places** are created by typing one, made into a slug and announced (`"Day 2/"` becomes
+  `day-2/`). A name close to an existing one is refused (`extration/`: did you mean
+  `extraction/`?).
+- **Renaming, moving and merging** are `move`, with a place on both sides: `hive move trip/kyoto/
+  trip/kansai/` takes everything along; ids stay, links follow. Moving into a place that exists
+  merges: the target keeps its "where things stand", the other's becomes a note in it.
+- **Deleting** is `drop`. A place holding items is refused ("move them first, or --force"); an
+  empty one goes. A place emptied by moves stays while it has a "where things stand".
+- **A link to a place means its "where things stand"**, never its contents: `--reason
+  trip/kyoto/` rests on Kyoto's current answer.
+- **The inbox** is the place `inbox`: where an item goes when no place is given.
 
-### Places over time
+Things in the world are tags, items or places: Sam is `@sam`; Otter's page is a source, with the
+findings that came from it; a competitor that needs its own "where things stand" is a place
+(`competitors/otter/`). An item that belongs to two parts lives in one and carries the other as
+a tag (`trip/kyoto/ @food`): it shows on its own place's page, and `hive list @food` gathers the
+rest. A note that mixes parts ("okonomiyaki in Hiroshima, kaiseki in Kyoto") is better split.
 
-- **Renaming or moving a place** is `move`, with a place on both sides: `hive move trip/kyoto/
-  trip/kansai/` takes everything inside along, sub-places included; ids stay, links follow.
-- **Merging** is moving into a place that exists: `hive move trip/osaka/ trip/kansai/`. The
-  target keeps its "where things stand"; the other's becomes a note in the merged place, so
-  nothing is lost.
-- **Deleting** is `drop`. A place holding items is refused ("move them first, or --force to drop
-  them too"); an empty one goes. A place emptied by moves stays while it has a "where things
-  stand"; only a person removes it.
-- **"Where things stand" is the folder's `README.md`** (`trip/kyoto/README.md`): browsing the
-  folder on GitHub shows the place's page, and moving the folder moves it. It replaces
-  `_subjects/`.
-- **A link to a place points at its "where things stand"**, never at its contents: `--reason
-  trip/kyoto/` rests on Kyoto's current answer, so editing that answer may affect it, and
-  changes to the items inside do not.
+### Tags
 
-### Reading the arguments
+- **A tag is a group, never a link.** It gathers items for display (`hive list @boiler`) and for
+  operations: every verb that takes an item also takes a tag, for each item carrying it (`hive
+  move @kyoto trip/kyoto/`, `hive tag @ask-sam --remove @ask-sam`). A tag has no page and no
+  description; it exists while an item carries it.
+- **`--reason @boiler`** expands, at that moment, to the notes carrying the tag (to-dos and
+  sources skipped), and the line lists them. The links are stored to those items, never to the
+  tag: tagging or untagging later changes no reason.
+- **Hive's own tags.** People type two, in any combination: **`@todo`** (something to do) and
+  **`@pinned`** (always shown to agents). The states are set through commands, filtered by but
+  never typed: `@done` and `@dead-end` by `hive done`, `@unread` by saving a URL alone. Typing one
+  says so ("@done is set by hive done, with what came of it"), so no combination is ever refused.
 
-The shell removes quotes before Hive sees them, so Hive reads each argument by what it contains:
-
-| Argument | It is |
-|---|---|
-| Contains a space: `"Call the bank"` | Text |
-| Starts with `@`: `@sam` | A tag (or one of Hive's words) |
-| A URL | A source |
-| Ends with `/`: `trip/kyoto/`, `t/k/`, `kyoto/` | A place |
-| Anything else: `ryokan`, `Milk` | Text: plain words are joined into the text |
-
-**Finding things.** A place or an item is found by its full path, by the start of each part
-(`t/k/` is `trip/kyoto/`), by its last part alone (`kyoto/`), by its id, or, for an item, by a
-word of its name. One match: it is used. Several: refused, listing them. Hive never guesses
-between two. Scripts and `hive batch` should use full paths, since a shortcut that is unique today
-may not be tomorrow.
-
-**Plain words are text**, joined with any quoted text: `hive add Milk @todo` is the to-do "Milk",
-`hive add Call the bank @todo` is "Call the bank". A word in `add` is never looked up as an item;
-items are named only after `--source`, `--reason` and `--replaces`, and in the other verbs. A
-name there that matches nothing is refused, with the near matches (`kyto`: did you mean
-`kyoto/`?).
-
-**Only `add` reads by content.** The other verbs take positions: `done ITEM result`, `edit ITEM
-text`, `move ITEM where`, `link ITEM source|reason ITEM…`. After the item, words are text: `hive
-done 4c1e yes` closes it with "yes".
-
-**Places are slugs.** A place is created from what was typed, made into a slug and announced
-(`"Day 2/"` becomes `day-2/`), so a path never holds a space and the space rule stays clean.
-
-**A new source needs `https://`.** A bare `otter.ai` only matches a source that exists, by its
-name; `node.js` and `config.py` stay words.
-
-**Questions go in quotes.** zsh expands `?` before Hive sees it (`Why not Osaka?` fails with "no
-matches found"); the guides say so, since Hive cannot.
-
-**New places** are created by a trailing slash and announced. A new place whose name is nearly
-that of an existing one is refused instead (`extration/`: did you mean `extraction/`?).
-
-**Where it came from, and why.** Two kinds of link, two words:
-
-- **source**: where you got it (you read it, quoted it, measured it);
-- **reason**: why you think or do it (you concluded or chose because of it).
-
-Three rules:
-
-1. **A page, a file or a person is always a source**, whichever word is used; Hive says so.
-2. **A note can be either**: you say whether you took from it or reasoned from it. Mika's note on
-   the airport bus can be the source of a finding ("no bus after we land") or the reason for a
-   plan ("take a taxi").
-3. **What an item is follows**: with a reason, a decision (or a conclusion, "Total budget £4,200",
-   shown with the decisions); with only a source, a finding; with neither, a note. Both: the
-   reason wins.
-
-They chain: a page is the source of a finding, and the finding is the reason for a decision. When
-the page changes, the finding may be wrong, and the decision may be affected. Underneath:
-
-| Said | Stored as | Hive does |
-|---|---|---|
-| source: a file | `sources`, with its sha | Flags the item when the file changes or goes missing |
-| source: a page, a person, a measurement | `sources`, as text or URL | Nothing to check exactly; `--for` says how long it holds |
-| source: a note | `sources`, pinned | Flags the item when the note changes |
-| reason | A pinned link (`depends-on`) | Flags the item, and on through what rests on it |
-
-Refused, in one line each: an open to-do as a reason (close it first), and a loop (an item
-resting on itself through others). A place can be a reason or a source: it means its "where
-things stand", not what is inside it.
-
-Everything else that connects items today lands on these two, or is not a link. `--evidence`,
-a file, a note under a link, `--corroborate`, an item in another hive used as a source:
-**source**. `depends-on`, a project relying on knowledge, a to-do that follows from a plan, the
-answer to a question: **reason**. `covers` and other words of one's own: a **tag**. Replacing is
-an operation, a new version of the same thing, not a link. A mention in the text (`[[ffcb]]`) is
-a clickable reference, with no meaning and no checks; `hive read` shows it both ways ("mentioned
-in: ryokan with an onsen"), which is all `related` ever gave. Today's `answers` goes: a question is
-answered by closing it `--reason` of the findings that answer it.
-
-**Links are always written out; tags group.** One tool per job: a place says where an item
-lives, a tag what goes with it, `--source` and `--reason` where it came from and why. There is
-no attaching: a plain word in `add` is never looked up as an item, there are no steps and no
-`under`. Work toward a question is grouped by a tag:
+Work toward a question is grouped by a tag:
 
 ```
 hive add "Heat pump or a new gas boiler?" @todo @boiler house/heating/
@@ -558,30 +461,103 @@ hive done boiler "Heat pump, GreenHeat" --reason @boiler
   ✓ Decided … reasons: Grant pays £7,500 [a1], Survey says 7.2 kW [b2], 3 quotes compared [c3]
 ```
 
-**A tag never links anything.** It gathers items for display (`hive list @boiler`) and for
-operations (`hive tag`, `move`, `drop`, `--reason` on a tag). `--reason @boiler` expands, at that
-moment, to the notes carrying the tag (to-dos and sources skipped), and the line lists them; the
-links are stored to those items, never to the tag, so tagging or untagging later changes no
-reason. A follow-up says so (`hive add "Book GreenHeat" @todo --reason heat-pump`); a big piece
-of work is a place. Sources add up:Sources add up: a second source keeps the first (today it replaces it),
-and a URL given as a source is saved as a source of its own, so it can be checked. A person
-counts as a source (`--source "Sam, 1 Dec"`); a note with none is just a note, flagged only when
-something rests on it or an agent wrote it.
+### Items, and what they are
 
-**Reading later is a to-do.** "Read this before the redesign" is a task, with the page as its
-source:
+What an item is follows from how it is written; it is never declared.
 
-| You type | You get |
+| You write | It is |
 |---|---|
-| A URL alone | A source, to read |
-| A URL and text | A **finding** from it |
+| Text | A **note** |
+| Text and `--source` | A **finding** |
+| Text and `--reason` | A **decision**, listed under *Decided*, choice or conclusion alike ("Total budget £4,200 ← hotels, flights"): Hive cannot tell them apart; both links: the reason wins |
+| `@todo` | A **to-do**; an **open question** when its text ends with "?" |
+| An open question closed with `--reason` | **Decided** ("Decided: Should we buy 14 Maple Street? → No…"): it counts as a decision everywhere, so it can replace one and be replaced by one |
+| A plain to-do closed with `--reason` | **Done**, with what it rests on: kept and checked, listed under *Done* |
+| A URL alone | A **source**, to read |
+| A URL and text | A source (if new) and a **finding** from it |
 | A URL, text and `@todo` | A **to-do** to read it, saying why (`"Read before the redesign" @todo`) |
 
-Closing that to-do with what was found writes the finding, from the page. Text next to a URL is always a
-finding, and the line says so ("Finding … from japan-guide"): a note on why to read a page is a
-to-do (`"Read it: everyone recommends it" @todo`), or the URL goes alone.
+- **A source never holds a claim.** What you write is always a note; a URL is always a source.
+  So a decision rests on a claim, not on a page, and when a page changes Hive knows which
+  findings came from it. Text next to a URL is always a finding, and the line says so ("Finding
+  … from japan-guide"): a note on why to read a page is a to-do, or the URL goes alone.
+- **A source stops being "to read"** when a finding comes from it, or when it is closed (`hive
+  done granola "nothing new"`). Closing a to-do to read it with what was found writes the
+  finding, from the page.
+- **States, in plain words**: done (with what came of it), ruled out (with why), to read, may be
+  affected, to refresh, pinned. People never need sections, parents, `depends-on`, `evidence` or
+  typed links.
 
-**Replacing.** The new item must be of the same kind as what it replaces, and give its own links:
+### Source and reason
+
+Two kinds of link, two words:
+
+- **source**: where you got it (you read it, quoted it, measured it);
+- **reason**: why you think or do it (you concluded or chose because of it).
+
+1. **A page, a file or a person is always a source**, whichever word is used; Hive says so.
+2. **A note can be either**: Mika's note on the airport bus can be the source of a finding ("no
+   bus after we land") or the reason for a plan ("take a taxi").
+3. **They chain**: a page is the source of a finding, the finding the reason for a decision. When
+   the page changes, the finding may be wrong, and the decision may be affected.
+
+**Reading what follows `--source` and `--reason`**, one value after another (`--source smartex
+"japan rail pass"`): a URL is a page; an existing path is a file; words that match exactly one
+item are that item; anything else is text: a person or a measurement for `--source`, a new note
+for `--reason` (written in the same place, with no source yet, so it can get one, change, and
+flag what rests on it). The line always says which it took ("source: 'a colleague' (text)"). A
+word matching both a source and a finding after `--reason` takes the finding: a decision rests on
+claims.
+
+- **Sources add up**: a second source keeps the first (today it replaces it); a URL given as a
+  source is saved as a source of its own, so it can be checked.
+- **Refused**, in one line each: an open to-do as a reason (close it first), and a loop (an item
+  resting on itself through others).
+- **Mentions** (`[[ffcb]]` in the text) are clickable references, with no meaning and no checks;
+  `hive read` shows them both ways ("mentioned in: ryokan with an onsen").
+- **No other links.** `--evidence`, files, a note under a link, `--corroborate`, an item in
+  another hive used as a source: **source**. `depends-on`, a project relying on knowledge, a
+  to-do following a plan, the answer to a question: **reason**. `covers` and words of one's own:
+  a **tag**. `related`: a mention. Replacing is an operation, not a link. There is no attaching,
+  no `under` and no steps.
+
+Underneath:
+
+| Said | Stored as | Hive does |
+|---|---|---|
+| source: a file | `sources`, with its sha | Flags the item when the file changes or goes missing |
+| source: a note, an item in another hive | `sources`, pinned | Flags the item when it changes |
+| source: a page, a person, a measurement | `sources`, as URL or text | Nothing to compare; `--for` says how long it holds |
+| reason | A pinned link (`depends-on`) | Flags the item, and on through what rests on it |
+
+A person's note with no source is just a note, flagged only when something rests on it; an agent's is flagged when it has neither a source nor a reason.
+
+### Decisions and questions
+
+- **A decision is a note with reasons**: there is no `@decision` tag, and a decision cannot lack
+  its reasons. Hive never picks them: a wrong one gives false alarms, or no alarm where one was
+  trusted. A note that reads like a choice but has no reasons stays a note; an assistant may
+  suggest what it rests on.
+- **An undecided choice is an open question**, a to-do ending with "?". While open, the leaning
+  is the place's "where things stand" ("Leaning no: roof risk and commute outweigh the price").
+  `hive done "14 maple" "No: offer on 8 Oak Lane" --reason roof-work commute` decides it, in the
+  same item. No tentative state: undecided is a question still open.
+- **Adjusting is an edit**: the same choice with its details changed (the itinerary moved a day
+  when the flight moved) is `hive edit`, then "still holds" with why.
+- **Changing your mind is a new decision** that `--replaces` the old one, with its own reasons:
+  `hive add "Rail pass after all" trip/ --reason new-fares --replaces "no rail pass"`. The page
+  shows the current decision with the one it replaced and why, so nobody argues the old choice
+  again; what followed from the old one may be affected.
+- **Unsure again** is an open question, while the decision stands; closing it `--reason …
+  --replaces` the old decision decides it again.
+- **A plan is a decision.** The to-dos that follow from it are taken `--reason` of it, so when
+  the plan changes they may be affected. `@plan` is an ordinary tag, for whoever wants plans
+  grouped.
+- **Factors are reasons.** What a choice weighed is what it was taken `--reason` of. To compare,
+  give each option its place and each factor a tag (`hive list house/ @roof`). No scored fields:
+  they are a schema, and go stale. A grid of options and factors is asked of an assistant.
+
+**Replacing.** The new item is of the same kind, and gives its own links:
 
 | Replaced | By | Which must give |
 |---|---|---|
@@ -591,9 +567,36 @@ to-do (`"Read it: everyone recommends it" @todo`), or the URL goes alone.
 
 A to-do is edited or closed, never replaced. Forgetting the links is refused, listing the old
 ones so any that still apply can be given again; the wrong kind is refused too. Several items of
-the same kind can be replaced at once (three quotes by one summary). The replaced item leaves
-the lists and stays readable, marked as replaced by the new one; what rested on it may be
-affected until reviewed against the new one.
+the same kind can be replaced at once (three quotes by one summary). The replaced item leaves the
+lists, stays readable, marked as replaced; what rested on it may be affected until reviewed.
+
+### Typing
+
+The shell removes quotes, so `add` reads each argument by what it contains:
+
+| Argument | It is |
+|---|---|
+| Contains a space: `"Call the bank"` | Text |
+| Starts with `@`: `@sam` | A tag |
+| `https://…` | A source |
+| Ends with `/`: `trip/kyoto/`, `t/k/`, `kyoto/` | A place |
+| Anything else: `Milk`, `ryokan` | Text: plain words are joined into the text |
+
+- **Plain words are text**: `hive add Call the bank @todo` is the to-do "Call the bank". A word
+  in `add` is never looked up as an item; items are named after `--source`, `--reason` and
+  `--replaces`, and in the other verbs.
+- **Only `add` reads by content.** The other verbs take positions: `done ITEM result`, `edit ITEM
+  text`, `move ITEM where`, `link ITEM source|reason ITEM…`; after the item, words are text
+  (`hive done 4c1e yes`).
+- **Finding things**: by full path, by the start of each part (`t/k/` is `trip/kyoto/`), by the
+  last part alone (`kyoto/`), by id, or, for an item, by a word of its name. One match is used;
+  several are refused, listed; none is refused with the near matches (`kyto`: did you mean
+  `kyoto/`?). Hive never guesses between two. Scripts and `hive batch` use full paths.
+- **A new source needs `https://`.** A bare `otter.ai` only names a source that exists;
+  `node.js` and `config.py` stay words.
+- **`--title` and `--name`** name what you wrote, the note or the to-do. A source saved alongside
+  takes the page's own title; to title the source, give the URL alone.
+- **Questions go in quotes**: zsh expands `?` before Hive sees it. The guides say so.
 
 ### The verbs
 
@@ -613,31 +616,25 @@ check   hive review [ITEM "why it still holds"] [--diff]
 folder  hive use   [place/] [--remove]
 ```
 
+Each write verb has one job. `add` creates, with its links. `edit` changes text, an item's or a
+place's "where things stand"; `--source` records why the text changed (sources add up), while new
+reasons make a new decision. `link` relates afterwards, the relation in the middle (`hive link
+d4e5 reason 8a1b`). `move` changes where an item lives, and files the inbox. `tag` only adds and
+removes tags: never moves, never sets a state. `done` closes, and with `--reason` decides. `drop`
+deletes; it is a commit, so it can be undone.
+
 Plumbing, for scripts and the guides, never needed to use Hive: `--name`, `--title`,
-`--description`, `--content`, `--append`, `-` (text from stdin), `--new`, `--force`.
+`--description`, `--content`, `--append`, `-` (text from stdin), `--new`, `--force`, `--json`
+(a full dump for tools, not a second view).
 
-Each write verb has one job: `add` creates, with its relations; `edit` changes text (an item's, or
-a place's "where things stand"; `--source` records why the text changed, since sources add up,
-while new reasons make a new decision); `link` relates, afterwards, with the relation in the middle
-(`hive link d4e5 reason 8a1b`); `move` changes where an item lives (and files the inbox: `hive move e6f7 m-d/`); `tag` only adds and removes tags, never
-moves, never sets a state. `done` closes, and with `--reason` decides a question. Every verb
-that takes an item also takes a `@tag`, for each item carrying it (`hive move @kyoto
-trip/kyoto/`). `edit --under`, `edit --top`, `edit --evidence` and `link --type` go. Plumbing
-stays as it is.
+### No hidden state, and folders
 
-### No hidden state
+There is no current topic. An item with no place goes to the **inbox**, and the line says so with
+the command that moves it. Plain `hive` shows the inbox; filing it, by hand or by an assistant
+("file my inbox"), is where capture without filing happens.
 
-There is no current topic. An item with no place goes to **`inbox`**, and the line says so with
-the command that moves it; from a folder set with `hive use`, it goes to that folder's place,
-and the line says so too. Plain `hive` shows what is in the inbox, and filing it (by hand, or by
-an assistant: "file my inbox") is where capture without filing happens. Agents always give a
-place, or work from a folder set with `hive use`.
-
-### Folders: `hive use`
-
-A folder on disk can name a place, as `go work use` writes `go.work`: `hive use house/roof/`
-writes `.hive.yaml` in the current folder. It replaces projects (`hive project init`,
-`_projects/`, the `Project` type).
+**`hive use house/roof/`** writes `.hive.yaml` in the current folder, as `go work use` writes
+`go.work`. It replaces projects (`hive project init`, `_projects/`, the `Project` type).
 
 ```
 ~/code/billing $ hive use dev/billing/
@@ -648,58 +645,22 @@ writes `.hive.yaml` in the current folder. It replaces projects (`hive project i
 ~ $ hive add "Call the bank" @todo                      → inbox: no .hive.yaml here
 ```
 
-- **It only fills in a missing place.** A place given (full path or shortcut) wins from
-  anywhere; reading (`list`, `read`) does not depend on the folder at all. The hive stays one
-  notebook in `~/.hive`; the folder need not be a repository (a folder of quotes for the house
-  works the same, and the files cited from it are sources tracked by sha).
-- **The nearest `.hive.yaml` wins**, like `.gitignore`: a monorepo has one per part. Two folders
-  can use the same place (a backend and a frontend).
-- **Stored by the place's id**, so `move` and renames do not break it; committed with the
-  repository, since it names a place, never a path on disk.
-- **What the code rests on is the place's reasons**: `hive link dev/billing/ reason
-  api/retry-policy`; `hive review` from that folder shows the place first when the policy changes.
-- **Agents** started in the folder take its place by default, and `hive context` starts there.
-- `hive use` alone says which place this folder uses; `hive use --remove` removes the file.
-  Lists mark the place "used by ~/code/billing".
-
-### Decisions
-
-A note written `--reason` of other items is a decision (agents: `reason=`); there is no
-`@decision` tag, and a decision cannot lack its reasons, since they are what make it one. Hive
-never picks the reasons itself: a wrong one gives false alarms, or no alarm where one was
-trusted. A reason given as text (`--reason "Sam wants a ryokan"`, a space, so text) is written as
-a note in the same place, with no source yet, and the decision rests on it: one command, and the
-reason is an item that can get a source, change, and flag the decision. Written without reasons,
-a note that reads like a choice stays a note, and an assistant may
-suggest what it rests on.
-
-**Changing your mind is a new decision** that `--replaces` the old one, with its own reasons:
-`hive add "Rail pass after all" trip/ --reason new-fares --replaces "no rail pass"`. The page shows the current decision,
-with the one it replaced and why that was taken, so nobody argues the old choice again; what
-followed from the old decision may be affected. Editing a decision is for its wording only.
-Unsure again: an open question, while the decision stands; closing it `--reason … --replaces`
-the old decision decides it again.
-
-**An undecided choice is an open question**: a to-do whose text ends with "?". While it is open,
-the leaning is the place's "where things stand" ("Leaning no: roof risk and commute outweigh the
-price"). Closing it with `--reason` decides it, in the same item: `hive done "14 maple" "No: offer
-on 8 Oak Lane instead" --reason roof-work commute` shows "Decided: Should we buy 14 Maple
-Street? → No…". No tentative state: undecided is a question still open.
-
-**Decision factors are reasons.** What a choice weighed is what it was taken `--reason` of. To
-compare options, give each its place and each factor a tag: `hive list house/ @roof` shows the
-roof of every house, grouped by place. No scored fields: they are a schema, and go stale on
-their own. `--against` goes: a grid of options and factors is asked of an assistant ("compare
-the hotels on price and location"), and may come back one day as a view in the browser.
-
-**A plan is a decision.** The to-dos that follow from it are taken `--reason` of it, so when the
-plan changes they may be affected too. Anyone who wants plans grouped apart tags them `@plan`
-themselves, an ordinary tag. In the trip guide, the three items tagged `@trip @plan` become
-`trip/ --reason …`, and `@fact` goes: a note with a source is a finding.
+- **It only fills in a missing place**, and says so. Reading never depends on the folder. The
+  hive stays one notebook; the folder need not be a repository.
+- **The nearest `.hive.yaml` wins**, like `.gitignore`; two folders can use the same place.
+- **Stored as the place's path and id**: the id when this hive has it (moves and renames do not
+  break it), else the path; neither: "dev/billing/ is not in your hive: create it?". Committed
+  with the repository, since it names a place, never a path on disk: a shared team hive works by
+  the id, separate personal hives by the path.
+- **What the code rests on is the place's reasons** (`hive link dev/billing/ reason
+  api/retry-policy`); `hive review` from that folder shows the place first.
+- **Agents** started in the folder take its place, and `hive context` starts there.
+- `hive use` alone says which place this folder uses; `--remove` removes the file. Lists mark
+  the place "used by ~/code/billing".
 
 ### What people see
 
-Plain `hive`, and the first page of `hive serve`, is the home:
+Plain `hive`, `hive list` with nothing, and the first page of `hive serve` are the home:
 
 ```
 $ hive
@@ -709,183 +670,172 @@ Needs you
   ○ 3 in inbox
 
 Continue
-  trip            Two weeks in Japan, Apr 3–17          2 open questions · 1 may be affected
-  house           Leaning no on 14 Maple Street         waiting on roofer quote
-  ideas/m-d       Build extraction first                1 source to read
+  trip/           Two weeks in Japan, Apr 3–17          2 open questions · 1 may be affected
+  house/          Leaning no on 14 Maple Street         waiting on roofer quote
+  ideas/m-d/      Build extraction first                1 source to read
 
 Recent
-  2h  Added "Single tickets save ¥29k each" in trip/getting-around
+  2h  Added "Single tickets save ¥29k each" in trip/getting-around/
   1d  Done "Can a model detect decisions reliably?"
 ```
 
-- **Needs you**: what may be affected, with what changed; what is to refresh; what is in the inbox.
-- **Continue**: each line of work with its "where things stand" and counts of what is open.
-- **Recent**: what changed lately, whoever changed it.
-- **Search** gives each match with what it is and where it lives: "Finding · house/14-maple ·
-  source: survey.pdf".
+- **Needs you**: what may be affected, with what changed; what is to refresh; the inbox.
+- **Continue**: each line of work with its "where things stand" and counts.
+- **Recent**: every change lately, drops included, with who made it.
+- **Search** gives each match with what it is and where it lives ("Finding · house/14-maple/ ·
+  source: survey.pdf").
 
-A place is one page, the same in the terminal and the browser, in the order `hive list` gives
-(see *Agents*): where things stand, what needs you, what is open, what was done, decisions with
-why they were taken, findings with where they came from, sources to read, what was ruled out,
-and its parts, each with its own where things stand. In the browser, **History** and **Map** are tabs on
-it; the graph is no longer the first thing shown. The words people read are "source", "reason",
-"may be affected", "ruled out"; never section, label, parent or `depends-on`.
+**A place is one page**, the same in the terminal, the browser and for an agent:
+
+```
+$ hive list trip/kyoto/
+trip/kyoto/ — Ryokan for 3 nights booked; day trip to Nara undecided   (2 days ago)
+Needs you    ! ryokan decision may be affected: Mika's note changed [d4e5]
+Open         ? Nara or Uji on day 3 [7a1c] · ○ book the tea ceremony [b2f0]
+Done         ✓ book the ryokan [a9e0] → Kikunoya, 10 April
+Decided      Ryokan Kikunoya, not the Hilton [d4e5] ← ¥15k cheaper [8a1b], near Gion [9c3d]
+Found        Gion is busiest 5-7pm [a1b2] ← japan-guide.com
+To read      ↗ kyoto-nara-day-trips.html [85ff]
+Ruled out    ✗ Stay in Osaka and commute [2175] → 45 min each way, twice a day
+Parts        food/      Kaiseki on the 10th, at the ryokan   (5)
+             temples/   Kinkaku-ji and Fushimi Inari, early  (3, 1 needs you)
+```
+
+- **The order is what to act on first**: where things stand (with its age), needs you, open,
+  done (newest first), decided, found, to read, ruled out, parts. People and agents mostly open a
+  place to carry on; a cut drops the history, not the work.
+- **Never cut**: where things stand, needs you, ruled out (retrying a dead end is the commonest
+  waste, and its lines are short).
+- **What an item rests on is inline**, its reasons or sources, up to two then "+N".
+- **Each group shows about 10 lines, newest first**, then "+30 more: hive list trip/kyoto/
+  --all" (`all=true` for an agent).
+- **Parts show their own "where things stand"**, one line each with counts; what needs you in a
+  part also goes up to the parent's *Needs you*.
+- **Filters** combine with a place: tags (all of them), words, `--since` (`7d`, a date, an item).
+- **The same text for people and agents**: same words, order and ids, with colour and alignment
+  only in a terminal.
+- **In the browser**, History and Map are tabs on the page; the graph is no longer the first
+  thing shown. The words people read are "source", "reason", "may be affected", "ruled out";
+  never section, label, parent or `depends-on`.
 
 When an assistant writes, Hive's answer says where it saved and where it came from ("Saved in
-trip/getting-around · source: smartex.jp/fares"), and what may now be affected only when the change
-touches something a decision rests on. Hive does not guess meaning.
-
-### A session
-
-```
-$ hive edit ideas/meeting-decisions/ "Is a decision log worth building? Exploring extraction first."
-✓ New place ideas/meeting-decisions/, with where things stand
-
-$ hive add "Can a model detect decisions reliably?" i/m/extraction/ @todo
-✓ New place ideas/meeting-decisions/extraction/
-✓ Added to-do "Can a model detect decisions reliably?" [b3b7] in …/extraction/
-
-$ hive add https://arxiv.org/abs/2403.01234 "Decision detection in meetings: 0.81 F1 on AMI" extraction/
-✓ Source arxiv.org/abs/2403.01234 [9e41] in …/extraction/
-✓ Finding "Decision detection in meetings: 0.81 F1 on AMI" [c2d8] · source: arxiv.org/abs/2403.01234
-
-$ hive done detect "yes, about 0.8 F1 in two papers" --reason c2d8
-✓ Decided "Can a model detect decisions reliably?" [b3b7] → yes, about 0.8 F1 in two papers
-
-$ hive add "Build extraction first; Jira linking second" meeting-decisions/ --reason detect otter
-✓ Decision [d4e5] in ideas/meeting-decisions/ · reason: detect decisions [b3b7], Otter lists action items, not decisions [8a1b]
-
-$ hive add "Ask Mira if her team logs decisions"
-✓ Added "Ask Mira if her team logs decisions" [e6f7] in inbox · move it: hive move e6f7 m-d/
-```
+trip/getting-around/ · source: smartex.jp/fares"), and what may now be affected only when the
+change touches something a decision rests on.
 
 ### When something changes
 
-- **Two levels**, in plain words: **may be affected** (it rests on what changed) and **may be
-  affected, further down** (it rests on something that may itself be affected). Both are built
-  today, as "needs review" and "basis needs review".
-- **Propose, never rewrite.** When a source changes, the old finding stays as it is; a new one is
-  proposed next to it, and the decisions resting on the old one may be affected until someone
-  accepts or dismisses it. This is review as it works today, applied to sources that check
-  themselves.
-- **Three answers** to "may be affected", each shown with the flag, along with what changed and
-  through which item: **it still holds** (`hive review d4e5 "still ¥25k cheaper"`: recorded as
-  checked, with why), **it changes** (a new decision `--replaces` it), or **unsure again** (an
-  open question, closed `--reason … --replaces` it once decided).
-- **"Not relevant" in one step**: dismissing a change that does not matter is a short form of
-  `hive review <item> "…"`, which already records that someone looked.
-- **Shelf life**: `--for` sets OKF's `stale_after`; past it the item is **to refresh**. See below.
-
-### Sources that check themselves
-
-Hive knows a source changed in only two ways: it can compare the content exactly, or time passes.
+Hive knows a source changed in only two ways: it compares the content exactly, or time passes.
 
 | Source | Example | How a change is known |
 |---|---|---|
-| A file, in a repository or not | `--source src/pricing.py:14-20`, `--source ~/Docs/quote.pdf` | **Exact**: its sha (of the lines, when given). Changed or missing is spotted at once; a file outside a repository is stored home-relative (`~/…`, never an absolute path) and is "can't check here" on other machines |
+| A file, in a repository or not | `--source src/pricing.py:14-20`, `--source ~/Docs/quote.pdf` | **Exact**: its sha (of the lines, when given); changed or missing shows at once |
 | A note in this hive | `--source 7305` | **Exact**: its version |
 | An item in another hive | `--source https://…/hive/7305` | **Exact**: fetched and compared |
-| A web page, a page behind a login | `--source https://otter.ai/pricing` | **Time**: pages change all the time in ways that do not matter |
+| A web page, a page behind a login | `--source https://otter.ai/pricing` | **Time** |
 | A person, a meeting, a measurement | `--source "Sam, 1 Dec"` | **Time** |
 
-- **`--attach` goes.** A file is a source: Hive keeps its sha, never a copy, so a file that
-  changed or went missing shows at once. Outside a repository there is no diff, only the fact.
-- **`--for` says how long an item holds**: `--for 2h`, `3d`, `1w`, `3m` (months), `1y`, or
-  `--for ever`. It is written as OKF's `stale_after` (§5.5), an absolute instant: now plus the
-  duration. **The default is forever**: no `stale_after`, as the spec asks ("do not invent one").
+- **A file is a source, never a copy** (`--attach` goes). Outside a repository there is no diff,
+  only the fact; it is stored home-relative (`~/…`, never an absolute path) and shows "can't
+  check here" on other machines.
+- **`--for` says how long an item holds**: `--for 2h`, `3d`, `1w`, `3m` (months), `1y`, or `--for
+  ever`. It is written as OKF's `stale_after` (§5.5), an absolute instant; the duration is kept in
+  `x-hive-for`. **The default is forever**: no `stale_after`, as the spec asks.
   ```
   hive add "Sam prefers a ryokan" trip/ --source "Sam" --for 3m
   hive add "The ferry runs every 20 min" trip/ --source https://… --for 1w
-  hive add "Build is green on main" dev/ --for 2h
   ```
-- **Stale is a state of the item**, not a task: past `stale_after` it shows in *Needs you* and
-  `hive review` as **to refresh**, with what rests on it. Whoever refreshes it, a person or an
-  agent, answers like any change: still holds (a new `stale_after`, from the duration kept in
-  `x-hive-for`),
-  changes, or unsure again. Stale means "check again", not "false".
-- **No saved page text.** The finding already records what the page said; to recheck a page, an
-  assistant re-reads it and asks whether it still says that. Pages it cannot read are "can't
-  check", never "changed".
-- Exact sources need no `--for`; one can still be given (a file that is right today but should be
-  looked at again in a year).
+- Exact sources need no `--for`; one can still be given (a file right today, to look at again in
+  a year).
+- **Stale is a state, not a task**: past `stale_after` an item is **to refresh**, in *Needs you*
+  and `hive review`, with what rests on it. Stale means "check again", not "false".
+- **No saved page text.** The finding records what the page said; to recheck a page, an assistant
+  re-reads it and asks whether it still says that. A page it cannot read is "can't check", never
+  "changed".
+- **Two levels**: **may be affected** (it rests on what changed) and **may be affected, further
+  down** (it rests on something that may itself be affected). Both are built today, as "needs
+  review" and "basis needs review".
+- **Three answers**, shown with the flag, what changed and through which item:
+  - **it still holds**: `hive review d4e5 "still ¥25k cheaper"`, recorded with why (after an edit
+    if its details had to move); for a stale item, a new `stale_after` from `x-hive-for`;
+  - **it changes**: a new decision `--replaces` it;
+  - **unsure again**: an open question, closed `--reason … --replaces` it once decided.
+- **Propose, never rewrite.** When a source changes, the old finding stays; a new one is proposed
+  next to it, and what rests on the old one may be affected until someone accepts or dismisses
+  it. Dismissing a change that does not matter is a short form of `hive review`.
+
+### Review
+
+`hive review` has two parts, nothing else:
+
+- **Needs you**: what may be affected, what is to refresh, with what changed (`--diff` for the
+  diffs). It exits 1 only when this part is not empty.
+- **Tidy up**: notes with no source, what nobody read in 90 days, groups that keep overflowing,
+  pins that no longer fit in full, a "where things stand" older than the changes in its place.
+
+`hive review ITEM "why"` answers one: it still holds, recorded with why.
 
 ### Context and pins
 
-**`hive usage` goes.** Hive keeps recording reads (`hive context` ranks by them). What was read
-lately is *Recent* and *Continue* on the home; what nobody has read in 90 days is in the tidy-up
-list of `hive review`; `hive read` shows one line on each item: "read 6 times, last 2 days ago".
+**`hive context [place/]`** is what an agent gets at the start of a session, for the place
+given, else the folder's, else the home. In order: how to use Hive (a few lines), the pins, what
+is about `--about "words"`, the place as `hive list` shows it, and *Elsewhere*.
+
+- **Budget**: 16,000 characters by default (about 4k tokens), set per call with `--budget` and
+  per hive with `context_budget` in its config. **Cut from the bottom**, never what is never cut
+  (the pins, where things stand, what needs you, ruled out); every cut part is named with the
+  command that shows it.
+- **`--about "words"`** (today's `--goal`) adds the items most about those words, from any place:
+  the answer to "the note was filed somewhere else". Words, not meaning, ranked by matches and
+  reads. Words that are exactly a place's name are pointed at it ("trip is a place: hive context
+  trip/").
+- **Elsewhere** is one line for the other lines of work ("trip/: 1 needs you · house/: 2 open →
+  hive context trip/"): what needs the person reaches them through whichever agent they talk to.
+  It is cut first.
+- **Recently done** is the place's *Done* group; "where things stand" shows its age ("3 weeks
+  ago, 6 changes since"), so an agent can offer to update it.
 
 **Pins are hive-wide, with no limit.** A pin is a rule or a fact that holds everywhere ("metric
-units", "the repo uses uv"); the state of one line of work is its place's "where things stand",
-not a pin. The five-pin limit goes. So that no pin is ever dropped unseen, `hive context` shows
-pins in full while they fit, the agent's own line of work first, then the most recently changed;
-the rest as one line each, and says so ("12 pinned: 7 in full, 5 as titles"). The tidy-up list
-of `hive review` says when pins no longer fit in full: a nudge, never a refusal.
+units", "the repo uses uv"); the state of a line of work is its "where things stand". Pins show in
+full while they fit, the agent's own line of work first, then the most recently changed; the rest
+as titles, said ("12 pinned: 7 in full, 5 as titles"). `hive review` nudges when pins no longer
+fit, never refuses.
 
-**`hive context [place/]`** is what an agent gets at the start of a session: for the place given,
-else the folder's (`hive use`), else the home. It is, in order: how to use Hive (a few lines),
-the pins, what is about `--about "words"`, the place as `hive list` shows it, and *Elsewhere*.
-The budget is **16,000 characters** by default (about 4k tokens; 4,000 was a guess, and cut what
-an agent needs to resume), set per call with `--budget` and per hive with `context_budget` in its
-config. **It is cut from the bottom**, except what is never cut (the pins, where things stand,
-what needs you, ruled out), and every cut part is named with the command that shows it.
-
-- **`--about "words"`** (today's `--goal`) adds the items most about those words, from any
-  place: the one answer to "the note was filed somewhere else". It matches words, not meaning
-  (Hive has no model), ranked by matches and reads. The old `--about`, a topic given by flag,
-  goes with topics; words that are exactly a place's name are pointed at it ("trip is a place:
-  hive context trip/").
-- **Elsewhere** is one line, counts only, for the other lines of work ("trip/: 1 needs you ·
-  house/: 2 open → hive context trip/"): what needs the person reaches them through whichever
-  agent they are talking to, without the details pulling that agent off its work. It is cut first.
-- **Recently done** is the place's *Done* group, so it is always there; "where things stand"
-  shows its age ("3 weeks ago, 6 changes since"), so an agent can offer to update it.
-
-### Who infers what
-
-| Who | Does what | Examples |
-|---|---|---|
-| **Hive guesses**, says so in one line, one command to undo | Mechanical rules, always the same answer | What `--reason @tag` expands to, listed; a place from a unique shortcut; finding or note (has it a source?); open question or to-do (does its text end with "?"); what may be affected |
-| **An assistant suggests**, a person accepts | Judgement about meaning | Where an inbox item belongs; which tags; a decision's likely reasons; "6 things tagged @otter: make it a place?"; two notes that may say the same thing |
-| **Only a person** | What changes what we believe | Accepting a changed source; replacing findings; closing a question as a decision; choosing a decision's reasons; merging duplicates; dismissing a change |
-
-Hive never interprets meaning: it has no model. What needs understanding comes from an assistant,
-as a proposal; what changes what we believe is confirmed by a person.
+**`hive usage` goes.** Reads are still recorded (context ranks by them): what was read lately is
+*Recent* and *Continue*; what nobody read in 90 days is in the tidy-up list of `hive review`;
+`hive read` shows "read 6 times, last 2 days ago".
 
 ### Agents
 
-Agents use the same model as people: places, tags, the kinds, source and reason, and the
-same words in what Hive answers. Their instructions are the cheat sheet; nothing is translated
-between what an agent writes and what a person reads. `hive_context` comes first, so an agent
-with no session-start hook still gets what needs the person and the pins; Hive's instructions
-say to call it first, instead of `hive_list`. Twelve tools, one per verb: `hive_context`,
-`hive_list`, `hive_read`, `hive_add`, `hive_edit`, `hive_link`, `hive_move` (new: filing the
-inbox is an assistant's job), `hive_tag`, `hive_done`, `hive_drop` (new: agents drop anything, as
-people do; every drop is a commit saying who, so it can be undone), `hive_review` and
-`hive_batch`. `hive_about` goes, covered by `hive_context` and `hive_list`; `hive use` has no
-tool, since it writes a file in the person's folder. One tool per verb: `hive_note` and
-`hive_todo`, shortcuts for `hive_add`, go.
+Agents use the same model, words and output as people; their instructions are the cheat sheet.
 
-What agents get on top is three rules, since they write the most:
+**Twelve tools**, one per verb: `hive_context` (call it first: an agent with no session-start hook
+still gets the pins and what needs the person), `hive_list`, `hive_read`, `hive_add`,
+`hive_edit`, `hive_link`, `hive_move` (filing the inbox is an assistant's job), `hive_tag`,
+`hive_done`, `hive_drop` (agents drop anything, as people do), `hive_review` and `hive_batch`.
+`hive_note`, `hive_todo` and `hive_about` go; `hive use` has no tool, since it writes a file in
+the person's folder.
 
-- **a place is required**: an item with no place, outside a folder set with `hive use`, is
-  refused. An agent can always pick one; the inbox is for people's quick capture;
-- **no source is flagged**, as today: a flag, not a refusal, since an agent sometimes knows;
+**Three rules for agents only**, since they write the most:
+
+- **a place is required**: outside a folder set with `hive use`, an item with no place is
+  refused (the inbox is for people's quick capture); a write landing on an existing item (a
+  corroboration, a repeat) needs none;
+- **no source is flagged**: an agent's note with neither a source nor a reason; a flag, not a
+  refusal, since an agent sometimes knows;
 - **not reviewed by a person is marked** (OKF's `verified`): people see it, other agents take
   the item as information, not fact.
 
-The last two show as one line on the item: "by claude-code, not reviewed · no source". Repeats,
-near-miss place names and drops follow the rules everyone follows; *Recent* shows every change,
-drops included, with who made it.
+The last two show as one line: "by claude-code, not reviewed · no source". Everything else
+(repeats, near-miss names, drops) follows the rules everyone follows.
 
-Each tool's description is short and written for an agent: what it is for, when to use it, what
-is required, and what is refused. Agents write tags in plain words (`@roof`, `@sam`): a tag has no
-description, so its meaning is the word and the items carrying it.
+Each description is short and written for an agent: what the tool is for, when to use it, what is
+required, what is refused. Tags are plain words (`@roof`, `@sam`): a tag's meaning is the word and
+the items carrying it.
 
 ```
 hive_context Call it first. What is pinned, what needs you, the place as hive_list shows it,
-             and the other lines of work in one line. place="trip/" (default: the
-             folder's), about="words" adds what is about them from any place.
+             and the other lines of work in one line. place="trip/" (default: the folder's),
+             about="words" adds what is about them from any place.
 
 hive_list    place="trip/": where things stand, needs you, open, done, decided, found, to read,
              ruled out, parts. tags="@sam" filters; tags="@todo" every open to-do; words=, since=.
@@ -903,58 +853,76 @@ hive_done    Close a to-do or a source with what came of it. reason=: decides a 
 hive_review  What may be affected, and what changed. With item= and why=: record that you checked it.
 ```
 
-**What `hive_list` returns** is the outline a person sees, as compact text with ids, in this
-order: where things stand (with its age), needs you, open, done (newest first: recently done),
-decided, found, to read, ruled out, parts. What to act on comes first, since people and agents
-mostly open a place to carry on; a cut drops the history, not the work. **Where things stand,
-needs you and ruled out are never cut**: retrying a dead end is the
-commonest waste, and its lines are short. **What an item rests on is shown inline**, its reasons or its
-sources, up to two then "+N" (`Decided  Ryokan Kikunoya [d4e5] ← ¥15k cheaper [8a1b], near Gion
-[9c3d]`): why, without a second call. **Each group shows about 10 lines, newest first**, then "+30 more:
-hive list trip/kyoto/ --all" (`all=true` for an agent); the tidy-up list of `hive review` names a
-place whose groups keep overflowing ("trip/kyoto/: 40 findings, consider parts"). **Parts show their "where things stand"**, one line each with
-counts (`kyoto/  Ryokan booked; Nara undecided  (12, 1 needs you)`), so one list answers where the
-whole line of work stands; what needs you in a part also goes up to the parent's *Needs you*, one
-line each, so nothing urgent hides in a sub-folder. **Filters stay as they are**, now with a place: tags (all of them),
-words, `--since` (`7d`, a date, an item), all combinable (`hive list trip/ @sam --since 7d`). **With
-no place**, it is the home in text, the same as plain `hive` and `hive context` with no place:
-*Needs you* on top, then each line of work with its "where things stand" and counts. **Agents
-and people get the same text**: same words, order and ids, with colour and alignment only in a
-terminal, so a person and an agent talking about a list see the same thing, and there is one
-output to keep right. `--json` is for scripts, not agents: a full dump for tools, not a second
-view.
+### Who infers what
 
-### What does not change
+| Who | Does what | Examples |
+|---|---|---|
+| **Hive**, saying so in one line, one command to undo | Fixed rules, always the same answer | Finding, decision or note (its links); open question (a "?"); what follows `--source`/`--reason` (item or text); what `--reason @tag` expands to; a place from a unique shortcut; what may be affected |
+| **An assistant suggests**, a person accepts | Judgement about meaning | Where an inbox item belongs; which tags; a decision's likely reasons; "6 things tagged @otter: make it a place?"; two notes that may say the same thing; whether a page still says what a finding claims |
+| **Only a person** | What changes what we believe | Accepting a changed source; replacing findings; deciding a question; choosing a decision's reasons; merging duplicates; dismissing a change |
 
-The files, stable ids and links that follow a move, git and the reason in every commit, who
-wrote what (a person, or an agent by name), `depends-on` pins and review through what rests on
-them, evidence files with line ranges and headings, review records, dead ends, refused repeats,
-`--corroborate` and `--replaces`, `@unread`, `@pinned`, `hive context` (now per place), links into other hives,
-`--in-repo`, `hive batch`, bulk changes on a tag, and the guides
-checked against their examples. Scripts and agents keep the full precision; people stop needing it. (The review's keep, hide or
-remove table agrees with all of this, with two differences: tags stay visible, since they are
-now plain filters, and sections are removed rather than hidden.)
+Hive never interprets meaning: it has no model.
+
+### A session
+
+```
+$ hive edit ideas/meeting-decisions/ "Is a decision log worth building? Exploring extraction first."
+✓ New place ideas/meeting-decisions/, with where things stand
+
+$ hive add "Can a model detect decisions reliably?" i/m/extraction/ @todo
+✓ New place ideas/meeting-decisions/extraction/
+✓ Open question "Can a model detect decisions reliably?" [b3b7] in …/extraction/
+
+$ hive add https://arxiv.org/abs/2403.01234 "Decision detection in meetings: 0.81 F1 on AMI" extraction/
+✓ Source arxiv.org/abs/2403.01234 [9e41] in …/extraction/
+✓ Finding "Decision detection in meetings: 0.81 F1 on AMI" [c2d8] · source: arxiv.org/abs/2403.01234
+
+$ hive done detect "yes, about 0.8 F1 in two papers" --reason c2d8
+✓ Decided "Can a model detect decisions reliably?" [b3b7] → yes, about 0.8 F1 in two papers
+
+$ hive add "Build extraction first; Jira linking second" meeting-decisions/ --reason detect otter
+✓ Decision [d4e5] in ideas/meeting-decisions/ · reasons: detect decisions [b3b7], Otter lists action items, not decisions [8a1b]
+
+$ hive add "Ask Mira if her team logs decisions"
+✓ Added "Ask Mira if her team logs decisions" [e6f7] in inbox · move it: hive move e6f7 m-d/
+```
+
+### What goes, and what stays
+
+**Goes**: the first-tag rule, topics, sections and labels as inferred roles, the 80% rule,
+`--as-section`, tag descriptions, a current topic, `--under`, `--top`, `--evidence`, `--attach`,
+typed links (`covers`, `related`, `answers`, `link --type`), `@decision`, `@fact`, projects,
+`--against`, `hive usage`, the five-pin limit, `hive_note`, `hive_todo`, `hive_about`.
+
+**Stays**, underneath or as it is: OKF files, stable ids and links that follow a move, git and
+the reason in every commit, who wrote what, `depends-on` pins and review through what rests on
+them, file sources with line ranges and headings, review records, dead ends, refused repeats,
+`--corroborate`, `--replaces`, links into other hives, `--in-repo`, `hive batch`, bulk changes on
+a tag, and the guides checked against their examples. (The review's keep, hide or remove table
+agrees, with two differences: tags stay visible, since they are now plain groups, and sections
+are removed rather than hidden.)
 
 ### Existing hives
 
 No migration in Hive. Few hives exist, and the examples are rebuilt from their scripts; the rest
 are moved once by a script or an assistant, outside Hive: sections and "part of" notes become
-sub-places, "Decided: …" notes and `@plan` items get their reasons as `--reason`, `@fact` and tag descriptions go,
-`@inbox` becomes the place `inbox`, and a link with text becomes a source with a finding from
-it. Regrouping subjects into a line of work (the trip's seven
-topics into one) is judgement, so an assistant proposes it.
+sub-places, "Decided: …" notes and `@plan` items get their reasons as `--reason`, `@fact` and tag
+descriptions go, `@inbox` becomes the place `inbox`, and a link with text becomes a source with a
+finding from it. Regrouping topics into a line of work (the trip's seven into one) is judgement,
+so an assistant proposes it.
 
 ### Order
 
-1. **Build it**: places and the new reading of arguments, `--source` and `--reason`, the states
-   set only by commands, the inbox, `hive use`, `hive context` per place, and the agent tools and
-   checks.
-2. **The home and the place page**, in the terminal and the browser.
-3. **The guides and examples rewritten.** The first test: if a guide still has to explain how
-   Hive stores things, the abstraction is leaking.
+1. **Build it**, on a branch, in slices that each end with tests passing: places and the typing
+   rules, the inbox, `move` and `drop` for places; `--source` and `--reason`, the kinds, `done
+   --reason`, replacing, `--for`, the states; the output (the place page, the home, `hive
+   context`); the agent tools and rules; `hive use`.
+2. **The examples and guides rebuilt**, `examples/trip.sh` first (its paper test is the first
+   acceptance test); `build_guide.py --check` passes. If a guide still has to explain how Hive
+   stores things, the abstraction is leaking.
+3. **The browser view.**
 4. **A week of real use**: Hive itself, and one line of work that is not code.
-5. **Then sources that check themselves**: `--for`, *to refresh* in *Needs you*, and an
-   assistant re-reading a page against its findings.
+5. **Then**: an assistant re-reading pages against their findings when they are to refresh.
 
 Judged by the review's three tests: capture without filing (how often did something land in the
 wrong place?), resume without reconstructing (was the place page opened before deciding?), and
