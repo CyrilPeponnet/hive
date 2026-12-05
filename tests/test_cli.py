@@ -1,0 +1,133 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from hive.cli.args import read_words
+from hive.cli.main import batch_commands, main
+from hive.core.store import HiveError, iter_nodes, load
+from hive.tracking import deps
+
+
+@pytest.fixture
+def hive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Path:
+    root = tmp_path / "hive"
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    return root
+
+
+def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
+    code = main(list(argv))
+    captured = capsys.readouterr()
+    return code, captured.out + captured.err
+
+
+def test_words_are_read_by_what_they_contain() -> None:
+    typed = read_words(["Call", "the", "bank", "@todo", "home/", "https://bank.example"])
+    assert (typed.text, typed.tags, typed.place, typed.url) == ("Call the bank", ["@todo"], "home/", "https://bank.example")
+    assert read_words(["node.js", "config.py"]).text == "node.js config.py"
+    with pytest.raises(HiveError, match="two places"):
+        read_words(["a/", "b/"])
+
+
+def test_add_says_what_it_made_and_where(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, out = run(capsys, "add", "Gion is busiest 5-7pm", "trip/kyoto/", "--source", "japan-guide.com")
+    assert code == 0
+    assert "✓ New place trip/kyoto/" in out
+    assert 'Finding "Gion is busiest 5-7pm"' in out and "· source: japan-guide.com" in out
+    _, out = run(capsys, "add", "Call", "the", "bank", "@todo")
+    assert "in inbox/" in out and "move it: hive move" in out
+
+
+def test_a_folder_fills_in_a_missing_place(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(capsys, "use", "dev/billing/")
+    assert "place: dev/billing/" in (tmp_path / ".hive.yaml").read_text()
+    _, out = run(capsys, "add", "Retries back off with jitter")
+    assert "in dev/billing/" in out and "(from .hive.yaml)" in out
+    _, out = run(capsys, "add", "Buy milk", "home/")
+    assert "in home/" in out
+    _, out = run(capsys, "use")
+    assert out.startswith("dev/billing/")
+
+
+def test_list_shows_a_place_and_nothing_shows_the_home(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(capsys, "add", "Nara or Uji?", "trip/", "@todo")
+    _, out = run(capsys, "list", "trip/")
+    assert out.startswith("trip/") and "Open         ? Nara or Uji? [" in out
+    _, out = run(capsys)
+    assert "Continue" in out and "1 open question" in out
+    _, out = run(capsys, "list", "--json", "@todo")
+    assert json.loads(out)[0]["kind"] == "question"
+
+
+def test_done_with_a_reason_decides(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(capsys, "add", "Rail pass or single tickets?", "trip/", "@todo")
+    run(capsys, "add", "Single tickets cost 51k each", "trip/", "--source", "smartex")
+    code, out = run(capsys, "done", "rail pass", "Single", "tickets", "--reason", "51k")
+    assert code == 0 and 'Decided "Rail pass or single tickets?"' in out and "→ Single tickets" in out
+
+
+def test_review_exits_1_while_something_needs_you(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(capsys, "add", "We land at 18:40", "trip/", "--source", "booking")
+    run(capsys, "add", "Train to Shinjuku", "trip/", "--reason", "18:40")
+    assert run(capsys, "review")[0] == 0
+    run(capsys, "edit", "18:40", "We land at 22:50")
+    code, out = run(capsys, "review", "--diff")
+    assert code == 1 and "Train to Shinjuku" in out and "+We land at 22:50" in out
+    assert run(capsys, "review", "Shinjuku", "trains", "run", "until", "midnight")[0] == 0
+    assert run(capsys, "review")[0] == 0
+
+
+def test_link_move_tag_and_drop(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(capsys, "add", "Mika says last bus 23:30", "tokyo/")
+    run(capsys, "add", "Take the bus", "trip/")
+    _, out = run(capsys, "link", "Take the bus", "reason", "last bus")
+    assert "· reason: Mika says last bus 23:30" in out
+    _, out = run(capsys, "move", "last bus", "trip/")
+    assert 'Moved "Mika says last bus 23:30" to trip/' in out
+    assert "matches 2" in run(capsys, "tag", "bus", "@pinned")[1]
+    run(capsys, "tag", "Take the bus", "@pinned")
+    assert any(n.pinned for n in iter_nodes(hive))
+    code, out = run(capsys, "drop", "Mika")
+    assert code == 2 and "link to it" in out
+
+
+def test_a_batch_reads_a_quote_over_several_lines_and_a_trailing_backslash() -> None:
+    text = "# the trip\nadd 'Kyoto: two nights.\n\n  Near the station.' trip/\nadd 'Book the trains' \\\n  @todo trip/\n"
+    assert batch_commands(text) == [
+        (2, ["add", "Kyoto: two nights.\n\n  Near the station.", "trip/"]),
+        (5, ["add", "Book the trains", "@todo", "trip/"]),
+    ]
+    with pytest.raises(HiveError, match="line 3: a quote opened here is never closed"):
+        batch_commands("add 'fine' trip/\n\nadd 'never closed trip/\n")
+
+
+def batch(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, text: str) -> tuple[int, str]:
+    import io
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    return run(capsys, "batch", "-m", "together")
+
+
+def test_a_batch_is_one_commit_or_none(hive: Path, capsys: pytest.CaptureFixture[str],
+                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    code, out = batch(capsys, monkeypatch, "add 'Bursts of 20.' limits/ --name burst\n"
+                                           "add 'A token bucket' plans/ --name bucket --reason limits/burst\n")
+    assert code == 0 and "in one commit: together" in out
+    assert [d.state for d in deps.check(hive, load(hive, "plans/bucket"))] == [deps.FRESH]
+    code, out = batch(capsys, monkeypatch, "add 'Osaka.' trip/\n\ndone 'no such thing'\n")
+    assert code == 2 and "line 3 (done)" in out and "nothing was changed" in out
+    assert not any("osaka" in n.address for n in iter_nodes(hive))
+    assert batch(capsys, monkeypatch, "list trip/\n")[0] == 2
+
+
+def test_read_and_context(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(capsys, "add", "Metric units", "trip/", "@pinned")
+    run(capsys, "add", "Gion is busiest 5-7pm", "trip/", "--source", "japan-guide.com")
+    _, out = run(capsys, "read", "gion")
+    assert "Finding in trip/" in out and "Source       japan-guide.com" in out
+    _, out = run(capsys, "context", "trip/")
+    assert "Pinned\n- Metric units" in out and "Found" in out

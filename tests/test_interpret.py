@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from hive.cli.main import _write_record
 from hive.core.store import init_hive
 from hive.research import interpret, record
+from hive.research.commands import write_record as _write_record
 
 
 @pytest.fixture

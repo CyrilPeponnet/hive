@@ -71,7 +71,7 @@ def mark(node: Node, flag: str = "") -> str:
         return "✗"
     if items.is_done(node) and not items.is_source(node):
         return "✓"
-    return MARKS.get(items.kind(node), "·")
+    return MARKS.get(items.kind(node), "")
 
 
 def rests(node: Node, names: Names, limit: int = 2) -> str:
@@ -86,7 +86,8 @@ def rests(node: Node, names: Names, limit: int = 2) -> str:
 
 def line(node: Node, names: Names, review: Review | None = None, with_rests: bool = True) -> str:
     flag = review.flagged(node.address) if review else ""
-    text = f"{mark(node, flag)} {short(node.title)} {names.ref(node.address)}"
+    sign = mark(node, flag)
+    text = f"{sign + ' ' if sign else ''}{short(node.title)} {names.ref(node.address)}"
     if with_rests:
         text += rests(node, names)
     result = str(node.metadata.get("result") or "")

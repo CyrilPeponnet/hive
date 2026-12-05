@@ -20,7 +20,7 @@ class Value:
     target: str
 
     def shown(self) -> str:
-        return {TEXT: f"'{self.raw}' (text)", PAGE: self.raw, FILE: self.raw}.get(self.kind, self.target)
+        return {TEXT: self.raw, PAGE: self.raw, FILE: self.raw}.get(self.kind, self.target)
 
 
 def is_hive_url(raw: str) -> bool:

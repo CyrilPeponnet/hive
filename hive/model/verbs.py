@@ -42,6 +42,15 @@ class Result:
     node: Node | None = None
     lines: list[str] = field(default_factory=list)
     moved: list[Node] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+    replaced: list[str] = field(default_factory=list)
+
+    def tail(self) -> str:
+        said = [f"source{'s' * (len(self.sources) > 1)}: {', '.join(self.sources)}" if self.sources else "",
+                f"reason{'s' * (len(self.reasons) > 1)}: {', '.join(self.reasons)}" if self.reasons else "",
+                f"replaces {', '.join(self.replaced)}" if self.replaced else ""]
+        return "".join(f" · {part}" for part in said if part)
 
 
 class RepeatError(HiveError):
@@ -107,7 +116,7 @@ def where(nodes: list[Node], place: str, default: str = "") -> places.Resolved:
         return places.resolve(nodes, place, create=True)
     if default:
         return places.Resolved(default, new=default not in places.all_places(nodes))
-    return places.Resolved(INBOX, new=INBOX not in places.all_places(nodes))
+    return places.Resolved(INBOX)
 
 
 def _ensure_source(root: Path, url: str, place: str, title: str, trigger: str, result: Result) -> Node:
@@ -147,6 +156,14 @@ def _track(root: Path, address: str, target: str, rel: str, trigger: str) -> Non
     deps.depend(root, address, target, trigger, rel=rel)
 
 
+def _display(root: Path, value: links.Value) -> str:
+    node = load(root, value.target) if value.kind == links.ITEM else None
+    if node is None:
+        return value.shown()
+    title = f"{places.place_of(node.address)}/" if places.is_page(node) else node.title
+    return f"{title} {_ref(iter_nodes(root), node.address)}"
+
+
 def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result: Result) -> None:
     said: list[str] = []
     tracked: list[str] = []
@@ -155,12 +172,15 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
         if value.kind == links.GROUP:
             raise HiveError("a tag groups items; it is not where something came from")
         if value.kind == links.PAGE:
-            tracked.append(_ensure_source(root, value.target, places.place_of(node.address), "", trigger, result).address)
-        elif value.kind in (links.ITEM, links.HIVE):
+            page = _ensure_source(root, value.target, places.place_of(node.address), "", trigger, result)
+            tracked.append(page.address)
+            result.sources.append(f"{page.title} {_ref(iter_nodes(root), page.address)}")
+            continue
+        if value.kind in (links.ITEM, links.HIVE):
             tracked.append(value.target)
         else:
             said.append(str(Path(value.target).expanduser()) if value.kind == links.FILE else value.target)
-        result.lines.append(f"source: {value.shown()}")
+        result.sources.append(_display(root, value))
     fresh = load(root, node.address) or node
     if said:
         _add_said(fresh, said, trigger)
@@ -181,18 +201,17 @@ def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result
             targets = [n.address for n in links.group(nodes, value.target)]
             if not targets:
                 raise HiveError(f"nothing carrying @{value.target} can be a reason (to-dos and sources are skipped)")
-            result.lines.append(f"@{value.target}: " + ", ".join(
-                f"{n.title} {_ref(nodes, n.address)}" for n in links.group(nodes, value.target)))
+            result.reasons += [f"{n.title} {_ref(nodes, n.address)}" for n in links.group(nodes, value.target)]
         elif value.kind == links.TEXT:
             made = _write(root, places.place_of(node.address), value.raw, trigger=trigger)
             targets = [made.address]
-            result.lines.append(f"reason: '{value.raw}' (a new note {_ref(iter_nodes(root), made.address)})")
+            result.reasons.append(f"{value.raw} {_ref(iter_nodes(root), made.address)} (a new note)")
         else:
             target = load(root, value.target) if value.kind == links.ITEM else None
             if target is not None and items.is_open(target):
                 raise HiveError(f"{target.title} is still open: close it first, then it can be a reason")
             targets = [value.target]
-            result.lines.append(f"reason: {target.title if target else value.target}")
+            result.reasons.append(_display(root, value))
         for target_address in targets:
             _track(root, node.address, target_address, DEPENDS_ON, trigger)
 
@@ -304,8 +323,8 @@ def add(
         result.node = load(root, node.address)
     nodes = iter_nodes(root)
     shown = items.kind(result.node).replace("-", " ").capitalize()
-    result.lines.insert(1 if spot.new else 0, f"{shown} \"{result.node.title}\" {_ref(nodes, result.node.address)} "
-                        f"in {spot.path}/")
+    result.lines.append(f"{shown} \"{result.node.title}\" {_ref(nodes, result.node.address)} in {spot.path}/"
+                        + result.tail())
     return result
 
 
@@ -326,7 +345,7 @@ def _replace(root: Path, node: Node, refs: list[str], result: Result) -> None:
                             f"again (it had: {listed})")
         old.metadata["superseded_by"] = node.address
         save(root, old)
-        result.lines.append(f"replaces {old.title} {_ref(nodes, old.address)}")
+        result.replaced.append(f"{old.title} {_ref(nodes, old.address)}")
 
 
 def closable(nodes: list[Node], ref: str) -> Node:
@@ -366,7 +385,7 @@ def done(
         result.node = load(root, node.address)
     word = "Ruled out" if dead_end else "Decided" if items.is_decision(result.node) else "Done"
     result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}"
-                        + (f" → {_short(outcome, 80)}" if outcome.strip() else ""))
+                        + (f" → {_short(outcome, 80)}" if outcome.strip() else "") + result.tail())
     return result
 
 
@@ -403,7 +422,7 @@ def edit(
         if sources:
             attach_sources(root, node, sources, trigger, result)
         result.node = load(root, node.address)
-    result.lines.insert(0, f"Edited \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}")
+    result.lines.insert(0, f"Edited \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}" + result.tail())
     return result
 
 
@@ -421,6 +440,8 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
         else:
             attach_reasons(root, node, targets, trigger, result)
         result.node = load(root, node.address)
+    if not remove:
+        result.lines.insert(0, f"Linked \"{node.title}\" {_ref(iter_nodes(root), node.address)}" + result.tail())
     return result
 
 
