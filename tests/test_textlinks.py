@@ -5,10 +5,9 @@ from pathlib import Path
 import pytest
 
 from hive.core.store import handles, init_hive, iter_nodes, load, node_path, replacements, save
-from hive.model import actions, notebook
+from hive.model import verbs
 from hive.tracking import deps, textlinks
-from hive.views import brief
-from hive.views.map import map_health
+from hive.views import item
 
 
 @pytest.fixture
@@ -27,10 +26,15 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _two(root: Path) -> tuple[str, str]:
-    """Two notes in different subjects: the target, and an address to link from."""
-    target = notebook.note(root, "Reset only past the threshold B*.", about=["context"]).address
-    other = notebook.note(root, "Batching cut a third of the turns.", about=["tools"]).address
+    """Two notes in different places: the target, and an address to link from."""
+    target = verbs.add(root, "Reset only past the threshold B*.", place="context/").node.address
+    other = verbs.add(root, "Batching cut a third of the turns.", place="tools/").node.address
     return target, other
+
+
+def _dead(root: Path) -> list[tuple[str, str]]:
+    return [(n.address, link.to) for n in iter_nodes(root) for link in n.links
+            if link.via == "text" and load(root, link.to) is None]
 
 
 # ── reading links from text ───────────────────────────────────────────────────
@@ -81,8 +85,8 @@ def test_href_and_to_address_agree_across_folders() -> None:
 
 def test_a_link_in_a_notes_text_is_a_link_and_stays_out_of_its_frontmatter(root: Path) -> None:
     target, _ = _two(root)
-    source = notebook.note(root, f"Compaction at the threshold: see [the rule]({textlinks.href('tools/x', target)}).",
-                           about=["tools"]).address
+    source = verbs.add(root, f"Compaction at the threshold: see [the rule]({textlinks.href('tools/x', target)}).",
+                       place="tools/").node.address
     node = load(root, source)
     assert any(link.to == target and link.rel == "related" and link.via == "text" for link in node.links)
     assert "x-hive-links" not in node_path(root, source).read_text()  # the text holds it
@@ -100,18 +104,18 @@ def test_a_link_added_or_removed_by_hand_counts_at_once(root: Path) -> None:
 def test_a_short_link_written_through_hive_becomes_a_relative_link(root: Path) -> None:
     target, _ = _two(root)
     handle = handles(iter_nodes(root))[target]
-    source = notebook.note(root, f"Batching depends on [[{handle}|the rule]].", about=["tools"]).address
+    source = verbs.add(root, f"Batching depends on [[{handle}|the rule]].", place="tools/").node.address
     text = node_path(root, source).read_text()
     assert f"[the rule]({textlinks.href(source, target)})" in text and "[[" not in text
-    assert "linked from:" in brief.read_text(root, target)
+    assert "Mentioned in" in item.item_text(root, target)
 
 
 def test_a_depends_on_link_in_the_text_is_pinned_and_goes_stale(root: Path) -> None:
     target, other = _two(root)
-    actions.edit(root, other, append=f"It relies on [the rule]({textlinks.href(other, target)} \"depends-on\").")
+    verbs.edit(root, other, append=f"It relies on [the rule]({textlinks.href(other, target)} \"depends-on\").")
     states = {dep.target: dep.state for dep in deps.check(root, load(root, other))}
     assert states[target] == deps.FRESH
-    actions.edit(root, target, content="Reset only past the threshold B*, now 20k tokens.")
+    verbs.edit(root, target, "Reset only past the threshold B*, now 20k tokens.")
     states = {dep.target: dep.state for dep in deps.check(root, load(root, other))}
     assert states[target] == deps.STALE
 
@@ -125,15 +129,9 @@ def test_a_dependency_written_by_hand_is_unpinned_until_hive_saves_it(root: Path
     assert {d.target: d.state for d in deps.check(root, load(root, other))}[target] == deps.FRESH
 
 
-def test_a_text_link_to_nothing_is_a_dead_link_on_the_map(root: Path) -> None:
-    _, other = _two(root)
-    actions.edit(root, other, append="See [gone](../context/never-written.md).")
-    assert (other, "context/never-written") in map_health(root).dead_links
-
-
 def test_saving_an_item_read_from_the_index_does_not_copy_its_text_links(root: Path) -> None:
     target, other = _two(root)
-    actions.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}).")
+    verbs.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}).")
     node = next(n for n in iter_nodes(root) if n.address == other)
     save(root, node, "resave")
     assert "x-hive-links" not in node_path(root, other).read_text()
@@ -143,41 +141,42 @@ def test_saving_an_item_read_from_the_index_does_not_copy_its_text_links(root: P
 def test_moving_an_item_keeps_the_text_links_to_it_and_from_it(root: Path) -> None:
     target, other = _two(root)
     handle = handles(iter_nodes(root))[target]
-    actions.edit(root, other, append=f"See [[{handle}|the rule]].")
-    moved, _ = notebook.move(root, target, about=["archive"])  # the item linked to changes folder
-    assert map_health(root).dead_links == []
+    verbs.edit(root, other, append=f"See [[{handle}|the rule]].")
+    moved = verbs.move(root, target, "archive/").moved[0]  # the item linked to changes folder
+    assert _dead(root) == []
     assert any(link.to == moved.address for link in load(root, other).links)
-    mover, _ = notebook.move(root, other, about=["elsewhere"])  # the item linking changes folder
-    assert map_health(root).dead_links == []
+    mover = verbs.move(root, other, "elsewhere/").moved[0]  # the item linking changes folder
+    assert _dead(root) == []
     assert f"({textlinks.href(mover.address, moved.address)})" in node_path(root, mover.address).read_text()
 
 
 def test_moving_a_replacement_keeps_what_it_replaced_out_of_view(root: Path) -> None:
-    old = notebook.note(root, "Bounded is cheapest.", about=["context"]).address
-    new = notebook.note(root, "Compaction is cheapest.", about=["context"], replaces=[old]).address
-    moved, _ = notebook.move(root, new, about=["policies"])
+    old = verbs.add(root, "Bounded is cheapest.", place="context/").node.address
+    new = verbs.add(root, "Compaction is cheapest.", place="context/", replaces=[old], new=True).node.address
+    moved = verbs.move(root, new, "policies/").moved[0]
     assert load(root, old).metadata["superseded_by"] == moved.address
     assert replacements(iter_nodes(root)).get(old) == moved.address  # still history, not current
 
 
 def test_a_title_given_is_what_lists_show(root: Path) -> None:
-    node = notebook.note(root, "Evidence: 40 of 40 stale.", about=["context"], title="Register D6: pin evidence")
+    node = verbs.add(root, "Evidence: 40 of 40 stale.", place="context/", title="Register D6: pin evidence").node
     assert node.description == "Register D6: pin evidence"
 
 
 def test_moving_what_a_note_links_to_does_not_make_its_dependents_stale(root: Path) -> None:
     target, other = _two(root)
-    plan = notebook.note(root, "Plan: compact at the threshold.", about=["plans"]).address
-    actions.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}).")
-    actions.use(root, other, plan)  # the plan relies on `other`, which links to `target`
-    notebook.move(root, target, about=["archive"])  # rewrites the path in `other`'s text
+    plan = verbs.add(root, "Plan: compact at the threshold.", place="plans/").node.address
+    verbs.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}).")
+    verbs.link(root, plan, "reason", [other])  # the plan rests on `other`, which links to `target`
+    verbs.move(root, target, "archive/")  # rewrites the path in `other`'s text
     assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.FRESH
-    actions.edit(root, other, append="A real change.")
+    verbs.edit(root, other, append="A real change.")
     assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.STALE
 
 
 def test_a_title_that_writes_about_the_syntax_keeps_it(root: Path) -> None:
     target, _ = _two(root)
     handle = handles(iter_nodes(root))[target]
-    node = notebook.note(root, "How links work.", about=["tools"], title=f"[[id|label]] and `[[{handle}]]` stay; [[{handle}|this]] reads")
+    node = verbs.add(root, "How links work.", place="tools/",
+                     title=f"[[id|label]] and `[[{handle}]]` stay; [[{handle}|this]] reads").node
     assert node.title == f"[[id|label]] and `[[{handle}]]` stay; this reads"
