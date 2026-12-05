@@ -69,7 +69,7 @@ def mark(node: Node, flag: str = "") -> str:
         return "⏱"
     if items.is_dead_end(node):
         return "✗"
-    if items.is_done(node) and not items.is_source(node):
+    if items.is_done(node) and not items.is_source(node) and items.kind(node) != items.DECIDED:
         return "✓"
     return MARKS.get(items.kind(node), "")
 

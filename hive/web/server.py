@@ -1,38 +1,15 @@
-"""`hive serve`: one hive in a browser, live, on this machine only.
+"""hive serve: one hive in a browser, live, on this machine only.
 
-One local server for one hive (the one `HIVE_HOME` picks). It serves the page (`/`), the
-libraries it draws the whole hive with (`/static/`: Cytoscape.js and its layouts and bubble sets,
-from hive/static/), the graph as data (`/api/graph`), and what happens to the hive as server-sent
-events (`/api/events`):
+It serves the page (/), each view as HTML (/api/view), a place's history and map (/api/history,
+/api/graph), the drawing library (/static/) and what happens to the hive as server-sent events
+(/api/events: a commit, whoever made it; reset when the history moved in a way that cannot be told).
 
-- `commit`: each commit that touches the hive, whoever made it (the CLI, an agent through
-  MCP, another session, a pull), with who made it, what changed (`hive.changes`) and every
-  item it touched, links included. Commits elsewhere in a larger repository are not events.
-- `attention`: each item shown or read, from the usage log: what an agent is looking at now.
-- `hello` when a page connects, with the commit it starts from; `reset` when the history
-  moved in a way that cannot be told as changes (fetch the graph again).
-
-The live graph and the editor are built on these (the hive-web plan). The feed is the
-hive's own history, not a second log: every writer is covered and nothing can fall out of step.
-
-The page acts too (`POST /api/do/<action>`): note, to-do, save a link, done, edit, move, link,
-relies on (use) and confirm, each through the function its CLI command calls, and each the
-person's: they hold the token, at their machine. An item opened to be changed comes with its
-version (`/api/item`); a change sent against a version that is no longer the item's is refused
-with what changed since, so a page never writes over what an agent wrote meanwhile.
-
-It can read everything in the hive, and the editor will write, so it is guarded as if it wrote:
-
-- it listens on 127.0.0.1 only, unless told otherwise (`--host 0.0.0.0` opens it to the
-  network: the token still guards it, but the traffic is not encrypted);
-- it wants the token it prints when it starts: once in the address (it then moves to a
-  cookie, out of the address bar and the history), or as `Authorization: Bearer <token>`;
-- a write signed in by the cookie must come from the page (an Origin of its own) and be JSON,
-  which no form on another site can send;
-- a request naming another host (DNS rebinding) or sent from another origin is refused, and
-  nothing is shared across origins (no CORS; `Cross-Origin-Resource-Policy: same-origin`);
-- the page may run only its own inline code and talk only to this server (CSP). It puts
-  every text on screen as text, never as HTML: notes hold what agents and other hives wrote.
+It can read everything in the hive, so it is guarded:
+- it listens on 127.0.0.1 only, unless told otherwise (--host 0.0.0.0: the token still guards it,
+  but the traffic is not encrypted);
+- it wants the token it prints: once in the address (then in a cookie), or as a Bearer header;
+- a request naming another host or sent from another origin is refused; nothing is shared
+  across origins; the page runs only its own code, and every text is escaped before it is shown.
 """
 
 import asyncio
@@ -46,18 +23,13 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
 from hive.core import git
-from hive.core.store import HiveError, handles, iter_nodes, must_load, node_path
-from hive.model import actions, notebook
-from hive.tracking import changes, deps, remote
-from hive.tracking import evidence as evidence_files
-from hive.views import usage
+from hive.core.store import HiveError
 from hive.web import page as web
 
 INTERVAL = 1.0  # seconds between two looks at the hive
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
 STATIC = Path(__file__).parent / "static"
-LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
-             "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js")
+LIBRARIES = ("cytoscape.min.js",)
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
 
@@ -83,77 +55,24 @@ HEADERS = [
 
 
 class Feed:
-    """What happens to a hive, as events: the commits that touch it and what is read in it.
-
-    `poll` looks once and says what happened since the last look. It reads git and the usage
-    log, nothing else, so a look costs one `git rev-parse` and one `stat` while nothing happens.
-    """
+    """The commits that touch a hive, as events: a look costs one git rev-parse while nothing happens."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
         self.head = git.head(root)
-        self.log = usage.log_file(root)
-        self.offset = self.log.stat().st_size if self.log.is_file() else 0
 
     def poll(self) -> list[dict[str, Any]]:
-        events: list[dict[str, Any]] = []
         head = git.head(self.root)
-        if head != self.head:
-            events += self._commits(self.head, head)
-            self.head = head
-        return events + self._reads()
-
-    def _commits(self, base: str, head: str) -> list[dict[str, Any]]:
+        if head == self.head:
+            return []
+        base, self.head = self.head, head
         if not base or not head or not git.commit_of(base, self.root):
-            return [{"type": "reset", "head": head}]  # no history to tell it from: start again
+            return [{"type": "reset", "head": head}]
         made = git.commits(base, head, self.root)
-        if not made:
-            return []  # a commit elsewhere in a larger repository
-        touched: set[str] = set()
-        for _, old, new in git.changed(base, self.root):
-            touched |= {path.removesuffix(".md") for path in (old, new) if path.endswith(".md")}
-        try:
-            found = changes.changes_from(self.root, base).found
-        except HiveError:
-            found = []
-        return [{
-            "type": "commit",
-            "head": head,
-            "base": base,
-            "commits": [{"commit": sha, "message": message, "by": by} for sha, message, by in made],
-            "changes": [
-                {"kind": c.kind, "address": c.address, "title": c.title, "also": c.also} for c in found
-            ],
-            "touched": sorted(path for path in touched if not path.startswith("_files/")),
-        }]
-
-    def _reads(self) -> list[dict[str, Any]]:
-        if not self.log.is_file():
-            return []
-        size = self.log.stat().st_size
-        if size < self.offset:
-            self.offset = 0  # the log was cleared or replaced
-        if size == self.offset:
-            return []
-        with self.log.open("rb") as log:
-            log.seek(self.offset)
-            chunk = log.read(size - self.offset)
-        end = chunk.rfind(b"\n") + 1  # a line still being written waits for the next look
-        self.offset += end
-        events: list[dict[str, Any]] = []
-        by_handle: dict[str, str] | None = None
-        for line in chunk[:end].splitlines():
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
-            if by_handle is None:
-                by_handle = {handle: address for address, handle in handles(iter_nodes(self.root)).items()}
-            items = [by_handle[h] for h in entry.get("items", []) if h in by_handle]
-            if items:
-                events.append({"type": "attention", "how": entry.get("how"), "via": entry.get("via"),
-                               "at": entry.get("at"), "items": items})
-        return events
+        touched = {path.removesuffix(".md") for _, old, new in git.changed(base, self.root)
+                   for path in (old, new) if path.endswith(".md")}
+        return [{"type": "commit", "head": head, "base": base, "touched": sorted(touched),
+                 "commits": [{"commit": sha, "message": message, "by": by} for sha, message, by in made]}] if made else []
 
 
 class Hub:
@@ -283,120 +202,9 @@ async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, b
     await send({"type": "http.response.body", "body": body})
 
 
-# ── what the page does ───────────────────────────────────────────────────────
-
-PERSON = "operator"  # every write from the page is the person's (see the module docstring)
-RELATIONS = ("related", "part-of", "uses", "caused-by", "evidence", "supersedes", "contradicts", "depends-on")
-
-
-class ChangedError(HiveError):
-    """The item changed since the page loaded it: what changed, as a diff."""
-
-    def __init__(self, title: str, diff: str) -> None:
-        super().__init__(f"{title} changed since you opened it: read what changed, then try again")
-        self.diff = diff
-
-
-def version_of(root: Path, address: str) -> str:
-    """An item's version: the git blob id of its file as it is now."""
-    path = node_path(root, address)
-    return evidence_files.blob_id(path.read_bytes()) if path.is_file() else ""
-
-
-def _body(text: str) -> list[str]:
-    """A file's text without its frontmatter, as lines."""
-    if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
-        text = text[end + 5:] if end >= 0 else text
-    return text.strip().splitlines()
-
-
-def _unchanged_since(root: Path, ref: str, version: str) -> None:
-    """Refuse a change sent against a version that is no longer the item's, with what changed since."""
-    if not version:
-        return
-    node = must_load(root, ref)
-    if version_of(root, node.address) == version:
-        return
-    import difflib
-
-    then = git._run("cat-file", "-p", version, cwd=root, check=False).stdout
-    now = node_path(root, node.address).read_text() if node_path(root, node.address).is_file() else ""
-    diff = "\n".join(difflib.unified_diff(_body(then), _body(now), "as you opened it", "now", lineterm="")) if then else ""
-    raise ChangedError(node.title, diff)
-
-
-def item(root: Path, ref: str) -> dict[str, Any]:
-    """One item, as the page needs it to change it: its text, its source and its version."""
-    node = must_load(root, ref)
-    meta = node.metadata
-    return {"id": node.address, "title": node.title, "description": node.description, "content": node.content.strip(),
-            "evidence": str(meta.get("evidence") or ""), "status": str(meta.get("status") or ""),
-            "section": notebook.section(node), "version": version_of(root, node.address)}
-
-
-def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
-    """One action from the page, through the function its CLI command calls, as the person.
-
-    Returns what came of it: `done` in words, and `id`, the item it made or changed.
-    """
-    def text(key: str) -> str:
-        return str(data.get(key) or "").strip()
-
-    def many(key: str) -> list[str]:
-        value = data.get(key) or []
-        return [str(x).strip() for x in (value if isinstance(value, list) else [value]) if str(x).strip()]
-
-    about, under = many("about") or None, many("under") or None
-    if action == "note":
-        node = notebook.note(root, text("text"), about, title=text("title"), trigger=PERSON, evidence=text("evidence"),
-                             under=under, depends_on=many("relies_on") or None, new=bool(data.get("new")))
-        return {"done": "noted", "id": node.address}
-    if action == "todo":
-        node, created = notebook.todo(root, text("text"), about, PERSON, under, bool(data.get("new")),
-                                      depends_on=many("relies_on") or None)
-        return {"done": "added" if created else "already on the list", "id": node.address}
-    if action == "save":
-        node, created = notebook.save_link(root, text("url"), about, text("note"), text("title"), PERSON, under)
-        return {"done": "saved" if created else "already saved", "id": node.address}
-    ref = text("item")
-    if not ref:
-        raise HiveError("which item? none was given")
-    _unchanged_since(root, ref, text("version"))
-    address = must_load(root, ref).address
-    if action == "done":
-        return {"done": "closed", "id": notebook.done(root, address, text("result"), PERSON).address}
-    if action == "edit":
-        said = actions.edit(root, address, title=data.get("title"), content=data.get("content"),
-                            evidence=text("evidence"), trigger=PERSON)
-        return {"done": "unchanged" if said.endswith("nothing changed") else "changed", "id": address}
-    if action == "move":
-        node, _ = notebook.move(root, address, about, under, PERSON, top=bool(data.get("top")), branch=bool(data.get("branch")))
-        return {"done": "moved", "id": node.address}
-    if action == "link":
-        rel = text("rel") or "related"
-        if rel not in RELATIONS:
-            raise HiveError(f"no link of the type {rel!r}; the types: {', '.join(RELATIONS)}")
-        actions.link(root, address, text("target"), rel, PERSON)
-        return {"done": "linked", "id": address}
-    if action == "use":   # the item relies on the target, as it is now
-        target = text("target")
-        target = target if remote.is_external(target) else must_load(root, target).address
-        created = deps.depend(root, address, target, PERSON)
-        return {"done": "recorded" if created else "already recorded", "id": address}
-    if action == "confirm":
-        actions.confirm(root, address, None, PERSON, text("evidence"))
-        return {"done": "reviewed", "id": address}
-    raise HiveError(f"no action {action!r}: note, todo, save, done, edit, move, link, use, confirm")
-
-
-# ── the application ──────────────────────────────────────────────────────────
-
-
 def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False) -> App:
     """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open)."""
     from starlette.applications import Starlette
-    from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
     from starlette.routing import Route
@@ -413,13 +221,23 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
             with contextlib.suppress(asyncio.CancelledError):
                 await watching
 
-    def page(request: Request) -> Response:  # the page follows the events from the commit it shows
-        head = git.head(root)
-        return HTMLResponse(web.render(root, request.query_params.get("about", ""), {"live": True, "head": head}))
+    def page(_: Request) -> Response:
+        return HTMLResponse(web.render(root, git.head(root)))
 
-    def graph(_: Request) -> Response:
-        head = git.head(root)  # read first: a commit made meanwhile is in the data, and is told again
-        return JSONResponse({**web.graph_data(root), "head": head})
+    def answer(make: Callable[[], Any]) -> Response:
+        try:
+            return JSONResponse(make())
+        except HiveError as error:
+            return JSONResponse({"error": str(error)}, 404)
+
+    def view(request: Request) -> Response:
+        return answer(lambda: web.view(root, request.query_params.get("at", "")))
+
+    def history(request: Request) -> Response:
+        return answer(lambda: web.history(root, request.query_params.get("place", "")))
+
+    def graph(request: Request) -> Response:
+        return answer(lambda: web.graph(root, request.query_params.get("place", "")))
 
     async def events(_: Request) -> Response:
         queue = hub.listen()
@@ -439,38 +257,14 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"x-accel-buffering": "no"})
 
-    def one(request: Request) -> Response:
-        try:
-            return JSONResponse(item(root, request.query_params.get("id", "")))
-        except HiveError as error:
-            return JSONResponse({"error": str(error)}, 404)
-
-    async def do(request: Request) -> Response:
-        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
-            return JSONResponse({"error": "send the action as JSON"}, 415)
-        try:
-            data = await request.json()
-        except ValueError:
-            return JSONResponse({"error": "that is not JSON"}, 400)
-        if not isinstance(data, dict):
-            return JSONResponse({"error": "send the action's fields as an object"}, 400)
-        try:
-            return JSONResponse(await run_in_threadpool(act, root, request.path_params["action"], data))
-        except ChangedError as error:
-            return JSONResponse({"error": str(error), "diff": error.diff}, 409)
-        except notebook.AlreadySaidError as error:   # the page can send it again, marked new
-            return JSONResponse({"error": error.advice("Add it anyway", "edit that one"), "same": error.ref, "again": "new"}, 409)
-        except HiveError as error:
-            return JSONResponse({"error": str(error)}, 400)
-
     def library(request: Request) -> Response:  # only the files the page names, by name
         name = request.path_params["name"]
         if name not in LIBRARIES:
             return Response("not found", 404, media_type="text/plain")
         return Response((STATIC / name).read_bytes(), media_type="text/javascript")
 
-    routes = [Route("/", page), Route("/api/graph", graph), Route("/api/events", events), Route("/api/item", one),
-              Route("/api/do/{action}", do, methods=["POST"]), Route("/static/{name}", library)]
+    routes = [Route("/", page), Route("/api/view", view), Route("/api/history", history), Route("/api/graph", graph),
+              Route("/api/events", events), Route("/static/{name}", library)]
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 
@@ -514,14 +308,14 @@ def network_address() -> str:
             return socket.gethostname()
 
 
-def address(sock: socket.socket, token: str, about: str = "") -> str:
-    """The address to open: the server, its token and the subject to open on."""
+def address(sock: socket.socket, token: str, place: str = "") -> str:
+    """The address to open: the server, its token, and the place to open on."""
     where, port = sock.getsockname()[:2]
-    query = urlencode([("token", token), *([("about", about)] if about else [])])
-    return f"http://{'127.0.0.1' if where == '127.0.0.1' else network_address()}:{port}/?{query}"
+    host = "127.0.0.1" if where == "127.0.0.1" else network_address()
+    return f"http://{host}:{port}/?{urlencode([('token', token)])}" + (f"#/p/{place}" if place else "")
 
 
-def serve(root: Path, port: int = 0, about: str = "", on_ready: Callable[[str], None] | None = None,
+def serve(root: Path, port: int = 0, place: str = "", on_ready: Callable[[str], None] | None = None,
           interval: float = INTERVAL, host: str = "127.0.0.1") -> None:
     """Serve the hive at `root` until interrupted; `on_ready` gets the address to open."""
     try:
@@ -534,7 +328,7 @@ def serve(root: Path, port: int = 0, about: str = "", on_ready: Callable[[str], 
     token = secrets.token_urlsafe(24)
     running = server(root, sock, token, interval)
     if on_ready is not None:
-        on_ready(address(sock, token, about))
+        on_ready(address(sock, token, place))
     try:
         running.run(sockets=[sock])
     finally:

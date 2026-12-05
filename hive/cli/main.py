@@ -272,7 +272,8 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
             webbrowser.open(address)
 
     with contextlib.suppress(KeyboardInterrupt):
-        server.serve(root, args.port, "", on_ready=ready, host=args.host)
+        place = places.resolve(iter_nodes(root), args.place).path if args.place else ""
+        server.serve(root, args.port, place, on_ready=ready, host=args.host)
     return 0
 
 
@@ -474,6 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("init")
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")
     p = command("serve")
+    p.add_argument("place", nargs="?", default="", help="open on this place")
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-open", action="store_true")

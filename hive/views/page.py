@@ -77,7 +77,8 @@ class Page:
     def sections(self) -> list[tuple[str, list[str]]]:
         head = f"{self.place}/" if self.place else ""
         if self.standing:
-            since = f", {self.changes_since} changes since" if self.changes_since else ""
+            count = self.changes_since
+            since = f", {count} change{'s' * (count != 1)} since" if count else ""
             when = f"   ({self.standing_age}{since})" if self.standing_age else ""
             head = f"{head} — {short(self.standing, 100)}{when}" if head else self.standing
         out = [("", [head])] if head else []
