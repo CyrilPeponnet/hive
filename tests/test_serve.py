@@ -236,7 +236,9 @@ def test_the_page_follows_the_hive_and_shows_the_same_views(app: Any, root: Path
     _, _, body = _request(app, "/api/history", query="place=limits", **auth)
     assert json.loads(body)[0]["what"] == "add: Bursts of 20."
     _, _, body = _request(app, "/api/graph", query="place=limits", **auth)
-    assert [e["data"]["label"] for e in json.loads(body)["elements"]] == ["Bursts of 20."]
+    drawn = json.loads(body)["elements"]
+    assert [e["data"]["label"] for e in drawn] == ["limits/", "Bursts of 20."]
+    assert drawn[1]["data"]["parent"] == "place:limits"
     assert _request(app, "/api/view", query="at=p/nowhere", **auth)[0] == 404
 
 

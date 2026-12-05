@@ -162,7 +162,7 @@ examples in `examples/`, so the guides cannot drift from what Hive does.
 
 ## License
 
-[MIT](LICENSE). The library the browser view draws maps with is listed, with its licence, in
+[MIT](LICENSE). The libraries the browser view draws maps with are listed, with their licences, in
 [hive/web/static/LICENSES.md](hive/web/static/LICENSES.md).
 
 [okf]: https://github.com/open-knowledge-format/open-knowledge-format

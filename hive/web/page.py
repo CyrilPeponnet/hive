@@ -69,13 +69,26 @@ def history(root: Path, place: str, limit: int = 50) -> list[dict[str, str]]:
 
 
 def graph(root: Path, place: str) -> dict[str, list[dict[str, object]]]:
+    """Each place a box holding its items and the places below it; reasons and sources as arrows."""
     nodes = iter_nodes(root)
     ids, state = handles(nodes), review(root, nodes)
     shown = [n for n in items.current(nodes) if n.kind != "place" and (not place or places.under(n.address, place))]
     inside = {n.address for n in shown}
+    boxes = [p for p in places.all_places(nodes) if p == place or not place or places.under(p, place)]
+
+    def box(path: str) -> str:
+        return f"place:{path}" if path in boxes else ""
+
     elements: list[dict[str, object]] = [
-        {"data": {"id": n.address, "label": short(n.title, 40), "kind": items.kind(n), "ref": ids.get(n.address, ""),
-                  "flag": state.flagged(n.address)}} for n in shown]
+        {"data": {"id": f"place:{p}", "label": f"{p.rsplit('/', 1)[-1]}/", "kind": "place", "path": p,
+                  "flag": state.flagged(places.page_address(p)), **({"parent": box(places.place_of(p))}
+                                                                   if box(places.place_of(p)) else {})}}
+        for p in boxes]
+    elements += [
+        {"data": {"id": n.address, "label": short(n.title, 60), "kind": items.kind(n), "ref": ids.get(n.address, ""),
+                  "flag": state.flagged(n.address), **({"parent": box(places.place_of(n.address))}
+                                                      if box(places.place_of(n.address)) else {})}}
+        for n in shown]
     for node in shown:
         for rel, targets in (("reason", items.reasons(node)), ("source", items.source_links(node))):
             elements += [{"data": {"id": f"{node.address}>{t}", "source": node.address, "target": t, "rel": rel}}
@@ -104,7 +117,7 @@ SHELL = """<!doctype html>
 header { display:flex; gap:16px; align-items:baseline; padding:14px 20px; border-bottom:1px solid var(--line);
   position:sticky; top:0; background:var(--bg) } header a.home { font-weight:600; color:var(--fg) }
 nav a { margin-right:12px; color:var(--dim) } nav a.on { color:var(--accent); font-weight:600 }
-main { max-width:980px; margin:0 auto; padding:18px 20px 60px } a { color:var(--accent); text-decoration:none }
+main { max-width:1180px; margin:0 auto; padding:18px 20px 60px } a { color:var(--accent); text-decoration:none }
 a:hover { text-decoration:underline } a.id { color:var(--dim); font-size:.86em }
 .head { font-size:1.15em; font-weight:600; margin:4px 0 12px } h2 { font-size:.8em; text-transform:uppercase;
   letter-spacing:.06em; color:var(--dim); margin:18px 0 4px } .gap { height:10px }
@@ -112,14 +125,20 @@ a:hover { text-decoration:underline } a.id { color:var(--dim); font-size:.86em }
 .row .label { color:var(--dim); font-size:.86em; padding-top:2px }
 .flag { color:var(--flag) } .stale { color:var(--stale) } .done { color:var(--done) } .out { color:var(--dim) }
 .open { color:var(--open) } .read { color:var(--read) } b { font-weight:600; margin-right:2px }
-#map { height:70vh; border:1px solid var(--line); border-radius:8px } .when { color:var(--dim); width:110px;
+#map { height:78vh; border:1px solid var(--line); border-radius:8px }
+.legend { display:flex; flex-wrap:wrap; gap:14px; margin-top:8px; color:var(--dim); font-size:.85em }
+.legend span[class]::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px;
+  margin-right:5px; vertical-align:-1px; border:1.5px solid currentColor }
+.k-decision { color:var(--accent) } .k-todo { color:var(--open) } .k-finding { color:var(--dim) }
+.k-source { color:var(--read) } .k-flag { color:var(--flag) } .when { color:var(--dim); width:110px;
   display:inline-block } .by { color:var(--dim) } .err { color:var(--flag) }
 @media (max-width:640px) { .row { grid-template-columns:1fr; gap:0 } .row .label:empty { display:none } }
 </style></head>
 <body data-head="{{head}}">
 <header><a class="home" href="#/">{{name}}</a><nav id="tabs"></nav><span id="live" class="by"></span></header>
 <main id="main">Loading…</main>
-<script src="/static/cytoscape.min.js"></script>
+<script src="/static/cytoscape.min.js"></script><script src="/static/layout-base.js"></script>
+<script src="/static/cose-base.js"></script><script src="/static/cytoscape-fcose.js"></script>
 <script>
 const main = document.getElementById("main"), tabs = document.getElementById("tabs");
 let current = "", shown = "page", place = "";
@@ -127,7 +146,7 @@ async function get(url) { const r = await fetch(url, {credentials: "same-origin"
   const data = await r.json(); if (!r.ok) throw new Error(data.error || r.statusText); return data; }
 function text(tag, cls, value) { const e = document.createElement(tag); if (cls) e.className = cls;
   e.textContent = value; return e; }
-function setTabs() { tabs.replaceChildren(); if (!place) return;
+function setTabs() { tabs.replaceChildren();
   for (const [key, label] of [["page", "Page"], ["history", "History"], ["map", "Map"]]) {
     const a = text("a", key === shown ? "on" : "", label);
     a.href = "#/" + current + (key === "page" ? "" : "!" + key); tabs.appendChild(a); } }
@@ -139,24 +158,44 @@ async function draw() {
     place = page.place; document.title = page.title + " · hive"; setTabs();
     if (shown === "history") {
       const rows = await get("/api/history?place=" + encodeURIComponent(place)); main.replaceChildren();
-      main.appendChild(text("div", "head", place + "/ · history"));
+      main.appendChild(text("div", "head", (place ? place + "/" : "Everything") + " · history"));
       for (const r of rows) { const d = document.createElement("div"); d.className = "row";
         d.append(text("span", "when", r.when), text("span", "", r.what + (r.by ? " · " + r.by : "")));
         main.appendChild(d); }
     } else if (shown === "map") {
       const data = await get("/api/graph?place=" + encodeURIComponent(place));
-      main.replaceChildren(text("div", "head", place + "/ · map"), Object.assign(document.createElement("div"), {id: "map"}));
+      const box = Object.assign(document.createElement("div"), {id: "map"});
+      const legend = text("div", "legend", "");
+      for (const [cls, label] of [["k-decision", "decision"], ["k-todo", "to-do"], ["k-finding", "finding or note"],
+                                  ["k-source", "source"], ["k-flag", "may be affected"]])
+        legend.append(text("span", cls, label));
+      legend.append(text("span", "", "→ reason   ⇢ source"));
+      main.replaceChildren(text("div", "head", (place ? place + "/" : "Everything") + " · map"), box, legend);
       const css = getComputedStyle(document.documentElement), c = (n) => css.getPropertyValue(n).trim();
-      cytoscape({ container: document.getElementById("map"), elements: data.elements, layout: {name: "cose", animate: false},
-        style: [{selector: "node", style: {label: "data(label)", "font-size": 10, color: c("--fg"), "background-color": c("--dim"),
-                 "text-wrap": "wrap", "text-max-width": 140, width: 12, height: 12}},
-                {selector: "node[flag != '']", style: {"background-color": c("--flag")}},
-                {selector: "node[kind = 'decision'], node[kind = 'decided']", style: {"background-color": c("--accent"), shape: "diamond"}},
-                {selector: "node[kind = 'to-do']", style: {"background-color": c("--open")}},
-                {selector: "edge", style: {width: 1, "line-color": c("--line"), "target-arrow-shape": "triangle",
-                 "target-arrow-color": c("--line"), "curve-style": "bezier"}},
-                {selector: "edge[rel = 'source']", style: {"line-style": "dashed"}}] })
-        .on("tap", "node", (e) => { location.hash = "#/i/" + e.target.data("ref"); });
+      const kind = (k, color) => ({selector: k.map((x) => `node[kind = '${x}']`).join(", "),
+                                   style: {"border-color": c(color), "background-color": c(color), "background-opacity": 0.12}});
+      const map = cytoscape({ container: box, elements: data.elements, minZoom: 0.2, maxZoom: 2.5,
+        layout: {name: "fcose", animate: false, quality: "proof", nodeDimensionsIncludeLabels: true, padding: 20,
+                 nodeRepulsion: 6500, idealEdgeLength: 60, nestingFactor: 0.15, gravity: 0.3, gravityCompound: 1.2,
+                 gravityRangeCompound: 1.8, tilingPaddingVertical: 14, tilingPaddingHorizontal: 14, packComponents: true},
+        style: [
+          {selector: "node", style: {label: "data(label)", "font-size": 11, color: c("--fg"), shape: "round-rectangle",
+            width: (n) => Math.min(160, 6.2 * n.data("label").length),
+            height: (n) => 14 * Math.ceil(6.2 * n.data("label").length / 160), padding: 6, "text-valign": "center", "text-halign": "center",
+            "text-wrap": "wrap", "text-max-width": 150, "border-width": 1, "border-color": c("--dim"),
+            "background-color": c("--bg")}},
+          kind(["decision", "decided"], "--accent"), kind(["to-do"], "--open"), kind(["source"], "--read"),
+          {selector: "node[flag != '']", style: {"border-color": c("--flag"), "border-width": 2.5}},
+          {selector: "node[kind = 'place']", style: {"text-valign": "top", "text-halign": "center", "font-size": 13,
+            "font-weight": 600, color: c("--dim"), padding: 18, "background-color": c("--fg"),
+            "background-opacity": 0.03, "border-color": c("--line"), "border-width": 1, "text-margin-y": -4}},
+          {selector: "edge", style: {width: 1.2, "line-color": c("--dim"), "target-arrow-shape": "triangle",
+            "target-arrow-color": c("--dim"), "curve-style": "bezier", "arrow-scale": 0.8, opacity: 0.7}},
+          {selector: "edge[rel = 'source']", style: {"line-style": "dashed"}}] })
+        .on("tap", "node", (e) => { const d = e.target.data();
+          location.hash = d.kind === "place" ? "#/p/" + d.path + "!map" : "#/i/" + d.ref; });
+      const zoom = Math.min(1.1, Math.max(0.5, map.zoom()));
+      if (zoom !== map.zoom()) { map.zoom(zoom); map.center(); }
     } else { main.innerHTML = page.html; }
   } catch (error) { main.replaceChildren(text("p", "err", String(error.message || error))); }
 }
