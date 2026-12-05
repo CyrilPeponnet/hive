@@ -2,8 +2,8 @@
 # The example behind docs/GUIDE.md: planning two weeks in Japan, from the
 # first idea in September 2026 to today.
 #
-# You collect links, ideas and questions. Your assistant (an AI agent with the
-# hive's tools) reads the links, answers the questions and drafts the plan.
+# You collect links, ideas and choices to make. Your assistant (an AI agent with
+# the hive's tools) reads the links, settles the choices and drafts the plan.
 # The airline moves your flight, a friend updates her own notes, and the hive
 # tells you each time what may be affected.
 #
@@ -86,7 +86,7 @@ show place-kyoto list kyoto/
 
 # ── 3. October: your assistant takes a turn ──────────────────────────────────
 # You ask: "Look at getting around in my hive. Read the links and answer the
-# rail pass question for our route."
+# rail pass choice for our route."
 at 2026-10-04 claude-code/2.1
 seen context context
 agent a-place hive_list place=getting-around/

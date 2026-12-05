@@ -6,13 +6,13 @@ lands; delete this file when the list is empty.
 ## Examples (now)
 
 - [x] examples/trip.sh: the paper test, in the new syntax
-- [ ] examples/learn/move.sh
-- [ ] examples/dev.sh: two repositories, `hive use`, an agent in each
-- [ ] examples/house.sh
-- [ ] examples/demo.sh
+- [x] examples/learn/move.sh
+- [x] examples/dev.sh: two repositories, `hive use`, an agent in each
+- [x] examples/house.sh
+- [x] examples/demo.sh
 - [x] examples/hive-by-hive.sh
 - [x] examples/_capture.py: still sets HIVE_PLAIN and HIVE_WIDTH, which the new CLI ignores
-- [ ] Every case the examples find awkward or broken: fixed, or recorded below
+- [x] Every case the examples find awkward or broken: fixed, or recorded below
 
 ## Built differently from the design
 
@@ -21,6 +21,8 @@ lands; delete this file when the list is empty.
 - [ ] Lists do not mark a place "used by ~/code/billing" (`hive use`)
 - [ ] The browser only reads: the page's own editing (note, done, edit…) went with the old web view
 - [ ] Review's Tidy up does not show the quoted-values check (`evidence.gone`)
+- [ ] A note with both a source and a reason is a decision (the reason wins), as VERBS.md says;
+      a finding about code that also rests on a decision reads oddly under *Decided*
 - [ ] MCP takes `holds_for=`, not `for=` (a Python keyword): say so in VERBS.md
 
 ## Docs (after the examples)
