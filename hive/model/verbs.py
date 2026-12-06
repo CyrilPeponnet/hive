@@ -142,7 +142,7 @@ def shown_url(url: str) -> str:
 def _saved(nodes: list[Node], url: str) -> Node | None:
     """What already holds this address: a to-do to read it, or a source saved before there were none."""
     return next((n for n in items.current(nodes) if n.metadata.get("url") == url
-                 or (items.is_open(n) and n.metadata.get("resource") == url)), None)
+                 or (items.is_todo(n) and n.metadata.get("resource") == url)), None)
 
 
 def _add_said(node: Node, said: list[str], trigger: str) -> None:
@@ -180,7 +180,16 @@ def _display(root: Path, value: links.Value) -> str:
 
 
 def _page(node: Node) -> bool:
-    return items.is_source(node) or (items.is_open(node) and bool(node.metadata.get("resource")))
+    return items.is_source(node) or (items.is_todo(node) and bool(node.metadata.get("resource")))
+
+
+def _read(root: Path, todo: Node, finding: Node, trigger: str, result: Result) -> None:
+    """A finding came from a page still to read: the to-do to read it is done."""
+    todo.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger),
+                          "result": f"found: {_short(finding.title, 80)}"})
+    todo.content = todo.content.rstrip() + "\n\n**Result.** " + todo.metadata["result"]
+    save(root, todo)
+    result.lines.append(f"Done \"{todo.title}\" {_ref(iter_nodes(root), todo.address)}: a finding came from it")
 
 
 def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result: Result) -> None:
@@ -195,14 +204,16 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
             tracked.append(saved.address)
             result.sources.append(f"{saved.title} {_ref(iter_nodes(root), saved.address)}")
             continue
+        named = load(root, value.target) if value.kind == links.ITEM else saved
+        if named is not None and items.is_todo(named) and named.metadata.get("resource"):  # a page to read: now read
+            said.append(str(named.metadata["resource"]))
+            result.sources.append(shown_url(said[-1]))
+            if items.is_open(named):
+                _read(root, named, node, trigger, result)
+            continue
         if value.kind == links.PAGE:
             said.append(value.target)
             result.sources.append(shown_url(value.target))
-            continue
-        named = load(root, value.target) if value.kind == links.ITEM else None
-        if named is not None and items.is_open(named) and named.metadata.get("resource"):  # a page still to read
-            said.append(str(named.metadata["resource"]))
-            result.sources.append(shown_url(said[-1]))
             continue
         if value.kind in (links.ITEM, links.HIVE):
             tracked.append(value.target)
@@ -399,7 +410,7 @@ def done(
         raise HiveError("say why it is ruled out, so nobody tries it again")
     result = Result()
     url = str(node.metadata.get("resource") or node.metadata.get("url") or "")
-    with batch(root, node.title, trigger, outcome, kind="dead-end" if dead_end else "done"):
+    with batch(root, node.title, trigger, outcome, kind="ruled-out" if dead_end else "done"):
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
         if dead_end:
             node.labels.add(items.DEAD_END)

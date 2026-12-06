@@ -11,7 +11,7 @@ from hive.views.page import needs_lines
 
 DONE_AS = {"add": "Added", "edit": "Edited", "done": "Done", "move": "Moved", "drop": "Dropped",
            "tag": "Tagged", "link": "Linked", "check": "Checked", "review": "Checked", "confirm": "Checked", "batch": "Changed",
-           "dead-end": "Ruled out", "corroborate": "Corroborated"}
+           "ruled-out": "Ruled out", "dead-end": "Ruled out", "corroborate": "Corroborated"}
 
 
 def _counts(work: str, nodes: list[Node], state: Review) -> str:

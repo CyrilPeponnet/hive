@@ -1,5 +1,6 @@
 """How an item reads in one line, the same for people and agents."""
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -79,7 +80,7 @@ def mark(node: Node, flag: str = "") -> str:
 def rests(node: Node, names: Names, limit: int = 2) -> str:
     targets = items.reasons(node) or [*items.source_links(node)]
     said = [] if items.reasons(node) else items.said_sources(node)
-    shown = [names.named(t) for t in targets] + [short(s, 40) for s in said]
+    shown = [names.named(t) for t in targets] + [short(re.sub(r"^https?://(www\.)?", "", s).rstrip("/"), 40) for s in said]
     if not shown:
         return ""
     extra = f" +{len(shown) - limit}" if len(shown) > limit else ""

@@ -177,9 +177,10 @@ def test_a_repeat_is_refused_and_corroborate_adds_a_source(hive: Path) -> None:
 def test_reading_a_source_does_not_flag_what_was_found_in_it(hive: Path) -> None:
     verbs.add(hive, url="https://www.japan-guide.com/", place="trip/", title="japan-guide.com")
     verbs.add(hive, "A 7-day pass costs ¥50,000", place="trip/", sources=["japan-guide"])
-    verbs.done(hive, "japan-guide", "The pass prices, by length")
     assert items.said_sources(load(hive, "trip/a-7-day-pass-costs-50-000")) == ["https://www.japan-guide.com/"]
     assert deps.check(hive, load(hive, "trip/a-7-day-pass-costs-50-000")) == []
+    read = node(hive, "Read: japan-guide.com")
+    assert items.is_done(read) and read.metadata["result"] == "found: A 7-day pass costs ¥50,000"  # a finding came from it
 
 
 def test_for_writes_stale_after(hive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -292,7 +293,7 @@ def test_what_the_trip_walkthrough_found(hive: Path) -> None:
     verbs.add(hive, "smartEX sells seats a month ahead", place="trip/", sources=["smartex"])
     fares = verbs.add(hive, "Single tickets cost 51k", place="trip/", sources=["smartex"]).node
     assert items.said_sources(fares) == [page.metadata["resource"]]
-    assert verbs.done(hive, "smartex", "Fares and how to book").lines[0].startswith("Finding")
+    assert items.is_done(load(hive, page.address))  # findings came from it: read
     dates = verbs.add(hive, "Out Sat 3 April", place="trip/", title="Dates and flights", sources=["booking"]).node
     verbs.edit(hive, dates.address, "Out Sun 4 April")
     assert load(hive, dates.address).title == "Dates and flights"
