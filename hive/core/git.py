@@ -9,6 +9,7 @@ stages, commits, restores and reads only its own files. Where the hive is the
 whole repository, `.` is everything, as before.
 """
 
+import atexit
 import subprocess
 from pathlib import Path
 
@@ -89,10 +90,45 @@ def commit(message: str, cwd: str | Path) -> str:
     return head(cwd)
 
 
+_READERS: dict[str, tuple[subprocess.Popen[bytes], str]] = {}
+
+
+def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str]:
+    """One `git cat-file --batch` per repository for the whole process, and the hive's folder in it."""
+    key = str(Path(cwd).resolve())
+    if key not in _READERS or _READERS[key][0].poll() is not None:
+        prefix = _run("rev-parse", "--show-prefix", cwd=cwd, check=False).stdout.strip()
+        process = subprocess.Popen(["git", "cat-file", "--batch"], cwd=cwd, stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        _READERS[key] = (process, prefix)
+    return _READERS[key]
+
+
+@atexit.register
+def _close_readers() -> None:
+    for process, _ in _READERS.values():
+        process.kill()
+    _READERS.clear()
+
+
+def read(name: str, cwd: str | Path) -> bytes | None:
+    """An object by any name git takes (`<rev>:<path>`, `<sha>^{commit}`), or None when there is none."""
+    process, _ = _reader(cwd)
+    assert process.stdin is not None and process.stdout is not None
+    process.stdin.write(name.encode() + b"\n")
+    process.stdin.flush()
+    header = process.stdout.readline().split()
+    if len(header) != 3 or header[1] in (b"missing", b"ambiguous"):
+        return None
+    data = process.stdout.read(int(header[2]))
+    process.stdout.read(1)
+    return data
+
+
 def show(rev: str, relpath: str, cwd: str | Path) -> str | None:
     """A file's text as of `rev`, or None if the commit or the file is not there."""
-    result = _run("show", f"{rev}:./{relpath}", cwd=cwd, check=False)  # `./`: relative to the hive's folder
-    return result.stdout if result.returncode == 0 else None
+    data = read(f"{rev}:{_reader(cwd)[1]}{relpath}", cwd)
+    return data.decode("utf-8", errors="replace") if data is not None else None
 
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # what a repository held before its first commit

@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from hive.core import git
 from hive.core.store import HiveError
 
 _FORGE = re.compile(
@@ -147,29 +148,40 @@ _HEADS: dict[tuple[str, str], tuple[float, str]] = {}
 def head(remote: Remote) -> str:
     """The commit the followed branch points at now."""
     key = (remote.repo, remote.ref)
-    cached = _HEADS.get(key)
-    if cached and time.monotonic() - cached[0] < _FRESH_FOR:
-        return cached[1]
     cache = _cache(remote.repo)
+    seen = cache / f"head-{hashlib.sha1(remote.ref.encode()).hexdigest()[:12]}"  # noqa: S324 - a cache key
+    cached = _HEADS.get(key) or _seen(seen)
+    if cached and time.time() - cached[0] < _FRESH_FOR:
+        return cached[1]
     try:
         _git(cache, "fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", remote.ref)
     except RemoteError as error:
         raise RemoteError(f"cannot reach {remote.repo}: {error}") from None
     sha = _git(cache, "rev-parse", "FETCH_HEAD").stdout.strip()
-    _HEADS[key] = (time.monotonic(), sha)
+    _HEADS[key] = (time.time(), sha)
+    seen.write_text(f"{time.time()} {sha}")
     return sha
+
+
+def _seen(path: Path) -> tuple[float, str] | None:
+    """The head fetched by an earlier command, and when: one CLI call each, they would fetch every time."""
+    try:
+        stamp, sha = path.read_text().split()
+        return float(stamp), sha
+    except (OSError, ValueError):
+        return None
 
 
 def show(remote: Remote, sha: str) -> str | None:
     """The item's text at a commit, or None when the file is not there."""
     cache = _cache(remote.repo)
-    if _git(cache, "cat-file", "-e", f"{sha}^{{commit}}", check=False).returncode != 0:
+    if git.read(f"{sha}^{{commit}}", cache) is None:
         try:
             _git(cache, "fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", sha)
         except RemoteError:
             raise RemoteError(f"version {sha[:12]} is not available from {remote.repo}") from None
-    result = _git(cache, "show", f"{sha}:{remote.path}", check=False)
-    return result.stdout if result.returncode == 0 else None
+    data = git.read(f"{sha}:{remote.path}", cache)
+    return data.decode("utf-8", errors="replace") if data is not None else None
 
 
 def fetch(target: str) -> tuple[Remote, str, str]:

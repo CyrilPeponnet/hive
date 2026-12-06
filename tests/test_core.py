@@ -296,6 +296,22 @@ def test_an_item_in_another_hive_can_be_a_reason_and_goes_stale(root: Path, tmp_
         verbs.link(root, plan, "reason", ["git+file:///nonexistent/hive#patterns/x.md"])
 
 
+def test_a_remote_head_is_kept_between_commands(root: Path, tmp_path: Path) -> None:
+    import shutil
+
+    from hive.core.store import Node, save
+    from hive.tracking import remote
+
+    other = tmp_path / "other"
+    init_hive(other)
+    save(other, Node(address="a", title="A", description="", content="x"), "learn: a")
+    where, _ = remote.parse(f"git+file://{other}#a.md")
+    sha = remote.head(where)
+    remote._HEADS.clear()  # a new command
+    shutil.rmtree(other)
+    assert remote.head(where) == sha
+
+
 # ── OKF on disk ───────────────────────────────────────────────────────────────
 
 
