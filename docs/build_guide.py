@@ -97,7 +97,7 @@ def build(guide: Guide) -> dict[str, dict]:
     """Run the guide's example with recording on; every step's record, by label."""
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir()
-    env = {**os.environ, **GIT, "HIVE_CACHE": str(WORK / "cache"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl")}
+    env = {**os.environ, **GIT, "HIVE_CACHE": str(WORK / "cache"), "HIVE_CONFIG": str(WORK / "hives.yaml"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl")}
     env.pop("HIVE_HOME", None)
     subprocess.run([str(ROOT / "examples" / guide.script), str(WORK / guide.dest)], env=env, check=True,
                    stdout=subprocess.DEVNULL, cwd=WORK)
@@ -115,7 +115,7 @@ def run_block(guide: Guide, label: str, block: str) -> dict:
     env = {
         **os.environ,
         **GIT,
-        "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_TRIGGER": "human:you",
+        "HIVE_HOME": str(hive), "HIVE_CACHE": str(WORK / "cache"), "HIVE_CONFIG": str(WORK / "hives.yaml"), "HIVE_TRIGGER": "human:you",
         "HIVE_NOW": "2026-11-20T10:00:00Z",
         "GIT_AUTHOR_DATE": "2026-11-20T10:00:00Z", "GIT_COMMITTER_DATE": "2026-11-20T10:00:00Z",
     }

@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.text import Text
 
 from hive import __version__
+from hive.core import hives
 from hive.core.store import (
     Changes,
     HiveError,
@@ -50,6 +51,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Set up", [
         ("init", "create the hive"),
         ("use", "this folder's work goes to a topic (.hive.yaml)"),
+        ("hives", "your hives by name: hives add NAME PATH, then --hive NAME, NAME:address"),
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server agents connect to"),
         ("reindex", "rebuild the cache index from the files"),
@@ -69,6 +71,8 @@ EXAMPLES = {
     "link": ["hive link d4e5 reason 8a1b", "hive link 7305 source https://example.com/fares"],
     "check": ["hive check --diff", 'hive check d4e5 "still 25k cheaper"'],
     "use": ["hive use dev/billing/", "hive use --remove"],
+    "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive --hive research list",
+              "hive read research:literature/token-cost/", "hive hives remove research"],
 }
 console = Console(highlight=False, soft_wrap=True)
 errors = Console(stderr=True, highlight=False, soft_wrap=True)
@@ -253,6 +257,22 @@ def cmd_use(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def cmd_hives(args: argparse.Namespace, root: Path) -> int:
+    verb, *rest = args.what or ["list"]
+    if verb == "add" and len(rest) == 2:
+        ok(f"{rest[0]}: {hives.add(*rest)}")
+    elif verb == "remove" and len(rest) == 1:
+        ok(f"Removed {rest[0]} from your list: {hives.remove(rest[0])} is not touched")
+    elif verb != "list" or rest:
+        raise HiveError("hive hives, hive hives add NAME PATH, or hive hives remove NAME")
+    else:
+        listed, here = hives.listed(), root.resolve()
+        width = max(map(len, listed), default=0)
+        print("\n".join(f"{'*' if path.resolve() == here else ' '} {name:<{width}}  {path}" for name, path in listed.items())
+              or f"No hives listed in {hives.config_file()}: hive hives add NAME PATH")
+    return 0
+
+
 def cmd_init(args: argparse.Namespace, root: Path) -> int:
     init_hive(root, in_repo=args.in_repo)
     ok(f"Created a hive at {root}")
@@ -392,11 +412,11 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
 HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "drop": cmd_drop, "list": cmd_list, "read": cmd_read, "context": cmd_context, "check": cmd_check, "review": cmd_check,
-    "use": cmd_use, "serve": cmd_serve, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
+    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "drop", "check", "review"}
-NO_HIVE = {"init", "completion", "mcp"}
+NO_HIVE = {"init", "completion", "mcp", "hives"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
@@ -416,7 +436,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hive", description="Hive: a shared notebook for you and your agents.",
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=overview())
     parser.add_argument("--version", action="version", version=f"hive {__version__}")
-    parser.add_argument("--hive", metavar="PATH", help="the hive (env: HIVE_HOME; default ~/.hive)")
+    parser.add_argument("--hive", metavar="PATH|NAME", help="the hive, or its name in hive hives (env: HIVE_HOME; default ~/.hive)")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
     def command(name: str, aliases: list[str] | None = None) -> argparse.ArgumentParser:
@@ -492,6 +512,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("use")
     completed(p.add_argument("place", nargs="?", default=""))
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
+    command("hives").add_argument("what", nargs="*", metavar="add NAME PATH | remove NAME")
 
     p = command("init")
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")

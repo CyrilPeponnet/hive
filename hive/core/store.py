@@ -58,7 +58,13 @@ class HiveError(Exception):
 
 
 def hive_root(explicit: str | Path | None = None) -> Path:
-    """Where the hive lives: explicit path, then $HIVE_HOME, then ~/.hive."""
+    """Where the hive lives: explicit path or listed name (`hive hives`), then $HIVE_HOME, then ~/.hive."""
+    if explicit and not Path(explicit).expanduser().exists():
+        from hive.core import hives
+
+        named = hives.path_of(str(explicit))
+        if named is not None:
+            return named
     return Path(explicit or os.environ.get("HIVE_HOME") or Path.home() / ".hive").expanduser()
 
 

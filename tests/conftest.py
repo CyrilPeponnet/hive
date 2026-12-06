@@ -13,3 +13,4 @@ def _clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
     # Where: never the person's own hive, even for a test that forgets to say (it sets HIVE_HOME itself)
     monkeypatch.setenv("HIVE_HOME", str(tmp_path / "unset-hive-home"))
+    monkeypatch.setenv("HIVE_CONFIG", str(tmp_path / "hives.yaml"))  # never the person's list of hives

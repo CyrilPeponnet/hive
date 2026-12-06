@@ -151,3 +151,23 @@ def test_ruled_out_is_the_word_and_dead_end_still_works() -> None:
 
     for flag in ("--ruled-out", "--dead-end"):
         assert parse(build_parser(), ["done", "nara", "no free day", flag]).ruled_out
+
+
+def test_hives_are_listed_by_name_and_used_with_hive(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    other = tmp_path / "other"
+    assert main(["--hive", str(other), "init"]) == 0
+    run(capsys, "--hive", str(other), "add", "Sam wants a ryokan", "trip/")
+    _, out = run(capsys, "hives")
+    assert "No hives listed" in out
+    assert run(capsys, "hives", "add", "mine", str(hive))[0] == 0
+    assert run(capsys, "hives", "add", "friend", str(other))[0] == 0
+    assert run(capsys, "hives", "add", "a.b", str(other))[0] == 2
+    assert "is not a hive" in run(capsys, "hives", "add", "nothing", str(tmp_path / "nothing"))[1]
+    _, out = run(capsys, "hives")
+    assert out.splitlines() == [f"* mine    {hive}", f"  friend  {other}"]
+    _, out = run(capsys, "--hive", "friend", "list", "trip/")
+    assert "Sam wants a ryokan" in out
+    _, out = run(capsys, "hives", "remove", "friend")
+    assert "not touched" in out and other.is_dir()
+    code, out = run(capsys, "hives", "remove", "friend")
+    assert code == 2 and "no hive named 'friend' (yours: mine)" in out
