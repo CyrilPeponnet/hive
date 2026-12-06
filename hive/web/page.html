@@ -289,6 +289,9 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--wash)}
 footer{color:var(--muted);font-size:12px;margin-top:18px}
 /* acting: the panel, its forms, and completion under a field */
 .acthead{padding:12px 14px;margin-bottom:10px}
+.actmodal{width:min(600px,92vw);max-height:86vh;overflow:auto;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--plane);color:var(--ink)}
+.actmodal::backdrop{background:rgb(0 0 0 / .35)}
+.actmodal .shut{float:right;margin:0 0 8px 8px}
 .acthead .label{font-size:12px;color:var(--ink-2);font-weight:650}
 .acttitle{display:flex;gap:6px;align-items:baseline;font-weight:650;font-size:15px;margin-top:2px;overflow-wrap:anywhere}
 .acttitle .g{color:var(--muted);font-weight:700}
@@ -374,6 +377,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
   <button class="btn" id="theme" title="Switch between light and dark">Theme: auto</button>
 </header>
 <section class="tiles" id="tiles"></section>
+<dialog id="actmodal" class="actmodal" aria-label="Act"><button class="btn shut" type="button" aria-label="Close">✕</button></dialog>
 <div class="cols">
   <section>
     <div class="tabs" role="tablist">
@@ -1566,6 +1570,7 @@ sayTags();
 // Both views lay themselves out again for the room they now have.
 const fullBtn = document.getElementById('full');
 function setFull(on, remember = true) {
+  if (!on && actModal.open) actModal.close();
   document.body.classList.toggle('full', on);
   fullBtn.textContent = on ? '⤡ Exit full view' : '⤢ Full view';
   fullBtn.setAttribute('aria-pressed', String(on));
@@ -1719,7 +1724,22 @@ function actTarget() {
   const id = mode === 'hive' ? (state.hiveSel ?? current) : current;
   return id && byId.has(id) ? id : '';
 }
-function showAct() { if (phone.matches) setPhone('act'); else setTab('act'); }
+// In full view the notebook's column is hidden: acting opens over the map instead
+const actModal = document.getElementById('actmodal'), actPane = document.getElementById('pane-act');
+function showAct() {
+  if (phone.matches) return setPhone('act');
+  if (!document.body.classList.contains('full')) return setTab('act');
+  actModal.append(actPane);
+  actPane.classList.remove('hide');
+  renderAct();
+  if (!actModal.open) actModal.showModal();
+}
+actModal.querySelector('.shut').addEventListener('click', () => actModal.close());
+actModal.addEventListener('click', ev => { if (ev.target === actModal) actModal.close(); });
+actModal.addEventListener('close', () => {
+  document.getElementById('pane-notebook').before(actPane);
+  setTab(state.tab || 'notebook');
+});
 function message(kind, text, ...more) {
   return el('div', {class: 'card actmsg ' + kind}, el('div', {class: 'said', text}), ...more.filter(Boolean));
 }
@@ -1909,7 +1929,7 @@ async function send(key, extra, status) {
     const n = byId.get(said.id);
     act.message = message('ok', '✓ ' + said.done,
       n ? el('div', {class: 'row'}, el('button', {class: 'btn', type: 'button', text: 'Show it on the map',
-            on: {click: () => { if (phone.matches) setPhone('map'); go(n.id); }}})) : null);
+            on: {click: () => { if (phone.matches) setPhone('map'); if (actModal.open) actModal.close(); go(n.id); }}})) : null);
     // What it made lights up where it now sits, and the panel stays on what it was acting on. A moved item is followed
     if (n && key === 'move') { if (mode === 'hive') { selectHive(n.id); centerOn(n.id); } else go(n.id); }
     renderAct();
