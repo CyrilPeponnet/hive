@@ -8,6 +8,7 @@ from pathlib import Path
 from hive.core.store import (
     DEPENDS_ON,
     PENDING,
+    SOURCE,
     HiveError,
     Node,
     handles,
@@ -170,7 +171,7 @@ def relocate(root: Path, node: Node, target: str, nodes: list[Node] | None = Non
         other.content = textlinks.retarget(other.content, other.address, {old: target})
         for link in other.links:
             if link.to == old:
-                if link.rel == DEPENDS_ON and link.seen not in ("", PENDING) and not link.seen_path:
+                if link.rel in (DEPENDS_ON, SOURCE) and link.seen not in ("", PENDING) and not link.seen_path:
                     link.seen_path = old
                 link.to = target
         save(root, other)

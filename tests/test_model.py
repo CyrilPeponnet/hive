@@ -200,6 +200,15 @@ def test_moving_a_place_takes_everything_and_merging_keeps_the_target_page(hive:
     assert "trip/osaka" not in places.all_places(iter_nodes(hive))
 
 
+def test_renaming_a_place_keeps_what_rests_on_its_items_fresh(hive: Path) -> None:
+    note = verbs.add(hive, "Last bus 23:30", place="research/tokyo/").node
+    verbs.add(hive, "Take the bus", place="plans/", reasons=[note.address])
+    verbs.add(hive, "Buses are cheap", place="plans/", sources=[note.address])
+    verbs.move(hive, "research/", "findings/")
+    found = [d.state for n in iter_nodes(hive) if n.address.startswith("plans/") for d in deps.check(hive, n)]
+    assert found == ["fresh", "fresh"]
+
+
 def test_tag_only_changes_tags(hive: Path) -> None:
     item = verbs.add(hive, "Skip Hiroshima?", place="trip/", tags=["@todo"]).node
     verbs.tag(hive, item.address, ["@ask-sam", "@pinned"])
