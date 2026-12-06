@@ -1,4 +1,5 @@
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -171,3 +172,27 @@ def test_hives_are_listed_by_name_and_used_with_hive(hive: Path, tmp_path: Path,
     assert "not touched" in out and other.is_dir()
     code, out = run(capsys, "hives", "remove", "friend")
     assert code == 2 and "no hive named 'friend' (yours: mine)" in out
+
+
+def test_an_item_in_a_listed_hive_is_named_by_it(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = tmp_path / "research"
+    repo.mkdir()
+    assert main(["--hive", str(repo / "notebook"), "init", "--in-repo"]) == 2  # not a repository yet
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    (repo / "README.md").write_text("code\n")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], check=True)
+    assert main(["--hive", str(repo / "notebook"), "init", "--in-repo"]) == 0
+    run(capsys, "--hive", str(repo / "notebook"), "add", "Caching halves the cost", "cost/", "--name", "halves")
+    run(capsys, "hives", "add", "research", str(repo / "notebook"))
+    code, out = run(capsys, "add", "Cache the prompt", "dev/", "--source", "research:cost/halves")
+    assert code == 0 and "source: research:cost/halves" in out
+    node = next(n for n in iter_nodes(hive) if n.title == "Cache the prompt")
+    assert [link.to for link in node.links] == [f"git+file://{repo.resolve()}#notebook/cost/halves.md"]
+    _, out = run(capsys, "read", "research:cost/halves")
+    assert "In another hive: research:cost/halves @" in out and "Cache the prompt" in out
+    code, out = run(capsys, "add", "Something", "--source", "elsewhere:cost/halves")
+    assert code == 2 and "no hive named 'elsewhere' (yours: research)" in out
+    run(capsys, "hives", "remove", "research")
+    _, out = run(capsys, "read", "Cache the prompt")
+    assert "research: notebook/cost/halves" in out  # not listed: by its folder, as before

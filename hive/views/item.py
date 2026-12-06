@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from hive.core import okf
+from hive.core import hives, okf
 from hive.core.store import HiveError, Node, iter_nodes, replacements
 from hive.model import items, links, places
 from hive.tracking import deps, evidence, remote
@@ -44,6 +44,7 @@ def _remote_text(root: Path, url: str, nodes: list[Node]) -> str:
 
 def item_text(root: Path, ref: str, diff: bool = False) -> str:
     nodes = iter_nodes(root)
+    ref = hives.expand(ref)
     if places.is_place_word(ref):
         return place_text(root, ref)
     if links.is_hive_url(ref):

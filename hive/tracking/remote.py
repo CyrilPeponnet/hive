@@ -30,7 +30,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from hive.core import git
+from hive.core import git, hives
 from hive.core.store import HiveError
 
 _FORGE = re.compile(
@@ -69,7 +69,10 @@ class Remote:
         return f"{self.base}/blob/{sha}/{self.path}" if self.base else f"{self.url()} @ {sha[:12]}"
 
     def label(self) -> str:
-        """Short, for lists: where it is, then which file."""
+        """Short, for lists: where it is, then which file; a listed hive by its name (`research:x`)."""
+        named = hives.short(self.repo, self.path)
+        if named:
+            return named
         if self.base:
             where = self.base.split("://", 1)[-1]
         elif self.repo.startswith("file://") or self.repo.startswith("/"):

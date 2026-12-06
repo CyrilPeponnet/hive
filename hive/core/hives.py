@@ -14,8 +14,8 @@ import yaml
 from hive.core import git
 from hive.core.store import HiveError, hive_inside, is_hive
 
-_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]+$")
-_NAMED = re.compile(r"^(?P<name>[A-Za-z0-9][A-Za-z0-9_-]+):(?P<address>[A-Za-z0-9_][^\s:#]*)$")
+_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]+$")
+_NAMED = re.compile(r"^(?P<name>[A-Za-z][A-Za-z0-9_-]+):(?P<address>[A-Za-z0-9_][^\s:#]*)$")
 
 
 def config_file() -> Path:
@@ -49,7 +49,7 @@ def _shown(path: Path) -> str:
 
 def add(name: str, path: str) -> Path:
     if not _NAME.match(name):
-        raise HiveError(f"{name!r} is not a name: letters, digits, - and _, at least two")
+        raise HiveError(f"{name!r} is not a name: a letter, then letters, digits, - and _")
     where = Path(path).expanduser().absolute()
     if not is_hive(where):
         inside = hive_inside(where)

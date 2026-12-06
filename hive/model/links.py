@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from hive.core import git
+from hive.core import git, hives
 from hive.core.store import HiveError, Node, handles
 from hive.model import items, places
 from hive.tracking import evidence, remote
@@ -96,7 +96,7 @@ def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
 
 
 def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], bool] | None = None) -> Value:
-    raw = raw.strip()
+    raw = hives.expand(raw.strip())
     if not raw:
         raise HiveError("an empty source or reason")
     if raw.startswith("@"):
