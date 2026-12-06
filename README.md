@@ -2,8 +2,9 @@
 
 <img src="docs/img/banner.png" alt="Hive: a notebook you share with your agents" width="800">
 
-A notebook you share with your AI agents: notes, to-dos and links in plain markdown, kept in git,
-outside any one conversation.
+**A notebook you share with your AI agents.**<br>
+Notes, findings, decisions and to-dos in plain markdown, kept in git, outside any one conversation,
+and told when what they rest on changes.
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -12,61 +13,53 @@ outside any one conversation.
 
 [Learn Hive](docs/learn/1-start.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
 
+<br>
+
+<img src="docs/img/hero.png" alt="Hive in the browser: every topic as a bubble, and a decision to check because a friend's note it rests on changed">
+
 </div>
 
----
-
-## What it is
+## Why Hive
 
 Agents forget everything between sessions, and so do we, more slowly. The same thing gets
 researched twice, a lead that went nowhere gets tried again, and a decision outlives the fact it
 was built on.
 
-Hive is one place where you and your agents write it down. An agent with an empty context, or you
-three weeks later, sees where things stand, what is left to do and what was already tried, with
-why. And it keeps track of what rests on what:
+Hive is one place where you and your agents write it down, and it keeps track of what rests on
+what. An agent with an empty context, or you three weeks later, sees where things stand, what is
+left to do and what was already tried, with why.
 
-- **One verb writes.** `hive add` takes text, a URL, a `topic/` and `@tags`, in any order. What
-  you wrote decides what it is: a note, a finding (it says where it came from), a decision (it
-  says why), a to-do (`@todo`), a page to read (a URL alone).
-- **Topics are folders.** `trip/kyoto/`, `api/`: each with "where things stand" on top. A
-  folder of code can point at its topic (`hive use api/`), so whatever you or an agent write
-  there lands in it.
-- **What it rests on is checked.** A finding names its source, a decision its reasons, a note
-  about code the file it read. When one of them changes, whatever rests on it is *to check*,
-  with the diff, until someone checks it and says why it still holds.
-- **Dead ends are kept.** A lead that went nowhere is ruled out with why, so nobody tries it again.
-- **Plain files in git.** One markdown file per item, in the [Open Knowledge Format][okf].
-  Every write is a commit that says who made it; `git log` is the history of why things changed.
+<table>
+<tr>
+<td width="50%" valign="top">
 
-<img src="docs/img/hero.png" alt="A topic in the browser: where things stand, then what needs you, what is to do, the decisions and findings">
+**One verb writes.** `hive add` takes text, a URL, a `topic/` and `@tags`, in any order.
+What you wrote decides what it is: a note, a finding, a decision, a to-do, a page to read.
 
-## How it works
+</td>
+<td width="50%" valign="top">
 
-```
-   you, in a terminal          your agents, over MCP         you, in the browser
-   hive add · list · done      hive_add · hive_list · …      hive serve (live)
-            │                           │                            │
-            └───────────────────────────┼────────────────────────────┘
-                                        ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│ THE HIVE: a git repository of markdown files, one folder per topic        │
-│ notes · findings · decisions · to-dos · who wrote what, and why           │
-└──────────────────────────────────────┬────────────────────────────────────┘
-                                       │ something an item rests on changes
-                                       ▼
-                     hive check: what needs you, with the diff,  
-                     until someone checks it and records why it holds
-```
+**It knows what rests on what.** A finding names its source, a decision its reasons, a
+note about code the file it read. When one of them changes, whatever rests on it is *to check*,
+with the diff.
 
-| You write | It is | Closed by |
-| --------- | ----- | --------- |
-| Text | A **note** | Edited or replaced, never closed |
-| Text and `--source` | A **finding** | Edited or replaced |
-| Text and `--reason` | A **decision** | Replaced by a new decision, with its own reasons |
-| `@todo` | A **to-do** | `hive done`, with what came of it; `--reason` makes it a decision; `--ruled-out` rules it out |
-| A URL alone | A **to-do to read it** | `hive done` with what it said: it becomes a finding from that URL |
-| A URL and text | A **finding** from that URL | Edited or replaced |
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Built for agents.** Your agents get the same verbs over MCP. Every write is signed with
+who made it, and stays "not checked by you yet" until you look.
+
+</td>
+<td valign="top">
+
+**Plain files in git.** One markdown file per item, in the [Open Knowledge Format][okf], folders for topics. Edit them in any
+editor; `git log` is the history of why things changed.
+
+</td>
+</tr>
+</table>
 
 ## Quick start
 
@@ -117,6 +110,42 @@ Needs you
 ```
 
 [Learn Hive](docs/learn/1-start.md) starts from an empty notebook, in four short pages.
+
+## In the browser
+
+`hive serve` shows the same hive, live as you and your agents write: each topic with where things
+stand, what needs you and its history; *Around it* for one item and what it rests on;
+*Everything* for the whole hive, one bubble per topic. Add, close, check, link and delete from
+the page; with `hive hives`, switch between your hives from its top left.
+
+<img src="docs/img/needs-review.png" alt="What needs you in the browser: one decision to check, one finding to refresh, two notes with no source">
+
+## How it works
+
+```
+   you, in a terminal          your agents, over MCP         you, in the browser
+   hive add · list · done      hive_add · hive_list · …      hive serve (live)
+            │                           │                            │
+            └───────────────────────────┼────────────────────────────┘
+                                        ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│ THE HIVE: a git repository of markdown files, one folder per topic        │
+│ notes · findings · decisions · to-dos · who wrote what, and why           │
+└──────────────────────────────────────┬────────────────────────────────────┘
+                                       │ something an item rests on changes
+                                       ▼
+                     hive check: what needs you, with the diff,  
+                     until someone checks it and records why it holds
+```
+
+| You write | It is | Closed by |
+| --------- | ----- | --------- |
+| Text | A **note** | Edited or replaced, never closed |
+| Text and `--source` | A **finding** | Edited or replaced |
+| Text and `--reason` | A **decision** | Replaced by a new decision, with its own reasons |
+| `@todo` | A **to-do** | `hive done`, with what came of it; `--reason` makes it a decision; `--ruled-out` rules it out |
+| A URL alone | A **to-do to read it** | `hive done` with what it said: it becomes a finding from that URL |
+| A URL and text | A **finding** from that URL | Edited or replaced |
 
 ## Features
 
