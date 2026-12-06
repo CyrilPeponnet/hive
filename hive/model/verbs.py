@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from hive.core import okf
+from hive.core import hives, okf
 from hive.core.store import (
     DEPENDS_ON,
     SOURCE,
@@ -646,10 +646,44 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
     return Result(lines=[f"Dropped {label}"])
 
 
+def _resting_on(root: Path, nodes: list[Node], ref: str) -> tuple[str, list[tuple[str, str]]]:
+    """A change named by its file (or the end of its path), an item that changed, or an item in another hive,
+    and what is to check because of it: (its name, [(item, what it rests on)]); ("", []) when `ref` names none."""
+    from hive.tracking.review import ATTENTION, review
+
+    state = review(root, nodes)
+    flagged = [dep for dep in state.found if dep.dependent in state.needs and dep.state in ATTENTION]
+    wanted = ref.strip().removeprefix("./")
+    files = sorted({state.cause_of(dep) for dep in flagged if evidence.is_target(dep.target)})
+    named = [c for c in files if c[len(evidence.PREFIX):].removeprefix("~/") in (wanted, wanted.removeprefix("~/"))
+             or c.endswith("/" + wanted)]
+    if len(named) > 1:
+        raise HiveError(f"{ref} names {len(named)} files: {', '.join(c[len(evidence.PREFIX):] for c in named)}")
+    cause, label = (named[0], named[0][len(evidence.PREFIX):]) if named else ("", "")
+    if not cause and any(dep.target == hives.expand(ref) for dep in flagged):
+        cause, label = hives.expand(ref), ref
+    if not cause:
+        try:
+            node = links.find_item(nodes, ref)
+        except HiveError:
+            return "", []
+        if node.address in state.needs or items.stale(node):
+            return "", []
+        cause, label = node.address, node.title
+    return label, [(dep.dependent, dep.target) for dep in flagged if state.cause_of(dep) == cause]
+
+
 def reviewed(root: Path, ref: str, why: str, trigger: str = "") -> Result:
     if not why.strip():
         raise HiveError('say what you checked: hive check ITEM "why"')
     nodes = iter_nodes(root)
+    label, resting = _resting_on(root, nodes, ref)
+    if resting:
+        with batch(root, f"what rests on {label}", trigger, evidence=why, kind="check"):
+            for dependent, target in resting:
+                deps.confirm(root, dependent, target, trigger, why)
+        count = len({dependent for dependent, _ in resting})
+        return Result(lines=[f"Checked {count} item{'s' * (count != 1)} resting on {label}: {why.strip()}"])
     node = links.find_item(nodes, ref)
     changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.FRESH, deps.MISSING)]
     person = okf.is_human(who(trigger))

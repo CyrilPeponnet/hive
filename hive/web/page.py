@@ -38,7 +38,7 @@ from hive.tracking.review import day, review
 from hive.views import home
 from hive.views import page as topic_page
 from hive.views.item import item_text
-from hive.views.lines import WIDTH, age
+from hive.views.lines import WIDTH, Names, age
 
 _ID = re.compile(r"\[([0-9a-f]{4,8})\]")
 _TOPIC = re.compile(r"(?<![\w/.@-])([a-z0-9][a-z0-9._-]*(?:/[a-z0-9._-]+)*)/(?=[\s:)]|$)")
@@ -207,9 +207,11 @@ def graph_data(root: Path) -> dict[str, object]:
         shown.append({**facts(None), "id": target, "title": label, "description": said, "kind": kind,
                       "group": kind, "topic": "", "external": True, "hive": listed or "",
                       "url": target.replace(Path.home().as_posix(), "~") if kind == "external" else ""})
+    names, needing = Names(nodes), state.causes([n.address for n in nodes])
+    causes = [topic_page.cause_of(cause, roots, names, state) for cause, roots in state.groups(needing).items()]
     here = hives.name_of(root)
     return {"path": _home_path(root), "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
-            "edges": edges, "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
+            "edges": edges, "causes": causes, "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 
 

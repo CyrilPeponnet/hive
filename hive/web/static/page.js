@@ -82,7 +82,7 @@ function toast(text, kind = 'ok', action = null) {
 // ── the model ────────────────────────────────────────────────────────────────
 // Everything here is worked out from DATA by derive(); served live, it runs again on each change.
 let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, dependentsOf,
-  unsourced, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, flagged;
+  unsourced, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, flagged, causeOf;
 const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
 const isTopic = n => n.kind === 'topic';
@@ -113,6 +113,8 @@ function derive() {
     n.upstream = n.flag === 'waits on'; n.refresh = n.flag === 'to refresh';
   });
   flagged = DATA.nodes.filter(n => n.stale || n.upstream);
+  causeOf = new Map();
+  (DATA.causes || []).forEach(c => c.items.forEach(id => causeOf.set(id, c)));
   dependentsOf = new Map();
   depEdges.forEach(e => { if (!dependentsOf.has(e.t)) dependentsOf.set(e.t, []); dependentsOf.get(e.t).push(e); });
   unsourced = DATA.nodes.filter(n => n.unsourced);
@@ -140,6 +142,8 @@ const inGroup = g => DATA.nodes.filter(n => n.group === g);
 const items = () => DATA.nodes.filter(n => !isTopic(n) && !n.external);
 // What needs you: each change to check, once; what only waits on one of them clears with it
 const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
+// How many entries: a change several items rest on is one
+const needsCount = () => needsYou().filter(n => !causeOf.has(n.id)).length + (DATA.causes || []).length;
 const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not checked', missing: 'missing', unreachable: 'unreachable',
                      upstream: 'to check', replaced: 'replaced'};
 const KIND_LABEL = {topic: 'Topic', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
@@ -303,7 +307,7 @@ function renderCounts() {
     el('b', {text: String(n)}), ' ' + word) : null;
   const known = ['Decisions', 'Findings', 'Notes'].map(g => inGroup(g).length);
   $('counts').replaceChildren(...[
-    count(needsYou().length, 'need you', 'needs', true), count(inGroup('To do').length, 'to do', 'open'),
+    count(needsCount(), 'need you', 'needs', true), count(inGroup('To do').length, 'to do', 'open'),
     count(LISTS.read.of().length, 'to read', 'read'),
     el('span', {class: 'muted', text: `${plural(known[0], 'decision')} · ${plural(known[1], 'finding')} · ${plural(known[2], 'note')} · ${plural(topicNodes.length, 'topic')}`}),
   ].filter(Boolean));
@@ -312,7 +316,7 @@ function renderNav() {
   const row = (key, label, icon, n, alert) => el('button', {type: 'button', 'data-key': key, on: {click: () => (key === 'home' ? select('') : showList(key))}},
     ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
   const pinned = LISTS.pinned.of().length;
-  $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'Needs you', 'alert', needsYou().length, true),
+  $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'Needs you', 'alert', needsCount(), true),
     row('open', 'To do', 'circle', inGroup('To do').length), row('read', 'To read', 'read', LISTS.read.of().length),
     pinned ? row('pinned', 'Pinned', 'pin', pinned) : '');
 }
@@ -540,8 +544,10 @@ function listPage(key) {
     const waiting = DATA.nodes.filter(n => n.upstream && !n.stale);
     const start = queue().length ? el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (r)',
       on: {click: () => reviewAt(0)}}, ic('check'), 'Check one by one'), el('span', {class: 'hint', text: plural(queue().length, 'item') + ' to go through'})) : null;
-    return [head(null, 'Needs you', [chip(list.length ? 'stale' : 'fresh', list.length ? plural(list.length, 'item') : 'All clear')], start), el('div', {class: 'ibody'},
-      part('To check', n => n.stale, n => n.waits.length ? [el('span', {class: 'sub', text: waitsOn(n.waits)})] : []),
+    const count = needsCount();
+    return [head(null, 'Needs you', [chip(count ? 'stale' : 'fresh', count ? count + ' to look at' : 'All clear')], start), el('div', {class: 'ibody'},
+      ...(DATA.causes || []).map(causeCard),
+      part('To check', n => n.stale && !causeOf.has(n.id), n => n.waits.length ? [el('span', {class: 'sub', text: waitsOn(n.waits)})] : []),
       part('To refresh', n => n.refresh && !n.stale && !n.upstream),
       waiting.length ? section('Waiting · ' + waiting.length, el('div', {class: 'hint', text: 'They clear once what they wait on is checked.'}), rowsOf(waiting, n => [el('span', {class: 'sub', text: 'waits on ' + cut(n.waits_on.join(', '), 50)})])) : null,
       unsourced.length ? section('No source · ' + unsourced.length, rowsOf(unsourced, n => [el('span', {class: 'sub', text: n.unsourced})])) : null,
@@ -552,6 +558,29 @@ function listPage(key) {
   return [head(null, def.title, [chip('kind', plural(list.length, 'item'))]), el('div', {class: 'ibody'},
     list.length ? [...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 1))))
       : el('div', {class: 'empty'}, el('b', {text: 'Nothing here'})))];
+}
+// A change several items rest on: said once, what it affects under it, checked for all of them at once
+function causeCard(c) {
+  const change = c.diff ? el('div', {class: 'hide'}, diffBlock('', c.diff)) : null;
+  const why = textArea('', 'What you checked, and why they still hold', 2);
+  const form = panel('Still holds, for all of them', [why], async f => {
+    f.busy(true);
+    const {ok, status, said} = await post('check', {item: c.check, why: why.read()});
+    f.busy(false);
+    if (!ok) { f.say(said.error || 'It did not work: HTTP ' + status); return; }
+    try { await fetchGraph([]); } catch (e) { /* the next event redraws it */ }
+    renderInspector(); toast(said.done);
+  }, 'Record');
+  form.classList.add('hide');
+  const toggle = box => () => box && box.classList.toggle('hide');
+  const first = c.items.find(id => byId.has(id));
+  const bar = DATA.live ? el('div', {class: 'actbar'},
+    el('button', {class: 'btn primary sm', type: 'button', on: {click: () => { form.classList.remove('hide'); why.focus(); }}}, ic('check'), 'Still holds…'),
+    change ? el('button', {class: 'btn sm', type: 'button', text: 'See change', on: {click: toggle(change)}}) : null,
+    first ? el('button', {class: 'btn sm', type: 'button', text: 'One by one', on: {click: () => reviewTo(first)}}) : null) : null;
+  const waits = c.waits.length ? ' · ' + c.waits.length + ' more wait' : '';
+  return section(c.name + ' ' + c.said, el('div', {class: 'hint', text: c.items.length + ' items rest on it' + waits}),
+    rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)), bar, change, form);
 }
 function sayTitle() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
@@ -922,9 +951,9 @@ $('addbtn').addEventListener('click', () => openAdd());
 $('cmdgo').addEventListener('click', () => sendAdd());
 
 // ── the review queue ─────────────────────────────────────────────────────────
-// What needs you, one card at a time: what may be affected first, then what rests on it further down,
+// What needs you, one card at a time: what is to check first, then what waits on it,
 // then what is due a look, then what has no source. j/k move, Enter does the first thing, Esc stops.
-const REASON = [['May be affected', n => n.stale, 'stale'], ['Further down', n => n.upstream, 'warn'],
+const REASON = [['To check', n => n.stale, 'stale'], ['Waits on what changed', n => n.upstream, 'warn'],
                 ['To refresh', n => n.refresh, 'warn'], ['No source', n => n.unsourced, 'warn']];
 const reasonOf = n => REASON.find(([, f]) => f(n));
 function queue() {
@@ -1223,7 +1252,7 @@ function fillCard(c, n, role, rel) {
     const chips = [];
     const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
     if (dep) chips.push(depChip(rel, role));
-    const said = dep && rel.state === 'stale' ? (role === 'right' ? 'May be affected' : 'Changed') : '';
+    const said = dep && rel.state === 'stale' ? (role === 'right' ? 'To check' : 'Changed') : '';
     chips.push(...stateChips(n, true).filter(x => x.textContent !== said));
     if (chips.filter(Boolean).length) parts.push(el('div', {class: 'chips'}, chips.filter(Boolean)));
   }

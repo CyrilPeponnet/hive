@@ -76,6 +76,11 @@ def is_target(name: str) -> bool:
     return name.startswith(PREFIX)
 
 
+def whole(name: str) -> str:
+    """The file a target names, without the part: `file:doc.md#cost` is `file:doc.md`."""
+    return re.sub(r"(#[\w-]+|:\d+-\d+)$", "", name)
+
+
 def shown(name: str) -> str:
     """A pinned file as a line mentions it."""
     return f"{name[len(PREFIX):]} (evidence file)"

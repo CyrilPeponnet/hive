@@ -101,7 +101,7 @@ class Page:
         return "\n".join(row for _, rows in self.sections() for row in rows) or "Nothing here yet."
 
 
-def _target(names: Names, target: str) -> str:
+def target_name(names: Names, target: str) -> str:
     return target[len(evidence.PREFIX):] if evidence.is_target(target) else names.title(target)
 
 
@@ -120,23 +120,66 @@ def flag_text(names: Names, state: Review, address: str) -> str:
     if flag == WAITS:
         return f"{flag} " + ", ".join(short(names.title(a), 40) for a in sorted(state.roots(address)))
     changed = [dep for dep in state.for_item(address) if dep.state != deps.FRESH] if flag != TO_REFRESH else []
-    said = "; ".join(sorted({f"{_target(names, dep.target)} {dep.label()}" for dep in changed}))
+    said = "; ".join(sorted({f"{target_name(names, dep.target)} {dep.label()}" for dep in changed}))
     return f"{flag}: {short(said, 80)}" if said else flag
 
 
-def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
+def _diffs(deps_: list[deps.Dependency]) -> list[str]:
+    seen = dict.fromkeys(dep.diff for dep in deps_ if dep.state != deps.FRESH and dep.diff)
+    return [f"    {text}" for diff in seen for text in diff.splitlines()]
+
+
+def cause_of(cause: str, roots: list[str], names: Names, state: Review) -> dict[str, object]:
+    """One change and the items to check because of it, as the terminal and the page say it."""
+    found = [dep for a in roots for dep in state.changed(a) if state.cause_of(dep) == cause]
+    return {"id": cause, "name": target_name(names, cause), "said": found[0].label(), "items": roots,
+            "waits": sorted({w for a in roots for w in state.waiting(a)} - set(roots)),
+            "check": cause[len(evidence.PREFIX):] if evidence.is_target(cause) else cause,
+            "diff": "\n".join(dict.fromkeys(dep.diff for dep in found if dep.diff))}
+
+
+def _cause_rows(cause: str, roots: list[str], names: Names, state: Review, diff: bool) -> list[str]:
+    """One change and every item to check because of it: said once, its items under it."""
+    said = cause_of(cause, roots, names, state)
+    waiting = said["waits"]
+    more = f" · {len(waiting)} more wait" if waiting else ""
+    rows = [f"! {said['name']} {said['said']} · {len(roots)} items rest on it{more}"]
+    for address in roots:
+        others = sorted({f"{target_name(names, dep.target)} {dep.label()}" for dep in state.changed(address)
+                         if state.cause_of(dep) != cause})
+        also = f" · also {short('; '.join(others), 60)}" if others else ""
+        rows.append(f"    {short(names.title(address))} {names.ref(address)}{also}")
+    return rows + ([f"    {text}" for text in str(said["diff"]).splitlines()] if diff else [])
+
+
+def needs_lines(selected: list[Node], names: Names, state: Review, diff: bool = False) -> list[str]:
+    """What needs you among these: an entry per change, its items under it when there are several; an
+    entry's own lines start with a space."""
     rows: list[str] = []
-    shown = set(state.causes([n.address for n in selected]))
-    for node in selected:
-        flag = state.flagged(node.address)
-        if node.address not in shown:
-            continue
-        head = f"{short(names.title(node.address))} {names.ref(node.address)}"
-        if flag == TO_REFRESH:
+    shown = state.causes([n.address for n in selected])
+    groups = state.groups(shown)
+    said: set[str] = set()
+    for address in shown:
+        head = f"{short(names.title(address))} {names.ref(address)}"
+        if state.flagged(address) == TO_REFRESH:
             rows.append(f"⏱ {head} is to refresh")
             continue
-        rows.append(f"! {head} {flag_text(names, state, node.address)}" + waits_on(names, state.waiting(node.address)))
+        mine = [cause for cause, roots in groups.items() if address in roots]
+        if mine:
+            for cause in mine:
+                if cause not in said:
+                    said.add(cause)
+                    rows += _cause_rows(cause, groups[cause], names, state, diff)
+            continue
+        rows.append(f"! {head} {flag_text(names, state, address)}" + waits_on(names, state.waiting(address)))
+        if diff:
+            rows += _diffs(state.for_item(address))
     return rows
+
+
+def entries(rows: list[str]) -> int:
+    """How many entries need you in these lines: an entry's own lines do not count."""
+    return sum(1 for row in rows if not row.startswith(" "))
 
 
 def build(

@@ -5,10 +5,9 @@ from pathlib import Path
 
 from hive.core.store import iter_nodes
 from hive.model import items, topics
-from hive.tracking import deps
 from hive.tracking.review import review
 from hive.views.lines import Names, age, short
-from hive.views.page import CAP, group_of, needs_lines
+from hive.views.page import CAP, entries, group_of, needs_lines
 
 
 @dataclass
@@ -25,16 +24,8 @@ def check(root: Path, topic: str = "", diff: bool = False, budget: int = 0) -> C
     flaggable = [n for n in items.current(nodes) if n.kind == "topic"] + current
     if topic:
         flaggable.sort(key=lambda n: not topics.under(n.address, topic))
-    needs = needs_lines(flaggable, names, state)
-    count = len(needs)
-    if diff:
-        detailed = []
-        shown = set(state.causes([n.address for n in flaggable]))
-        for row, node in zip(needs, [n for n in flaggable if n.address in shown], strict=True):
-            detailed.append(row)
-            for dep in state.for_item(node.address):
-                detailed += [f"    {text}" for text in dep.diff.splitlines() if dep.state != deps.FRESH]
-        needs = detailed
+    needs = needs_lines(flaggable, names, state, diff)
+    count = entries(needs)
     tidy = [f"· {short(names.title(a))} {names.ref(a)} has no source: {why}" for a, why in state.unsourced.items()]
     for work in topics.all_topics(nodes):
         page = topics.page(root, work)

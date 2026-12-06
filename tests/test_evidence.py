@@ -140,7 +140,7 @@ def test_a_file_git_moved_is_followed(root: Path, shop: Path) -> None:
 
 
 def test_a_file_git_deleted_says_in_which_commit(root: Path, shop: Path) -> None:
-    address = _note(root)
+    _note(root)
     _git(shop, "rm", "-q", "src/pricing.py")
     _git(shop, "commit", "-m", "drop the old pricing")
     sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=shop, capture_output=True, text=True).stdout.strip()
@@ -392,3 +392,32 @@ def test_a_part_the_file_does_not_have_pins_the_whole_file(root: Path, shop: Pat
     _design(shop)
     address = _note(root, "Reads cost 0.05.", "docs/design.md#no-such-heading and docs/design.md:400-410")
     assert _states(root, address) == {"file:docs/design.md": deps.FRESH}
+
+
+def test_a_change_two_items_rest_on_is_one_entry_checked_at_once(root: Path, shop: Path) -> None:
+    first = _note(root)
+    second = _note(root, "VAT is 20%.", "src/pricing.py:2")
+    (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
+    found = check.check(root, diff=True)
+    assert found.needs == 1
+    assert "! src/pricing.py changed · 2 items rest on it" in found.text
+    assert "    Free shipping starts at $50." in found.text and "    VAT is 20%." in found.text
+    assert found.text.count("+FREE_SHIPPING_OVER = 75") == 1  # the change, once
+
+    assert verbs.reviewed(root, "pricing.py", "the minimum is 75, VAT unchanged").lines == [
+        "Checked 2 items resting on src/pricing.py: the minimum is 75, VAT unchanged"]
+    assert not review.review(root).needs
+    assert _states(root, first) == _states(root, second) == {"file:src/pricing.py": deps.FRESH}
+    log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
+    assert log.startswith("check: what rests on src/pricing.py")  # one commit
+
+
+def test_an_item_that_changed_checks_what_rests_on_it(root: Path, shop: Path) -> None:
+    fact = _note(root)
+    plans = [verbs.add(root, text, topic="shop/", reasons=[fact], new=True).node.address
+             for text in ("Advertise free shipping", "Bundle two items")]
+    verbs.edit(root, fact, "Free shipping starts at $75.")
+    found = check.check(root)
+    assert found.needs == 1 and "! Free shipping starts at $75. changed · 2 items rest on it" in found.text
+    verbs.reviewed(root, fact, "both still make sense at $75")
+    assert not {*plans} & review.review(root).needs

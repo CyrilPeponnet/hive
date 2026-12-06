@@ -11,7 +11,7 @@ from pathlib import Path
 from hive.core import okf
 from hive.core.store import Node, iter_nodes, replacements
 from hive.model import items
-from hive.tracking import deps, remote
+from hive.tracking import deps, evidence, remote
 
 TO_CHECK, WAITS, TO_REFRESH = "to check", "waits on", "to refresh"
 ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE, deps.REPLACED)
@@ -71,6 +71,32 @@ class Review:
         """The flagged ones to show: an item that waits folds under what it waits on, when that is shown."""
         shown = set(addresses)
         return [a for a in addresses if self.flagged(a) and not (a in self.upstream and self.roots(a) & shown)]
+
+    def changed(self, address: str) -> list[deps.Dependency]:
+        """What changed under an item to check: the dependencies that make it so."""
+        return [dep for dep in self.for_item(address) if dep.state in ATTENTION]
+
+    @staticmethod
+    def cause_of(dep: deps.Dependency) -> str:
+        """What changed, as one cause: a file whatever part of it is cited, an item, an item in another hive."""
+        return evidence.whole(dep.target) if evidence.is_target(dep.target) else dep.target
+
+    def groups(self, addresses: list[str]) -> dict[str, list[str]]:
+        """The causes two items or more are to check for, among these, each with its items in order. An item
+        goes under one only: the cause most items share."""
+        found: dict[str, list[str]] = {}
+        for address in addresses:
+            if address in self.needs:
+                for cause in dict.fromkeys(self.cause_of(dep) for dep in self.changed(address)):
+                    found.setdefault(cause, []).append(address)
+        taken: set[str] = set()
+        out: dict[str, list[str]] = {}
+        for cause, roots in sorted(found.items(), key=lambda pair: -len(pair[1])):
+            mine = [a for a in roots if a not in taken]
+            if len(mine) > 1:
+                out[cause] = mine
+                taken.update(mine)
+        return out
 
     def flagged(self, address: str) -> str:
         if address in self.needs:
