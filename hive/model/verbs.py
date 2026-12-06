@@ -68,6 +68,14 @@ class RepeatError(HiveError):
         return f"{self}. Pass {new} if it says something else, or {corroborate} to add your source to it."
 
 
+class ForceError(HiveError):
+    """Refused unless forced: `why` says what would be lost; the message adds how to force it on the command line."""
+
+    def __init__(self, why: str, then: str) -> None:
+        self.why = why
+        super().__init__(f"{why}: {then}")
+
+
 def _short(text: str, limit: int) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
@@ -583,7 +591,7 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
         place = places.resolve(nodes, ref).path
         inside = [n for n in nodes if places.under(n.address, place) and n.kind != "place"]
         if inside and not force:
-            raise HiveError(f"{place}/ holds {len(inside)} item(s): move them first, or --force to drop them too")
+            raise ForceError(f"{place}/ holds {len(inside)} item(s)", "move them first, or --force to drop them too")
         picked = [n for n in nodes if places.under(n.address, place)]
         label = f"{place}/"
     else:
@@ -593,7 +601,7 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
     inbound = [n for n in nodes if n.address not in gone and any(link.to in gone for link in n.links)]
     if inbound and not force:
         listed = ", ".join(n.title for n in inbound[:5])
-        raise HiveError(f"{len(inbound)} item(s) link to it ({listed}): --force to cut those links")
+        raise ForceError(f"{len(inbound)} item(s) link to it ({listed})", "--force to cut those links")
     with batch(root, label, trigger, kind="drop"):
         for other in inbound:
             other.links = [link for link in other.links if link.to not in gone]

@@ -341,6 +341,19 @@ def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: 
     assert _act(app, "edit", item=fact, text="Each key refills 110 tokens a minute.", version=fresh["version"])[0] == 200
 
 
+def test_a_link_comes_off_and_an_item_is_deleted_from_the_page(app: Any, root: Path) -> None:
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits/", source=["design"])[1]["id"]
+    plan = _act(app, "add", text="Buckets in Redis", place="limits/", reason=[fact], source=["the redis docs"])[1]["id"]
+    assert _act(app, "link", item=plan, rel="source", targets=["the redis docs"], remove=True)[0] == 200
+    status, said = _act(app, "link", item=plan, rel="reason", targets=[fact], remove=True)
+    assert status == 200 and items.reasons(load(root, plan)) == []  # type: ignore[arg-type]
+    _act(app, "link", item=plan, rel="reason", targets=[fact])
+    status, said = _act(app, "drop", item=fact)
+    assert status == 409 and said["again"] == "force" and "--force" not in said["error"]
+    assert _act(app, "drop", item=fact, force=True)[0] == 200 and load(root, fact) is None
+    assert items.reasons(load(root, plan)) == []  # type: ignore[arg-type]
+
+
 def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
     text = "Rate limits: 100 requests a minute per key, with bursts of 20."
     assert _act(app, "add", text=text, place="limits/", source=["design"])[0] == 200

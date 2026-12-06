@@ -476,7 +476,8 @@ function itemPage(n) {
   const out = rel => depEdges.filter(e => e.s === n.id && e.rel === rel);
   const edgeRows = (list, side) => list.length ? el('div', {class: 'rows'}, list.map(e => {
     const other = byId.get(side === 'right' ? e.s : e.t);
-    return other ? irow(other, depChip(e, side)) : el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), depChip(e, side));
+    const cut = side === 'right' ? null : unlinkButton(n, e.rel, e.t);
+    return other ? irow(other, depChip(e, side), cut) : el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), depChip(e, side), cut);
   })) : null;
   const linked = new Set(out('source').map(e => (byId.get(e.t) || {}).title));
   const said = (n.sources || []).filter(s => !linked.has(s));
@@ -490,7 +491,7 @@ function itemPage(n) {
     editing(n) ? section('Text', editing(n)) : body ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: body}))) : null,
     n.result ? section(n.dead_end ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: n.result})) : null,
     section('Rests on', edgeRows(out('reason'), 'left')),
-    section('Sources', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s})))) : null),
+    section('Sources', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
     section('Rests on it', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unsourced ? section('No source', el('div', {class: 'prose dim', text: n.unsourced})) : null,
@@ -592,8 +593,33 @@ function actionBar(n) {
   const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].when(n));
   const entries = rest.map(k => [k === 'holds' ? 'Review: still holds…' : PANELS[k].label, () => openPanel(n, k)]);
   if (PANELS.link.when(n)) entries.push(['Link from here: pick it on the map', () => linkFrom(n.id)]);
+  entries.push(['Delete…', () => dropItem(n)]);
   if (entries.length) bar.append(menuButton(entries));
   return bar;
+}
+// A source or a reason taken off, and an item deleted: each one commit, so git can bring it back
+function unlinkButton(n, rel, target) {
+  if (!canAct(n)) return null;
+  return el('button', {class: 'btn icon xs cut', type: 'button', title: `Remove this ${rel}`, 'aria-label': `Remove this ${rel}`,
+    on: {click: async ev => {
+      ev.stopPropagation();
+      const {ok, said} = await post('link', {item: n.id, rel, targets: [target], remove: true});
+      if (!ok) return toast(said.error || 'It did not work', 'err');
+      await fetchGraph([n.id]);
+      toast(said.done);
+    }}}, ic('x'));
+}
+async function dropItem(n, force = false) {
+  const what = isPlace(n) ? n.path + '/' : `"${n.title}"`;
+  if (!force && !confirm(`Delete ${what}? It is one commit: git can bring it back.`)) return;
+  const {ok, said} = await post('drop', {item: isPlace(n) ? n.path + '/' : n.id, force});
+  if (!ok) {
+    const cut = isPlace(n) ? 'Delete it all' : 'Delete and cut the links';
+    return toast(said.error || 'It did not work', 'err', said.again === 'force' ? [cut, () => dropItem(n, true)] : null);
+  }
+  if (shown.id === n.id) select('');
+  await fetchGraph([]);
+  toast(said.done);
 }
 function menuButton(entries) {
   const wrap = el('div', {class: 'menuwrap'});

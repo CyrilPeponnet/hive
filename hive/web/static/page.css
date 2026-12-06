@@ -380,3 +380,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .sfoot{margin-top:auto;display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--muted);font-size:12px;padding:12px 8px 4px;cursor:pointer;text-align:left}
 .sfoot:hover{color:var(--ink)}
 .side{display:flex;flex-direction:column}.side>*{flex:none}
+.irow .cut{margin-left:auto;opacity:0;width:20px;height:20px;padding:0}
+.irow .cut + .ref{margin-left:6px}
+.irow:hover .cut,.irow .cut:focus-visible{opacity:.7}
+.irow .cut:hover{opacity:1;color:var(--del)}

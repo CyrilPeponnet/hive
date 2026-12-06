@@ -25,7 +25,7 @@ from urllib.parse import parse_qsl, urlencode
 
 from hive.core import git
 from hive.core.store import HiveError
-from hive.model.verbs import RepeatError
+from hive.model.verbs import ForceError, RepeatError
 from hive.web import page as web
 
 INTERVAL = 1.0  # seconds between two looks at the hive
@@ -270,6 +270,8 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except RepeatError as error:  # the page can send it again, marked new
             return JSONResponse({"error": str(error)[:1].upper() + str(error)[1:] + ".", "same": error.ref,
                                  "id": error.node.address, "again": "new"}, 409)
+        except ForceError as error:  # the page can send it again, forced
+            return JSONResponse({"error": error.why + ".", "again": "force"}, 409)
         except HiveError as error:
             return JSONResponse({"error": str(error)}, 400)
 
