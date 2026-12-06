@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from hive.core import hives
 from hive.core.store import init_hive, iter_nodes
 from hive.mcp import server
 
@@ -63,3 +64,12 @@ def test_what_an_agent_writes_is_signed_by_it(tool, monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("HIVE_TRIGGER", "pi/0.9")
     tool("hive_add", text="Keys per tenant", place="limits/", source="design")
     assert next(n for n in iter_nodes(tmp_path / "hive") if n.title == "Keys per tenant").metadata["by"] == "pi/0.9"
+
+
+def test_an_agent_reads_another_listed_hive_by_name(tool, tmp_path: Path) -> None:
+    init_hive(tmp_path / "other")
+    server.tools(tmp_path / "other")["hive_add"][0](text="Mika knows the night buses", topic="tokyo/", name="buses")
+    hives.add("mika", str(tmp_path / "other"))
+    assert "Mika knows the night buses" in tool("hive_list", topic="tokyo/", hive="mika")
+    assert tool("hive_read", item="mika:tokyo/buses").startswith("Mika knows the night buses\nIn another hive: mika:tokyo/buses")
+    assert tool("hive_list", hive="nobody").startswith("error: no hive named 'nobody' (yours: mika)")

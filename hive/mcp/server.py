@@ -16,7 +16,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from hive.core import okf
+from hive.core import hives, okf
 from hive.core.store import HiveError, iter_nodes, require_hive
 from hive.model import folder, items, places, verbs
 from hive.views import check, context, home, page
@@ -120,6 +120,14 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         found_place = folder.used(root, Path.cwd())
         return found_place.place if found_place else ""
 
+    def named(hive: str) -> Path:
+        if not hive:
+            return root
+        found = hives.path_of(hive)
+        if found is None:
+            raise HiveError(hives.unknown(hive))
+        return require_hive(found)
+
     def answer(result: verbs.Result) -> str:
         lines = list(result.lines)
         node = result.node
@@ -135,13 +143,14 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(READS)
     def hive_list(topic: str = "", tags: str = "", words: str = "", since: str = "", all: bool = False,  # noqa: A002
-                  place: str = "") -> str:
+                  place: str = "", hive: str = "") -> str:
         """topic="trip/": where things stand, needs you, pinned, to do, to read, decisions, findings, notes, done,
         ruled out, sub-topics.
         tags="@sam" filters; tags="@todo": every open to-do; words=, since="7d". Nothing: the home.
-        all=true: every line, where a group is cut."""
+        all=true: every line, where a group is cut. hive="research": another of the person's hives, read only."""
 
         def run() -> str:
+            root = named(hive)
             nodes = iter_nodes(root)
             typed = topic or place
             where = places.resolve(nodes, typed).path if typed else ""
@@ -152,10 +161,11 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(READS)
-    def hive_read(item: str, diff: bool = False) -> str:
+    def hive_read(item: str, diff: bool = False, hive: str = "") -> str:
         """One item in full: what it is, where it lives, where it came from and why, with whether they changed
-        (diff=true: how), where it is used, what replaced it. item="trip/" reads a topic's page."""
-        return guarded(lambda: one.item_text(root, item, bool(diff)))
+        (diff=true: how), where it is used, what replaced it. item="trip/" reads a topic's page;
+        item="research:x" or hive="research": an item in another of the person's hives."""
+        return guarded(lambda: one.item_text(named(hive), item, bool(diff)))
 
     @tool(WRITES)
     def hive_add(
