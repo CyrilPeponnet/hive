@@ -335,15 +335,16 @@ function markSide() {
 }
 
 // Go to: any place or item by a few words
-function suggest(input, find, pick) {
+const nodeOption = n => [markOf(n), el('span', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: n.ref || ''})];
+const wordOption = mark => w => [el('span', {class: 'ic muted', text: mark}), el('span', {class: 't', text: w})];
+function suggest(input, find, pick, show = nodeOption) {
   const list = el('div', {class: 'suggest hide', role: 'listbox'});
   input.parentElement.append(list);
   let shown_ = [], on = -1;
   const close = () => { list.classList.add('hide'); on = -1; };
   const draw = () => {
     list.replaceChildren(...shown_.map((n, i) => el('div', {class: i === on ? 'on' : '', role: 'option',
-      on: {pointerdown: ev => { ev.preventDefault(); close(); pick(n); }}},
-      markOf(n), el('span', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: n.ref || ''}))));
+      on: {pointerdown: ev => { ev.preventDefault(); close(); pick(n); }}}, show(n))));
     list.classList.toggle('hide', !shown_.length);
   };
   const update = () => { shown_ = find(input.value); on = shown_.length ? 0 : -1; draw(); };
@@ -354,7 +355,7 @@ function suggest(input, find, pick) {
     if (ev.key === 'Escape') { close(); input.blur(); return; }
     if (list.classList.contains('hide')) return;
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); on = (on + (ev.key === 'ArrowDown' ? 1 : shown_.length - 1)) % shown_.length; draw(); }
-    else if (ev.key === 'Enter' && on >= 0) { ev.preventDefault(); const n = shown_[on]; close(); pick(n); }
+    else if ((ev.key === 'Enter' || ev.key === 'Tab') && on >= 0) { ev.preventDefault(); ev.stopPropagation(); const n = shown_[on]; close(); pick(n); }
   });
   return {close};
 }
@@ -375,6 +376,7 @@ let shown = {kind: 'node', id: ''};
 const app = $('app'), insp = $('insp'), inspBody = $('inspbody');
 const histories = new Map();
 function inspect(what) {
+  if (what.kind !== 'node' || what.id !== act.id) act.id = act.panel = act.form = null;
   shown = what;
   renderInspector();
   markSide();
@@ -453,8 +455,8 @@ function placePage(n) {
   const mine = items().filter(x => x.place === n.path);
   const subs = placeNodes.filter(p => p.place === n.path);
   const chips = [chip('kind', 'Place'), ...stateChips(n, true)];
-  return [head(n, n.path + '/', chips), el('div', {class: 'ibody'},
-    section('Where things stand', n.summary ? el('div', {class: 'prose', text: n.summary}) : el('div', {class: 'prose dim', text: 'Nothing written yet.'})),
+  return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
+    section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: n.summary}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'}))),
     section('Places', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
     !mine.length && !subs.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing here yet'})) : null,
@@ -471,10 +473,10 @@ function itemPage(n) {
   const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
   const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
-  return [head(n, n.title, chips), el('div', {class: 'ibody'},
+  return [head(n, n.title, chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: url}))) : null,
-    body ? section(n.external ? 'In another hive' : 'Text', el('div', {class: 'prose', text: body})) : null,
+    editing(n) ? section('Text', editing(n)) : body ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: body}))) : null,
     n.result ? section(n.dead_end ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: n.result})) : null,
     section('Rests on', edgeRows(out('reason'), 'left')),
     section('Sources', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s})))) : null),
@@ -540,6 +542,204 @@ function select(id, from) {
   sheet(true);
 }
 function pointAt(id) { if (mode === 'hive' && cy) { pointed = id; lightHive(); } }
+
+// ── acting ─────
+// Served live, the inspector acts on what it shows, through the verbs, as the person. Each item offers
+// what fits it first (close a to-do, say a change still holds, say what a link said); its text is
+// edited where it is shown; the rest is in the ⋯ menu. One panel at a time, under the head.
+const act = {id: null, panel: null, form: null};
+const canAct = n => DATA.live && n && n.id !== '' && !n.external;
+const reviewable = n => n && !n.external && (n.stale || n.refresh || n.unreviewed ||
+  depEdges.some(e => e.s === n.id && e.state && !['fresh', 'missing'].includes(e.state)));
+const PANELS = {
+  done: {label: 'Done…', icon: 'check', when: n => n.open},
+  said: {label: 'Write what it said', icon: 'check', when: n => n.kind === 'source' && !n.done},
+  holds: {label: 'Still holds…', icon: 'check', when: reviewable},
+  move: {label: 'Move…', when: () => true},
+  tag: {label: 'Tags…', when: n => !isPlace(n)},
+  link: {label: 'Link…', when: n => !isPlace(n) || n.page},
+  source: {label: 'Add a source…', when: n => !isPlace(n)},
+};
+function primaryOf(n) {
+  if (n.stale || n.refresh) return 'holds';
+  if (n.open) return 'done';
+  if (n.kind === 'source' && !n.done) return 'said';
+  return null;
+}
+function actionBar(n) {
+  if (!canAct(n)) return null;
+  const first = primaryOf(n);
+  const bar = el('div', {class: 'actbar'});
+  if (first) bar.append(el('button', {class: 'btn primary sm', type: 'button', on: {click: () => openPanel(n, first)}}, ic(PANELS[first].icon), PANELS[first].label));
+  bar.append(el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}));
+  const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].when(n));
+  if (rest.length) bar.append(menuButton(rest.map(k => [k === 'holds' ? 'Review: still holds…' : PANELS[k].label, () => openPanel(n, k)])));
+  return bar;
+}
+function menuButton(entries) {
+  const wrap = el('div', {class: 'menuwrap'});
+  const list = el('div', {class: 'menu hide', role: 'menu'}, entries.map(([label, run]) =>
+    el('button', {type: 'button', role: 'menuitem', text: label, on: {click: () => { list.classList.add('hide'); run(); }}})));
+  const btn = el('button', {class: 'btn sm icon', type: 'button', title: 'More', 'aria-label': 'More actions', 'aria-haspopup': 'true',
+    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); }}}, ic('dots'));
+  wrap.append(btn, list);
+  return wrap;
+}
+document.addEventListener('click', () => document.querySelectorAll('.menu').forEach(m => m.classList.add('hide')));
+const editing = n => (act.id === n.id && act.panel === 'edit' ? act.form : null);
+function editable(n, block) {
+  if (!canAct(n)) return block;
+  block.classList.add('editable');
+  block.title = 'Click to edit';
+  block.addEventListener('click', ev => { if (!getSelection().toString() && !ev.target.closest('a')) openPanel(n, 'edit'); });
+  return block;
+}
+const panelFor = n => (act.id === n.id && act.panel && act.panel !== 'edit' ? act.form : null);
+function closePanel() { act.id = act.panel = act.form = null; renderInspector(); }
+
+// The fields: a few words that find an item (several, as chips), a place, tags
+function pickList(placeholder, filter = n => !isPlace(n)) {
+  const chosen = [], box = el('div', {class: 'picks'}), input = el('input', {class: 'field', type: 'text', placeholder, autocomplete: 'off', spellcheck: 'false'});
+  const wrap = el('div', {class: 'fieldwrap'}, box, input);
+  const draw = () => box.replaceChildren(...chosen.map((c, i) => el('span', {class: 'chip pick'}, c.n ? markOf(c.n) : null, el('span', {text: c.label}),
+    el('button', {type: 'button', 'aria-label': 'Remove', on: {click: () => { chosen.splice(i, 1); draw(); }}}, ic('x')))));
+  const add = (value, label, n) => { chosen.push({value, label, n}); input.value = ''; draw(); };
+  suggest(input, text => findNodes(text, filter, 6), n => add(n.id, isPlace(n) ? n.path + '/' : n.title, n));
+  input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && input.value.trim() && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); add(input.value.trim(), input.value.trim()); } });
+  wrap.read = () => [...chosen.map(c => c.value), ...(input.value.trim() ? [input.value.trim()] : [])];
+  wrap.focus = () => input.focus();
+  return wrap;
+}
+function placeField(value) {
+  const input = el('input', {class: 'field', type: 'text', placeholder: 'a place: trip/kyoto/', autocomplete: 'off', spellcheck: 'false', value: value || ''});
+  const wrap = el('div', {class: 'fieldwrap'}, input);
+  suggest(input, text => { const q = text.trim().toLowerCase(); return q ? placeNodes.map(p => p.path + '/').filter(p => p.includes(q)).slice(0, 8) : []; },
+    p => { input.value = p; }, wordOption('/'));
+  wrap.read = () => input.value.trim();
+  wrap.focus = () => input.focus();
+  return wrap;
+}
+function tagsField(values) {
+  const input = el('input', {class: 'field', type: 'text', placeholder: '@tags, separated by spaces', autocomplete: 'off', spellcheck: 'false',
+                             value: values.map(t => '@' + t).join(' ') + (values.length ? ' ' : '')});
+  const wrap = el('div', {class: 'fieldwrap'}, input);
+  const last = () => input.value.split(/\s+/).pop().replace(/^@/, '').toLowerCase();
+  suggest(input, () => { const q = last(); return q ? [...tagNames, 'todo', 'pinned'].filter(t => t.includes(q)).slice(0, 8) : []; },
+    t => { input.value = input.value.replace(/\S*$/, '@' + t + ' '); input.focus(); }, wordOption('@'));
+  wrap.read = () => input.value.split(/[\s,]+/).map(t => t.replace(/^@/, '').trim()).filter(Boolean);
+  wrap.focus = () => input.focus();
+  return wrap;
+}
+function textArea(value, placeholder, rows = 3) {
+  const t = el('textarea', {class: 'field', rows: String(rows), placeholder});
+  t.value = value || ''; t.read = () => t.value;
+  return t;
+}
+function seg(options, value, change) {
+  const box = el('div', {class: 'seg', role: 'radiogroup'});
+  const draw = v => box.replaceChildren(...options.map(([k, label]) => el('button', {type: 'button', role: 'radio', class: k === v ? 'on' : '',
+    'aria-checked': String(k === v), text: label, on: {click: () => { box.value = k; draw(k); change(k); }}})));
+  box.value = value; draw(value);
+  return box;
+}
+
+// A panel: its fields, its button, what went wrong said under it
+function panel(title, fields, submit, label, extra) {
+  const err = el('div', {class: 'ferr hide', role: 'alert'});
+  const go = el('button', {class: 'btn primary sm', type: 'submit', text: label});
+  const form = el('form', {class: 'apanel'}, title ? el('div', {class: 'atitle', text: title}) : null, extra || null,
+    ...fields.filter(Boolean), err,
+    el('div', {class: 'arow'}, go, el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: closePanel}}),
+      el('span', {class: 'hint', text: (navigator.platform.includes('Mac') ? '⌘' : 'Ctrl') + '↵'})));
+  form.say = (text, ...more) => { err.replaceChildren(el('div', {text}), ...more.filter(Boolean)); err.classList.remove('hide'); };
+  form.busy = on => { go.disabled = on; go.textContent = on ? 'Saving…' : label; };
+  form.addEventListener('submit', ev => { ev.preventDefault(); submit(form); });
+  form.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); submit(form); }
+    if (ev.key === 'Escape' && !ev.target.closest('.fieldwrap')?.querySelector('.suggest:not(.hide)')) { ev.preventDefault(); ev.stopPropagation(); closePanel(); }
+  });
+  return form;
+}
+const labelled = (text, field) => el('label', {class: 'alabel'}, el('span', {text}), field);
+async function openPanel(n, key) {
+  if (!canAct(n)) return;
+  if (shown.kind !== 'node' || shown.id !== n.id) select(n.id);
+  act.id = n.id; act.panel = key;
+  const form = await buildPanel(n, key);
+  if (act.id !== n.id || act.panel !== key) return;
+  if (!form) { closePanel(); return; }
+  act.form = form;
+  renderInspector();
+  if (app.classList.contains('insp-off')) { app.classList.remove('insp-off'); store.set('hive-insp-off', false); }
+  sheet(true);
+  const first = act.form.querySelector('textarea, input');
+  if (first && !matchMedia('(pointer: coarse)').matches) first.focus();
+}
+async function buildPanel(n, key) {
+  const ref = n.id;
+  if (key === 'done' || key === 'said') {
+    const result = textArea('', key === 'said' ? 'What it said: the part that matters here' : 'What came of it', 3);
+    const reasons = pickList('the reasons: a few words of each, or its [id]');
+    const reasonsRow = labelled('Decided, for these reasons', reasons);
+    reasonsRow.classList.add('hide');
+    const how = key === 'done' ? seg([['done', 'Done'], ['decided', 'Decided'], ['dead', 'Ruled out']], 'done', k => {
+      reasonsRow.classList.toggle('hide', k !== 'decided');
+      result.placeholder = k === 'dead' ? 'Why it went nowhere' : k === 'decided' ? 'What was decided' : 'What came of it';
+    }) : null;
+    return panel(key === 'said' ? 'Close it with what it said' : 'Close it', [how, result, reasonsRow], f => send(f, 'done', {item: ref, result: result.read(),
+      reason: how && how.value === 'decided' ? reasons.read() : [], dead_end: !!how && how.value === 'dead'}), 'Close it');
+  }
+  if (key === 'holds') {
+    const why = textArea('', 'Why it still holds: what you checked', 2);
+    const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e =>
+      el('div', {}, el('div', {class: 'hint', text: 'Changed: ' + ((byId.get(e.t) || {}).title || e.t)}), diffBlock(e.seen, e.diff)));
+    const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: 'Set to be looked at again by now.'})
+      : n.upstream && !n.stale ? el('div', {class: 'hint', text: 'Something it rests on rests on what changed.'}) : null;
+    return panel('Still holds', [note, ...diffs, why], f => send(f, 'review', {item: ref, why: why.read()}), 'Record');
+  }
+  if (key === 'move') {
+    const to = placeField('');
+    return panel(isPlace(n) ? 'Move it, and everything in it' : 'Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
+  }
+  if (key === 'tag') {
+    const tags = tagsField(n.tags);
+    return panel('Tags', [tags, el('div', {class: 'hint', text: '@todo makes it a to-do, @pinned shows it to every session.'})], f => {
+      const now = tags.read();
+      send(f, 'tag', {item: ref, add: now.filter(t => !n.tags.includes(t)), remove: n.tags.filter(t => !now.includes(t))});
+    }, 'Save');
+  }
+  if (key === 'link') {
+    let rel = 'source';
+    const how = seg([['source', 'A source: where it came from'], ['reason', 'A reason: what it rests on']], rel, k => { rel = k; });
+    const targets = pickList('a few words of an item, its [id], a URL or a file');
+    return panel('Link', [how, targets], f => send(f, 'link', {item: ref, rel, targets: targets.read()}), 'Link');
+  }
+  if (key === 'source') {
+    const said = pickList('an item, a URL, a file, or where it came from');
+    return panel('Add a source', [said], f => send(f, 'edit', {item: ref, source: said.read()}), 'Add');
+  }
+  let loaded;
+  try { loaded = await getJSON('/api/item?id=' + encodeURIComponent(ref)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
+  const text = textArea(loaded.content, isPlace(n) ? 'Where things stand: two or three lines' : 'Its text', Math.min(14, Math.max(4, loaded.content.split('\n').length + 1)));
+  return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version}), 'Save');
+}
+async function send(form, key, body) {
+  form.busy(true);
+  const {ok, status, said} = await post(key, body);
+  form.busy(false);
+  if (!ok) {
+    if (status === 409 && said.diff !== undefined) {
+      form.say(said.error, said.diff ? diffBlock('', said.diff) : null,
+        el('button', {class: 'btn sm', type: 'button', text: 'Edit the version as it is now', on: {click: () => openPanel(byId.get(body.item) || {id: body.item}, 'edit')}}));
+    } else form.say(said.error || 'It did not work: HTTP ' + status);
+    return;
+  }
+  act.id = act.panel = act.form = null;
+  try { await fetchGraph([said.id]); } catch (e) { renderInspector(); }
+  const made = byId.get(said.id);
+  if (made && key === 'move') select(made.id); else renderInspector();
+  toast(said.done, 'ok', made && shown.id !== made.id ? ['Show', () => select(made.id)] : null);
+}
 
 // ── the map ──────────────────────────────────────────────────────────────────
 // The item in the middle; its place above; what it rests on and its sources to the left; what rests

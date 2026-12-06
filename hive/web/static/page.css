@@ -282,3 +282,27 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   .zoomctl{bottom:76px}
   input.field,textarea.field,select.field,.find input{font-size:16px}
 }
+
+/* acting */
+.actbar{display:flex;gap:6px;align-items:center;margin-top:12px}
+.menuwrap{position:relative}
+.menu{position:absolute;left:0;top:calc(100% + 4px);z-index:30;min-width:190px;padding:4px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow)}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-radius:5px;cursor:pointer}
+.menu button:hover{background:var(--wash-2)}
+.apanel{display:grid;gap:10px;margin:0;padding:14px 16px;border-bottom:1px solid var(--hairline);background:var(--plane)}
+.ibody .apanel{margin:0 -16px;border-top:1px solid var(--hairline)}
+.atitle{font-weight:600}
+.alabel{display:grid;gap:4px;font-size:12px;color:var(--ink-2);font-weight:500}
+.arow{display:flex;gap:6px;align-items:center}
+.arow .hint{margin-left:auto}
+.apanel .seg{justify-self:start;flex-wrap:wrap}
+.ferr{color:var(--del);font-size:12.5px;display:grid;gap:6px}
+.fieldwrap{position:relative;display:grid;gap:6px}
+.picks{display:flex;flex-wrap:wrap;gap:4px}
+.picks:empty{display:none}
+.chip.pick{height:24px;padding:0 4px 0 8px;gap:6px;background:var(--surface)}
+.chip.pick button{border:0;background:none;padding:0;color:var(--muted);cursor:pointer;display:grid}
+.chip.pick button .ic,.chip.pick button .ic svg{width:12px;height:12px}
+.chip.pick .mark{width:12px;height:12px}
+.editable{cursor:text;border-radius:6px;margin:-4px -6px;padding:4px 6px}
+.editable:hover{background:var(--wash-2)}
