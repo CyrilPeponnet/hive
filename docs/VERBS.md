@@ -1018,3 +1018,37 @@ version bookkeeping (`pin:` commits) is not shown. Commit subjects say `check:` 
 
 **Options**: `--ruled-out` (`--dead-end` still works); MCP `topic=` (`place=` still works),
 `ruled_out=true` (`dead_end=true` still works).
+
+## Named hives
+
+> Status: built (December 2026). A person has more than one hive (theirs, a research notebook, a
+> friend's); a list of them by name saves typing their paths and their URLs.
+
+The list is yours, not a hive's: `~/.config/hive/hives.yaml` (`$HIVE_CONFIG` names another
+file). Not `.hive.yaml`, which says which topic a folder's work goes to.
+
+```yaml
+hives:
+  research: ~/Dev/hive-research/notebook
+  trip: ~/hive-trip
+```
+
+| You write | It does |
+|---|---|
+| `hive hives` | The names and their paths; the hive in use is marked |
+| `hive hives add research ~/Dev/hive-research/notebook` | Adds it, once Hive finds a hive there |
+| `hive hives remove research` | Takes the name off the list; the hive is not touched |
+| `hive --hive research list` | Uses that hive; `--hive` still takes a path |
+| `--source research:literature/token-cost/x` | A link to that item in that hive, stored as today's `git+file://…#…` URL, pinned |
+| `hive read research:literature/token-cost/x` | Reads it, marked as another hive's |
+
+- **Shown by name.** A link into a listed hive reads `research:literature/token-cost/x` in the
+  terminal, for an agent and in the browser; one into a hive not listed reads as before.
+- **A name** is a word: letters, digits, `-` and `_`, at least two characters, never `/` or `.`;
+  so `a.py:14`, `C:\…` and `https://…` are never read as one. `NAME:address` with a name not on
+  the list is refused, with the names that are.
+- **Nothing in a hive changes**: the files keep the URL, so a hive moved, shared or read by
+  someone without the list still works.
+- **In the browser** the hive's path at the top left opens the list; picking one opens that hive
+  in the same tab (`/h/research/`), with the same token. An item "In another hive" that is listed
+  opens there.
