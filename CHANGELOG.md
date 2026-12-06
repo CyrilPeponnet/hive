@@ -1,0 +1,57 @@
+# Changelog
+
+## 0.7.0 — 2026-12-06
+
+A new model, simpler to write to and to read. Hives written with 0.6 keep reading as they are.
+
+### Writing
+- **One verb writes.** `hive add` takes text, a URL, a `topic/` and `@tags` in any order. What you
+  wrote decides what it is: a note, a finding (`--source`), a decision (`--reason`), a to-do
+  (`@todo`), a page to read (a URL alone).
+- **Topics are folders**, nested (`trip/kyoto/`), each with "where things stand" on top. Shortcuts
+  (`t/k/`), near misses refused, and the inbox for what has no topic yet.
+- **A page to read becomes a finding.** `hive done` on it with what it said turns it into a finding
+  from that URL, in place; a URL with text is a finding right away.
+- **`--ruled-out`** closes a lead that went nowhere, with why (`--dead-end` still works).
+- **`hive use topic/`** in a folder of code sends whatever you or an agent write there to that topic.
+- **Repeats are caught**, a short one only when its words are the same; `--new` adds it anyway.
+
+### Checking
+- **`hive check`** (was `hive review`, still accepted): *Needs you*, then *Tidy up*, with `--diff`.
+- **What rests on what**: from (sources) and because (reasons) are pinned to the version read. A
+  change makes what rests on it *to check*; what waits on that is folded under it ("Hotels waits
+  on it"), so each change is listed once.
+- **Checked by you**: `hive check ITEM "why"` records that a person looked. What an agent wrote is
+  "not checked by you yet" until then.
+- **Renaming a topic** keeps every pin, so nothing is flagged by a move.
+
+### Your hives
+- **`hive hives`**: list your hives by name (`hive hives add research ~/notes`), then
+  `--hive research`, and `research:topic/item` anywhere an item is named, stored as its URL.
+- **Shell completion** for commands, topics, tags, items, hive names and `name:` addresses.
+
+### The browser
+- **Rebuilt.** `hive serve`: topics and tags on the left, the canvas, an inspector on the right.
+  *Around it* for an item and what it rests on, *Everything* with one bubble per topic.
+- **Acts as you**: add from a command bar (`a` or ⌘K) with a preview, close, check, edit, link,
+  move by dragging, unlink and delete; check one by one with `j`/`k`.
+- **Switch hives** from the top left; each is served under `/h/NAME/`.
+- **Live**: it follows every commit, whoever made it.
+
+### Agents (MCP)
+- Twelve tools, one per verb (`hive_add`, `hive_list`, `hive_check`, …), with `topic=`,
+  `ruled_out=` and `hive=NAME`. The older names (`hive_review`, `place=`, `dead_end=`) still work.
+- `hive mcp --http` serves the tools at an address.
+
+### Faster
+- Pinned versions are read through one `git cat-file` per repository; a remote hive's head is kept
+  for a minute. Home, check and context run in about 0.3 s on a few hundred items.
+
+### Changed
+- "Place" is now "topic" everywhere, `--json` included. The separate link kind is gone: a URL is a
+  page to read until what it said is written.
+- The code is split into `core`, `tracking`, `model`, `views`, `cli`, `mcp` and `web` packages.
+
+## 0.6.1 and earlier
+
+See the [tags](https://github.com/CyrilPeponnet/hive/tags) and `git log`.
