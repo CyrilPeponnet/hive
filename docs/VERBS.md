@@ -1052,3 +1052,28 @@ hives:
 - **In the browser** the hive's path at the top left opens the list; picking one opens that hive
   in the same tab (`/h/research/`), with the same token. An item "In another hive" that is listed
   opens there.
+
+## A Needs you to trust
+
+> Status: built (December 2026). Measured on two real hives, most of *Needs you* was noise: files
+> git had renamed, a whole file cited and edited elsewhere, and records of what happened flagged by
+> later work. Every line in *Needs you* should be worth a person's time.
+
+- **A file git moved is followed.** A pinned file that is missing is looked for in the repository's
+  history (its renames, one after another). The same lines (or heading) at the new path: unchanged,
+  and the pin follows, nothing to do. Moved and changed: *to check*, "hive/cli.py moved to
+  hive/cli/main.py, changed", with the diff there. Deleted: "deleted in a1b2c3d: *its commit's
+  subject*". Checking it pins the new path; the source keeps the name it was cited by.
+- **One entry per cause.** When two items or more are to check because of the same change (a file,
+  an item, an item in another hive), *Needs you* says it once: "agent.py changed · 4 items rest on
+  it · 15 more wait", the items under it; `--diff` shows the change once. An item that is to check
+  for one cause only reads as before. The count of *Needs you* is the count of its entries.
+- **`hive check CAUSE "why"`** checks every item resting on it at once, in one commit: a file
+  (`agent.py`, by its path or the end of it), or an item that changed and is not itself to check.
+  `hive check ITEM "why"` on an item to check still checks that item.
+- **A record stops flagging.** `hive check ITEM --record "why"`: the item says what was, on a day
+  (a run's results, "built", what a meeting decided); later changes to what it came from do not
+  make it wrong. Its sources stay, read "as it was, 30 Nov", and never flag again. *Needs you*
+  suggests it for an item whose text is dated; it is never applied alone.
+- In the browser, the same: a card per cause with what it affects, *See change*, *Still holds* (all
+  of them) and *One by one*; *It's a record* next to *Still holds* on an item.
