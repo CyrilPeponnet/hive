@@ -1,7 +1,8 @@
 # Nine verbs and tags: a simpler Hive
 
 > Status: built (December 2026), then replaced by "Next: what people see" below, which is what
-> Hive is now: places instead of topics, sources and reasons instead of typed links. What follows
+> Hive is now: topics as folders, sources and reasons instead of typed links; "Vocabulary" at the
+> end gives the words. What follows
 > up to that section is the earlier design, kept for its reasoning; the guides show what Hive
 > prints now.
 
@@ -375,7 +376,8 @@ No existing hive needs to be migrated.
 ## Next: what people see
 
 > Status: built (December 2026), on top of the sections above, which it replaces where they
-> differ. Little in how an item is stored changed: places are folders of their own (a place's page
+> differ; "Vocabulary" at the end renames what people read (place → topic, no link kind, review →
+> check). Little in how an item is stored changed: places are folders of their own (a place's page
 > is the folder's `README.md`), `--for` writes OKF's `stale_after` with the duration in
 > `x-hive-for`, and a folder on disk can name a place in `.hive.yaml`. The examples and guides are
 > rebuilt from it and checked; "As built" at the end of this section lists where the build differs.
@@ -396,12 +398,12 @@ another for three different reasons. All of that goes, or goes underneath.
 
 | Concept | What it is | Example |
 |---|---|---|
-| **Place** | Where an item lives: a folder. The top is a line of work; only places have a page | `trip/`, `trip/kyoto/` |
+| **Topic** (was place) | Where an item lives: a folder. The top is a line of work; only topics have a page | `trip/`, `trip/kyoto/` |
 | **Tag** | A group: for display and for operations, never a link | `@sam`, `@boiler` |
-| **Item** | One file: a note, a to-do or a source | `[4c1e]` |
+| **Item** | One file: a note or a to-do | `[4c1e]` |
 | **source** | Where an item came from | `--source japan-guide` |
 | **reason** | Why it is thought or done | `--reason dates` |
-| **States** | Set by commands, never typed | done, ruled out, to read, may be affected, to refresh |
+| **States** | Set by commands, never typed | done, ruled out, to read, to check, waits on, to refresh |
 
 One tool per job: a place says where, a tag what goes together, `--source` and `--reason` where
 from and why. Hive applies fixed rules and says what it did; an assistant suggests; a person
@@ -473,8 +475,8 @@ What an item is follows from how it is written; it is never declared.
 | `@todo` | A **to-do**, whatever its text ("Nara or Uji?" included) |
 | A to-do closed with `--reason` | **Decided** ("Decided: Should we buy 14 Maple Street? → No…"): it counts as a decision everywhere, so it can replace one and be replaced by one |
 | A to-do closed without `--reason` | **Done**, even one that rested on something from the start: listed under *Done* |
-| A URL alone | A **source**, to read |
-| A URL and text | A source (if new) and a **finding** from it |
+| A URL alone | A **to-do to read it** ("Read: …", see Vocabulary) |
+| A URL and text | A **finding** from it |
 | A URL, text and `@todo` | A **to-do** to read it, saying why (`"Read before the redesign" @todo`) |
 
 - **A source never holds a claim.** What you write is always a note; a URL is always a source.
@@ -954,3 +956,64 @@ so an assistant proposes it.
 Judged by the review's three tests: capture without filing (how often did something land in the
 wrong place?), resume without reconstructing (was the place page opened before deciding?), and
 see the impact of a changed source without reading a graph.
+
+## Vocabulary
+
+> Status: built (December 2026). The words people read, the same in the terminal, the browser and
+> for an agent. Where the sections above use other words (place, part, source as a kind, review,
+> may be affected), these win.
+
+Three changes from the sections above:
+
+- **place → topic.** A topic is a folder; its "where things stand" is its `README.md`. The top of a
+  path is a line of work, the folders below are its sub-topics. `hive edit trip/kyoto/ "…"` says
+  "New topic trip/kyoto/". The file type is `Topic`; `Place` is still read.
+- **No link kind.** A URL is never an item of its own: it is where something came from, or
+  something to read.
+- **review → check.** `hive check` (`hive review` still works, with the same exit code), MCP
+  `hive_check` (`hive_review` still works). A check is a record that someone looked, not proof.
+
+| Concept | Word | Example |
+|---|---|---|
+| A folder of work, with a page | **topic**, its folders **sub-topics** | `trip/`, `trip/kyoto/` |
+| A group | **tag** | `@sam` |
+| What you wrote | **note** | "Sam prefers a ryokan" |
+| A note with a source | **finding** | "Gion is busiest 5-7pm" from japan-guide.com |
+| A note with reasons, or a to-do decided | **decision** | "Ryokan Kikunoya" because ¥15k cheaper |
+| Something to do | **to-do** | "Book the tea ceremony" |
+| A URL to go through | **to read**: a to-do "Read: japan-guide.com/kyoto" with the address | |
+| Where it came from | **from** (`--source`), **also from** when corroborated | |
+| Why it is thought or done | **because** (`--reason`) | |
+| What rests on an item | **used in** | |
+| Its source or reason changed | **to check**, with why | "to check: smartex.jp/fares changed" |
+| Rests on something itself to check | **waits on** that item | "waits on No rail pass" |
+| Past its `--for` | **to refresh** | |
+| Closed | **done** (with what came of it), **ruled out** (`--ruled-out`, with why) | |
+| Someone looked | **checked**: "checked by you, 3 Dec: why"; an agent's: "checked by claude-code, not by you yet" | |
+
+**A topic's page**, in this order: where things stand, then Needs you · Pinned · To do · To read ·
+Decisions · Findings · Notes · Done · Ruled out · Topics.
+
+**URLs:**
+
+| You write | It is |
+|---|---|
+| A URL alone | A **to-do to read it**: "Read: <the page's host and path>", with the address, under *To read* |
+| A URL and text | A **finding** from that URL: one item; the URL is its source |
+| A URL, text and `@todo` | A **to-do** with the address, saying why, under *To read* |
+| `hive done` on a to-do with an address, with what it said | That item, in place (same id), **becomes a finding** from the URL |
+| `hive done … --ruled-out "nothing new"` | Closed, ruled out: nobody reads it again |
+
+A bookmark is a finding: write what the page is for next to its URL ("JR Pass official site,
+prices and passes"). Hives written before keep reading: a `Link` file shows under *To read* while
+nothing came from it, and `hive done` on it turns it into a finding the same way.
+
+**Flags fold.** A change to check is listed once with what waits on it: "· Hotels waits on it"
+for one or two, else "· 3 more wait on it". **History** lists what people and agents did;
+version bookkeeping (`pin:` commits) is not shown. Commit subjects say `check:` for a check.
+
+**In the browser**: "Around it" and "Everything" for the graph; the legend says "Cited file" and
+"In another hive".
+
+**Options**: `--ruled-out` (`--dead-end` still works); MCP `topic=` (`place=` still works),
+`ruled_out=true` (`dead_end=true` still works).
