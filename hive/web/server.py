@@ -1,6 +1,6 @@
 """hive serve: one hive in a browser, live, on this machine only.
 
-It serves the page (/), the whole hive as data (/api/graph), each view as HTML (/api/view), a place's
+It serves the page (/), the whole hive as data (/api/graph), each view as HTML (/api/view), a topic's
 history (/api/history), one item to change (/api/item), the person's actions (POST /api/act/<verb>),
 the drawing libraries (/static/) and what happens to the hive as server-sent events (/api/events: a
 commit, whoever made it; reset when the history moved in a way that cannot be told). Each of the person's
@@ -265,7 +265,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
     def history(request: Request) -> Response:
         query = request.query_params
         limit = query.get("limit", "")
-        return answer(lambda: web.history(pick(request), query.get("place", ""), int(limit) if limit.isdigit() else 50,
+        return answer(lambda: web.history(pick(request), query.get("topic", ""), int(limit) if limit.isdigit() else 50,
                                           query.get("item", "")))
 
     def graph(request: Request) -> Response:
@@ -380,14 +380,14 @@ def network_address() -> str:
             return socket.gethostname()
 
 
-def address(sock: socket.socket, token: str, place: str = "") -> str:
-    """The address to open: the server, its token, and the place to open on."""
+def address(sock: socket.socket, token: str, topic: str = "") -> str:
+    """The address to open: the server, its token, and the topic to open on."""
     where, port = sock.getsockname()[:2]
     host = "127.0.0.1" if where == "127.0.0.1" else network_address()
-    return f"http://{host}:{port}/?{urlencode([('token', token)])}" + (f"#/p/{place}" if place else "")
+    return f"http://{host}:{port}/?{urlencode([('token', token)])}" + (f"#/p/{topic}" if topic else "")
 
 
-def serve(root: Path, port: int = 0, place: str = "", on_ready: Callable[[str], None] | None = None,
+def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,
           interval: float = INTERVAL, host: str = "127.0.0.1") -> None:
     """Serve the hive at `root` until interrupted; `on_ready` gets the address to open."""
     try:
@@ -400,7 +400,7 @@ def serve(root: Path, port: int = 0, place: str = "", on_ready: Callable[[str], 
     token = secrets.token_urlsafe(24)
     running = server(root, sock, token, interval)
     if on_ready is not None:
-        on_ready(address(sock, token, place))
+        on_ready(address(sock, token, topic))
     try:
         running.run(sockets=[sock])
     finally:

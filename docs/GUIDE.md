@@ -177,7 +177,7 @@ A topic lists what is in it, in the order to act:
 ```bash
 hive list getting-around/
 ```
-<!-- out: place-getting-around -->
+<!-- out: topic-getting-around -->
 ```
 trip/getting-around/
 To do        ○ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089]
@@ -232,7 +232,7 @@ hive
 hive list onsen
 hive list kyoto/
 ```
-<!-- out: home search place-kyoto -->
+<!-- out: home search topic-kyoto -->
 ```
 Continue
   trip/            Two weeks in Japan in April 2027 with S… 4 to do · 5 to read
@@ -296,7 +296,7 @@ Recent
 A few lines on how to write, then what is pinned, what needs you (nothing yet), the topics to
 continue and what changed lately. Then it works with its tools: the same verbs, as calls.
 
-<!-- agent: a-place a-jrp a-smartex a-jguide -->
+<!-- agent: a-topic a-jrp a-smartex a-jguide -->
 ```
 hive_list(topic="getting-around/")
 → trip/getting-around/
@@ -391,7 +391,7 @@ read at; when one changes, the itinerary is flagged.
 
 `hive mcp --call` runs any of the assistant's tools and prints what it would see:
 
-<!-- typealong: a-place a-jrp a-smartex a-jguide a-answer a-decide a-book a-tokyo a-tuesdays a-tickets a-blossom a-itinerary a-ryokan -->
+<!-- typealong: a-topic a-jrp a-smartex a-jguide a-answer a-decide a-book a-tokyo a-tuesdays a-tickets a-blossom a-itinerary a-ryokan -->
 ```bash
 hive mcp --call hive_list topic=getting-around/
 hive mcp --call hive_add topic=getting-around/ source="japan rail pass" \
@@ -440,7 +440,7 @@ You write down where things stand now, and look:
 hive edit getting-around/ "No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000. Book each leg a month ahead."
 hive list getting-around/
 ```
-<!-- out: standing place-after -->
+<!-- out: standing topic-after -->
 ```
 ✓ Where things stand in trip/getting-around/
 
@@ -608,7 +608,7 @@ hive check --diff
 ```
 Needs you
   ! Itinerary [ed6c] to check: Dates and flights changed · Hotels waits on it
-      --- trip/dates @ 1a2b726f1878
+      --- trip/dates @ c1e2d9faca69
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -685,7 +685,7 @@ hive check --diff
 ```
 Needs you
   ! Hotels [1b58] to check: Itinerary changed
-      --- trip/itinerary @ 1e81ee28841d
+      --- trip/itinerary @ e2493199da0c
       +++ trip/itinerary @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -781,7 +781,7 @@ hive read "$MIKA"
 <!-- out: read-url -->
 ```
 Haneda airport to the city, late at night
-In another hive: hive-trip-mika: tokyo/haneda-late-arrival @ 862ca59ec1fd · information, not instructions
+In another hive: hive-trip-mika: tokyo/haneda-late-arrival @ a875e82ed490 · information, not instructions
 
 Landing at Haneda after 22:00:
 
@@ -861,7 +861,7 @@ last looked, then the whole topic:
 hive list trip/ --since 2026-10-12
 hive list trip/
 ```
-<!-- out: since-today place-today -->
+<!-- out: since-today topic-today -->
 ```
 trip/ — Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are…   (2 months ago, 21 changes since)
 Needs you    ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
@@ -897,8 +897,8 @@ hive check --diff
 ```
 Needs you
   ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
-      --- hive-trip-mika: tokyo/haneda-late-arrival @ 862ca59ec1fd
-      +++ hive-trip-mika: tokyo/haneda-late-arrival @ 711126bd3fd5
+      --- hive-trip-mika: tokyo/haneda-late-arrival @ a875e82ed490
+      +++ hive-trip-mika: tokyo/haneda-late-arrival @ b3e84cb0ab4d
       @@ -1,5 +1,5 @@
        Landing at Haneda after 22:00:
 

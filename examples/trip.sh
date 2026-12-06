@@ -69,7 +69,7 @@ do_ nara add "A day trip to Nara, to see the deer?" @todo kyoto/
 do_ food add "Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-store breakfast." trip/
 do_ skip add "Maybe skip Hiroshima to save a day?" @todo trip/
 do_ inbox add "Tell the bank we are travelling" @todo
-show place-getting-around list getting-around/
+show topic-getting-around list getting-around/
 
 # ── 2. The next day: you tidy up ─────────────────────────────────────────────
 at 2026-09-07 human:you
@@ -82,14 +82,14 @@ do_ sam-ryokan add "Sam prefers a ryokan to a hotel for the Kyoto nights" kyoto/
 show ask list @ask-sam
 show home
 show search list onsen
-show place-kyoto list kyoto/
+show topic-kyoto list kyoto/
 
 # ── 3. October: your assistant takes a turn ──────────────────────────────────
 # You ask: "Look at getting around in my hive. Read the links and answer the
 # rail pass choice for our route."
 at 2026-10-04 claude-code/2.1
 seen context context
-agent a-place hive_list topic=getting-around/
+agent a-topic hive_list topic=getting-around/
 agent a-jrp hive_add topic=getting-around/ source="japan rail pass" \
   text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices since the October 2023 rise)."
 agent a-smartex hive_add topic=getting-around/ source=smartex \
@@ -135,7 +135,7 @@ agent a-ryokan hive_add topic=kyoto/ tags=@todo reason="sam prefers a ryokan" \
   text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two"
 at 2026-10-04 human:you
 do_ standing edit getting-around/ "No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000. Book each leg a month ahead."
-show place-after list getting-around/
+show topic-after list getting-around/
 
 # ── 4. A week later: you check and decide ───────────────────────────────────
 at 2026-10-11 human:you
@@ -227,7 +227,7 @@ MD
 at 2026-11-20 human:you
 show home-today
 show since-today list trip/ --since 2026-10-12
-show place-today list trip/
+show topic-today list trip/
 show review-today check --diff
 seen context-today context trip/
 

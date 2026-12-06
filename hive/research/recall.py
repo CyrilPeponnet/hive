@@ -88,7 +88,7 @@ def recall(
 
     items: list[RecallItem] = []
     for address, node in nodes.items():
-        if node.kind == "place":
+        if node.kind == "topic":
             continue
         if node.metadata.get("type") == "checkpoint":
             continue  # the active plane has its own resident section, not a finding

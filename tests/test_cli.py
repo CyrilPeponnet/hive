@@ -28,9 +28,9 @@ def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
 
 def test_words_are_read_by_what_they_contain() -> None:
     typed = read_words(["Call", "the", "bank", "@todo", "home/", "https://bank.example"])
-    assert (typed.text, typed.tags, typed.place, typed.url) == ("Call the bank", ["@todo"], "home/", "https://bank.example")
+    assert (typed.text, typed.tags, typed.topic, typed.url) == ("Call the bank", ["@todo"], "home/", "https://bank.example")
     assert read_words(["node.js", "config.py"]).text == "node.js config.py"
-    with pytest.raises(HiveError, match="two places"):
+    with pytest.raises(HiveError, match="two topics"):
         read_words(["a/", "b/"])
 
 
@@ -43,7 +43,7 @@ def test_add_says_what_it_made_and_where(hive: Path, capsys: pytest.CaptureFixtu
     assert "in inbox/" in out and "move it: hive move" in out
 
 
-def test_a_folder_fills_in_a_missing_place(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_folder_fills_in_a_missing_topic(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "use", "dev/billing/")
     assert "topic: dev/billing/" in (tmp_path / ".hive.yaml").read_text()
     _, out = run(capsys, "add", "Retries back off with jitter")
@@ -52,9 +52,12 @@ def test_a_folder_fills_in_a_missing_place(hive: Path, tmp_path: Path, capsys: p
     assert "in home/" in out
     _, out = run(capsys, "use")
     assert out.startswith("dev/billing/")
+    (tmp_path / ".hive.yaml").write_text("place: home/\n")  # written by older versions
+    _, out = run(capsys, "use")
+    assert out.startswith("home/")
 
 
-def test_list_shows_a_place_and_nothing_shows_the_home(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_list_shows_a_topic_and_nothing_shows_the_home(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "Nara or Uji?", "trip/", "@todo")
     _, out = run(capsys, "list", "trip/")
     assert out.startswith("trip/") and "To do        ○ Nara or Uji? [" in out
@@ -135,7 +138,7 @@ def test_read_and_context(hive: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert "Pinned\n- Metric units" in out and "Findings" in out
 
 
-def test_completion_offers_places_tags_and_names(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_completion_offers_topics_tags_and_names(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     import argparse
 
     from hive.cli.main import complete

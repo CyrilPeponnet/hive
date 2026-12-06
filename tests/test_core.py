@@ -69,10 +69,10 @@ def test_search_finds_nested_nodes_by_content_and_folds_plurals(root: Path) -> N
 
 
 def test_a_title_follows_its_text_unless_one_was_given(root: Path) -> None:
-    ferries = verbs.add(root, "Ferries leave at 8:00 on Saturdays.", place="weekend/").node.address
+    ferries = verbs.add(root, "Ferries leave at 8:00 on Saturdays.", topic="weekend/").node.address
     verbs.edit(root, ferries, "Ferries leave at 9:30 on Saturdays.")
     assert load(root, ferries).title == "Ferries leave at 9:30 on Saturdays."
-    titled = verbs.add(root, "Out 3 April.", place="trip/", title="Dates and flights").node.address
+    titled = verbs.add(root, "Out 3 April.", topic="trip/", title="Dates and flights").node.address
     verbs.edit(root, titled, "Out 4 April.")
     assert load(root, titled).title == "Dates and flights"
 
@@ -109,7 +109,7 @@ def test_index_answers_full_text_queries(root: Path) -> None:
 
 
 def test_a_markdown_file_without_a_type_is_not_an_item(root: Path) -> None:
-    note = verbs.add(root, "Out on the 3rd.", place="trip/", name="dates").node
+    note = verbs.add(root, "Out on the 3rd.", topic="trip/", name="dates").node
     assert note.address == "trip/dates" and note.metadata["handle"] == handles(iter_nodes(root))["trip/dates"]
     (root / "patterns").mkdir()
     (root / "patterns" / "plain.md").write_text("Just text.\n")
@@ -212,12 +212,12 @@ def test_impact_is_transitive(root: Path) -> None:
 
 
 def test_claims_with_nothing_behind_them_are_shown(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    dates = verbs.add(root, "Out on the 3rd.", place="trip/").node.address  # a person's fact, relied on
-    verbs.add(root, "Day 1.", place="trip/", reasons=[dates])
-    guess = verbs.add(root, "Tickets sell out in hours.", place="tokyo/", trigger="claude-code/2.1").node.address
-    cited = verbs.add(root, "Closed on Tuesdays.", place="tokyo/", sources=["museum site"],
+    dates = verbs.add(root, "Out on the 3rd.", topic="trip/").node.address  # a person's fact, relied on
+    verbs.add(root, "Day 1.", topic="trip/", reasons=[dates])
+    guess = verbs.add(root, "Tickets sell out in hours.", topic="tokyo/", trigger="claude-code/2.1").node.address
+    cited = verbs.add(root, "Closed on Tuesdays.", topic="tokyo/", sources=["museum site"],
                       trigger="claude-code/2.1").node.address
-    verbs.add(root, "I would love a ryokan.", place="kyoto/")  # a person's wish: not a gap
+    verbs.add(root, "I would love a ryokan.", topic="kyoto/")  # a person's wish: not a gap
     state = review.review(root)
     assert state.unsourced == {dates: "relied on by 1", guess: "written by an agent"}
     assert cited not in state.unsourced
@@ -228,9 +228,9 @@ def test_claims_with_nothing_behind_them_are_shown(root: Path, monkeypatch: pyte
 
 
 def test_a_replaced_target_moves_onto_its_replacement_when_reviewed(root: Path) -> None:
-    burst = verbs.add(root, "Burst of 20 per key.", place="limits/", sources=["the decision"]).node.address
-    plan = verbs.add(root, "Dashboard shows the burst.", place="web/", reasons=[burst]).node.address
-    bucket = verbs.add(root, "Token bucket: bursts of 60.", place="limits/", sources=["the fix"], replaces=[burst],
+    burst = verbs.add(root, "Burst of 20 per key.", topic="limits/", sources=["the decision"]).node.address
+    plan = verbs.add(root, "Dashboard shows the burst.", topic="web/", reasons=[burst]).node.address
+    bucket = verbs.add(root, "Token bucket: bursts of 60.", topic="limits/", sources=["the fix"], replaces=[burst],
                        new=True).node.address
     found = {dep.target: dep for dep in deps.check(root, load(root, plan))}
     assert found[burst].state == deps.REPLACED and found[burst].replaced_by == bucket
@@ -274,7 +274,7 @@ def test_an_item_in_another_hive_can_be_a_reason_and_goes_stale(root: Path, tmp_
     save(other, Node(address="patterns/sizing", title="Sizing rule", description="How to size it",
                      content="Size for -2°C."), "learn: sizing")
     url = f"git+file://{other}#patterns/sizing.md"
-    made = verbs.add(root, "Our plan.", place="patterns/", reasons=[url])
+    made = verbs.add(root, "Our plan.", topic="patterns/", reasons=[url])
     plan = made.node.address
     assert made.tail() == " · reason: other: patterns/sizing"
     read = item.item_text(root, url)
@@ -329,17 +329,17 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
     def on_disk(address: str) -> dict:
         return parse_node(node_path(root, address).read_text())[0]
 
-    fact = verbs.add(root, "Flow temperature must stay under 50C.", place="heating/", sources=["installer manual"],
+    fact = verbs.add(root, "Flow temperature must stay under 50C.", topic="heating/", sources=["installer manual"],
                      tags=["@pump"]).node.address
     verbs.add(root, "Flow temperature must stay under 50C.", sources=["https://example.com/heat-pumps"], also=True)
     monkeypatch.setenv("HIVE_TRIGGER", "claude-code/2.1")
-    plan = verbs.add(root, "Size the radiators for 45C.", place="heating/", reasons=[fact]).node.address
+    plan = verbs.add(root, "Size the radiators for 45C.", topic="heating/", reasons=[fact]).node.address
     monkeypatch.delenv("HIVE_TRIGGER")
-    task = verbs.add(root, "Get three quotes", place="heating/", tags=["@todo"]).node.address
+    task = verbs.add(root, "Get three quotes", topic="heating/", tags=["@todo"]).node.address
     verbs.done(root, task, "GreenHeat, £6,400")
     verbs.edit(root, fact, append="Above that, the pump's efficiency drops.")
     verbs.reviewed(root, plan, "checked the manual")
-    better = verbs.add(root, "Radiators sized for 45C.", place="heating/", reasons=[fact], replaces=[plan],
+    better = verbs.add(root, "Radiators sized for 45C.", topic="heating/", reasons=[fact], replaces=[plan],
                        new=True).node.address
 
     okf_fields = {"type", "title", "description", "resource", "tags", "generated", "verified", "sources",

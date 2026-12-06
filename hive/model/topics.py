@@ -37,26 +37,26 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def place_of(address: str) -> str:
+def topic_of(address: str) -> str:
     return address.rsplit("/", 1)[0] if "/" in address else ""
 
 
-def page_address(place: str) -> str:
-    return f"{place}/{PAGE}"
+def page_address(topic: str) -> str:
+    return f"{topic}/{PAGE}"
 
 
 def is_page(node: Node) -> bool:
-    return node.kind == "place"
+    return node.kind == "topic"
 
 
-def is_place_word(word: str) -> bool:
+def is_topic_word(word: str) -> bool:
     return word.endswith("/") and len(word.strip("/")) > 0 and " " not in word
 
 
-def all_places(nodes: list[Node]) -> list[str]:
+def all_topics(nodes: list[Node]) -> list[str]:
     found: set[str] = set()
     for node in nodes:
-        parts = place_of(node.address).split("/")
+        parts = topic_of(node.address).split("/")
         if not parts[0] or parts[0].startswith(_HIDDEN):
             continue
         found |= {"/".join(parts[: i + 1]) for i in range(len(parts))}
@@ -64,31 +64,31 @@ def all_places(nodes: list[Node]) -> list[str]:
 
 
 def lines_of_work(nodes: list[Node]) -> list[str]:
-    return [place for place in all_places(nodes) if "/" not in place]
+    return [topic for topic in all_topics(nodes) if "/" not in topic]
 
 
-def parts_of(place: str, nodes: list[Node]) -> list[str]:
-    depth = place.count("/") + 1
-    return [p for p in all_places(nodes) if p.startswith(place + "/") and p.count("/") == depth]
+def parts_of(topic: str, nodes: list[Node]) -> list[str]:
+    depth = topic.count("/") + 1
+    return [p for p in all_topics(nodes) if p.startswith(topic + "/") and p.count("/") == depth]
 
 
-def inside(address: str, place: str) -> bool:
-    return place_of(address) == place
+def inside(address: str, topic: str) -> bool:
+    return topic_of(address) == topic
 
 
-def under(address: str, place: str) -> bool:
-    return address.startswith(place + "/")
+def under(address: str, topic: str) -> bool:
+    return address.startswith(topic + "/")
 
 
-def _matches(typed: list[str], places: list[str], shortcut: bool = True) -> list[str]:
+def _matches(typed: list[str], topics: list[str], shortcut: bool = True) -> list[str]:
     exact = "/".join(typed)
-    if exact in places:
+    if exact in topics:
         return [exact]
-    by_start = [p for p in places if shortcut and len(p.split("/")) == len(typed)
+    by_start = [p for p in topics if shortcut and len(p.split("/")) == len(typed)
                 and all(part.startswith(t) for part, t in zip(p.split("/"), typed, strict=True))]
     if by_start or len(typed) > 1:
         return by_start
-    return [p for p in places if p.rsplit("/", 1)[-1] == typed[0]]
+    return [p for p in topics if p.rsplit("/", 1)[-1] == typed[0]]
 
 
 def _ambiguous(typed: str, found: list[str]) -> HiveError:
@@ -102,41 +102,41 @@ def _near(word: str, candidates: list[str]) -> str:
 
 
 def resolve(nodes: list[Node], typed: str, create: bool = False, shortcut: bool = True) -> Resolved:
-    """A place from what was typed: in full, by its last name, or (shortcut) by the start of each part."""
+    """A topic from what was typed: in full, by its last name, or (shortcut) by the start of each part."""
     words = [slug(part) for part in typed.strip().strip("/").split("/")]
     if not all(words):
         raise HiveError(f"not a topic: {typed!r}")
-    places = all_places(nodes)
-    found = _matches(words, places, shortcut)
+    topics = all_topics(nodes)
+    found = _matches(words, topics, shortcut)
     if len(found) == 1:
         return Resolved(found[0])
     if found:
         raise _ambiguous(typed, found)
     if not create:
-        near = _near(words[-1], places)
+        near = _near(words[-1], topics)
         raise HiveError(f"no topic {typed}" + (f": did you mean {near}/?" if near else ""))
     parent = resolve(nodes, "/".join(words[:-1]), create=True, shortcut=shortcut).path if len(words) > 1 else ""
-    near = _near(words[-1], [p for p in places if place_of(p) == parent] if parent else places)
+    near = _near(words[-1], [p for p in topics if topic_of(p) == parent] if parent else topics)
     if near:
         raise HiveError(f"{typed} would be a new topic, close to {near}/: did you mean {near}/?")
     return Resolved(f"{parent}/{words[-1]}" if parent else words[-1], new=True)
 
 
-def page(root: Path, place: str) -> Node | None:
-    return load(root, page_address(place))
+def page(root: Path, topic: str) -> Node | None:
+    return load(root, page_address(topic))
 
 
-def standing(root: Path, place: str) -> str:
-    node = page(root, place)
+def standing(root: Path, topic: str) -> str:
+    node = page(root, topic)
     return node.content.strip() if node else ""
 
 
-def write_page(root: Path, place: str, text: str, trigger: str = "") -> Node:
+def write_page(root: Path, topic: str, text: str, trigger: str = "") -> Node:
     from hive.core.store import new_handle
 
-    address = page_address(place)
+    address = page_address(topic)
     node = load(root, address) or Node(
-        address=address, title=place, content="", description=f"Where things stand in {place}/",
+        address=address, title=topic, content="", description=f"Where things stand in {topic}/",
         metadata={"type": "Topic", "handle": new_handle(root, address)},
     )
     node.content = text.strip()
@@ -145,8 +145,8 @@ def write_page(root: Path, place: str, text: str, trigger: str = "") -> Node:
     return node
 
 
-def free_address(root: Path, place: str, name: str) -> str:
-    base = f"{place}/{slug(name)[:40].strip('-') or 'untitled'}"
+def free_address(root: Path, topic: str, name: str) -> str:
+    base = f"{topic}/{slug(name)[:40].strip('-') or 'untitled'}"
     address, n = base, 2
     while load(root, address) is not None:
         address, n = f"{base}-{n}", n + 1

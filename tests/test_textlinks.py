@@ -26,9 +26,9 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _two(root: Path) -> tuple[str, str]:
-    """Two notes in different places: the target, and an address to link from."""
-    target = verbs.add(root, "Reset only past the threshold B*.", place="context/").node.address
-    other = verbs.add(root, "Batching cut a third of the turns.", place="tools/").node.address
+    """Two notes in different topics: the target, and an address to link from."""
+    target = verbs.add(root, "Reset only past the threshold B*.", topic="context/").node.address
+    other = verbs.add(root, "Batching cut a third of the turns.", topic="tools/").node.address
     return target, other
 
 
@@ -86,7 +86,7 @@ def test_href_and_to_address_agree_across_folders() -> None:
 def test_a_link_in_a_notes_text_is_a_link_and_stays_out_of_its_frontmatter(root: Path) -> None:
     target, _ = _two(root)
     source = verbs.add(root, f"Compaction at the threshold: see [the rule]({textlinks.href('tools/x', target)}).",
-                       place="tools/").node.address
+                       topic="tools/").node.address
     node = load(root, source)
     assert any(link.to == target and link.rel == "related" and link.via == "text" for link in node.links)
     assert "x-hive-links" not in node_path(root, source).read_text()  # the text holds it
@@ -104,7 +104,7 @@ def test_a_link_added_or_removed_by_hand_counts_at_once(root: Path) -> None:
 def test_a_short_link_written_through_hive_becomes_a_relative_link(root: Path) -> None:
     target, _ = _two(root)
     handle = handles(iter_nodes(root))[target]
-    source = verbs.add(root, f"Batching depends on [[{handle}|the rule]].", place="tools/").node.address
+    source = verbs.add(root, f"Batching depends on [[{handle}|the rule]].", topic="tools/").node.address
     text = node_path(root, source).read_text()
     assert f"[the rule]({textlinks.href(source, target)})" in text and "[[" not in text
     assert "Mentioned in" in item.item_text(root, target)
@@ -151,21 +151,21 @@ def test_moving_an_item_keeps_the_text_links_to_it_and_from_it(root: Path) -> No
 
 
 def test_moving_a_replacement_keeps_what_it_replaced_out_of_view(root: Path) -> None:
-    old = verbs.add(root, "Bounded is cheapest.", place="context/").node.address
-    new = verbs.add(root, "Compaction is cheapest.", place="context/", replaces=[old], new=True).node.address
+    old = verbs.add(root, "Bounded is cheapest.", topic="context/").node.address
+    new = verbs.add(root, "Compaction is cheapest.", topic="context/", replaces=[old], new=True).node.address
     moved = verbs.move(root, new, "policies/").moved[0]
     assert load(root, old).metadata["superseded_by"] == moved.address
     assert replacements(iter_nodes(root)).get(old) == moved.address  # still history, not current
 
 
 def test_a_title_given_is_what_lists_show(root: Path) -> None:
-    node = verbs.add(root, "Evidence: 40 of 40 stale.", place="context/", title="Register D6: pin evidence").node
+    node = verbs.add(root, "Evidence: 40 of 40 stale.", topic="context/", title="Register D6: pin evidence").node
     assert node.description == "Register D6: pin evidence"
 
 
 def test_moving_what_a_note_links_to_does_not_make_its_dependents_stale(root: Path) -> None:
     target, other = _two(root)
-    plan = verbs.add(root, "Plan: compact at the threshold.", place="plans/").node.address
+    plan = verbs.add(root, "Plan: compact at the threshold.", topic="plans/").node.address
     verbs.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}).")
     verbs.link(root, plan, "reason", [other])  # the plan rests on `other`, which links to `target`
     verbs.move(root, target, "archive/")  # rewrites the path in `other`'s text
@@ -177,6 +177,6 @@ def test_moving_what_a_note_links_to_does_not_make_its_dependents_stale(root: Pa
 def test_a_title_that_writes_about_the_syntax_keeps_it(root: Path) -> None:
     target, _ = _two(root)
     handle = handles(iter_nodes(root))[target]
-    node = verbs.add(root, "How links work.", place="tools/",
+    node = verbs.add(root, "How links work.", topic="tools/",
                      title=f"[[id|label]] and `[[{handle}]]` stay; [[{handle}|this]] reads").node
     assert node.title == f"[[id|label]] and `[[{handle}]]` stay; this reads"

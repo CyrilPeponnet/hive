@@ -21,34 +21,34 @@ def test_twelve_tools_one_per_verb(tmp_path: Path) -> None:
     assert tuple(server.tools(tmp_path / "h")) == server.TOOLS
 
 
-def test_an_agent_must_give_a_place_and_is_told_when_it_gives_no_source(tool) -> None:
+def test_an_agent_must_give_a_topic_and_is_told_when_it_gives_no_source(tool) -> None:
     assert tool("hive_add", text="The ferry runs every 20 min").startswith("error: a topic is required")
-    said = tool("hive_add", text="The ferry runs every 20 min", place="trip/")
+    said = tool("hive_add", text="The ferry runs every 20 min", place="trip/")  # the older name
     assert 'Note "The ferry runs every 20 min"' in said and "not checked by a person yet · no source" in said
-    said = tool("hive_add", text="Last ferry 22:10", place="trip/", source=["ferry timetable", "Mika"])
+    said = tool("hive_add", text="Last ferry 22:10", topic="trip/", source=["ferry timetable", "Mika"])
     assert "no source" not in said and "· sources: ferry timetable, Mika" in said
 
 
 def test_a_repeat_names_the_agent_s_options(tool) -> None:
-    tool("hive_add", text="A 14-day rail pass costs 80,000 yen per adult", place="trip/", source="jrp")
-    said = tool("hive_add", text="A 14-day rail pass costs 80,000 yen per adult since October", place="trip/")
+    tool("hive_add", text="A 14-day rail pass costs 80,000 yen per adult", topic="trip/", source="jrp")
+    said = tool("hive_add", text="A 14-day rail pass costs 80,000 yen per adult since October", topic="trip/")
     assert said.startswith("error: this looks like") and "corroborate=true" in said
     said = tool("hive_add", text="A 14-day rail pass costs 80,000 yen per adult", source="japan-guide",
                 corroborate=True)
     assert said.startswith("Corroborated")
 
 
-def test_the_place_page_and_the_verbs(tool) -> None:
+def test_the_topic_page_and_the_verbs(tool) -> None:
     tool("hive_edit", item="trip/", text="Two weeks in Japan")
-    tool("hive_add", text="Nara or Uji?", place="trip/", tags="@todo")
-    tool("hive_add", text="Uji has the tea", place="trip/", source="japan-guide")
+    tool("hive_add", text="Nara or Uji?", topic="trip/", tags="@todo")
+    tool("hive_add", text="Uji has the tea", topic="trip/", source="japan-guide")
     assert tool("hive_done", item="Nara or Uji", result="Uji", reason="tea").startswith('Decided "Nara or Uji?"')
-    page = tool("hive_list", place="trip/")
+    page = tool("hive_list", topic="trip/")
     assert page.startswith("trip/ — Two weeks in Japan") and "Decisions" in page
     assert "Moved" in tool("hive_move", item="tea", to="trip/kyoto/")
     assert "Finding in trip/kyoto/" in tool("hive_read", item="tea")
     assert tool("hive_drop", item="tea").startswith("error:")
-    assert "trip/ — Two weeks in Japan" in tool("hive_context", place="trip/")
+    assert "trip/ — Two weeks in Japan" in tool("hive_context", topic="trip/")
 
 
 def test_review_and_batch(tool) -> None:
@@ -62,7 +62,7 @@ def test_review_and_batch(tool) -> None:
 
 def test_what_an_agent_writes_is_signed_by_it(tool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HIVE_TRIGGER", "pi/0.9")
-    tool("hive_add", text="Keys per tenant", place="limits/", source="design")
+    tool("hive_add", text="Keys per tenant", topic="limits/", source="design")
     assert next(n for n in iter_nodes(tmp_path / "hive") if n.title == "Keys per tenant").metadata["by"] == "pi/0.9"
 
 

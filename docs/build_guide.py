@@ -388,7 +388,7 @@ def screenshots(guide: Guide) -> None:
                     address = (re.findall(r"http://127\.0\.0\.1:\d+/\S+", line) or [""])[0]
                 if not address:
                     raise SystemExit("hive serve did not say where it listens")
-                shoot(address + fragment, IMAGES / (name + ".png"))  # a tab follows its place: #/p/trip!map
+                shoot(address + fragment, IMAGES / (name + ".png"))  # a tab follows its topic: #/p/trip!map
             finally:
                 serving.terminate()
             print(f"retook {IMAGES / (name + '.png')}")

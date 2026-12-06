@@ -1,6 +1,6 @@
 'use strict';
 // The hive in a browser. Two drawings in the middle (Map: one item and what is around it; Whole hive:
-// every place an area, every item a mark), the places and tags on the left, and an inspector on the
+// every topic an area, every item a mark), the topics and tags on the left, and an inspector on the
 // right for whatever is selected. Everything that comes from the hive is inserted as text, never as HTML.
 
 // ── basics ───────────────────────────────────────────────────────────────────
@@ -82,18 +82,18 @@ function toast(text, kind = 'ok', action = null) {
 // ── the model ────────────────────────────────────────────────────────────────
 // Everything here is worked out from DATA by derive(); served live, it runs again on each change.
 let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, dependentsOf,
-  unsourced, changes, tagNames, kidsOf, parentsOf, placeNodes, loose, flagged;
-const hiddenPlaces = new Set(store.get('hive-hidden-places', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
+  unsourced, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, flagged;
+const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
-const isPlace = n => n.kind === 'place';
-const within = (path, place) => path === place || (path || '').startsWith(place + '/');
-const placeHidden = path => [...hiddenPlaces].some(p => within(path, p));
+const isTopic = n => n.kind === 'topic';
+const within = (path, topic) => path === topic || (path || '').startsWith(topic + '/');
+const topicHidden = path => [...hiddenTopics].some(p => within(path, p));
 const fileCount = () => DATA.nodes.filter(n => n.external && n.kind === 'file').length;
 const filesShown = () => store.get('hive-files', null) ?? fileCount() <= 15;
 function shownInHive(n) {
   if (n.external) return n.kind !== 'file' || filesShown();
-  if (placeHidden(isPlace(n) ? n.path : n.place)) return false;
-  return isPlace(n) || !n.tags.length || n.tags.some(t => !hiddenTags.has(t));
+  if (topicHidden(isTopic(n) ? n.path : n.topic)) return false;
+  return isTopic(n) || !n.tags.length || n.tags.some(t => !hiddenTags.has(t));
 }
 function downstream(id) {
   const seen = new Set(), queue = [id];
@@ -128,33 +128,33 @@ function derive() {
     if (!parentsOf.has(e.s)) parentsOf.set(e.s, []); parentsOf.get(e.s).push(e.t);
   });
   tagNames = [...new Set(DATA.nodes.flatMap(n => n.tags))].sort();
-  placeNodes = DATA.nodes.filter(isPlace).sort((a, b) => a.path.localeCompare(b.path));
-  loose = DATA.nodes.filter(n => !n.external && !isPlace(n) && !parentsOf.has(n.id));
+  topicNodes = DATA.nodes.filter(isTopic).sort((a, b) => a.path.localeCompare(b.path));
+  loose = DATA.nodes.filter(n => !n.external && !isTopic(n) && !parentsOf.has(n.id));
   for (const t of [...hiddenTags]) if (!tagNames.includes(t)) hiddenTags.delete(t);
-  for (const p of [...hiddenPlaces]) if (!placeNodes.some(n => n.path === p)) hiddenPlaces.delete(p);
+  for (const p of [...hiddenTopics]) if (!topicNodes.some(n => n.path === p)) hiddenTopics.delete(p);
 }
 derive();
 
 const state = {hiveSel: null};
 const inGroup = g => DATA.nodes.filter(n => n.group === g);
-const items = () => DATA.nodes.filter(n => !isPlace(n) && !n.external);
+const items = () => DATA.nodes.filter(n => !isTopic(n) && !n.external);
 // What needs you: each change to check, once; what only waits on one of them clears with it
 const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
 const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not checked', missing: 'missing', unreachable: 'unreachable',
                      upstream: 'to check', replaced: 'replaced'};
-const KIND_LABEL = {place: 'Topic', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
+const KIND_LABEL = {topic: 'Topic', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
                     source: 'Page', external: 'In another hive', file: 'Cited file', home: 'Hive'};
 const GROUPS = ['Pinned', 'To do', 'To read', 'Decisions', 'Findings', 'Notes', 'Done', 'Ruled out'];
-const home = {id: '', title: 'Your hive', description: '', kind: 'home', group: 'home', tags: [], ref: '', content: '', when: '', place: ''};
+const home = {id: '', title: 'Your hive', description: '', kind: 'home', group: 'home', tags: [], ref: '', content: '', when: '', topic: ''};
 const nodeOf = id => (id === '' ? home : byId.get(id));
 const byWhen = (a, b) => a.when.localeCompare(b.when) || a.id.localeCompare(b.id);
-const placeOf = n => (!n || n.id === '' ? '' : isPlace(n) ? n.path : n.place || '');
+const topicOf = n => (!n || n.id === '' ? '' : isTopic(n) ? n.path : n.topic || '');
 function sortKids(list) {
-  const rank = n => (isPlace(n) ? -1 : GROUPS.indexOf(n.group));
-  return list.slice().sort((a, b) => (rank(a) - rank(b)) || (isPlace(a) ? a.path.localeCompare(b.path) : a.open ? byWhen(a, b) : byWhen(b, a)));
+  const rank = n => (isTopic(n) ? -1 : GROUPS.indexOf(n.group));
+  return list.slice().sort((a, b) => (rank(a) - rank(b)) || (isTopic(a) ? a.path.localeCompare(b.path) : a.open ? byWhen(a, b) : byWhen(b, a)));
 }
 function holds(path) {
-  const mine = items().filter(n => within(n.place, path));
+  const mine = items().filter(n => within(n.topic, path));
   const c = g => mine.filter(n => n.group === g).length;
   const parts = [[c('To do'), 'to do'], [c('To read'), 'to read'], [c('Decisions'), 'decision'], [c('Findings'), 'finding'],
                  [c('Notes'), 'note'], [c('Done') + c('Ruled out'), 'done']];
@@ -162,7 +162,7 @@ function holds(path) {
 }
 function around(id) {
   const n = nodeOf(id);
-  if (id === '') return {n, parents: [], kids: [...placeNodes.filter(p => !p.place), ...sortKids(loose)], relies: [], sources: [], reliedBy: []};
+  if (id === '') return {n, parents: [], kids: [...topicNodes.filter(p => !p.topic), ...sortKids(loose)], relies: [], sources: [], reliedBy: []};
   const parents = (parentsOf.get(id) || []).map(p => byId.get(p)).filter(Boolean);
   if (!parents.length && !n.external) parents.push(home);
   const out = rel => depEdges.filter(e => e.s === id && e.rel === rel && byId.has(e.t)).map(e => ({node: byId.get(e.t), edge: e}));
@@ -188,10 +188,10 @@ const check = r => `M${-r} ${r * 0.05}L${-r * 0.3} ${r * 0.75}L${r} ${-r * 0.7}`
 const cross = r => `M${-r * 0.8} ${-r * 0.8}L${r * 0.8} ${r * 0.8}M${r * 0.8} ${-r * 0.8}L${-r * 0.8} ${r * 0.8}`;
 const rounded = r => `M${-r} ${-r + 3}a3 3 0 0 1 3 -3h${2 * r - 6}a3 3 0 0 1 3 3v${2 * r - 6}a3 3 0 0 1 -3 3h${-(2 * r - 6)}a3 3 0 0 1 -3 -3z`;
 const diamond = r => `M0 ${-r * 1.2}L${r * 1.2} 0L0 ${r * 1.2}L${-r * 1.2} 0z`;
-const SHAPE_OF = {place: circle, note: square, decision: diamond, todo: circle, done: check, dead: cross, link: circle,
+const SHAPE_OF = {topic: circle, note: square, decision: diamond, todo: circle, done: check, dead: cross, link: circle,
                   unread: circle, external: circle, file: rounded};
 function looks(n) {
-  if (isPlace(n)) return 'place';
+  if (isTopic(n)) return 'topic';
   if (n.external) return n.kind;
   if (n.dead_end) return 'dead';
   if (n.unread) return 'unread';
@@ -218,8 +218,8 @@ function shapeSvg(look, cls, n, r = 6) {
 }
 function markOf(n) {
   if (!n || n.kind === 'home') return ic('home');
-  const look = looks(n), s = shapeSvg(look, 'k-' + look, null, look === 'place' ? 5.5 : 6.5);
-  if (look === 'place') s.querySelector('.shape').style.fill = colourOf(n.path);
+  const look = looks(n), s = shapeSvg(look, 'k-' + look, null, look === 'topic' ? 5.5 : 6.5);
+  if (look === 'topic') s.querySelector('.shape').style.fill = colourOf(n.path);
   return s;
 }
 
@@ -303,7 +303,7 @@ function renderCounts() {
   $('counts').replaceChildren(...[
     count(needsYou().length, 'need you', 'needs', true), count(inGroup('To do').length, 'to do', 'open'),
     count(LISTS.read.of().length, 'to read', 'read'),
-    el('span', {class: 'muted', text: `${plural(known[0], 'decision')} · ${plural(known[1], 'finding')} · ${plural(known[2], 'note')} · ${plural(placeNodes.length, 'topic')}`}),
+    el('span', {class: 'muted', text: `${plural(known[0], 'decision')} · ${plural(known[1], 'finding')} · ${plural(known[2], 'note')} · ${plural(topicNodes.length, 'topic')}`}),
   ].filter(Boolean));
 }
 function renderNav() {
@@ -319,17 +319,17 @@ function toggleButton(on, name, title, change, extra = '') {
     on: {click: ev => { ev.stopPropagation(); change(); }}}, ic(name));
 }
 function renderTree() {
-  const deep = p => items().filter(n => within(n.place, p)).length;
-  $('places').replaceChildren(...placeNodes.map(p => {
-    const hidden = hiddenPlaces.has(p.path);
-    const row = el('div', {class: 'row' + (hidden || placeHidden(p.place || '\u0000') ? ' off' : ''), role: 'button', tabindex: '0', 'data-id': p.id,
+  const deep = p => items().filter(n => within(n.topic, p)).length;
+  $('topics').replaceChildren(...topicNodes.map(p => {
+    const hidden = hiddenTopics.has(p.path);
+    const row = el('div', {class: 'row' + (hidden || topicHidden(p.topic || '\u0000') ? ' off' : ''), role: 'button', tabindex: '0', 'data-id': p.id,
       style: `padding-left:${8 + 14 * (p.path.split('/').length - 1)}px`,
       on: {click: () => select(p.id), keydown: ev => { if (ev.key === 'Enter') select(p.id); },
            mouseenter: () => popArea(p.path), mouseleave: () => popArea(null)}},
       el('span', {class: 'dot', style: 'background:' + colourOf(p.path)}), el('span', {class: 't', text: p.path.split('/').pop() + '/', title: p.path + '/'}),
       el('span', {class: 'n', text: String(deep(p.path))}),
       toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show it in Everything' : 'Hide it in Everything',
-        () => { if (hidden) hiddenPlaces.delete(p.path); else hiddenPlaces.add(p.path); applyTags(); }));
+        () => { if (hidden) hiddenTopics.delete(p.path); else hiddenTopics.add(p.path); applyTags(); }));
     return row;
   }));
   $('tagshead').classList.toggle('hide', !tagNames.length);
@@ -349,12 +349,12 @@ function renderTree() {
     on: {click: () => { store.set('hive-files', !on); applyTags(); }}},
     ic('file'), el('span', {class: 't', text: 'Cited files'}), el('span', {class: 'n', text: String(files)}),
     toggleButton(!on, on ? 'eye' : 'eyeOff', on ? 'Hide them in Everything' : 'Show them in Everything', () => { store.set('hive-files', !on); applyTags(); }))] : []));
-  $('showall').classList.toggle('hide', !(hiddenPlaces.size + hiddenTags.size));
+  $('showall').classList.toggle('hide', !(hiddenTopics.size + hiddenTags.size));
   markSide();
 }
-$('showall').addEventListener('click', () => { hiddenPlaces.clear(); hiddenTags.clear(); applyTags(); });
+$('showall').addEventListener('click', () => { hiddenTopics.clear(); hiddenTags.clear(); applyTags(); });
 function applyTags() {
-  store.set('hive-hidden-places', [...hiddenPlaces]); store.set('hive-hidden-tags', [...hiddenTags]); store.set('hive-outlined-tags', [...outlinedTags]);
+  store.set('hive-hidden-topics', [...hiddenTopics]); store.set('hive-hidden-tags', [...hiddenTags]); store.set('hive-outlined-tags', [...outlinedTags]);
   renderTree();
   if (cy) buildCy(true);
 }
@@ -363,11 +363,11 @@ function markSide() {
   const key = shown.kind === 'list' ? shown.key : shown.kind === 'review' ? 'needs' : shown.kind === 'node' && shown.id === '' ? 'home' : '';
   const id = shown.kind === 'node' ? shown.id : null;
   document.querySelectorAll('#nav button, #tags .row').forEach(b => b.classList.toggle('on', b.dataset.key === key));
-  document.querySelectorAll('#places .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
+  document.querySelectorAll('#topics .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
 }
 
-// Go to: any place or item by a few words
-const nodeOption = n => [markOf(n), el('span', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: n.ref || ''})];
+// Go to: any topic or item by a few words
+const nodeOption = n => [markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: n.ref || ''})];
 const wordOption = mark => w => [el('span', {class: 'ic muted', text: mark}), el('span', {class: 't', text: w})];
 function suggest(input, find, pick, show = nodeOption) {
   const list = el('div', {class: 'suggest hide', role: 'listbox'});
@@ -394,16 +394,16 @@ function suggest(input, find, pick, show = nodeOption) {
 function findNodes(text, filter = () => true, limit = 8) {
   const q = text.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  const said = n => ((isPlace(n) ? n.path + '/' : n.title) + ' ' + n.ref + ' ' + n.id).toLowerCase();
-  const rank = n => { const t = (isPlace(n) ? n.path : n.title).toLowerCase(); return t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : t.includes(q) ? 1 : 2; };
+  const said = n => ((isTopic(n) ? n.path + '/' : n.title) + ' ' + n.ref + ' ' + n.id).toLowerCase();
+  const rank = n => { const t = (isTopic(n) ? n.path : n.title).toLowerCase(); return t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : t.includes(q) ? 1 : 2; };
   return DATA.nodes.filter(n => !n.external && filter(n) && words.every(w => said(n).includes(w)))
-    .sort((a, b) => rank(a) - rank(b) || (isPlace(b) - isPlace(a)) || a.title.length - b.title.length).slice(0, limit);
+    .sort((a, b) => rank(a) - rank(b) || (isTopic(b) - isTopic(a)) || a.title.length - b.title.length).slice(0, limit);
 }
 const qBox = $('q');
 suggest(qBox, text => findNodes(text), n => { qBox.value = ''; qBox.blur(); select(n.id); closeSide(); });
 
 // ── the inspector ────────────────────────────────────────────────────────────
-// Whatever is selected, as one page: an item, a place, a list, or home when nothing is.
+// Whatever is selected, as one page: an item, a topic, a list, or home when nothing is.
 let shown = {kind: 'node', id: ''};
 const app = $('app'), insp = $('insp'), inspBody = $('inspbody');
 const histories = new Map();
@@ -426,8 +426,8 @@ function irow(n, ...trail) {
   return el('div', {class: 'irow', role: 'button', tabindex: '0',
     on: {click: () => select(n.id), keydown: ev => { if (ev.key === 'Enter') select(n.id); },
          mouseenter: () => pointAt(n.id), mouseleave: () => pointAt(null)}},
-    markOf(n), el('span', {class: 't', text: isPlace(n) ? n.path + '/' : n.title, title: n.title}),
-    ...trail, n.ref && !isPlace(n) ? el('span', {class: 'ref mono', text: n.ref}) : null);
+    markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title, title: n.title}),
+    ...trail, n.ref && !isTopic(n) ? el('span', {class: 'ref mono', text: n.ref}) : null);
 }
 function section(title, ...kids) {
   const body = kids.flat().filter(Boolean);
@@ -467,16 +467,16 @@ function renderInspector() {
   else {
     if (shown.id !== '' && !byId.has(shown.id)) shown = {kind: 'node', id: ''};
     const n = nodeOf(shown.id);
-    page = n.id === '' ? homePage() : isPlace(n) ? placePage(n) : itemPage(n);
+    page = n.id === '' ? homePage() : isTopic(n) ? topicPage(n) : itemPage(n);
   }
   inspBody.replaceChildren(...page.filter(Boolean));
   insp.scrollTop = keep;
   sayTitle();
 }
 function homePage() {
-  const needs = needsYou(), tops = placeNodes.filter(p => !p.place);
-  const recent = DATA.nodes.filter(n => !isPlace(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
-  return [head(null, 'Your hive', [chip('kind', plural(items().length, 'item')), chip('kind', plural(placeNodes.length, 'topic'))]), el('div', {class: 'ibody'},
+  const needs = needsYou(), tops = topicNodes.filter(p => !p.topic);
+  const recent = DATA.nodes.filter(n => !isTopic(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
+  return [head(null, 'Your hive', [chip('kind', plural(items().length, 'item')), chip('kind', plural(topicNodes.length, 'topic'))]), el('div', {class: 'ibody'},
     needs.length ? section('Needs you · ' + needs.length, rowsOf(needs.slice(0, 8), n => stateChips(n, true).slice(0, 1)),
       needs.length > 8 ? el('button', {class: 'btn sm ghost', type: 'button', text: 'All ' + needs.length, on: {click: () => showList('needs')}}) : null)
       : el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was checked.'),
@@ -484,16 +484,16 @@ function homePage() {
     section('Latest', rowsOf(recent, n => [el('span', {class: 'sub', text: n.when})])),
     historyBlock('', BASE + '/api/history?limit=12'))];
 }
-function placePage(n) {
-  const mine = items().filter(x => x.place === n.path);
-  const subs = placeNodes.filter(p => p.place === n.path);
+function topicPage(n) {
+  const mine = items().filter(x => x.topic === n.path);
+  const subs = topicNodes.filter(p => p.topic === n.path);
   const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: n.summary}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'}))),
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
     !mine.length && !subs.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing here yet'})) : null,
-    historyBlock('p:' + n.path, BASE + '/api/history?limit=15&place=' + encodeURIComponent(n.path)))];
+    historyBlock('p:' + n.path, BASE + '/api/history?limit=15&topic=' + encodeURIComponent(n.path)))];
 }
 function changedBlock(n) {
   const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e => el('div', {},
@@ -527,7 +527,7 @@ function itemPage(n) {
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unsourced ? section('No source', el('div', {class: 'prose dim', text: n.unsourced})) : null,
     section('Details', el('dl', {class: 'props'}, ...[
-      ['ID', n.ref], ['Topic', n.place ? n.place + '/' : ''], [n.done ? 'Closed' : 'Written', n.when], ['By', n.by],
+      ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', n.when], ['By', n.by],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
 }
@@ -545,15 +545,15 @@ function listPage(key) {
       unsourced.length ? section('No source · ' + unsourced.length, rowsOf(unsourced, n => [el('span', {class: 'sub', text: n.unsourced})])) : null,
       !list.length && !unsourced.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was checked.') : null)];
   }
-  const byPlace = new Map();
-  sortKids(list).forEach(n => { const p = n.place || ''; if (!byPlace.has(p)) byPlace.set(p, []); byPlace.get(p).push(n); });
+  const byTopic = new Map();
+  sortKids(list).forEach(n => { const p = n.topic || ''; if (!byTopic.has(p)) byTopic.set(p, []); byTopic.get(p).push(n); });
   return [head(null, def.title, [chip('kind', plural(list.length, 'item'))]), el('div', {class: 'ibody'},
-    list.length ? [...byPlace].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 1))))
+    list.length ? [...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 1))))
       : el('div', {class: 'empty'}, el('b', {text: 'Nothing here'})))];
 }
 function sayTitle() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
-  document.title = (n && n.id !== '' ? (isPlace(n) ? n.path + '/' : n.title) + ' · ' : shown.kind === 'list' ? listOf(shown.key).title + ' · ' : shown.kind === 'review' ? 'Check · ' : '') + 'Hive';
+  document.title = (n && n.id !== '' ? (isTopic(n) ? n.path + '/' : n.title) + ' · ' : shown.kind === 'list' ? listOf(shown.key).title + ' · ' : shown.kind === 'review' ? 'Check · ' : '') + 'Hive';
 }
 function closeInspector() {
   if (phone.matches) { sheet(false); return; }
@@ -574,7 +574,7 @@ $('grip').addEventListener('pointerdown', ev => {
   const up = () => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); store.set('hive-insp-w', Math.round(insp.getBoundingClientRect().width)); };
   grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up, {once: true});
 });
-// On a phone: the inspector is a sheet from the bottom, the places a drawer from the left
+// On a phone: the inspector is a sheet from the bottom, the topics a drawer from the left
 const phone = matchMedia('(max-width: 760px)');
 function sheet(up) { if (phone.matches) insp.classList.toggle('up', up); }
 insp.addEventListener('click', ev => { if (phone.matches && !insp.classList.contains('up') && !ev.target.closest('.x')) sheet(true); });
@@ -604,9 +604,9 @@ const PANELS = {
   said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
   holds: {label: 'Still holds…', icon: 'check', when: reviewable},
   move: {label: 'Move…', when: () => true},
-  tag: {label: 'Tags…', when: n => !isPlace(n)},
-  link: {label: 'Link…', when: n => !isPlace(n) || n.page},
-  source: {label: 'Add a source…', when: n => !isPlace(n)},
+  tag: {label: 'Tags…', when: n => !isTopic(n)},
+  link: {label: 'Link…', when: n => !isTopic(n) || n.page},
+  source: {label: 'Add a source…', when: n => !isTopic(n)},
 };
 function primaryOf(n) {
   if (n.stale || n.refresh) return 'holds';
@@ -644,11 +644,11 @@ function unlinkButton(n, rel, target) {
     }}}, ic('x'));
 }
 async function dropItem(n, force = false) {
-  const what = isPlace(n) ? n.path + '/' : `"${n.title}"`;
+  const what = isTopic(n) ? n.path + '/' : `"${n.title}"`;
   if (!force && !confirm(`Delete ${what}? It is one commit: git can bring it back.`)) return;
-  const {ok, said} = await post('drop', {item: isPlace(n) ? n.path + '/' : n.id, force});
+  const {ok, said} = await post('drop', {item: isTopic(n) ? n.path + '/' : n.id, force});
   if (!ok) {
-    const cut = isPlace(n) ? 'Delete it all' : 'Delete and cut the links';
+    const cut = isTopic(n) ? 'Delete it all' : 'Delete and cut the links';
     return toast(said.error || 'It did not work', 'err', said.again === 'force' ? [cut, () => dropItem(n, true)] : null);
   }
   if (shown.id === n.id) select('');
@@ -676,24 +676,24 @@ function editable(n, block) {
 const panelFor = n => (act.id === n.id && act.panel && act.panel !== 'edit' ? act.form : null);
 function closePanel() { act.id = act.panel = act.form = null; renderInspector(); }
 
-// The fields: a few words that find an item (several, as chips), a place, tags
-function pickList(placeholder, filter = n => !isPlace(n)) {
+// The fields: a few words that find an item (several, as chips), a topic, tags
+function pickList(placeholder, filter = n => !isTopic(n)) {
   const chosen = [], box = el('div', {class: 'picks'}), input = el('input', {class: 'field', type: 'text', placeholder, autocomplete: 'off', spellcheck: 'false'});
   const wrap = el('div', {class: 'fieldwrap'}, box, input);
   const draw = () => box.replaceChildren(...chosen.map((c, i) => el('span', {class: 'chip pick'}, c.n ? markOf(c.n) : null, el('span', {text: c.label}),
     el('button', {type: 'button', 'aria-label': 'Remove', on: {click: () => { chosen.splice(i, 1); draw(); }}}, ic('x')))));
   const add = (value, label, n) => { chosen.push({value, label, n}); input.value = ''; draw(); };
-  suggest(input, text => findNodes(text, filter, 6), n => add(n.id, isPlace(n) ? n.path + '/' : n.title, n));
+  suggest(input, text => findNodes(text, filter, 6), n => add(n.id, isTopic(n) ? n.path + '/' : n.title, n));
   input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && input.value.trim() && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); add(input.value.trim(), input.value.trim()); } });
   wrap.read = () => [...chosen.map(c => c.value), ...(input.value.trim() ? [input.value.trim()] : [])];
   wrap.focus = () => input.focus();
   wrap.add = add;
   return wrap;
 }
-function placeField(value) {
+function topicField(value) {
   const input = el('input', {class: 'field', type: 'text', placeholder: 'a topic: trip/kyoto/', autocomplete: 'off', spellcheck: 'false', value: value || ''});
   const wrap = el('div', {class: 'fieldwrap'}, input);
-  suggest(input, text => { const q = text.trim().toLowerCase(); return q ? placeNodes.map(p => p.path + '/').filter(p => p.includes(q)).slice(0, 8) : []; },
+  suggest(input, text => { const q = text.trim().toLowerCase(); return q ? topicNodes.map(p => p.path + '/').filter(p => p.includes(q)).slice(0, 8) : []; },
     p => { input.value = p; }, wordOption('/'));
   wrap.read = () => input.value.trim();
   wrap.focus = () => input.focus();
@@ -778,8 +778,8 @@ async function buildPanel(n, key) {
     return panel('Still holds', [note, ...diffs, why], f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
   }
   if (key === 'move') {
-    const to = placeField('');
-    return panel(isPlace(n) ? 'Move it, and everything in it' : 'Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
+    const to = topicField('');
+    return panel(isTopic(n) ? 'Move it, and everything in it' : 'Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
   }
   if (key === 'tag') {
     const tags = tagsField(n.tags);
@@ -794,7 +794,7 @@ async function buildPanel(n, key) {
     let rel = preset && preset.kind !== 'source' ? 'reason' : 'source';
     const how = seg([['source', 'From: where it came from'], ['reason', 'Because: why it is thought or done']], rel, k => { rel = k; });
     const targets = pickList('a few words of an item, its [id], a URL or a file');
-    if (preset) targets.add(preset.id, isPlace(preset) ? preset.path + '/' : preset.title, preset);
+    if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
     return panel('Link', [how, targets], f => send(f, 'link', {item: ref, rel, targets: targets.read()}), 'Link');
   }
   if (key === 'source') {
@@ -803,7 +803,7 @@ async function buildPanel(n, key) {
   }
   let loaded;
   try { loaded = await getJSON(BASE + '/api/item?id=' + encodeURIComponent(ref)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
-  const text = textArea(loaded.content, isPlace(n) ? 'Where things stand: two or three lines' : 'Its text', Math.min(14, Math.max(4, loaded.content.split('\n').length + 1)));
+  const text = textArea(loaded.content, isTopic(n) ? 'Where things stand: two or three lines' : 'Its text', Math.min(14, Math.max(4, loaded.content.split('\n').length + 1)));
   return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version}), 'Save');
 }
 async function send(form, key, body) {
@@ -826,12 +826,12 @@ async function send(form, key, body) {
 }
 
 // ── adding ───────────────────────────────────────────────────────────────────
-// `a` or ⌘K: one line, as `hive add` takes it (a place ends with /, tags start with @, @todo makes a
+// `a` or ⌘K: one line, as `hive add` takes it (a topic ends with /, tags start with @, @todo makes a
 // to-do, a URL saves a link). The hive reads it the same way the command does and says what it will be.
 const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), seq: 0, timer: 0, back: null};
 function hereNow() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
-  return !n || n.external || n.kind === 'home' ? '' : isPlace(n) ? n.path : n.place || '';
+  return !n || n.external || n.kind === 'home' ? '' : isTopic(n) ? n.path : n.topic || '';
 }
 function openAdd(text = '') {
   cmd.back = document.activeElement;
@@ -868,9 +868,9 @@ function drawPreview(p) {
   const host = p.url ? p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : '';
   const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: p.url && (p.todo || !p.text) ? 'To read' : p.todo ? 'To-do' : KIND_LABEL[p.kind] || p.kind}),
     el('span', {class: 'muted', text: 'in'}),
-    el('span', {class: 'chip'}, el('span', {class: 'dot', style: 'background:' + colourOf(p.place)}), p.place + '/'),
-    p.new_place ? chip('warn', 'New topic') : null,
-    !p.typed_place && p.place !== 'inbox' ? el('span', {class: 'muted', text: 'where you are'}) : null,
+    el('span', {class: 'chip'}, el('span', {class: 'dot', style: 'background:' + colourOf(p.topic)}), p.topic + '/'),
+    p.new_topic ? chip('warn', 'New topic') : null,
+    !p.typed_topic && p.topic !== 'inbox' ? el('span', {class: 'muted', text: 'where you are'}) : null,
     ...p.tags.map(t => chip('tag', '@' + t)), p.pinned ? chip('', 'Pinned') : null,
     host ? el('span', {class: 'chip', title: p.url}, ic('external'), host.length > 40 ? host.slice(0, 39) + '…' : host) : null);
   const parts = [line];
@@ -905,7 +905,7 @@ cmd.input.addEventListener('input', () => { cmd.msg.replaceChildren(); previewAd
 suggest(cmd.input, text => {
   const word = (text.match(/\S*$/) || [''])[0].toLowerCase();
   if (word.startsWith('@')) return [...new Set(['todo', 'pinned', ...tagNames])].filter(t => t.startsWith(word.slice(1)) && t !== word.slice(1)).slice(0, 8).map(t => '@' + t);
-  if (word.includes('/') && !word.endsWith('/')) return placeNodes.map(p => p.path + '/').filter(p => p.includes(word.replace(/\/$/, '')) && p !== word).slice(0, 8);
+  if (word.includes('/') && !word.endsWith('/')) return topicNodes.map(p => p.path + '/').filter(p => p.includes(word.replace(/\/$/, '')) && p !== word).slice(0, 8);
   return [];
 }, w => { cmd.input.value = cmd.input.value.replace(/\S*$/, w + ' '); cmd.input.focus(); previewAdd(); },
   w => [el('span', {class: 'ic muted', text: w.startsWith('@') ? '@' : '/'}), el('span', {class: 't', text: w})]);
@@ -987,52 +987,52 @@ addEventListener('keydown', ev => {
 }, true);
 
 // ── gestures ─────────────────────────────────────────────────────────────────
-// On the whole hive: an item dropped on another place's hub or area offers to move it there; a
+// On the whole hive: an item dropped on another topic's hub or area offers to move it there; a
 // shift-drag from one item to another links them; "Link from here" picks the other end on either map.
 const hiveBox = $('hive');
 const hitBox = sv('svg', {width: 0, height: 0, style: 'position:absolute;visibility:hidden', 'aria-hidden': 'true'});
 document.body.append(hitBox);
 let grab = null, linking = null, wire = null;
-// Each place's area as a path to test a point against, in the graph's own coordinates
+// Each topic's area as a path to test a point against, in the graph's own coordinates
 function areaPaths() {
   hitBox.replaceChildren();
-  return [...areaOf].map(([place, svg]) => {
+  return [...areaOf].map(([topic, svg]) => {
     const d = svg.getAttribute('d') || (svg.querySelector('path') || {getAttribute: () => ''}).getAttribute('d');
     if (!d) return null;
     const path = sv('path', {d}); hitBox.append(path);
-    return [place, path];
+    return [topic, path];
   }).filter(Boolean);
 }
-// The places whose area holds a point, innermost first
+// The topics whose area holds a point, innermost first
 function areasAt(p, paths = areaPaths()) {
   return paths.filter(([, path]) => { try { return path.isPointInFill(new DOMPoint(p.x, p.y)); } catch (e) { return false; } })
-    .map(([place]) => place).sort((a, b) => b.length - a.length);
+    .map(([topic]) => topic).sort((a, b) => b.length - a.length);
 }
 function grabbed(x) {
   const n = byId.get(x.id());
-  grab = n && !isPlace(n) && !n.external && DATA.live ? {id: n.id, from: {...x.position()}, areas: areaPaths()} : null;
+  grab = n && !isTopic(n) && !n.external && DATA.live ? {id: n.id, from: {...x.position()}, areas: areaPaths()} : null;
 }
-function placeAt(p, n) {
-  const hub = cy.nodes('.place').filter(h => { const q = h.position(); return Math.hypot(q.x - p.x, q.y - p.y) < 26; })[0];
+function topicAt(p, n) {
+  const hub = cy.nodes('.topic').filter(h => { const q = h.position(); return Math.hypot(q.x - p.x, q.y - p.y) < 26; })[0];
   if (hub) return byId.get(hub.id()).path;
-  return areasAt(p, grab.areas).find(at => at !== n.place && !within(n.place, at)) || null;
+  return areasAt(p, grab.areas).find(at => at !== n.topic && !within(n.topic, at)) || null;
 }
-// Pointing at a place's area, off any item: it stands out, with its name; a click opens it
+// Pointing at a topic's area, off any item: it stands out, with its name; a click opens it
 let overArea = null, areaT = 0;
 function pointArea(ev) {
   if (grab || wire || Date.now() - areaT < 50) return;
   areaT = Date.now();
   const at = areasAt(ev.position)[0] || null;
-  if (at === overArea) { if (at) placeTip(at, ev.originalEvent); return; }
+  if (at === overArea) { if (at) topicTip(at, ev.originalEvent); return; }
   overArea = at;
   popArea(at);
-  if (at) placeTip(at, ev.originalEvent); else hideTip();
+  if (at) topicTip(at, ev.originalEvent); else hideTip();
 }
-function placeTip(at, ev) {
-  const p = placeNodes.find(x => x.path === at);
+function topicTip(at, ev) {
+  const p = topicNodes.find(x => x.path === at);
   if (!p) return;
-  const inside = items().filter(n => within(n.place, at)), open = inside.filter(n => n.open).length;
-  const needs = needsYou().filter(n => within(isPlace(n) ? n.path : n.place, at)).length;
+  const inside = items().filter(n => within(n.topic, at)), open = inside.filter(n => n.open).length;
+  const needs = needsYou().filter(n => within(isTopic(n) ? n.path : n.topic, at)).length;
   tipEl.replaceChildren(...[el('div', {class: 't', text: at + '/'}),
     el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', needs ? needs + ' need' + (needs === 1 ? 's' : '') + ' you' : ''].filter(Boolean).join(' · ')}),
     p.description && p.description !== p.title ? el('div', {class: 'd', text: cut(p.description, 140)}) : null].filter(Boolean));
@@ -1046,16 +1046,16 @@ function dragging(x) {
   if (!grab || grab.id !== x.id() || Date.now() - dragT < 60) return;
   dragT = Date.now();
   hideTip();
-  const n = byId.get(grab.id), to = placeAt(x.position(), n);
+  const n = byId.get(grab.id), to = topicAt(x.position(), n);
   cy.nodes('.drop').removeClass('drop');
-  if (to && to !== n.place) cy.nodes('.place').filter(h => byId.get(h.id()).path === to).addClass('drop');
+  if (to && to !== n.topic) cy.nodes('.topic').filter(h => byId.get(h.id()).path === to).addClass('drop');
 }
 function dropped(x) {
   cy.nodes('.drop').removeClass('drop');
   if (!grab || grab.id !== x.id()) return false;
-  const n = byId.get(grab.id), from = grab.from, to = placeAt(x.position(), n);
+  const n = byId.get(grab.id), from = grab.from, to = topicAt(x.position(), n);
   grab = null;
-  if (!to || to === n.place) return false;
+  if (!to || to === n.topic) return false;
   const back = () => { x.animate({position: from}, {duration: 250, complete: () => drawAreas()}); };
   popover(x.renderedPosition(), [el('span', {}, 'Move ', el('b', {text: '“' + short(n.title, 40) + '”'}), ' to ', el('b', {text: to + '/'}), '?')],
     'Move', async () => {
@@ -1189,23 +1189,23 @@ addEventListener('keydown', ev => {
 }, true);
 
 // ── the map ──────────────────────────────────────────────────────────────────
-// The item in the middle; its place above; what it rests on and its sources to the left; what rests
-// on it to the right; what a place holds below. A click moves there, and the cards travel.
+// The item in the middle; its topic above; what it rests on and its sources to the left; what rests
+// on it to the right; what a topic holds below. A click moves there, and the cards travel.
 function fillCard(c, n, role, rel) {
   c.dataset.role = role;
   c.className = 'bc ' + role + (n.stale ? ' stale' : '') + (n.external ? ' external' : '');
-  const tops = placeNodes.filter(p => !p.place).length;
+  const tops = topicNodes.filter(p => !p.topic).length;
   const below = n.id === '' ? tops : (kidsOf.get(n.id) || []).length;
-  const parts = [el('div', {class: 't'}, markOf(n), el('span', {text: isPlace(n) ? n.path.split('/').pop() + '/' : n.title}))];
+  const parts = [el('div', {class: 't'}, markOf(n), el('span', {text: isTopic(n) ? n.path.split('/').pop() + '/' : n.title}))];
   if (role === 'center') {
     const count = items().length;
-    const desc = n.id === '' ? plural(count, 'item') + ' in ' + plural(placeNodes.length, 'topic')
-      : isPlace(n) ? (n.summary ? n.summary.split('\n')[0] : holds(n.path))
+    const desc = n.id === '' ? plural(count, 'item') + ' in ' + plural(topicNodes.length, 'topic')
+      : isTopic(n) ? (n.summary ? n.summary.split('\n')[0] : holds(n.path))
       : (n.description && n.description !== n.title ? n.description : '');
     if (desc) parts.push(el('div', {class: 'd', text: desc}));
     if (n.result) parts.push(el('div', {class: 'res', text: '→ ' + n.result}));
     const meta = n.id === '' ? ''
-      : [KIND_LABEL[n.kind], n.ref, isPlace(n) ? n.path + '/' : n.place ? n.place + '/' : '', n.when, n.agent ? 'by ' + n.by : ''].filter(Boolean).join(' · ');
+      : [KIND_LABEL[n.kind], n.ref, isTopic(n) ? n.path + '/' : n.topic ? n.topic + '/' : '', n.when, n.agent ? 'by ' + n.by : ''].filter(Boolean).join(' · ');
     if (meta) parts.push(el('div', {class: 'm mono', text: meta}));
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [
@@ -1215,7 +1215,7 @@ function fillCard(c, n, role, rel) {
     if (chips.length) parts.push(el('div', {class: 'chips'}, chips));
   } else {
     const meta = n.id === '' ? plural(tops, 'topic')
-      : isPlace(n) ? holds(n.path)
+      : isTopic(n) ? holds(n.path)
       : [n.external ? KIND_LABEL[n.kind] : n.ref, n.external ? '' : n.group, below ? below + ' in it' : ''].filter(Boolean).join(' · ');
     parts.push(el('div', {class: 'm mono', text: meta}));
     const chips = [];
@@ -1400,7 +1400,7 @@ function crumbs() {
   nav.replaceChildren();
   const chain = ancestry(current);
   chain.forEach((id, i) => {
-    const n = nodeOf(id), last = i === chain.length - 1, label = id === '' ? 'Home' : isPlace(n) ? n.title : n.title;
+    const n = nodeOf(id), last = i === chain.length - 1, label = id === '' ? 'Home' : isTopic(n) ? n.title : n.title;
     if (i) nav.append(el('span', {class: 'sep', text: '/'}));
     nav.append(last ? el('span', {class: 'crumb here', text: label, title: n.title})
                     : el('button', {class: 'crumb', text: label, title: n.title, on: {click: () => go(id)}}));
@@ -1423,7 +1423,7 @@ $('back').addEventListener('click', back);
 
 // ── the whole hive ───────────────────────────────────────────────────────────
 // Every item at once, drawn with Cytoscape.js. Live lays it out with forces (fcose), Mind maps as a
-// tree per top place (dagre). A place's area is a bubble set around its items only.
+// tree per top topic (dagre). A topic's area is a bubble set around its items only.
 const cyBox = $('graph');
 const hv = {q: '', ids: null};
 let cy = null, bubbles = null, cyRun = null;
@@ -1445,11 +1445,11 @@ function iconOf(n, look) {
   return parts.length ? svgUri(parts.join('')) : 'none';
 }
 const TOPIC = ['#2563eb', '#d97706', '#0d9488', '#65a30d', '#7c3aed', '#0891b2', '#ca8a04', '#4f46e5', '#059669', '#ea580c', '#0284c7', '#57534e'];
-// Each place down to the second level has its own colour, so sub-places read apart; past twelve, hues are spread
+// Each topic down to the second level has its own colour, so sub-topics read apart; past twelve, hues are spread
 const hex = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
   return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
 function colourOf(path) {
-  const keys = [...new Set(placeNodes.map(p => p.path.split('/').slice(0, 2).join('/')))];
+  const keys = [...new Set(topicNodes.map(p => p.path.split('/').slice(0, 2).join('/')))];
   const i = keys.indexOf((path || '').split('/').slice(0, 2).join('/'));
   if (i < 0) return cssOf('--muted');
   return keys.length <= TOPIC.length ? TOPIC[i] : hex((i * 137.508) % 360, 0.62, 0.44);
@@ -1460,8 +1460,8 @@ function elementsOf() {
   const visible = DATA.nodes.filter(shownInHive), ids = new Set(visible.map(n => n.id));
   const nodes = visible.map(n => {
     const look = looks(n);
-    return {group: 'nodes', data: {id: n.id, label: isPlace(n) ? n.title : cut(n.title, 30), icon: iconOf(n, look), topic: colourOf(isPlace(n) ? n.path : n.place)},
-            classes: look + (isPlace(n) && n.place ? ' nested' : '') + STATE(n) + (n.external ? ' external' : '')};
+    return {group: 'nodes', data: {id: n.id, label: isTopic(n) ? n.title : cut(n.title, 30), icon: iconOf(n, look), topic: colourOf(isTopic(n) ? n.path : n.topic)},
+            classes: look + (isTopic(n) && n.topic ? ' nested' : '') + STATE(n) + (n.external ? ' external' : '')};
   });
   const lines = edges.filter(e => e.s !== e.t && ids.has(e.s) && ids.has(e.t)).map(e => ({group: 'edges',
     data: {id: e.s + '\u0000' + e.t + '\u0000' + e.rel, source: e.s, target: e.t, rel: e.rel},
@@ -1479,9 +1479,9 @@ function cyStyle() {
       'background-image': 'data(icon)', 'background-width': 32, 'background-height': 32, 'background-clip': 'none',
       'background-image-containment': 'over', 'bounds-expansion': 10, 'overlay-opacity': 0}},
     {selector: 'node[icon = "none"]', style: {'background-image': 'none'}},
-    {selector: 'node.place', style: {width: 26, height: 26, 'background-color': 'data(topic)', 'font-size': 15, 'font-weight': 700,
+    {selector: 'node.topic', style: {width: 26, height: 26, 'background-color': 'data(topic)', 'font-size': 15, 'font-weight': 700,
       color: 'data(topic)', 'text-valign': 'top', 'text-margin-y': -6, 'min-zoomed-font-size': 3, 'text-background-opacity': 0.85}},
-    {selector: 'node.place.nested', style: {width: 18, height: 18, 'font-size': 12, 'text-margin-y': -4, 'background-opacity': 0.75}},
+    {selector: 'node.topic.nested', style: {width: 18, height: 18, 'font-size': 12, 'text-margin-y': -4, 'background-opacity': 0.75}},
     {selector: 'node.note', style: {shape: 'rectangle', 'background-color': c('--k-note')}},
     {selector: 'node.todo', style: {'border-width': 3, 'border-color': c('--k-todo')}},
     {selector: 'node.done, node.dead', style: {'background-opacity': 0, color: muted}},
@@ -1512,19 +1512,19 @@ let popped = null;
 function clearAreas() { areaOf.clear(); if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
 function popArea(at) {
   popped = at;
-  for (const [place, svg] of areaOf) {
-    svg.classList.toggle('pop', place === at);
-    svg.classList.toggle('back', !!at && !within(at, place));
+  for (const [topic, svg] of areaOf) {
+    svg.classList.toggle('pop', topic === at);
+    svg.classList.toggle('back', !!at && !within(at, topic));
   }
 }
 function drawAreas() {
   if (!cy) return;
   if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
   clearAreas();
-  const hubs = cy.nodes('.place').sort((a, b) => byId.get(a.id()).path.length - byId.get(b.id()).path.length);
+  const hubs = cy.nodes('.topic').sort((a, b) => byId.get(a.id()).path.length - byId.get(b.id()).path.length);
   for (const hub of hubs) {
     const at = byId.get(hub.id()).path, colour = hub.data('topic');
-    const mine = cy.nodes().filter(x => { const n = byId.get(x.id()); return !!n && !n.external && within(isPlace(n) ? n.path : n.place, at); });
+    const mine = cy.nodes().filter(x => { const n = byId.get(x.id()); return !!n && !n.external && within(isTopic(n) ? n.path : n.topic, at); });
     const area = bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {...AREA,
       style: at.includes('/') ? {fill: tint(colour, 0.08), stroke: tint(colour, 0.55), strokeWidth: '1', strokeDasharray: '3 3'}
                               : {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: '1.2'}});
@@ -1554,7 +1554,7 @@ function lightHive() {
     } else if (hv.q) {
       const match = cy.nodes().filter(x => {
         const n = byId.get(x.id());
-        return !!n && [n.title, n.description, n.ref, n.place, n.path, ...n.tags].join(' ').toLowerCase().includes(hv.q);
+        return !!n && [n.title, n.description, n.ref, n.topic, n.path, ...n.tags].join(' ').toLowerCase().includes(hv.q);
       });
       cy.elements().not(match).addClass('faded');
     }
@@ -1575,8 +1575,8 @@ function seeded(run) {
 }
 const FORCES = {
   nodeDimensionsIncludeLabels: true, nodeSeparation: 75, gravity: 0.25,
-  nodeRepulsion: x => (x.hasClass('place') ? 30000 : 8000),
-  idealEdgeLength: e => (e.hasClass('tree') ? (e.source().hasClass('place') ? 110 : 60) : 160),
+  nodeRepulsion: x => (x.hasClass('topic') ? 30000 : 8000),
+  idealEdgeLength: e => (e.hasClass('tree') ? (e.source().hasClass('topic') ? 110 : 60) : 160),
   edgeElasticity: e => (e.hasClass('tree') ? 0.45 : 0.05),
 };
 let fitNext = false;
@@ -1598,8 +1598,8 @@ function runLayout(fresh) {
   }
   let known = cy.nodes().filter(x => spots[x.id()]);
   if (known.length < cy.nodes().length / 2) { spots = {}; known = cy.collection(); }
-  const unplaced = cy.nodes().not(known);
-  if (!unplaced.length) {
+  const newcomers = cy.nodes().not(known);
+  if (!newcomers.length) {
     cyRun = cy.layout({name: 'preset', positions: x => ({x: spots[x.id()][0], y: spots[x.id()][1]}),
                        animate: !fresh, animationDuration: 350, fit: fresh, padding: 40});
     cyRun.one('layoutstop', settled); cyRun.run(); watch(cyRun, 1200);
@@ -1613,7 +1613,7 @@ function runLayout(fresh) {
     return;
   }
   known.forEach(x => x.position({x: spots[x.id()][0], y: spots[x.id()][1]}));
-  unplaced.forEach(x => {
+  newcomers.forEach(x => {
     const up = x.outgoers('edge.tree').targets().filter(p => spots[p.id()])[0];
     const at = up ? spots[up.id()] : [0, 0];
     x.position({x: at[0] + (Math.random() - 0.5) * 80, y: at[1] + (Math.random() - 0.5) * 80});
@@ -1634,7 +1634,7 @@ function buildCy(relayout = false) {
     cy.on('tap', 'node', ev => { if (linking) { pickLink(ev.target.id()); return; } hv.ids = null; selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
     cy.on('tap', ev => {
       if (ev.target !== cy) return;
-      const at = areasAt(ev.position)[0], p = at && placeNodes.find(x => x.path === at);
+      const at = areasAt(ev.position)[0], p = at && topicNodes.find(x => x.path === at);
       hv.ids = null;
       if (p) { selectHive(p.id); inspect({kind: 'node', id: p.id}); sheet(true); } else { selectHive(null); inspect({kind: 'node', id: ''}); }
     });
@@ -1644,7 +1644,7 @@ function buildCy(relayout = false) {
     cy.on('dbltap', ev => { if (ev.target === cy) fitAll(); });
     cy.on('mouseover', 'node', ev => {
       const n = byId.get(ev.target.id());
-      if (n) { pointed = n.id; lightHive(); tip(n, ev.originalEvent); popArea(n.external ? null : placeOf(n)); }
+      if (n) { pointed = n.id; lightHive(); tip(n, ev.originalEvent); popArea(n.external ? null : topicOf(n)); }
     });
     cy.on('mousemove', 'node', ev => { const n = byId.get(ev.target.id()); if (n) tip(n, ev.originalEvent); });
     cy.on('mouseout', 'node', () => { pointed = null; lightHive(); hideTip(); popArea(null); });
@@ -1757,7 +1757,7 @@ new ResizeObserver(() => { if (mode === 'brain' && current !== null) render(null
 // ── tooltip, legend, theme ───────────────────────────────────────────────────
 const tipEl = $('tip');
 function tip(n, ev) {
-  tipEl.replaceChildren(...[el('div', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}),
+  tipEl.replaceChildren(...[el('div', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}),
     el('div', {class: 'k mono', text: KIND_LABEL[n.kind] + (n.ref ? ' · ' + n.ref : '')}),
     n.description && n.description !== n.title ? el('div', {class: 'd', text: cut(n.description, 160)}) : null,
     stateChips(n, true)[0]].filter(Boolean));
@@ -1767,7 +1767,7 @@ function tip(n, ev) {
   tipEl.style.top = Math.min(innerHeight - h - 8, ev.clientY + 14) + 'px';
 }
 function hideTip() { tipEl.style.display = 'none'; }
-const LOOKS = [['place', 'A topic'], ['note', 'Note or finding'], ['decision', 'Decision'], ['todo', 'To do'], ['done', 'Done'],
+const LOOKS = [['topic', 'A topic'], ['note', 'Note or finding'], ['decision', 'Decision'], ['todo', 'To do'], ['done', 'Done'],
   ['dead', 'Ruled out'], ['link', 'A page read'], ['unread', 'To read'], ['external', 'In another hive'], ['file', 'Cited file']];
 function renderLegend() {
   const have = new Set(DATA.nodes.map(looks));
@@ -1804,18 +1804,18 @@ addEventListener('keydown', ev => {
 function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegend(); }
 
 // ── start ────────────────────────────────────────────────────────────────────
-// The address can say what to open on: #/p/<place>[!map|!history], #node=<address>, #view=hive,
+// The address can say what to open on: #/p/<topic>[!map|!history], #node=<address>, #view=hive,
 // #layout=live|mindmap, #theme=dark, #tab=changes (what needs you)
-const atPlace = location.hash.match(/^#\/p\/([^!]+)(?:!(map|history))?$/);
-const hash = new URLSearchParams(atPlace ? '' : location.hash.slice(1));
+const atTopic = location.hash.match(/^#\/p\/([^!]+)(?:!(map|history))?$/);
+const hash = new URLSearchParams(atTopic ? '' : location.hash.slice(1));
 setTheme(THEMES.includes(hash.get('theme')) ? hash.get('theme') : store.get('hive-theme', 'auto'));
 renderChrome();
-const scoped = atPlace && placeNodes.find(n => n.path === decodeURIComponent(atPlace[1]).replace(/\/$/, ''));
+const scoped = atTopic && topicNodes.find(n => n.path === decodeURIComponent(atTopic[1]).replace(/\/$/, ''));
 const startAt = byId.has(hash.get('node')) ? hash.get('node') : scoped ? scoped.id : '';
 setMode('brain', false);
 setLayout(['live', 'mindmap'].includes(hash.get('layout')) ? hash.get('layout') : layout);
 go(startAt, null, false);
-if (hash.get('view') === 'hive' || (atPlace && atPlace[2] === 'map')) setMode('hive');
+if (hash.get('view') === 'hive' || (atTopic && atTopic[2] === 'map')) setMode('hive');
 if (hash.get('tab') === 'changes') showList('needs');
 if (phone.matches) sheet(false);
 

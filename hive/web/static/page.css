@@ -187,7 +187,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 /* the marks: what an item is, as in the drawing */
 .mark{width:14px;height:14px;flex:none;overflow:visible}
 .node .shape{fill:var(--surface);stroke:var(--muted);stroke-width:1.5}
-.node.k-place .shape{fill:var(--ink);stroke:none}
+.node.k-topic .shape{fill:var(--ink);stroke:none}
 .node.k-decision .shape{fill:var(--k-project);stroke:var(--k-project)}
 .node.k-note .shape{fill:var(--k-note);stroke:var(--k-note)}
 .node.k-todo .shape{fill:none;stroke:var(--k-todo);stroke-width:2.4}
@@ -267,7 +267,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .toast button:hover{opacity:1}
 @keyframes rise{from{transform:translateY(6px);opacity:0}}
 
-/* a phone: the canvas, the places behind the menu, the inspector as a sheet from the bottom */
+/* a phone: the canvas, the topics behind the menu, the inspector as a sheet from the bottom */
 @media (max-width:760px){
   .app,.app.insp-off{grid-template-columns:minmax(0,1fr);grid-template-rows:48px minmax(0,1fr)}
   .top{gap:8px;padding:0 8px}

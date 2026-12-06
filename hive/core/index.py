@@ -18,7 +18,7 @@ what and what relies on what is a query, not a scan), and `fts` (full-text
 search) — so `search` and `impact` need not touch every item.
 
 It lives in Hive's cache, one file per hive (`$HIVE_CACHE/index/<id>.sqlite`,
-defaulting under `~/.cache/hive`), the same place usage is kept: building or
+defaulting under `~/.cache/hive`), where caches are kept: building or
 rebuilding it is never a commit, and a clone's cache is not the team's history.
 """
 

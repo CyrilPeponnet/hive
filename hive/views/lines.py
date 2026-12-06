@@ -49,7 +49,7 @@ class Names:
         if remote.is_external(address):
             return remote.parse(address)[0].label() if _parses(address) else address
         node = self.by_address.get(address)
-        return (f"{node.title}/" if node.kind == "place" else node.title) if node else address
+        return (f"{node.title}/" if node.kind == "topic" else node.title) if node else address
 
     def named(self, address: str) -> str:
         return self.title(address) if remote.is_external(address) else f"{self.title(address)} {self.ref(address)}"

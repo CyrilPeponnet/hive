@@ -57,16 +57,16 @@ def _work_in_progress_intact(repo: Path) -> None:
 
 def test_a_hive_in_a_folder_commits_only_its_own_files(repo: Path, hive: Path) -> None:
     assert is_hive(hive) and not (hive / ".git").exists()
-    verbs.add(hive, "The limit is 50.", place="lab/")
+    verbs.add(hive, "The limit is 50.", topic="lab/")
     files = _git(repo, "show", "--name-only", "--format=", "HEAD").split()
     assert files and all(f.startswith("notebook/") for f in files)
     _work_in_progress_intact(repo)
 
 
 def test_a_failed_batch_restores_only_the_hive(repo: Path, hive: Path) -> None:
-    kept = verbs.add(hive, "Kept.", place="lab/").node.address
+    kept = verbs.add(hive, "Kept.", topic="lab/").node.address
     with pytest.raises(RuntimeError), batch(hive, "two notes"):
-        verbs.add(hive, "Written in the batch.", place="lab/")
+        verbs.add(hive, "Written in the batch.", topic="lab/")
         raise RuntimeError("the batch fails")
     assert [n.address for n in [load(hive, kept)] if n] == [kept]
     assert not any("written-in-the-batch" in p.name for p in hive.rglob("*.md"))
@@ -74,15 +74,15 @@ def test_a_failed_batch_restores_only_the_hive(repo: Path, hive: Path) -> None:
 
 
 def test_the_rest_of_the_repository_is_not_part_of_the_hive(repo: Path, hive: Path) -> None:
-    verbs.add(hive, "A note.", place="lab/")
+    verbs.add(hive, "A note.", topic="lab/")
     assert not_items(hive) == []  # the repository's README is not a broken item
     assert git.changed(git.EMPTY_TREE, hive)  # paths relative to the hive's folder
     assert all(not path.startswith("notebook/") for _, _, path in git.changed(git.EMPTY_TREE, hive))
 
 
 def test_dependencies_between_items_go_stale_in_a_folder(hive: Path) -> None:
-    fact = verbs.add(hive, "Fact: the limit is 50.", place="lab/").node.address
-    plan = verbs.add(hive, "Plan: allow up to 50.", place="lab/", reasons=[fact]).node.address
+    fact = verbs.add(hive, "Fact: the limit is 50.", topic="lab/").node.address
+    plan = verbs.add(hive, "Plan: allow up to 50.", topic="lab/", reasons=[fact]).node.address
     assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.FRESH
     verbs.edit(hive, fact, "Fact: the limit is 75.")
     assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.STALE
@@ -90,7 +90,7 @@ def test_dependencies_between_items_go_stale_in_a_folder(hive: Path) -> None:
 
 def test_a_note_pins_code_in_the_same_repository(repo: Path, hive: Path) -> None:
     _git(repo, "commit", "-m", "wip", "--", "src/app.py", "src/other.py")
-    note = verbs.add(hive, "The limit is 50.", place="lab/", sources=["src/app.py:1"]).node.address
+    note = verbs.add(hive, "The limit is 50.", topic="lab/", sources=["src/app.py:1"]).node.address
     assert "src/app.py" in node_path(hive, note).read_text()
     assert not [d for d in deps.check(hive, load(hive, note)) if d.state != deps.FRESH]
     (repo / "src" / "app.py").write_text(APP.replace("50", "75"))

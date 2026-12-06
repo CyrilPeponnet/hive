@@ -46,7 +46,7 @@ def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _note(root: Path, text: str = "Free shipping starts at $50.", source: str = "src/pricing.py:1") -> str:
-    return verbs.add(root, text, place="shop/", sources=[source], new=True).node.address
+    return verbs.add(root, text, topic="shop/", sources=[source], new=True).node.address
 
 
 def _gone(root: Path, address: str) -> dict[str, list[str] | None]:
@@ -101,7 +101,7 @@ def test_a_changed_file_makes_the_note_need_review_and_reading_it_shows_the_diff
     found = check.check(root, diff=True)
     assert found.needs == 1 and "src/pricing.py changed" in found.text
     assert "-FREE_SHIPPING_OVER = 50" in found.text and "+FREE_SHIPPING_OVER = 75" in found.text
-    assert "Needs you    ! Free shipping starts at $50." in page.place_text(root, "shop/")
+    assert "Needs you    ! Free shipping starts at $50." in page.topic_text(root, "shop/")
 
 
 def test_confirming_pins_the_file_again(root: Path, shop: Path) -> None:
@@ -191,7 +191,7 @@ def test_lists_search_and_recall_flag_a_stale_note(root: Path, shop: Path) -> No
     _note(root)
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
     _note(root, "VAT is 0.2.", "the tax office")
-    shown = page.place_text(root, "shop/")
+    shown = page.topic_text(root, "shop/")
     assert "! Free shipping starts at $50." in shown and "! VAT is 0.2." not in shown
     assert "! Free shipping starts at $50." in page.build(root, words=["free", "shipping"]).text()
     assert "Free shipping starts at $50." in recall.recall_text(root, "free shipping")
@@ -203,13 +203,13 @@ def test_lists_search_and_recall_flag_a_stale_note(root: Path, shop: Path) -> No
 def test_an_agent_note_is_marked_until_a_person_reviews_it(root: Path, shop: Path) -> None:
     from hive.core.store import save
 
-    address = verbs.add(root, "Totals are computed in checkout.", place="shop/", trigger="claude-code/2.1").node.address
+    address = verbs.add(root, "Totals are computed in checkout.", topic="shop/", trigger="claude-code/2.1").node.address
     assert "by claude-code/2.1, not checked by you yet" in item.item_text(root, address)
     node = load(root, address)
     node.metadata["verified"] = [{"by": "human:cyril", "at": "2026-11-25T00:00:00Z"}]
     save(root, node)
     assert "not checked" not in item.item_text(root, address)
-    person = verbs.add(root, "Stage before production.", place="shop/", trigger="operator").node.address
+    person = verbs.add(root, "Stage before production.", topic="shop/", trigger="operator").node.address
     assert "not checked" not in item.item_text(root, person)
 
 

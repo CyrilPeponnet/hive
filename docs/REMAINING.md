@@ -11,6 +11,5 @@ the list is empty.
       quoted-values check
 - [ ] Existing hives written before the vocabulary keep working (`Link` and `Place` files read);
       a one-off script can rewrite them (topic pages, URLs nothing rests on), outside Hive.
-- [ ] Internal names still say place (`hive/model/places.py`, `--json`'s `place` field).
 - [ ] Named hives (`hive hives`) are local folders only: a forge URL (`https://github.com/…`) in
       the list is not offered yet, and the browser's list switches only between local ones.

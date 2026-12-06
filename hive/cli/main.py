@@ -26,7 +26,7 @@ from hive.core.store import (
     iter_nodes,
     require_hive,
 )
-from hive.model import folder, items, links, places, verbs
+from hive.model import folder, items, links, topics, verbs
 from hive.model.words import read_words
 from hive.views import check, context, home, item, page
 
@@ -124,25 +124,25 @@ def _rest(args: argparse.Namespace) -> str:
 
 def _used(root: Path) -> str:
     found = folder.used(root, Path.cwd())
-    return found.place if found else ""
+    return found.topic if found else ""
 
 
 def cmd_add(args: argparse.Namespace, root: Path) -> int:
     typed = read_words(_stdin(args.words))
-    default = "" if typed.place else _used(root)
+    default = "" if typed.topic else _used(root)
     try:
         result = verbs.add(
-            root, typed.text, typed.url, typed.place, typed.tags, sources=args.source, reasons=args.reason,
+            root, typed.text, typed.url, typed.topic, typed.tags, sources=args.source, reasons=args.reason,
             replaces=args.replaces, duration=args.duration, title=args.title, name=args.name, new=args.new,
-            also=args.corroborate, default_place=default, trigger=args.trigger,
+            also=args.corroborate, default_topic=default, trigger=args.trigger,
         )
     except verbs.RepeatError as error:
         raise HiveError(error.hint("--new", "--corroborate")) from None
     said(result)
     node = result.node
-    if node is not None and places.inside(node.address, places.INBOX) and not typed.place:
+    if node is not None and topics.inside(node.address, topics.INBOX) and not typed.topic:
         hint(f"in inbox · move it: hive move {handles(iter_nodes(root)).get(node.address, node.address)} topic/")
-    elif default and not typed.place:
+    elif default and not typed.topic:
         hint(f"(from {folder.FILE})")
     return 0
 
@@ -182,34 +182,34 @@ def cmd_drop(args: argparse.Namespace, root: Path) -> int:
 
 def _listed(root: Path, args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
     nodes = iter_nodes(root)
-    place, tags, words = "", [], []
+    topic, tags, words = "", [], []
     for word in args.words:
         if word.startswith("@"):
             tags.append(word)
-        elif places.is_place_word(word) and not place:
-            place = places.resolve(nodes, word).path
+        elif topics.is_topic_word(word) and not topic:
+            topic = topics.resolve(nodes, word).path
         else:
             words.append(word)
-    return place, tags, words
+    return topic, tags, words
 
 
 def cmd_list(args: argparse.Namespace, root: Path) -> int:
-    place, tags, words = _listed(root, args)
+    topic, tags, words = _listed(root, args)
     if args.json:
-        return _json_list(root, place, tags, words, args.since)
-    if not (place or tags or words or args.since):
+        return _json_list(root, topic, tags, words, args.since)
+    if not (topic or tags or words or args.since):
         return show(home.home(root))
-    return show(page.build(root, place, tags, words, args.since, args.whole).text())
+    return show(page.build(root, topic, tags, words, args.since, args.whole).text())
 
 
-def _json_list(root: Path, place: str, tags: list[str], words: list[str], since: str) -> int:
+def _json_list(root: Path, topic: str, tags: list[str], words: list[str], since: str) -> int:
     nodes = iter_nodes(root)
     keep = page.picker(nodes, tags, words, since)
     ids = handles(nodes)
     rows = [{"id": ids.get(n.address, ""), "address": n.address, "title": n.title, "kind": items.kind(n),
-             "place": places.place_of(n.address), "group": page.group_of(n, nodes), "tags": items.tags(n)}
+             "topic": topics.topic_of(n.address), "group": page.group_of(n, nodes), "tags": items.tags(n)}
             for n in items.current(nodes)
-            if n.kind != "place" and (not place or places.under(n.address, place)) and keep(n)]
+            if n.kind != "topic" and (not topic or topics.under(n.address, topic)) and keep(n)]
     print(json.dumps(rows, indent=2, ensure_ascii=False))
     return 0
 
@@ -225,8 +225,8 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_context(args: argparse.Namespace, root: Path) -> int:
-    place = args.place or _used(root)
-    print(context.context(root, place, args.about, args.budget))
+    topic = args.topic or _used(root)
+    print(context.context(root, topic, args.about, args.budget))
     return 0
 
 
@@ -246,14 +246,14 @@ def cmd_use(args: argparse.Namespace, root: Path) -> int:
         file.unlink()
         ok(f"Removed {file}")
         return 0
-    if not args.place:
+    if not args.topic:
         found = folder.used(root, Path.cwd())
-        print(f"{found.place}/ (from {found.file})" if found else "No topic: this folder has no .hive.yaml")
+        print(f"{found.topic}/ (from {found.file})" if found else "No topic: this folder has no .hive.yaml")
         return 0
-    used = folder.use(root, Path.cwd(), args.place)
+    used = folder.use(root, Path.cwd(), args.topic)
     if used.new:
-        ok(f"New topic {used.place}/")
-    ok(f"This folder uses {used.place}/ ({folder.FILE})")
+        ok(f"New topic {used.topic}/")
+    ok(f"This folder uses {used.topic}/ ({folder.FILE})")
     return 0
 
 
@@ -293,8 +293,8 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
             webbrowser.open(address)
 
     with contextlib.suppress(KeyboardInterrupt):
-        place = places.resolve(iter_nodes(root), args.place).path if args.place else ""
-        server.serve(root, args.port, place, on_ready=ready, host=args.host)
+        topic = topics.resolve(iter_nodes(root), args.topic).path if args.topic else ""
+        server.serve(root, args.port, topic, on_ready=ready, host=args.host)
     return 0
 
 
@@ -427,8 +427,8 @@ def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[
     if prefix.startswith("@"):
         found = {f"@{tag}" for node in nodes for tag in items.tags(node)} | {"@todo", "@pinned"}
     else:
-        found = {f"{place}/" for place in places.all_places(nodes)}
-        found |= {node.address.rsplit("/", 1)[-1] for node in nodes if node.kind != "place"}
+        found = {f"{topic}/" for topic in topics.all_topics(nodes)}
+        found |= {node.address.rsplit("/", 1)[-1] for node in nodes if node.kind != "topic"}
     return sorted(name for name in found if name.startswith(prefix))
 
 
@@ -502,7 +502,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--diff", action="store_true", help="what changed in what it rests on")
     p.add_argument("--json", action="store_true")
     p = command("context")
-    completed(p.add_argument("place", nargs="?", default=""))
+    completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--about", default="", metavar="WORDS")
     p.add_argument("--budget", type=int, default=0, metavar="CHARS", help=f"default {context.BUDGET}")
     p = writes(command("check", ["review"]))
@@ -510,14 +510,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("rest", nargs="*", metavar="WHY", help="what you checked")
     p.add_argument("--diff", action="store_true", help="show what changed")
     p = command("use")
-    completed(p.add_argument("place", nargs="?", default=""))
+    completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
     command("hives").add_argument("what", nargs="*", metavar="add NAME PATH | remove NAME")
 
     p = command("init")
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")
     p = command("serve")
-    p.add_argument("place", nargs="?", default="", help="open on this topic")
+    p.add_argument("topic", nargs="?", default="", help="open on this topic")
     p.add_argument("--port", type=int, default=0, help="default: any free port")
     p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to open it to your network (with its token)")
     p.add_argument("--no-open", action="store_true", help="print the address, open no browser")

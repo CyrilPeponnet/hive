@@ -33,7 +33,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.setenv(key, value)
     path = tmp_path / "hive"
     init_hive(path)
-    verbs.add(path, "Bursts of 20 per key.", place="limits/", sources=["the design"])
+    verbs.add(path, "Bursts of 20 per key.", topic="limits/", sources=["the design"])
     return path
 
 
@@ -83,10 +83,10 @@ def test_a_harness_connects_by_address_with_the_token(root: Path, mcp_url: str) 
     _, _, listed = _post(mcp_url, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session)
     assert [tool["name"] for tool in listed["result"]["tools"]] == list(mcp_server.TOOLS)
     _, _, about = _post(mcp_url, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                                  "params": {"name": "hive_list", "arguments": {"place": "limits/"}}}, session)
+                                  "params": {"name": "hive_list", "arguments": {"topic": "limits/"}}}, session)
     assert "Bursts of 20 per key." in about["result"]["content"][0]["text"]
     _, _, noted = _post(mcp_url, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-                                  "params": {"name": "hive_add", "arguments": {"text": "Refill every second.", "place": "limits/",
+                                  "params": {"name": "hive_add", "arguments": {"text": "Refill every second.", "topic": "limits/",
                                                                                "source": ["the design"]}}}, session)
     assert noted["result"]["content"][0]["text"].startswith('Finding "Refill every second."')
     written = next(n for n in iter_nodes(root) if n.title == "Refill every second.")

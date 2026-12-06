@@ -128,7 +128,7 @@ A topic as one page; with tags or words, what they pick across topics; with noth
 |---|---|
 | `--since WHEN` | `7d`, `12h`, `2w`, a date, or an item (since it changed) |
 | `--all` | every line, where a group is cut |
-| `--json` | one object per item: `id`, `address`, `title`, `kind`, `place`, `group`, `tags` |
+| `--json` | one object per item: `id`, `address`, `title`, `kind`, `topic`, `group`, `tags` |
 
 `@todo` picks open to-dos; `@done`, `@dead-end` (ruled out), `@pinned`, `@unread` (to read) pick those states.
 

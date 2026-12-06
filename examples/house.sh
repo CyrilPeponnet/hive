@@ -68,7 +68,7 @@ show heating list heating/
 # Two days later Jo asks the agent to work on the heating. It reads what was
 # saved and writes each finding from the page it came from.
 at 2025-04-08 research-agent/1.0
-agent a-place hive_list topic=heating/
+agent a-topic hive_list topic=heating/
 agent a-grant hive_add topic=heating/ tags=@boiler source="boiler upgrade scheme" \
   text="The Boiler Upgrade Scheme pays £7,500 towards an air source heat pump. The installer applies and takes it off the price."
 agent a-epc hive_add topic=heating/ tags=@boiler source="boiler upgrade scheme" source="our EPC, March 2025" \
@@ -271,7 +271,7 @@ MD
 
 at 2026-11-20 human:jo
 show home
-show place list elm-road/
+show topic list elm-road/
 show solar list solar/
 show review check --diff
 seen context context solar/

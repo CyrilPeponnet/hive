@@ -52,7 +52,7 @@ def _git(cwd: Path, *args: str) -> None:
 def test_each_commit_is_an_event_with_who_made_it_and_what_changed(root: Path) -> None:
     feed = server.Feed(root)
     assert feed.poll() == []  # nothing happened
-    note = verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"], trigger="pi/0.9").node
+    note = verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"], trigger="pi/0.9").node
     [event] = feed.poll()
     assert event["type"] == "commit" and event["head"] == feed.head
     assert [c["by"] for c in event["commits"]] == ["pi/0.9"]
@@ -61,8 +61,8 @@ def test_each_commit_is_an_event_with_who_made_it_and_what_changed(root: Path) -
 
 
 def test_a_change_to_links_alone_is_told_by_what_it_touched(root: Path) -> None:
-    fact = verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"]).node.address
-    plan = verbs.add(root, "Plan: a token bucket.", place="plans/").node.address
+    fact = verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"]).node.address
+    plan = verbs.add(root, "Plan: a token bucket.", topic="plans/").node.address
     feed = server.Feed(root)
     deps.depend(root, plan, fact)
     [event] = feed.poll()
@@ -72,7 +72,7 @@ def test_a_change_to_links_alone_is_told_by_what_it_touched(root: Path) -> None:
 def test_history_that_cannot_be_told_as_changes_is_a_reset(root: Path) -> None:
     feed = server.Feed(root)
     feed.head = "0" * 40  # a commit this repository does not have (a rewritten history)
-    verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"])
+    verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"])
     assert [e["type"] for e in feed.poll()] == ["reset"]
 
 
@@ -89,7 +89,7 @@ def test_in_a_larger_repository_only_commits_to_the_hive_are_events(tmp_path: Pa
     (top / "src" / "app.py").write_text("print('hello')\n")
     _git(top, "commit", "-am", "code")
     assert feed.poll() == []  # the code moved, not the hive
-    verbs.add(hive, "The app prints hello.", place="app/", sources=["src/app.py"])
+    verbs.add(hive, "The app prints hello.", topic="app/", sources=["src/app.py"])
     assert [e["type"] for e in feed.poll()] == ["commit"]
 
 
@@ -154,7 +154,7 @@ def _request(app: Any, path: str = "/", query: str = "", until: bytes = b"", met
 
 @pytest.fixture
 def app(root: Path) -> Any:
-    verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"])
+    verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"])
     return server.application(root, TOKEN, PORT)
 
 
@@ -211,7 +211,7 @@ def test_a_page_listening_sees_a_note_written_elsewhere_as_it_is_committed(root:
         asked = urllib.request.Request(f"{base}/api/events", headers={"Authorization": f"Bearer {TOKEN}"})
         with urllib.request.urlopen(asked, timeout=10) as stream:
             assert stream.readline() == b"event: hello\n"
-            note = verbs.add(root, "Written while a page listens.", place="live/", sources=["the test"]).node
+            note = verbs.add(root, "Written while a page listens.", topic="live/", sources=["the test"]).node
             event: dict[str, bytes] = {}
             while event.get("event") != b"commit":  # one event at a time: its lines, up to a blank one
                 event = {}
@@ -235,8 +235,8 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     assert b"new EventSource(BASE + '/api/events')" in _request(app, "/static/page.js", **auth)[2]
     _, _, body = _request(app, "/api/view", query="at=p/limits", **auth)
     shown = json.loads(body)
-    assert shown["place"] == "limits" and "Bursts of 20." in shown["html"] and 'href="#/i/' in shown["html"]
-    _, _, body = _request(app, "/api/history", query="place=limits", **auth)
+    assert shown["topic"] == "limits" and "Bursts of 20." in shown["html"] and 'href="#/i/' in shown["html"]
+    _, _, body = _request(app, "/api/history", query="topic=limits", **auth)
     assert json.loads(body)[0]["what"] == "add: Bursts of 20."
     _, _, body = _request(app, "/api/history", query="item=bursts", **auth)
     assert [row["what"] for row in json.loads(body)] == ["add: Bursts of 20."]
@@ -244,23 +244,23 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     graph = json.loads(body)
     drawn = {n["id"]: n for n in graph["nodes"]}
     assert graph["head"] == head
-    assert drawn["limits/README"]["kind"] == "place" and drawn["limits/README"]["title"] == "limits/"
+    assert drawn["limits/README"]["kind"] == "topic" and drawn["limits/README"]["title"] == "limits/"
     assert drawn["limits/bursts-of-20"]["kind"] == "finding" and drawn["limits/bursts-of-20"]["group"] == "Findings"
     assert {"s": "limits/bursts-of-20", "t": "limits/README", "rel": "tree"} in graph["edges"]
     assert _request(app, "/api/view", query="at=p/nowhere", **auth)[0] == 404
 
 
 def test_the_graph_says_what_rests_on_what_and_what_may_be_affected(root: Path) -> None:
-    fact = verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"]).node.address
-    plan = verbs.add(root, "A token bucket, bursts of 20.", place="limits/plans/", reasons=[fact]).node.address
+    fact = verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"]).node.address
+    plan = verbs.add(root, "A token bucket, bursts of 20.", topic="limits/plans/", reasons=[fact]).node.address
     verbs.edit(root, fact, "Bursts of 60.")
     graph = page.graph_data(root)
     drawn = {n["id"]: n for n in graph["nodes"]}
     [reason] = [e for e in graph["edges"] if e["rel"] == "reason"]
     assert (reason["s"], reason["t"], reason["state"]) == (plan, fact, deps.STALE) and "+Bursts of 60." in reason["diff"]
     assert drawn[plan]["flag"] == "to check" and drawn[plan]["kind"] == "decision"
-    assert {"s": "limits/plans/README", "t": "limits/README", "rel": "tree"} in graph["edges"]  # a place in its place
-    assert drawn["limits/plans/README"]["place"] == "limits"
+    assert {"s": "limits/plans/README", "t": "limits/README", "rel": "tree"} in graph["edges"]  # a topic in its topic
+    assert drawn["limits/plans/README"]["topic"] == "limits"
 
 
 def test_the_page_draws_with_the_libraries_served_next_to_it(root: Path) -> None:
@@ -279,7 +279,7 @@ def test_the_page_draws_with_the_libraries_served_next_to_it(root: Path) -> None
 
 
 def test_open_to_the_network_any_name_reaches_it_and_the_token_and_origin_still_guard_it(root: Path) -> None:
-    verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"])
+    verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"])
     app = server.application(root, TOKEN, PORT, open_to_network=True)
     lan = {"host": f"192.168.1.20:{PORT}"}
     assert _request(app, "/api/graph", **lan)[0] == 401  # the token, still
@@ -289,7 +289,7 @@ def test_open_to_the_network_any_name_reaches_it_and_the_token_and_origin_still_
 
 
 def test_what_people_and_agents_wrote_is_shown_as_text_never_as_html(root: Path) -> None:
-    verbs.add(root, "<script>alert(1)</script> & <b>bold</b>", place="x/")
+    verbs.add(root, "<script>alert(1)</script> & <b>bold</b>", topic="x/")
     html = page.view(root, "p/x")["html"]
     assert "<script>" not in html and "&lt;script&gt;" in html and "&amp;" in html
 
@@ -306,14 +306,14 @@ def _act(app: Any, action: str, **fields: Any) -> tuple[int, dict[str, Any]]:
 
 
 def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -> None:
-    status, said = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits", source=["the design"])
+    status, said = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits", source=["the design"])
     assert status == 200 and said["done"].startswith('Finding "Each key refills')
     fact = said["id"]
     assert okf.is_human(str(load(root, fact).metadata["by"]))  # type: ignore[union-attr]  # the person's, not an agent's
-    status, said = _act(app, "add", text="Build the bucket", place="limits/", tags=["todo", "api"], reason=[fact])
+    status, said = _act(app, "add", text="Build the bucket", topic="limits/", tags=["todo", "api"], reason=[fact])
     todo = said["id"]
     assert status == 200 and items.is_open(load(root, todo)) and items.reasons(load(root, todo)) == [fact]  # type: ignore[arg-type]
-    status, said = _act(app, "add", url="https://example.com/buckets", place="limits/")
+    status, said = _act(app, "add", url="https://example.com/buckets", topic="limits/")
     assert status == 200 and items.to_read(load(root, said["id"]), iter_nodes(root))  # type: ignore[arg-type]
     assert _act(app, "link", item=todo, rel="source", targets=[said["id"]])[0] == 200
     assert _act(app, "link", item=todo, rel="likes", targets=[said["id"]])[0] == 400  # a link that is not one
@@ -328,7 +328,7 @@ def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -
 
 
 def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: Any, root: Path) -> None:
-    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits/", source=["design"])[1]["id"]
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
     status, _, body = _request(app, "/api/item", query=f"id={fact}", authorization=f"Bearer {TOKEN}")
     opened = json.loads(body)
     assert status == 200 and opened["content"] == "Each key refills 100 tokens a minute." and opened["version"]
@@ -342,8 +342,8 @@ def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: 
 
 
 def test_a_link_comes_off_and_an_item_is_deleted_from_the_page(app: Any, root: Path) -> None:
-    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits/", source=["design"])[1]["id"]
-    plan = _act(app, "add", text="Buckets in Redis", place="limits/", reason=[fact], source=["the redis docs"])[1]["id"]
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
+    plan = _act(app, "add", text="Buckets in Redis", topic="limits/", reason=[fact], source=["the redis docs"])[1]["id"]
     assert _act(app, "link", item=plan, rel="source", targets=["the redis docs"], remove=True)[0] == 200
     status, said = _act(app, "link", item=plan, rel="reason", targets=[fact], remove=True)
     assert status == 200 and items.reasons(load(root, plan)) == []  # type: ignore[arg-type]
@@ -356,10 +356,10 @@ def test_a_link_comes_off_and_an_item_is_deleted_from_the_page(app: Any, root: P
 
 def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
     text = "Rate limits: 100 requests a minute per key, with bursts of 20."
-    assert _act(app, "add", text=text, place="limits/", source=["design"])[0] == 200
-    status, said = _act(app, "add", text=text + " Again.", place="limits/", source=["design"])
+    assert _act(app, "add", text=text, topic="limits/", source=["design"])[0] == 200
+    status, said = _act(app, "add", text=text + " Again.", topic="limits/", source=["design"])
     assert status == 409 and said["again"] == "new" and said["same"]
-    assert _act(app, "add", text=text + " Again.", place="limits/", source=["design"], new=True)[0] == 200
+    assert _act(app, "add", text=text + " Again.", topic="limits/", source=["design"], new=True)[0] == 200
 
 
 def test_a_line_as_hive_add_takes_it_is_previewed_then_added_where_the_person_is(app: Any, root: Path) -> None:
@@ -372,11 +372,11 @@ def test_a_line_as_hive_add_takes_it_is_previewed_then_added_where_the_person_is
         return json.loads(body)
 
     shown = preview("Book the hall @todo @venue events/")
-    assert shown["kind"] == "to-do" and shown["place"] == "events" and shown["new_place"] and shown["tags"] == ["venue"]
-    assert preview("A note, nowhere named", "limits")["place"] == "limits"  # where the person is
+    assert shown["kind"] == "to-do" and shown["topic"] == "events" and shown["new_topic"] and shown["tags"] == ["venue"]
+    assert preview("A note, nowhere named", "limits")["topic"] == "limits"  # where the person is
     assert preview("A note https://example.com/a")["kind"] == "finding"
     assert preview("https://example.com/a")["kind"] == "to-do"
-    assert preview("x a/ b/")["error"].startswith("two places")
+    assert preview("x a/ b/")["error"].startswith("two topics")
     assert preview("Bursts of 20 requests on top of the rate")["same"]["id"] == "limits/bursts-of-20"
     assert not (root / "events").exists()  # a preview writes nothing
     status, said = _act(app, "add", line="Book the hall for the spring meetup @todo @venue", default="limits")
@@ -395,8 +395,8 @@ def test_an_item_written_like_another_has_only_its_own_history(app: Any) -> None
 
 
 def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> None:
-    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits/", source=["design"])[1]["id"]
-    plan = _act(app, "add", text="Plan: a token bucket in front of the API.", place="plans/", reason=[fact])[1]["id"]
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
+    plan = _act(app, "add", text="Plan: a token bucket in front of the API.", topic="plans/", reason=[fact])[1]["id"]
     verbs.edit(root, fact, "Each key refills 120 tokens a minute.")
     assert deps.check(root, load(root, plan))[0].state == deps.STALE  # type: ignore[arg-type]
     assert _act(app, "check", item=plan, why="the bucket takes 120")[0] == 200
@@ -405,7 +405,7 @@ def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> N
 
 
 def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:
-    note = json.dumps({"text": "Forged.", "place": "x/"}).encode()
+    note = json.dumps({"text": "Forged.", "topic": "x/"}).encode()
     cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}
     assert _request(app, "/api/act/add", method="POST", body=note, content_type="application/json", **cookie)[0] == 403
     form = {"origin": f"http://127.0.0.1:{PORT}", "content_type": "application/x-www-form-urlencoded", **cookie}
@@ -417,10 +417,10 @@ def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:
 def test_a_listed_hive_is_served_under_its_name_and_an_item_there_opens_in_it(root: Path, tmp_path: Path) -> None:
     other = tmp_path / "other"
     init_hive(other)
-    verbs.add(other, "Mika knows the night buses.", place="tokyo/", name="buses")
+    verbs.add(other, "Mika knows the night buses.", topic="tokyo/", name="buses")
     hives.add("mika", str(other))
     hives.add("mine", str(root))
-    verbs.add(root, "Take the night bus.", place="trip/", reasons=["mika:tokyo/buses"])
+    verbs.add(root, "Take the night bus.", topic="trip/", reasons=["mika:tokyo/buses"])
     app = server.application(root, TOKEN, PORT)
     cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}
     status, _, body = _request(app, "/api/graph", **cookie)
@@ -434,6 +434,6 @@ def test_a_listed_hive_is_served_under_its_name_and_an_item_there_opens_in_it(ro
     status, _, body = _request(app, "/h/mika/", **cookie)
     assert status == 200 and b'"base": "/h/mika"' in body
     assert _request(app, "/h/nobody/api/graph", **cookie)[0] == 404
-    status, _, body = _request(app, "/h/mika/api/act/add", method="POST", body=json.dumps({"text": "Last bus 01:00.", "place": "tokyo/"}).encode(),
+    status, _, body = _request(app, "/h/mika/api/act/add", method="POST", body=json.dumps({"text": "Last bus 01:00.", "topic": "tokyo/"}).encode(),
                                origin=f"http://127.0.0.1:{PORT}", content_type="application/json", **cookie)
     assert status == 200 and any(n.title == "Last bus 01:00." for n in iter_nodes(other))

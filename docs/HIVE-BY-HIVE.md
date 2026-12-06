@@ -12,7 +12,7 @@ export HIVE_HOME=~/hive-by-hive   # a hive of its own, next to yours
 hive init
 hive edit hive/ "Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan rests on changes."
 hive add "Pinned: your assistant sees it in every session. Like this one." hive/ @pinned
-hive edit hive/basics/ "A place is a folder: where things stand, and what is in it. This is one."
+hive edit hive/basics/ "A topic is a folder: where things stand, and what is in it. This is one."
 hive add "It's plain text files in a git folder, ~/.hive: yours to read, edit and keep." basics/ --source "Hive's README"
 hive add "It remembers between sessions, so your assistant never starts from zero." basics/
 hive add "A note: something worth remembering. Like this one." hive/kinds/
@@ -24,7 +24,7 @@ hive add "Fact: this page has four topics." hive/ --name parts-count --source "c
 hive add "Plan: read all four topics. It rests on the fact above." hive/ --name reading-plan --reason parts-count
 hive add "A choice is a to-do too: read it all, or start with the basics?" @todo hive/
 hive done "a choice is a to-do" "Read it all: closed with --reason, a to-do is decided." --reason parts-count
-hive add "A tag groups items across places: this to-do is also tagged @try-it." @todo @try-it hive/tidy/
+hive add "A tag groups items across topics: this to-do is also tagged @try-it." @todo @try-it hive/tidy/
 hive add "Close what's done, saying what came of it." @todo tidy/
 hive done "close what's done" "Like this: closed, with what came of it."
 hive add "A lead that went nowhere is ruled out, so nobody follows it again?" @todo tidy/

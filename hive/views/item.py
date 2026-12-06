@@ -4,11 +4,11 @@ from pathlib import Path
 
 from hive.core import hives, okf
 from hive.core.store import HiveError, Node, iter_nodes, replacements
-from hive.model import items, links, places
+from hive.model import items, links, topics
 from hive.tracking import deps, evidence, remote
 from hive.tracking.review import TO_REFRESH, checked_by, review
 from hive.views.lines import Names, age, block, line
-from hive.views.page import flag_text, place_text
+from hive.views.page import flag_text, topic_text
 
 
 def _rest_row(dep: deps.Dependency, names: Names, state: str, diff: bool) -> list[str]:
@@ -23,7 +23,7 @@ def _rest_row(dep: deps.Dependency, names: Names, state: str, diff: bool) -> lis
 
 def _header(node: Node) -> str:
     kind = items.kind(node).replace("-", " ").capitalize()
-    where = places.place_of(node.address)
+    where = topics.topic_of(node.address)
     by = str(node.metadata.get("by") or "")
     who = f" by {okf.shown(by)}" if by else ""
     agent = ", not checked by you yet" if items.unreviewed(node) else ""
@@ -45,8 +45,8 @@ def _remote_text(root: Path, url: str, nodes: list[Node]) -> str:
 def item_text(root: Path, ref: str, diff: bool = False) -> str:
     nodes = iter_nodes(root)
     ref = hives.expand(ref)
-    if places.is_place_word(ref):
-        return place_text(root, ref)
+    if topics.is_topic_word(ref):
+        return topic_text(root, ref)
     if links.is_hive_url(ref):
         return _remote_text(root, ref, nodes)
     node = links.find_item(nodes, ref, replaced=True)

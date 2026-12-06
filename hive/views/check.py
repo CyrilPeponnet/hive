@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hive.core.store import iter_nodes
-from hive.model import items, places
+from hive.model import items, topics
 from hive.tracking import deps
 from hive.tracking.review import review
 from hive.views.lines import Names, age, short
@@ -17,14 +17,14 @@ class Check:
     needs: int
 
 
-def check(root: Path, place: str = "", diff: bool = False, budget: int = 0) -> Check:
+def check(root: Path, topic: str = "", diff: bool = False, budget: int = 0) -> Check:
     nodes = iter_nodes(root)
     state = review(root, nodes)
     names = Names(nodes)
-    current = [n for n in items.current(nodes) if n.kind != "place"]
-    flaggable = [n for n in items.current(nodes) if n.kind == "place"] + current
-    if place:
-        flaggable.sort(key=lambda n: not places.under(n.address, place))
+    current = [n for n in items.current(nodes) if n.kind != "topic"]
+    flaggable = [n for n in items.current(nodes) if n.kind == "topic"] + current
+    if topic:
+        flaggable.sort(key=lambda n: not topics.under(n.address, topic))
     needs = needs_lines(flaggable, names, state)
     count = len(needs)
     if diff:
@@ -36,19 +36,19 @@ def check(root: Path, place: str = "", diff: bool = False, budget: int = 0) -> C
                 detailed += [f"    {text}" for text in dep.diff.splitlines() if dep.state != deps.FRESH]
         needs = detailed
     tidy = [f"· {short(names.title(a))} {names.ref(a)} has no source: {why}" for a, why in state.unsourced.items()]
-    for work in places.all_places(nodes):
-        page = places.page(root, work)
+    for work in topics.all_topics(nodes):
+        page = topics.page(root, work)
         if page is None or not page.content.strip():
             continue
         stamp = str(page.metadata.get("created") or "")
-        later = sum(1 for n in current if places.under(n.address, work)
+        later = sum(1 for n in current if topics.under(n.address, work)
                     and max(str(n.metadata.get("created") or ""), str(n.metadata.get("done") or "")) > stamp)
         if later >= 5:
             tidy.append(f"· {work}/ where things stand is {age(stamp)}, {later} changes since: hive edit {work}/ \"…\"")
-    for work in places.all_places(nodes):
+    for work in topics.all_topics(nodes):
         groups: dict[str, int] = {}
         for node in current:
-            if places.inside(node.address, work):
+            if topics.inside(node.address, work):
                 name = group_of(node, nodes)
                 groups[name] = groups.get(name, 0) + 1
         tidy += [f"· {work}/ {name}: {count} lines, more than {CAP} show: make a sub-topic?"

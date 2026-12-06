@@ -24,7 +24,7 @@ step() {
 step; hive init >/dev/null
 step; do_ b-top edit hive/ "Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan rests on changes."
 step; do_ b-pin add "Pinned: your assistant sees it in every session. Like this one." hive/ @pinned
-step; do_ b-place edit hive/basics/ "A topic is a folder: where things stand, and what is in it. This is one."
+step; do_ b-topic edit hive/basics/ "A topic is a folder: where things stand, and what is in it. This is one."
 step; do_ b-files add "It's plain text files in a git folder, ~/.hive: yours to read, edit and keep." basics/ \
   --source "Hive's README"
 step; do_ b-memory add "It remembers between sessions, so your assistant never starts from zero." basics/

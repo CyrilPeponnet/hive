@@ -14,7 +14,7 @@ leaves to producers; keys Hive does not know are kept as they are, at every leve
 The rest of Hive works with the same fields it always had; this module is
 the one place that turns them into OKF and back:
 
-    type                    Note, To-do, Link or Place
+    type                    Note, To-do, Link or Topic
     tags                    `@pinned`, the states and a person's own
     resource                a link's URL
     generated {by, at}      `by` (an actor) and `created` (the last meaningful change)
@@ -45,8 +45,8 @@ OKF_VERSION = "0.3"
 INDEX, LOG = "index.md", "log.md"  # reserved: never items (§3.1)
 
 #: Hive's kinds as OKF types, and back (a type Hive does not know is read as a note)
-TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "place": "Topic"}
-KINDS = {name.lower(): kind for kind, name in TYPES.items()} | {"place": "place"}  # a topic was written as a Place
+TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "topic": "Topic"}
+KINDS = {name.lower(): kind for kind, name in TYPES.items()} | {"place": "topic"}  # a topic was written as a Place
 
 X = "x-hive-"
 _ACTOR = re.compile(r"^(?:[a-z][a-z0-9+.-]*:\S.*|[^\s/:]+/\S+)$")

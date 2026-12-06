@@ -30,7 +30,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from hive.core import index, store
-from hive.model import places
+from hive.model import topics
 from hive.research.checkpoint import Checkpoint
 from hive.research.checkpoint import read as checkpoint
 from hive.research.checkpoint import text as checkpoint_text
@@ -70,7 +70,7 @@ count = index.count
 
 
 def subjects(root: Path) -> list[str]:
-    return places.all_places(store.iter_nodes(root))
+    return topics.all_topics(store.iter_nodes(root))
 
 
 def subjects_text(root: Path) -> str:
@@ -82,7 +82,7 @@ def about_text(root: Path, subject: str | None = None, whole: bool = False) -> s
         return home.home(root)
     if subject.startswith("@"):
         return page.build(root, tags=[subject], whole=whole).text()
-    return page.place_text(root, subject, whole=whole)
+    return page.topic_text(root, subject, whole=whole)
 
 
 def search_text(root: Path, query: str, limit: int = 15) -> str:

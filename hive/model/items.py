@@ -11,8 +11,8 @@ TODO, PINNED, DEAD_END, UNREAD, DECIDED_STATE = "todo", "pinned", "dead-end", "u
 STATES = (DONE, DEAD_END, UNREAD, DECIDED_STATE)
 SAME = 0.4
 
-NOTE, FINDING, DECISION, TODO_KIND, DECIDED, SOURCE_KIND, PLACE = (
-    "note", "finding", "decision", "to-do", "decided", "source", "place",
+NOTE, FINDING, DECISION, TODO_KIND, DECIDED, SOURCE_KIND, TOPIC = (
+    "note", "finding", "decision", "to-do", "decided", "source", "topic",
 )
 
 
@@ -69,8 +69,8 @@ def unreviewed(node: Node) -> bool:
 
 
 def kind(node: Node) -> str:
-    if node.kind == "place":
-        return PLACE
+    if node.kind == "topic":
+        return TOPIC
     if is_source(node):
         return SOURCE_KIND
     if is_todo(node):
@@ -126,7 +126,7 @@ def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | N
         return None
     best, score = None, SAME if len(mine) >= 3 else 1.0  # a short one: only the same words
     for node in current(nodes):
-        if node.address in (skip or set()) or is_source(node) or node.kind == "place" or is_todo(node) != todo:
+        if node.address in (skip or set()) or is_source(node) or node.kind == "topic" or is_todo(node) != todo:
             continue
         same = likeness(mine, terms(node.title if todo else f"{node.title}\n{node.content}"))
         if same >= score:

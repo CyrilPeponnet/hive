@@ -23,8 +23,8 @@ from hive.core.store import (
     save,
     who,
 )
-from hive.model import items, links, places
-from hive.model.places import INBOX
+from hive.model import items, links, topics
+from hive.model.topics import INBOX
 from hive.tracking import deps, evidence
 
 _DURATION = re.compile(r"^(\d+)([hdwmy])$")
@@ -94,7 +94,7 @@ def split_tags(words: list[str]) -> tuple[set[str], bool, bool]:
     own: set[str] = set()
     todo = pinned = False
     for word in words:
-        name = places.slug(word.lstrip("@"))
+        name = topics.slug(word.lstrip("@"))
         if name in (items.TODO, "to-do"):
             todo = True
         elif name == items.PINNED:
@@ -127,12 +127,12 @@ def _set_for(node: Node, duration: str) -> None:
         node.metadata["x-hive-for"] = duration
 
 
-def where(nodes: list[Node], place: str, default: str = "") -> places.Resolved:
-    if place:
-        return places.resolve(nodes, place, create=True)
+def where(nodes: list[Node], topic: str, default: str = "") -> topics.Resolved:
+    if topic:
+        return topics.resolve(nodes, topic, create=True)
     if default:
-        return places.Resolved(default, new=default not in places.all_places(nodes))
-    return places.Resolved(INBOX)
+        return topics.Resolved(default, new=default not in topics.all_topics(nodes))
+    return topics.Resolved(INBOX)
 
 
 def shown_url(url: str) -> str:
@@ -162,20 +162,20 @@ def _add_said(node: Node, said: list[str], trigger: str) -> None:
 
 
 def _track(root: Path, address: str, target: str, rel: str, trigger: str) -> None:
-    if target.endswith("/" + places.PAGE) and load(root, target) is None:
-        places.write_page(root, places.place_of(target), "", trigger)
+    if target.endswith("/" + topics.PAGE) and load(root, target) is None:
+        topics.write_page(root, topics.topic_of(target), "", trigger)
     deps.depend(root, address, target, trigger, rel=rel)
 
 
 def _quoted(node: Node) -> str:
-    return f"{places.place_of(node.address)}/" if places.is_page(node) else f'"{node.title}"'
+    return f"{topics.topic_of(node.address)}/" if topics.is_page(node) else f'"{node.title}"'
 
 
 def _display(root: Path, value: links.Value) -> str:
     node = load(root, value.target) if value.kind == links.ITEM else None
     if node is None:
         return value.shown()
-    title = f"{places.place_of(node.address)}/" if places.is_page(node) else node.title
+    title = f"{topics.topic_of(node.address)}/" if topics.is_page(node) else node.title
     return f"{title} {_ref(iter_nodes(root), node.address)}"
 
 
@@ -242,7 +242,7 @@ def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result
                 raise HiveError(f"nothing carrying @{value.target} can be a reason (to-dos and sources are skipped)")
             result.reasons += [f"{n.title} {_ref(nodes, n.address)}" for n in links.group(nodes, value.target)]
         elif value.kind == links.TEXT:
-            made = _write(root, places.place_of(node.address), value.raw, trigger=trigger)
+            made = _write(root, topics.topic_of(node.address), value.raw, trigger=trigger)
             targets = [made.address]
             result.reasons.append(f"{value.raw} {_ref(iter_nodes(root), made.address)} (a new note)")
         else:
@@ -256,16 +256,16 @@ def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result
 
 
 def _write(
-    root: Path, place: str, text: str, *, todo: bool = False, tags: set[str] | None = None,
+    root: Path, topic: str, text: str, *, todo: bool = False, tags: set[str] | None = None,
     pinned: bool = False, title: str = "", name: str = "", trigger: str = "", resource: str = "",
 ) -> Node:
     head = title or _first_line(text)
     if name:
-        address = f"{place}/{places.slug(name)}"
+        address = f"{topic}/{topics.slug(name)}"
         if load(root, address) is not None:
             raise HiveError(f"{address} already exists: give it another --name")
     else:
-        address = places.free_address(root, place, head)
+        address = topics.free_address(root, topic, head)
     metadata = {"handle": new_handle(root, address), "created": now(), "by": who(trigger)}
     if todo:
         metadata["status"] = items.OPEN
@@ -315,10 +315,10 @@ def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: 
 
 
 def add(
-    root: Path, text: str = "", url: str = "", place: str = "", tags: list[str] | None = None, *,
+    root: Path, text: str = "", url: str = "", topic: str = "", tags: list[str] | None = None, *,
     sources: list[str] | None = None, reasons: list[str] | None = None, replaces: list[str] | None = None,
     duration: str = "", title: str = "", name: str = "", new: bool = False, also: bool = False,
-    default_place: str = "", trigger: str = "",
+    default_topic: str = "", trigger: str = "",
 ) -> Result:
     own, todo, pinned = split_tags(tags or [])
     sources, reasons = list(sources or []), list(reasons or [])
@@ -329,7 +329,7 @@ def add(
     if also:
         return corroborate(root, text, ([url] if url else []) + sources, todo, trigger)
     nodes = iter_nodes(root)
-    spot = where(nodes, place, default_place)
+    spot = where(nodes, topic, default_topic)
     if text.strip() and not new:
         _refuse_repeat(root, f"{title}\n{text}", todo, _named(nodes, sources + reasons + list(replaces or [])))
     result = Result()
@@ -339,7 +339,7 @@ def add(
     if to_read and not text.strip():
         saved = _saved(nodes, url)
         if saved is not None:
-            result.lines.append(f"Already saved: {saved.title} {_ref(nodes, saved.address)} in {places.place_of(saved.address)}/")
+            result.lines.append(f"Already saved: {saved.title} {_ref(nodes, saved.address)} in {topics.topic_of(saved.address)}/")
             result.node = saved
             return result
     head = title or _first_line(text) or url
@@ -459,12 +459,12 @@ def edit(
     title: str = "", description: str = "", trigger: str = "",
 ) -> Result:
     nodes = iter_nodes(root)
-    if places.is_place_word(ref):
-        spot = places.resolve(nodes, ref, create=True, shortcut=False)
+    if topics.is_topic_word(ref):
+        spot = topics.resolve(nodes, ref, create=True, shortcut=False)
         if not text.strip():
             raise HiveError("say where things stand: the text is empty")
         with batch(root, f"where things stand in {spot.path}/", trigger, kind="edit"):
-            page = places.write_page(root, spot.path, text, trigger)
+            page = topics.write_page(root, spot.path, text, trigger)
         lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Where things stand in {spot.path}/"]
         return Result(node=page, lines=lines)
     node = links.find_item(nodes, ref)
@@ -533,7 +533,7 @@ def _unlink(root: Path, node: Node, rel: str, targets: list[str], result: Result
 
 def _picked(nodes: list[Node], ref: str) -> list[Node]:
     if ref.startswith("@"):
-        tag = places.slug(ref[1:])
+        tag = topics.slug(ref[1:])
         found = [n for n in items.current(nodes) if tag in n.labels]
         if not found:
             raise HiveError(f"nothing carries @{tag}")
@@ -542,47 +542,47 @@ def _picked(nodes: list[Node], ref: str) -> list[Node]:
 
 
 def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
-    if not places.is_place_word(to):
+    if not topics.is_topic_word(to):
         raise HiveError(f"move it where? A topic ends with /: hive move {ref} {to}/")
     nodes = iter_nodes(root)
-    if places.is_place_word(ref):
-        return _move_place(root, places.resolve(nodes, ref).path, to, trigger)
-    spot = places.resolve(nodes, to, create=True)
+    if topics.is_topic_word(ref):
+        return _move_topic(root, topics.resolve(nodes, ref).path, to, trigger)
+    spot = topics.resolve(nodes, to, create=True)
     result = Result(lines=[f"New topic {spot.path}/"] if spot.new else [])
     picked = _picked(nodes, ref)
     with batch(root, f"{f'{len(picked)} items' if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
                kind="move"):
         for node in picked:
-            if node.kind == "place":
+            if node.kind == "topic":
                 raise HiveError("move a topic by its path: hive move trip/kyoto/ trip/kansai/")
-            target = places.free_address(root, spot.path, node.address.rsplit("/", 1)[-1])
-            if places.place_of(node.address) != spot.path:
-                places.relocate(root, node, target)
+            target = topics.free_address(root, spot.path, node.address.rsplit("/", 1)[-1])
+            if topics.topic_of(node.address) != spot.path:
+                topics.relocate(root, node, target)
             result.moved.append(node)
             result.lines.append(f"Moved \"{node.title}\" to {spot.path}/")
     result.node = result.moved[0] if len(result.moved) == 1 else None
     return result
 
 
-def _move_place(root: Path, source: str, to: str, trigger: str) -> Result:
+def _move_topic(root: Path, source: str, to: str, trigger: str) -> Result:
     nodes = iter_nodes(root)
-    existing = places.all_places(nodes)
+    existing = topics.all_topics(nodes)
     try:
-        target = places.resolve(nodes, to).path
+        target = topics.resolve(nodes, to).path
     except HiveError:
-        target = places.resolve(nodes, to, create=True).path
-    if target == source or places.under(target, source):
+        target = topics.resolve(nodes, to, create=True).path
+    if target == source or topics.under(target, source):
         raise HiveError(f"{source}/ cannot move into itself")
     merging = target in existing
     result = Result(lines=[f"{'Merged' if merging else 'Moved'} {source}/ into {target}/"])
     with batch(root, f"{source}/ to {target}/", trigger, kind="move"):
-        kept_page = places.page(root, target) if merging else None
-        for node in [n for n in nodes if places.under(n.address, source)]:
+        kept_page = topics.page(root, target) if merging else None
+        for node in [n for n in nodes if topics.under(n.address, source)]:
             current = load(root, node.address)
             if current is None:
                 continue
             rest = node.address[len(source) + 1:]
-            if current.kind == "place" and rest == places.PAGE and kept_page is not None:
+            if current.kind == "topic" and rest == topics.PAGE and kept_page is not None:
                 if current.content.strip():
                     _write(root, target, f"Where things stood in {source}/\n\n{current.content.strip()}",
                            trigger=trigger)
@@ -590,9 +590,9 @@ def _move_place(root: Path, source: str, to: str, trigger: str) -> Result:
                 continue
             destination = f"{target}/{rest}"
             if load(root, destination) is not None:
-                destination = places.free_address(root, places.place_of(destination), rest.rsplit("/", 1)[-1])
-            places.relocate(root, current, destination)
-        places.prune_folders(root, root / source)
+                destination = topics.free_address(root, topics.topic_of(destination), rest.rsplit("/", 1)[-1])
+            topics.relocate(root, current, destination)
+        topics.prune_folders(root, root / source)
     return result
 
 
@@ -620,13 +620,13 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
 
 def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result:
     nodes = iter_nodes(root)
-    if places.is_place_word(ref):
-        place = places.resolve(nodes, ref).path
-        inside = [n for n in nodes if places.under(n.address, place) and n.kind != "place"]
+    if topics.is_topic_word(ref):
+        topic = topics.resolve(nodes, ref).path
+        inside = [n for n in nodes if topics.under(n.address, topic) and n.kind != "topic"]
         if inside and not force:
-            raise ForceError(f"{place}/ holds {len(inside)} item(s)", "move them first, or --force to drop them too")
-        picked = [n for n in nodes if places.under(n.address, place)]
-        label = f"{place}/"
+            raise ForceError(f"{topic}/ holds {len(inside)} item(s)", "move them first, or --force to drop them too")
+        picked = [n for n in nodes if topics.under(n.address, topic)]
+        label = f"{topic}/"
     else:
         picked = _picked(nodes, ref)
         label = picked[0].title if len(picked) == 1 else ref
@@ -642,7 +642,7 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
         for node in picked:
             path = node_path(root, node.address)
             path.unlink()
-            places.prune_folders(root, path.parent)
+            topics.prune_folders(root, path.parent)
     return Result(lines=[f"Dropped {label}"])
 
 

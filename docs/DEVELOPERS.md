@@ -543,7 +543,7 @@ hive_list(topic="rate-limits/", since="2026-10-14")
 hive_check(diff=true)
 → Needs you
     ! The API page shows requests left from the RateLimit header, and says bursts of… [63d3] to check: Rate limits changed
-        --- rate-limits/rate-limits @ 52ec6cfc09aa
+        --- rate-limits/rate-limits @ 1003b75f062b
         +++ rate-limits/rate-limits @ now
         @@ -1,5 +1,6 @@
          Rate limits for the public API
@@ -554,7 +554,7 @@ hive_check(diff=true)
          - Buckets live in Redis, so every pod sees the same one.
          - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
     ! Rate-limit the public API: which scheme, how much? [4394] to check: Rate limits changed
-        --- rate-limits/rate-limits @ 46510ad6a0cf
+        --- rate-limits/rate-limits @ 10061e77b40f
         +++ rate-limits/rate-limits @ now
         @@ -1,5 +1,6 @@
          Rate limits for the public API

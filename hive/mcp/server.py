@@ -18,7 +18,7 @@ from typing import Any
 
 from hive.core import hives, okf
 from hive.core.store import HiveError, iter_nodes, require_hive
-from hive.model import folder, items, places, verbs
+from hive.model import folder, items, topics, verbs
 from hive.views import check, context, home, page
 from hive.views import item as one
 from hive.views.lines import Names
@@ -117,8 +117,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return answer + outdated()
 
     def used() -> str:
-        found_place = folder.used(root, Path.cwd())
-        return found_place.place if found_place else ""
+        found_topic = folder.used(root, Path.cwd())
+        return found_topic.topic if found_topic else ""
 
     def named(hive: str) -> Path:
         if not hive:
@@ -153,7 +153,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             root = named(hive)
             nodes = iter_nodes(root)
             typed = topic or place
-            where = places.resolve(nodes, typed).path if typed else ""
+            where = topics.resolve(nodes, typed).path if typed else ""
             if not (where or tags or words or since):
                 return home.home(root)
             return page.build(root, where, _tags(tags), words.split(), since, bool(all), nodes=nodes).text()
@@ -259,7 +259,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             before = {node.address for node in iter_nodes(root)}
             done = run_batch(root, commands, message, caller())
             names = Names(iter_nodes(root))
-            made = [n for n in iter_nodes(root) if n.address not in before and n.kind != "place"]
+            made = [n for n in iter_nodes(root) if n.address not in before and n.kind != "topic"]
             return "\n".join([f"{len(done)} change{'s' * (len(done) != 1)} in one commit",
                               *(f"made {names.ref(n.address)} {n.address}: {n.title}" for n in made)])
 

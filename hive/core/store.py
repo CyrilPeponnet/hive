@@ -5,7 +5,7 @@ a reader (a note, a finding, a decision, a to-do) is inferred in `hive.model.ite
 
 - A node's **address** is its path in the repository without the extension:
   `trip/dates`. Folders carry no meaning here: every markdown file with
-  frontmatter is a node, wherever it sits; a folder is a place (`hive.model.places`).
+  frontmatter is a node, wherever it sits; a folder is a topic (`hive.model.topics`).
 - Its **handle**, the short id people and agents use (`[1dc6]`), is stored in
   the file when Hive creates it, so it stays the same when the file moves.
   A node with none (one written by hand, say) gets one derived from its address.
@@ -117,7 +117,7 @@ def require_hive(root: Path) -> Path:
 _ABOUT = """A notebook shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive) as an
 [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) bundle.
 
-- Each folder is a place; its README.md says where things stand. Each other Markdown file is an
+- Each folder is a topic; its README.md says where things stand. Each other Markdown file is an
   item: a note, a finding, a decision, a to-do or a source.
 - Every change is a commit saying who made it and why: `git log` is the history of why.
 
@@ -306,7 +306,7 @@ class Node:
 
     @property
     def kind(self) -> str:
-        """Its stored type: note, todo, link or place; `hive.model.items.kind` is what a reader sees."""
+        """Its stored type: note, todo, link or topic; `hive.model.items.kind` is what a reader sees."""
         written = okf.KINDS.get(str(self.metadata.get("type") or "").lower())
         if written:
             return written
@@ -443,7 +443,7 @@ def _heal_index(root: Path) -> None:
     """After a read fell back to the files: drop the index it cannot use and rebuild it.
 
     Best-effort, and quiet — a read that just now got its answer from the files must
-    not fail, slow down, or print because the cache is in a place it cannot reach.
+    not fail, slow down, or print because the cache is somewhere it cannot reach.
     """
     try:
         from hive.core import index

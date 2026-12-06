@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from hive.core.store import HiveError, Node, iter_nodes, load, now
-from hive.model import items, links, places
+from hive.model import items, links, topics
 from hive.tracking import deps, evidence
 from hive.tracking.review import TO_REFRESH, WAITS, Review, review
 from hive.views.lines import Names, age, block, columns, line, short
@@ -51,7 +51,7 @@ def since(nodes: list[Node], when: str) -> str:
 
 
 def picker(nodes: list[Node], tags: list[str], words: list[str], after: str) -> Callable[[Node], bool]:
-    wanted = [places.slug(tag.lstrip("@")) for tag in tags]
+    wanted = [topics.slug(tag.lstrip("@")) for tag in tags]
     state = {items.TODO: items.is_open, items.DONE: items.is_done, items.DEAD_END: items.is_dead_end,
              items.PINNED: lambda n: n.pinned, items.UNREAD: lambda n: items.to_read(n, nodes)}
     cutoff = since(nodes, after) if after else ""
@@ -70,7 +70,7 @@ def picker(nodes: list[Node], tags: list[str], words: list[str], after: str) -> 
 
 @dataclass
 class Page:
-    place: str
+    topic: str
     standing: str = ""
     standing_age: str = ""
     changes_since: int = 0
@@ -80,7 +80,7 @@ class Page:
     topics: list[str] = field(default_factory=list)
 
     def sections(self) -> list[tuple[str, list[str]]]:
-        head = f"{self.place}/" if self.place else ""
+        head = f"{self.topic}/" if self.topic else ""
         if self.standing:
             count = self.changes_since
             since = f", {count} change{'s' * (count != 1)} since" if count else ""
@@ -88,7 +88,7 @@ class Page:
             head = f"{head} — {short(self.standing, 100)}{when}" if head else self.standing
         out = [("", [head])] if head else []
         out.append(("Needs you", block("Needs you", self.needs)))
-        more = f"hive list {self.place}/ --all" if self.place else "hive list --all"
+        more = f"hive list {self.topic}/ --all" if self.topic else "hive list --all"
         for name in GROUPS:
             rows = list(self.groups.get(name) or [])
             if self.hidden.get(name):
@@ -140,31 +140,31 @@ def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
 
 
 def build(
-    root: Path, place: str = "", tags: list[str] | None = None, words: list[str] | None = None,
+    root: Path, topic: str = "", tags: list[str] | None = None, words: list[str] | None = None,
     after: str = "", whole: bool = False, nodes: list[Node] | None = None, state: Review | None = None,
 ) -> Page:
     nodes = iter_nodes(root) if nodes is None else nodes
     state = review(root, nodes) if state is None else state
     names = Names(nodes)
     keep = picker(nodes, tags or [], words or [], after)
-    current = [n for n in items.current(nodes) if n.kind != "place"]
+    current = [n for n in items.current(nodes) if n.kind != "topic"]
     filtered = bool(tags or words or after)
-    if place:
-        here = [n for n in current if places.inside(n.address, place) and keep(n)]
-        below = [n for n in current if places.under(n.address, place) and not places.inside(n.address, place)]
+    if topic:
+        here = [n for n in current if topics.inside(n.address, topic) and keep(n)]
+        below = [n for n in current if topics.under(n.address, topic) and not topics.inside(n.address, topic)]
     else:
         here, below = [n for n in current if keep(n)] if filtered else [], []
-    page = Page(place=place)
-    if place:
-        node = places.page(root, place)
+    page = Page(topic=topic)
+    if topic:
+        node = topics.page(root, topic)
         page.standing = node.content.strip() if node else ""
         if node and page.standing:
             stamp = str(node.metadata.get("created") or "")
             page.standing_age = age(stamp)
-            page.changes_since = sum(1 for n in current if places.under(n.address, place) and _stamp(n) > stamp)
-    pages = [n for n in nodes if places.is_page(n) and (not place or places.under(n.address, place))]
+            page.changes_since = sum(1 for n in current if topics.under(n.address, topic) and _stamp(n) > stamp)
+    pages = [n for n in nodes if topics.is_page(n) and (not topic or topics.under(n.address, topic))]
     page.needs = needs_lines(pages + here + below, names, state)
-    suffix = (lambda n: f" · {places.place_of(n.address)}/") if not place else (lambda n: "")
+    suffix = (lambda n: f" · {topics.topic_of(n.address)}/") if not topic else (lambda n: "")
     by_group: dict[str, list[Node]] = {}
     for node in here:
         name = group_of(node, nodes)
@@ -176,18 +176,18 @@ def build(
         page.groups[name] = [line(n, names, state) + suffix(n) for n in shown]
         if len(members) > len(shown):
             page.hidden[name] = len(members) - len(shown)
-    if place:
-        for part in places.parts_of(place, nodes):
-            inside = [n for n in current if places.under(n.address, part)]
-            flagged = len(state.causes([n.address for n in [*inside, *pages] if places.under(n.address, part)]))
+    if topic:
+        for part in topics.parts_of(topic, nodes):
+            inside = [n for n in current if topics.under(n.address, part)]
+            flagged = len(state.causes([n.address for n in [*inside, *pages] if topics.under(n.address, part)]))
             counts = f"({len(inside)}" + (f", {flagged} need{'s' * (flagged == 1)} you" if flagged else "") + ")"
-            page.topics.append(columns(part.rsplit("/", 1)[-1] + "/", places.standing(root, part), counts, said_width=50))
+            page.topics.append(columns(part.rsplit("/", 1)[-1] + "/", topics.standing(root, part), counts, said_width=50))
     return page
 
 
-def place_text(root: Path, typed: str, **options: object) -> str:
+def topic_text(root: Path, typed: str, **options: object) -> str:
     nodes = iter_nodes(root)
-    place = places.resolve(nodes, typed).path
-    if load(root, places.page_address(place)) is None and not any(places.under(n.address, place) for n in nodes):
+    topic = topics.resolve(nodes, typed).path
+    if load(root, topics.page_address(topic)) is None and not any(topics.under(n.address, topic) for n in nodes):
         raise HiveError(f"no topic {typed}")
-    return build(root, place, nodes=nodes, **options).text()  # type: ignore[arg-type]
+    return build(root, topic, nodes=nodes, **options).text()  # type: ignore[arg-type]

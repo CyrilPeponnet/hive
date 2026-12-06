@@ -1,4 +1,4 @@
-"""How hive add reads its words: text, a tag, a URL or a place, by what each contains."""
+"""How hive add reads its words: text, a tag, a URL or a topic, by what each contains."""
 
 from dataclasses import dataclass, field
 
@@ -10,7 +10,7 @@ from hive.model import links
 class Typed:
     text: str = ""
     url: str = ""
-    place: str = ""
+    topic: str = ""
     tags: list[str] = field(default_factory=list)
 
 
@@ -26,9 +26,9 @@ def read_words(words: list[str]) -> Typed:
                 raise HiveError(f"two URLs: {typed.url} and {word}; one item takes one, the other goes after --source")
             typed.url = word
         elif word.endswith("/") and len(word) > 1:
-            if typed.place:
-                raise HiveError(f"two places: {typed.place} and {word}")
-            typed.place = word
+            if typed.topic:
+                raise HiveError(f"two topics: {typed.topic} and {word}")
+            typed.topic = word
         elif word:
             text.append(word)
     typed.text = " ".join(text)

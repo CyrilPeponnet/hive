@@ -2,13 +2,13 @@
 
 In the middle, two drawings of the same hive:
 
-- **Map**: one item at a time. The item in the middle, its place above, what it rests on and its sources
-  to the left, what rests on it to the right, what a place holds below. A click moves there.
-- **Whole hive**: every place a hub inside an area (a bubble set), its items around it. *Live* lays it
-  out with forces (fcose), positions kept per hive; *Mind maps* draws a tree per top place (dagre).
+- **Map**: one item at a time. The item in the middle, its topic above, what it rests on and its sources
+  to the left, what rests on it to the right, what a topic holds below. A click moves there.
+- **Whole hive**: every topic a hub inside an area (a bubble set), its items around it. *Live* lays it
+  out with forces (fcose), positions kept per hive; *Mind maps* draws a tree per top topic (dagre).
 
-On the left the places and tags (each shown or hidden in the drawing), on the right an inspector for
-whatever is selected: an item, a place, a list (what needs you, what is open), or home. Served, the
+On the left the topics and tags (each shown or hidden in the drawing), on the right an inspector for
+whatever is selected: an item, a topic, a list (what needs you, what is open), or home. Served, the
 page writes as the person, through the verbs. What an item is gives its shape and colour; what is
 wrong with it is a ring and a badge, with a word beside it, never colour alone.
 """
@@ -32,26 +32,26 @@ from hive.core.store import (
     node_path,
     replacements,
 )
-from hive.model import items, links, places, verbs, words
+from hive.model import items, links, topics, verbs, words
 from hive.tracking import evidence, remote
 from hive.tracking.review import day, review
 from hive.views import home
-from hive.views import page as place_page
+from hive.views import page as topic_page
 from hive.views.item import item_text
 from hive.views.lines import WIDTH, age
 
 _ID = re.compile(r"\[([0-9a-f]{4,8})\]")
-_PLACE = re.compile(r"(?<![\w/.@-])([a-z0-9][a-z0-9._-]*(?:/[a-z0-9._-]+)*)/(?=[\s:)]|$)")
+_TOPIC = re.compile(r"(?<![\w/.@-])([a-z0-9][a-z0-9._-]*(?:/[a-z0-9._-]+)*)/(?=[\s:)]|$)")
 _MARK = {"!": "flag", "⏱": "stale", "✓": "done", "✗": "out", "○": "open", "↗": "read"}
 
 
 def _linked(text: str, known: set[str], base: str) -> str:
-    def place(found: re.Match[str]) -> str:
+    def topic(found: re.Match[str]) -> str:
         path = found.group(1)
         full = path if path in known else f"{base}/{path}" if f"{base}/{path}" in known else ""
         return f'<a href="#/p/{full}">{path}/</a>' if full else found.group(0)
 
-    escaped = _PLACE.sub(place, html.escape(text, quote=False))
+    escaped = _TOPIC.sub(topic, html.escape(text, quote=False))
     escaped = _ID.sub(r'<a class="id" href="#/i/\1">[\1]</a>', escaped)
     mark = escaped[:1]
     return f'<b class="{_MARK[mark]}">{mark}</b>{escaped[1:]}' if mark in _MARK and escaped[1:2] == " " else escaped
@@ -79,20 +79,20 @@ def to_html(text: str, known: set[str], base: str = "") -> str:
 
 def view(root: Path, at: str) -> dict[str, str]:
     nodes = iter_nodes(root)
-    known = set(places.all_places(nodes))
+    known = set(topics.all_topics(nodes))
     kind, _, what = at.strip("/").partition("/")
     if kind == "p" and what:
-        place = places.resolve(nodes, what).path
-        return {"title": f"{place}/", "place": place,
-                "html": to_html(place_page.build(root, place, nodes=nodes).text(), known, place)}
+        topic = topics.resolve(nodes, what).path
+        return {"title": f"{topic}/", "topic": topic,
+                "html": to_html(topic_page.build(root, topic, nodes=nodes).text(), known, topic)}
     if kind == "i" and what:
         node = links.find_item(nodes, what)
-        base = places.place_of(node.address)
-        return {"title": node.title, "place": base, "html": to_html(item_text(root, node.address), known, base)}
-    return {"title": "Home", "place": "", "html": to_html(home.home(root), known)}
+        base = topics.topic_of(node.address)
+        return {"title": node.title, "topic": base, "html": to_html(item_text(root, node.address), known, base)}
+    return {"title": "Home", "topic": "", "html": to_html(home.home(root), known)}
 
 
-def history(root: Path, place: str, limit: int = 50, item: str = "") -> list[dict[str, str]]:
+def history(root: Path, topic: str, limit: int = 50, item: str = "") -> list[dict[str, str]]:
     """The newest commits touching a topic, or one item (followed through moves); version bookkeeping is left out."""
     if item:
         node = links.find_item(iter_nodes(root), _ref(item))
@@ -106,7 +106,7 @@ def history(root: Path, place: str, limit: int = 50, item: str = "") -> list[dic
             if status.strip().startswith("C"):  # written as a copy of another item: its history is not this one's
                 break
     else:
-        made = git.recent(root / place if place else root, limit)
+        made = git.recent(root / topic if topic else root, limit)
     return [{"when": age(stamp), "what": subject, "by": by} for stamp, subject, by in made if not subject.startswith("pin:")]
 
 
@@ -128,10 +128,10 @@ def graph_data(root: Path) -> dict[str, object]:
     state = review(root, nodes)
     ids, gone = handles(nodes), replacements(nodes)
     by_address = {n.address: n for n in nodes}
-    hubs = places.all_places(nodes)
+    hubs = topics.all_topics(nodes)
     known = set(hubs)
     claims = [n for n in items.current(nodes)
-              if n.kind != "place" and (places.place_of(n.address) in known or "/" not in n.address)]
+              if n.kind != "topic" and (topics.topic_of(n.address) in known or "/" not in n.address)]
 
     def facts(n: Node | None) -> dict[str, object]:
         meta = n.metadata if n else {}
@@ -153,17 +153,17 @@ def graph_data(root: Path) -> dict[str, object]:
 
     shown: list[dict[str, object]] = []
     for p in hubs:
-        own = by_address.get(places.page_address(p))
-        parent = places.place_of(p)
-        shown.append({**facts(own), "id": places.page_address(p), "title": p.rsplit("/", 1)[-1] + "/", "path": p,
-                      "place": parent if parent in known else "", "kind": "place",
-                      "group": "place", "summary": own.content.strip() if own else "", "page": own is not None})
+        own = by_address.get(topics.page_address(p))
+        parent = topics.topic_of(p)
+        shown.append({**facts(own), "id": topics.page_address(p), "title": p.rsplit("/", 1)[-1] + "/", "path": p,
+                      "topic": parent if parent in known else "", "kind": "topic",
+                      "group": "topic", "summary": own.content.strip() if own else "", "page": own is not None})
     for n in claims:
-        here = places.place_of(n.address)
-        shown.append({**facts(n), "id": n.address, "title": n.title, "place": here,
+        here = topics.topic_of(n.address)
+        shown.append({**facts(n), "id": n.address, "title": n.title, "topic": here,
                       "kind": items.kind(n), "open": items.is_open(n), "done": items.is_done(n),
                       "dead_end": items.is_dead_end(n), "unread": items.to_read(n, nodes),
-                      "group": place_page.group_of(n, nodes) or "Notes"})
+                      "group": topic_page.group_of(n, nodes) or "Notes"})
 
     drawn = {str(x["id"]) for x in shown}
     found = {(d.dependent, d.target): d for d in state.found}
@@ -180,7 +180,7 @@ def graph_data(root: Path) -> dict[str, object]:
                       "reviewed": day(dep.reviewed) if dep and dep.reviewed else "", "by": okf.shown(dep.by) if dep else "",
                       "evidence": dep.evidence if dep else ""})
 
-    for n in [*claims, *(by_address[a] for a in drawn if a in by_address and by_address[a].kind == "place")]:
+    for n in [*claims, *(by_address[a] for a in drawn if a in by_address and by_address[a].kind == "topic")]:
         for link in n.links:
             if link.rel in RELS:
                 edge(n.address, link.to, RELS[link.rel])
@@ -188,9 +188,9 @@ def graph_data(root: Path) -> dict[str, object]:
         if dep.dependent in drawn:
             edge(dep.dependent, dep.target, "source")
     for x in shown:
-        up = str(x["place"])
+        up = str(x["topic"])
         if up in known:
-            edges.append({"s": x["id"], "t": places.page_address(up), "rel": "tree"})
+            edges.append({"s": x["id"], "t": topics.page_address(up), "rel": "tree"})
 
     outside = sorted({str(e["t"]) for e in edges} - drawn)
     for target in outside:
@@ -205,7 +205,7 @@ def graph_data(root: Path) -> dict[str, object]:
         else:
             continue
         shown.append({**facts(None), "id": target, "title": label, "description": said, "kind": kind,
-                      "group": kind, "place": "", "external": True, "hive": listed or "",
+                      "group": kind, "topic": "", "external": True, "hive": listed or "",
                       "url": target.replace(Path.home().as_posix(), "~") if kind == "external" else ""})
     here = hives.name_of(root)
     return {"path": _home_path(root), "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
@@ -244,8 +244,8 @@ def _body(text: str) -> list[str]:
 
 
 def _ref(ref: str) -> str:
-    """What the page names an item by; a place's page is named by its place, as the verbs take it."""
-    return ref.removesuffix(places.PAGE) if ref.endswith("/" + places.PAGE) else ref
+    """What the page names an item by; a topic's page is named by its topic, as the verbs take it."""
+    return ref.removesuffix(topics.PAGE) if ref.endswith("/" + topics.PAGE) else ref
 
 
 def _unchanged_since(root: Path, ref: str, version: str) -> None:
@@ -266,8 +266,8 @@ def item(root: Path, ref: str) -> dict[str, Any]:
     """One item, as the page needs it to change it: its text and its version."""
     ref = _ref(ref)
     nodes = iter_nodes(root)
-    if places.is_place_word(ref) and load(root, places.page_address(places.resolve(nodes, ref).path)) is None:
-        return {"id": places.page_address(places.resolve(nodes, ref).path), "title": ref, "content": "", "version": ""}
+    if topics.is_topic_word(ref) and load(root, topics.page_address(topics.resolve(nodes, ref).path)) is None:
+        return {"id": topics.page_address(topics.resolve(nodes, ref).path), "title": ref, "content": "", "version": ""}
     node = links.find_item(nodes, ref)
     return {"id": node.address, "title": node.title, "content": node.content.strip(),
             "version": version_of(root, node.address)}
@@ -278,22 +278,22 @@ def _typed(line: str) -> words.Typed:
 
 
 def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
-    """What `hive add <line>` would make, read as the command reads it, `default` the place when none is
+    """What `hive add <line>` would make, read as the command reads it, `default` the topic when none is
     typed (where the person is); nothing is written."""
-    out: dict[str, Any] = {"text": "", "url": "", "place": "", "new_place": False, "tags": [], "kind": "",
+    out: dict[str, Any] = {"text": "", "url": "", "topic": "", "new_topic": False, "tags": [], "kind": "",
                            "todo": False, "same": None, "error": ""}
     try:
         typed = _typed(line)
         own, todo, pinned = verbs.split_tags(typed.tags)
         nodes = iter_nodes(root)
-        spot = verbs.where(nodes, typed.place, default.strip("/") if default.strip("/") in places.all_places(nodes) else "")
+        spot = verbs.where(nodes, typed.topic, default.strip("/") if default.strip("/") in topics.all_topics(nodes) else "")
     except HiveError as error:
         out["error"] = str(error)
         return out
     text = typed.text.strip()
     kind = items.TODO_KIND if todo or (typed.url and not text) else items.FINDING if text and typed.url else \
         items.NOTE if text else ""
-    out.update(text=text, url=typed.url, place=spot.path, new_place=spot.new, typed_place=bool(typed.place),
+    out.update(text=text, url=typed.url, topic=spot.path, new_topic=spot.new, typed_topic=bool(typed.topic),
                tags=sorted(own), kind=kind, todo=todo, pinned=pinned)
     if text:
         same = items.similar(nodes, text, todo=todo)
@@ -312,16 +312,16 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         value = data.get(key) or []
         return [str(x).strip() for x in (value if isinstance(value, list) else [value]) if str(x).strip()]
 
-    def place(key: str) -> str:
+    def topic(key: str) -> str:
         return text(key).strip("/") + "/" if text(key).strip("/") else ""
 
-    if action == "add" and text("line"):  # as `hive add` takes it, in the place the person is if none is typed
+    if action == "add" and text("line"):  # as `hive add` takes it, in the topic the person is if none is typed
         typed = _typed(text("line"))
         default = text("default").strip("/")
-        made = verbs.add(root, typed.text, typed.url, typed.place, typed.tags, new=bool(data.get("new")),
-                         default_place=default if default in places.all_places(iter_nodes(root)) else "", trigger=PERSON)
+        made = verbs.add(root, typed.text, typed.url, typed.topic, typed.tags, new=bool(data.get("new")),
+                         default_topic=default if default in topics.all_topics(iter_nodes(root)) else "", trigger=PERSON)
     elif action == "add":
-        made = verbs.add(root, text("text"), text("url"), place("place"), many("tags"), sources=many("source"),
+        made = verbs.add(root, text("text"), text("url"), topic("topic"), many("tags"), sources=many("source"),
                          reasons=many("reason"), title=text("title"), new=bool(data.get("new")), trigger=PERSON)
     else:
         ref = _ref(text("item"))
@@ -334,7 +334,7 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         elif action == "edit":
             made = verbs.edit(root, ref, text("text"), sources=many("source"), append=text("append"), trigger=PERSON)
         elif action == "move":
-            made = verbs.move(root, ref, place("to"), trigger=PERSON)
+            made = verbs.move(root, ref, topic("to"), trigger=PERSON)
         elif action == "link":
             made = verbs.link(root, ref, text("rel"), many("targets"), remove=bool(data.get("remove")), trigger=PERSON)
         elif action == "drop":

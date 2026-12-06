@@ -7,7 +7,7 @@ from pathlib import Path
 
 from hive.core import git, hives
 from hive.core.store import HiveError, Node, handles
-from hive.model import items, places
+from hive.model import items, topics
 from hive.tracking import evidence, remote
 
 PAGE, FILE, HIVE, ITEM, TEXT, GROUP = "page", "file", "hive", "item", "text", "group"
@@ -66,25 +66,25 @@ def match_items(nodes: list[Node], raw: str, skip: str = "", replaced: bool = Fa
             return [by_address[ids[short.group(1)]]]
     if typed.removesuffix(".md") in by_address:
         return [by_address[typed.removesuffix(".md")]]
-    name = places.slug(typed)
+    name = topics.slug(typed)
     named = [node for node in pool if node.address.rsplit("/", 1)[-1] == name]
     if named:
         return named
     words = typed.lower().split()
     if not words:
         return []
-    claims = [node for node in pool if node.kind != "place"]
+    claims = [node for node in pool if node.kind != "topic"]
     titled = [node for node in claims if all(word in f"{node.title} {node.metadata.get('url', '')}".lower()
                                               for word in words)]
     return titled or [node for node in claims if len(words) > 1 and typed.lower() in " ".join(node.content.lower().split())]
 
 
 def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
-    if places.is_place_word(raw):
-        place = places.resolve(nodes, raw).path
-        page = next((n for n in nodes if n.address == places.page_address(place)), None)
+    if topics.is_topic_word(raw):
+        topic = topics.resolve(nodes, raw).path
+        page = next((n for n in nodes if n.address == topics.page_address(topic)), None)
         if page is None:
-            raise HiveError(f'{place}/ has no page yet: hive edit {place}/ "where things stand"')
+            raise HiveError(f'{topic}/ has no page yet: hive edit {topic}/ "where things stand"')
         return page
     found = match_items(nodes, raw) or (match_items(nodes, raw, replaced=True) if replaced else [])
     if len(found) == 1:
@@ -100,13 +100,13 @@ def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], b
     if not raw:
         raise HiveError("an empty source or reason")
     if raw.startswith("@"):
-        return Value(raw, GROUP, places.slug(raw[1:]))
+        return Value(raw, GROUP, topics.slug(raw[1:]))
     if is_hive_url(raw):
         return Value(raw, HIVE, raw)
     if is_url(raw):
         return Value(raw, PAGE, raw)
-    if places.is_place_word(raw):
-        return Value(raw, ITEM, places.page_address(places.resolve(nodes, raw).path))
+    if topics.is_topic_word(raw):
+        return Value(raw, ITEM, topics.page_address(topics.resolve(nodes, raw).path))
     stored = _file(raw)
     if stored:
         return Value(raw, FILE, stored)
@@ -124,4 +124,4 @@ def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], b
 def group(nodes: list[Node], tag: str) -> list[Node]:
     return [node for node in items.current(nodes)
             if tag in node.labels and not items.is_source(node) and not items.is_todo(node)
-            and node.kind != "place"]
+            and node.kind != "topic"]
