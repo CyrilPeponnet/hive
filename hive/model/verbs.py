@@ -55,15 +55,17 @@ class Result:
 
 
 class RepeatError(HiveError):
+    """What is already there; each surface says how to add it anyway, in its own words (`hint`)."""
+
     def __init__(self, node: Node, ref: str) -> None:
         self.node, self.ref = node, ref
-        if items.is_done(node):
-            said = f" → {str(node.metadata['result']).rstrip('.')}" if node.metadata.get("result") else ""
-            super().__init__(f'this looks like {ref} "{node.title}", already done{said}. '
-                             "Pass --new if it is another one.")
-        else:
-            super().__init__(f'this looks like {ref} "{node.title}". Pass --new if it says something else, '
-                             "or --corroborate to add your source to it.")
+        said = f" → {str(node.metadata['result']).rstrip('.')}" if node.metadata.get("result") else ""
+        super().__init__(f'this looks like {ref} "{node.title}"' + (f", already done{said}" if items.is_done(node) else ""))
+
+    def hint(self, new: str, corroborate: str) -> str:
+        if items.is_done(self.node):
+            return f"{self}. Pass {new} if it is another one."
+        return f"{self}. Pass {new} if it says something else, or {corroborate} to add your source to it."
 
 
 def _short(text: str, limit: int) -> str:

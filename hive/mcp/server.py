@@ -175,8 +175,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                     also=bool(corroborate), trigger=caller(),
                 ))
             except verbs.RepeatError as error:
-                raise HiveError(str(error).replace("--new", "new=true").replace("--corroborate", "corroborate=true")
-                                ) from None
+                raise HiveError(error.hint("new=true", "corroborate=true")) from None
 
         return guarded(run)
 

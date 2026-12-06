@@ -117,9 +117,9 @@ def unread(node: Node, nodes: list[Node]) -> bool:
 def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
     first = text.strip().splitlines()[0] if text.strip() else ""
     mine = terms(first if todo else text)
-    if len(mine) < 3:
+    if not mine:
         return None
-    best, score = None, SAME
+    best, score = None, SAME if len(mine) >= 3 else 1.0  # a short one: only the same words
     for node in current(nodes):
         if node.address in (skip or set()) or is_source(node) or node.kind == "place" or is_todo(node) != todo:
             continue

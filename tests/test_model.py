@@ -126,6 +126,13 @@ def test_a_note_as_source_is_tracked(hive: Path) -> None:
     assert [d.state for d in deps.check(hive, load(hive, finding.address))] == [deps.STALE]
 
 
+def test_a_short_repeat_is_refused_only_with_the_same_words(hive: Path) -> None:
+    verbs.add(hive, "Book the hall", place="move/", tags=["@todo"])
+    with pytest.raises(verbs.RepeatError, match="Book the hall"):
+        verbs.add(hive, "book the halls", place="move/", tags=["@todo"])
+    verbs.add(hive, "Book the van", place="move/", tags=["@todo"])
+
+
 def test_replacing_needs_the_same_kind(hive: Path) -> None:
     fact = verbs.add(hive, "Fares rose in October", place="trip/", sources=["jr"]).node
     old = verbs.add(hive, "No rail pass", place="trip/", reasons=[fact.address]).node

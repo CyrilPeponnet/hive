@@ -133,7 +133,7 @@ def cmd_add(args: argparse.Namespace, root: Path) -> int:
             also=args.corroborate, default_place=default, trigger=args.trigger,
         )
     except verbs.RepeatError as error:
-        raise HiveError(str(error)) from None
+        raise HiveError(error.hint("--new", "--corroborate")) from None
     said(result)
     node = result.node
     if node is not None and places.inside(node.address, places.INBOX) and not typed.place:
