@@ -1,20 +1,16 @@
-"""The hive in a browser: one page, served live by `hive serve` with the libraries it draws with (static/).
+"""The hive in a browser: one page, served live by `hive serve`, with its script, style and libraries (static/).
 
-The left column is the answer, in two tabs: the **notebook** (the selected place's page, as the
-terminal shows it, with links; or home) and **needs review** (each item that changed, the diff, what
-rests on it and has not been reviewed against it, with "still holds" for each; then what is to refresh
-and what has no source). Served, an **Act** panel writes as the person, through the verbs.
-
-The right column is the map, in two views:
+In the middle, two drawings of the same hive:
 
 - **Map**: one item at a time. The item in the middle, its place above, what it rests on and its sources
   to the left, what rests on it to the right, what a place holds below. A click moves there.
 - **Whole hive**: every place a hub inside an area (a bubble set), its items around it. *Live* lays it
-  out with forces (fcose), positions kept per hive; *Mind maps* draws a tree per top place (dagre). A
-  Tags menu shows or hides places and tags; reasons and sources light up when an item is pointed at.
+  out with forces (fcose), positions kept per hive; *Mind maps* draws a tree per top place (dagre).
 
-What an item is gives its shape and colour; what is wrong with it is a ring and a badge, with a word
-in the card, never colour alone.
+On the left the places and tags (each shown or hidden in the drawing), on the right an inspector for
+whatever is selected: an item, a place, a list (what needs you, what is open), or home. Served, the
+page writes as the person, through the verbs. What an item is gives its shape and colour; what is
+wrong with it is a ring and a badge, with a word beside it, never colour alone.
 """
 
 import html
@@ -96,9 +92,20 @@ def view(root: Path, at: str) -> dict[str, str]:
     return {"title": "Home", "place": "", "html": to_html(home.home(root), known)}
 
 
-def history(root: Path, place: str, limit: int = 50) -> list[dict[str, str]]:
-    return [{"when": age(stamp), "what": subject, "by": by}
-            for stamp, subject, by in git.recent(root / place if place else root, limit)]
+_LOG = "--format=%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1e"
+
+
+def history(root: Path, place: str, limit: int = 50, item: str = "") -> list[dict[str, str]]:
+    """The newest commits touching a place, or one item (followed through moves)."""
+    if item:
+        node = links.find_item(iter_nodes(root), _ref(item))
+        out = git._run("log", f"-{limit}", _LOG, "--follow", "--", node_path(root, node.address).relative_to(root).as_posix(),
+                       cwd=root, check=False).stdout
+        rows = [r.strip("\n").split("\x1f") for r in out.split("\x1e")]
+        made = [(r[0], r[1], r[2].strip()) for r in rows if len(r) == 3 and r[0]]
+    else:
+        made = git.recent(root / place if place else root, limit)
+    return [{"when": age(stamp), "what": subject, "by": by} for stamp, subject, by in made]
 
 
 

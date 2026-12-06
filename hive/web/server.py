@@ -33,6 +33,7 @@ INTERVAL = 1.0  # seconds between two looks at the hive
 STATIC = Path(__file__).parent / "static"
 LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
              "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js")
+OWN = {"page.js": "text/javascript", "page.css": "text/css", "logo-32.png": "image/png", "logo-64.png": "image/png"}  # the page's own script and style
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
 
@@ -44,8 +45,8 @@ App = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 #: Sent with every answer (see the module docstring)
 HEADERS = [
-    (b"content-security-policy", b"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
-                                 b"img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+    (b"content-security-policy", b"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                                 b"img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
                                  b"frame-ancestors 'none'"),
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"no-referrer"),
@@ -239,8 +240,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         return answer(lambda: web.view(root, request.query_params.get("at", "")))
 
     def history(request: Request) -> Response:
-        limit = request.query_params.get("limit", "")
-        return answer(lambda: web.history(root, request.query_params.get("place", ""), int(limit) if limit.isdigit() else 50))
+        query = request.query_params
+        limit = query.get("limit", "")
+        return answer(lambda: web.history(root, query.get("place", ""), int(limit) if limit.isdigit() else 50, query.get("item", "")))
 
     def graph(_: Request) -> Response:
         head = git.head(root)  # read first: a commit made meanwhile is in the data, and is told again
@@ -287,9 +289,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
     def library(request: Request) -> Response:  # only the files the page names, by name
         name = request.path_params["name"]
-        if name not in LIBRARIES:
+        if name not in LIBRARIES and name not in OWN:
             return Response("not found", 404, media_type="text/plain")
-        return Response((STATIC / name).read_bytes(), media_type="text/javascript")
+        return Response((STATIC / name).read_bytes(), media_type=OWN.get(name, "text/javascript"))
 
     routes = [Route("/", page), Route("/api/graph", graph), Route("/api/view", view), Route("/api/history", history),
               Route("/api/item", one), Route("/api/act/{action}", do, methods=["POST"]), Route("/api/events", events),

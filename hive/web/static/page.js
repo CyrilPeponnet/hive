@@ -1,0 +1,1218 @@
+'use strict';
+// The hive in a browser. Two drawings in the middle (Map: one item and what is around it; Whole hive:
+// every place an area, every item a mark), the places and tags on the left, and an inspector on the
+// right for whatever is selected. Everything that comes from the hive is inserted as text, never as HTML.
+
+// ── basics ───────────────────────────────────────────────────────────────────
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'text') e.textContent = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid) e.append(kid);
+  return e;
+}
+function sv(tag, attrs) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; }
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+const $ = id => document.getElementById(id);
+const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+const store = {
+  get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage may be refused */ } },
+};
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2h.01"/>',
+  circle: '<circle cx="12" cy="12" r="8"/>',
+  read: '<path d="M7 17 17 7M9 7h8v8"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  auto: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.7 3.6M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  outline: '<circle cx="12" cy="12" r="8" stroke-dasharray="3.2 3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  legend: '<circle cx="7" cy="7" r="3"/><rect x="14" y="4" width="6" height="6" rx="1"/><path d="M7 14l3 6H4z"/><path d="M14 17h6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  map: '<rect x="8.5" y="3" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><rect x="14" y="16" width="7" height="5" rx="1"/><path d="M12 8v4M6.5 16v-2h11v2"/>',
+  hive: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.4 6.5l7.2 1.2M6.8 8.4l1.5 7.2M16.4 10l-5.6 6.2"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  pin: '<path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3z"/>',
+};
+function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
+function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
+async function getJSON(url) {
+  const res = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error || 'HTTP ' + res.status), {status: res.status});
+  return data;
+}
+async function post(key, body) {
+  try {
+    const res = await fetch('/api/act/' + key, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+                                                body: JSON.stringify(body)});
+    return {ok: res.ok, status: res.status, said: await res.json()};
+  } catch (e) { return {ok: false, status: 0, said: {error: 'Could not reach the hive: ' + e.message}}; }
+}
+function toast(text, kind = 'ok', action = null) {
+  const t = el('div', {class: 'toast ' + kind, role: 'status'}, ic(kind === 'ok' ? 'check' : 'alert'), el('span', {text}),
+    action ? el('button', {type: 'button', text: action[0], on: {click: () => { action[1](); t.remove(); }}}) : null);
+  $('toasts').append(t);
+  setTimeout(() => t.remove(), kind === 'ok' ? 4500 : 8000);
+}
+
+// ── the model ────────────────────────────────────────────────────────────────
+// Everything here is worked out from DATA by derive(); served live, it runs again on each change.
+let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, dependentsOf,
+  unsourced, changes, tagNames, kidsOf, parentsOf, placeNodes, loose, flagged;
+const hiddenPlaces = new Set(store.get('hive-hidden-places', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
+const outlinedTags = new Set(store.get('hive-outlined-tags', []));
+const isPlace = n => n.kind === 'place';
+const within = (path, place) => path === place || (path || '').startsWith(place + '/');
+const placeHidden = path => [...hiddenPlaces].some(p => within(path, p));
+function shownInHive(n) {
+  if (n.external) return true;
+  if (placeHidden(isPlace(n) ? n.path : n.place)) return false;
+  return isPlace(n) || !n.tags.length || n.tags.some(t => !hiddenTags.has(t));
+}
+function downstream(id) {
+  const seen = new Set(), queue = [id];
+  while (queue.length) for (const e of dependentsOf.get(queue.pop()) || []) if (!seen.has(e.s)) { seen.add(e.s); queue.push(e.s); }
+  return seen;
+}
+function derive() {
+  byId = new Map(DATA.nodes.map(n => [n.id, n]));
+  edges = DATA.edges.filter(e => byId.has(e.s));
+  depEdges = edges.filter(e => e.rel !== 'tree');
+  attention = depEdges.filter(e => e.state && e.state !== 'fresh');
+  staleEdges = attention.filter(e => e.state === 'stale' && byId.has(e.t));
+  otherProblems = attention.filter(e => !(e.state === 'stale' && byId.has(e.t)));
+  changedIds = new Set(staleEdges.map(e => e.t));
+  DATA.nodes.forEach(n => {
+    n.changed = changedIds.has(n.id); n.stale = n.flag === 'may be affected';
+    n.upstream = n.flag === 'may be affected, further down'; n.refresh = n.flag === 'to refresh';
+  });
+  flagged = DATA.nodes.filter(n => n.stale || n.upstream);
+  dependentsOf = new Map();
+  depEdges.forEach(e => { if (!dependentsOf.has(e.t)) dependentsOf.set(e.t, []); dependentsOf.get(e.t).push(e); });
+  unsourced = DATA.nodes.filter(n => n.unsourced);
+  changes = [...changedIds].map(id => {
+    const all = dependentsOf.get(id) || [];
+    const direct = new Set(all.map(e => e.s));
+    return {node: byId.get(id), behind: all.filter(e => e.state === 'stale'), inLine: all.filter(e => e.state === 'fresh'),
+            further: [...downstream(id)].filter(x => !direct.has(x) && byId.has(x))};
+  }).sort((a, b) => b.behind.length - a.behind.length || a.node.id.localeCompare(b.node.id));
+  kidsOf = new Map(); parentsOf = new Map();
+  edges.filter(e => e.rel === 'tree' && byId.has(e.t)).forEach(e => {
+    if (!kidsOf.has(e.t)) kidsOf.set(e.t, []); kidsOf.get(e.t).push(byId.get(e.s));
+    if (!parentsOf.has(e.s)) parentsOf.set(e.s, []); parentsOf.get(e.s).push(e.t);
+  });
+  tagNames = [...new Set(DATA.nodes.flatMap(n => n.tags))].sort();
+  placeNodes = DATA.nodes.filter(isPlace).sort((a, b) => a.path.localeCompare(b.path));
+  loose = DATA.nodes.filter(n => !n.external && !isPlace(n) && !parentsOf.has(n.id));
+  for (const t of [...hiddenTags]) if (!tagNames.includes(t)) hiddenTags.delete(t);
+  for (const p of [...hiddenPlaces]) if (!placeNodes.some(n => n.path === p)) hiddenPlaces.delete(p);
+}
+derive();
+
+const state = {hiveSel: null};
+const inGroup = g => DATA.nodes.filter(n => n.group === g);
+const items = () => DATA.nodes.filter(n => !isPlace(n) && !n.external);
+const needsYou = () => DATA.nodes.filter(n => n.stale || n.upstream || n.refresh);
+const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not reviewed', missing: 'missing', unreachable: 'unreachable',
+                     upstream: 'basis changed', replaced: 'replaced'};
+const KIND_LABEL = {place: 'Place', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
+                    source: 'Source', external: 'In another hive', file: 'File', home: 'Hive'};
+const GROUPS = ['Pinned', 'Open', 'To read', 'Decided', 'Found', 'Notes', 'Sources', 'Done', 'Ruled out'];
+const home = {id: '', title: 'Your hive', description: '', kind: 'home', group: 'home', tags: [], ref: '', content: '', when: '', place: ''};
+const nodeOf = id => (id === '' ? home : byId.get(id));
+const byWhen = (a, b) => a.when.localeCompare(b.when) || a.id.localeCompare(b.id);
+const placeOf = n => (!n || n.id === '' ? '' : isPlace(n) ? n.path : n.place || '');
+function sortKids(list) {
+  const rank = n => (isPlace(n) ? -1 : GROUPS.indexOf(n.group));
+  return list.slice().sort((a, b) => (rank(a) - rank(b)) || (isPlace(a) ? a.path.localeCompare(b.path) : a.open ? byWhen(a, b) : byWhen(b, a)));
+}
+function holds(path) {
+  const mine = items().filter(n => within(n.place, path));
+  const c = g => mine.filter(n => n.group === g).length;
+  const parts = [[c('Open'), 'open'], [c('To read'), 'to read'], [c('Decided'), 'decided'], [c('Found'), 'found'],
+                 [c('Notes'), 'note'], [c('Done') + c('Ruled out'), 'done']];
+  return parts.filter(([k]) => k).map(([k, w]) => w === 'note' ? plural(k, w) : k + ' ' + w).join(' · ') || 'nothing yet';
+}
+function around(id) {
+  const n = nodeOf(id);
+  if (id === '') return {n, parents: [], kids: [...placeNodes.filter(p => !p.place), ...sortKids(loose)], relies: [], sources: [], reliedBy: []};
+  const parents = (parentsOf.get(id) || []).map(p => byId.get(p)).filter(Boolean);
+  if (!parents.length && !n.external) parents.push(home);
+  const out = rel => depEdges.filter(e => e.s === id && e.rel === rel && byId.has(e.t)).map(e => ({node: byId.get(e.t), edge: e}));
+  return {n, parents, kids: sortKids(kidsOf.get(id) || []), relies: out('reason'), sources: out('source'),
+          reliedBy: depEdges.filter(e => e.t === id && byId.has(e.s)).map(e => ({node: byId.get(e.s), edge: e}))};
+}
+function ancestry(id) {
+  const chain = [], seen = new Set();
+  let at = id;
+  while (at !== '' && at !== undefined && !seen.has(at)) {
+    seen.add(at); chain.unshift(at);
+    const n = byId.get(at), up = parentsOf.get(at) || [];
+    at = up.length ? up[0] : (n && n.external ? undefined : '');
+  }
+  if (at === '') chain.unshift('');
+  return chain;
+}
+
+// What an item is, as it is drawn, and its mark: the same shapes and colours as in the whole hive
+const circle = r => `M${-r} 0a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+const square = r => `M${-r} ${-r}h${2 * r}v${2 * r}h${-2 * r}z`;
+const check = r => `M${-r} ${r * 0.05}L${-r * 0.3} ${r * 0.75}L${r} ${-r * 0.7}`;
+const cross = r => `M${-r * 0.8} ${-r * 0.8}L${r * 0.8} ${r * 0.8}M${r * 0.8} ${-r * 0.8}L${-r * 0.8} ${r * 0.8}`;
+const rounded = r => `M${-r} ${-r + 3}a3 3 0 0 1 3 -3h${2 * r - 6}a3 3 0 0 1 3 3v${2 * r - 6}a3 3 0 0 1 -3 3h${-(2 * r - 6)}a3 3 0 0 1 -3 -3z`;
+const diamond = r => `M0 ${-r * 1.2}L${r * 1.2} 0L0 ${r * 1.2}L${-r * 1.2} 0z`;
+const SHAPE_OF = {place: circle, note: square, decision: diamond, todo: circle, done: check, dead: cross, link: circle,
+                  unread: circle, external: circle, file: rounded};
+function looks(n) {
+  if (isPlace(n)) return 'place';
+  if (n.external) return n.kind;
+  if (n.dead_end) return 'dead';
+  if (n.kind === 'source') return n.unread ? 'unread' : 'link';
+  if (n.kind === 'to-do') return n.open ? 'todo' : 'done';
+  return n.kind === 'decision' || n.kind === 'decided' ? 'decision' : 'note';
+}
+const STATE = n => (n.stale ? ' stale' : '') + (n.changed ? ' changed' : '') + (n.upstream ? ' upstream' : '') + (n.refresh ? ' refresh' : '');
+const badgesOf = n => [n.stale ? ['stale', '!'] : n.changed ? ['changed', 'Δ'] : n.refresh ? ['refresh', '!'] : null,
+  n.unsourced ? ['nosrc', '?'] : null, n.pinned ? ['pin', '★'] : null].filter(Boolean);
+function decorate(g, n, r) {
+  if (n.stale || n.changed || n.upstream || n.refresh) g.append(sv('path', {class: 'ring', d: circle(r * 1.35 + 2.5)}));
+  badgesOf(n).forEach(([cls, txt], i) => {
+    const [sx, sy] = [[1, -1], [1, 1], [-1, -1], [-1, 1]][i], cx = sx * r * 0.95, cy = sy * r * 0.95;
+    g.append(sv('circle', {class: 'badge-dot ' + cls, cx, cy, r: 4.2}));
+    const t = sv('text', {class: 'badge-txt', x: cx, y: cy}); t.textContent = txt; g.append(t);
+  });
+}
+function shapeSvg(look, cls, n, r = 6) {
+  const s = sv('svg', {viewBox: '-11 -11 22 22', class: 'mark', 'aria-hidden': 'true'}), g = sv('g', {class: 'node ' + (cls || '')});
+  g.append(sv('path', {class: 'shape', d: SHAPE_OF[look](r)}));
+  if (n) decorate(g, n, r);
+  s.append(g); return s;
+}
+function markOf(n) {
+  if (!n || n.kind === 'home') return ic('home');
+  const look = looks(n), s = shapeSvg(look, 'k-' + look, null, look === 'place' ? 5.5 : 6.5);
+  if (look === 'place') s.querySelector('.shape').style.fill = colourOf(n.path);
+  return s;
+}
+
+// What a thing says about its state: words and a mark, never colour alone
+function stateChips(n, brief) {
+  const out = [];
+  if (n.stale) out.push(chip('stale', 'May be affected'));
+  else if (n.upstream) out.push(chip('warn', 'Further down'));
+  if (n.refresh) out.push(chip('warn', 'To refresh'));
+  if (n.changed) out.push(chip('changed', 'Changed'));
+  if (n.unread) out.push(chip('warn', 'To read'));
+  if (n.unsourced) out.push(chip('warn', 'No source'));
+  if (brief) return out;
+  if (n.unreviewed) out.push(chip('', 'Not reviewed by a person'));
+  if (n.pinned) out.push(chip('', '★ Pinned'));
+  if (n.open) out.push(chip('', 'Open'));
+  else if (n.dead_end) out.push(chip('', 'Ruled out'));
+  else if (n.done) out.push(chip('fresh', n.kind === 'decided' ? 'Decided' : 'Done'));
+  return out;
+}
+const whenBy = e => (e.reviewed ? ' ' + e.reviewed : '') + (e.by ? ' by ' + e.by : '');
+function depChip(e, side) {
+  if (side !== 'right') {
+    if (e.state === 'fresh') return chip('fresh', 'Unchanged', 'Unchanged since reviewed' + whenBy(e));
+    if (e.state === 'stale') return chip('stale', 'Changed', 'Changed since reviewed' + whenBy(e));
+  } else {
+    if (e.state === 'fresh') return chip('fresh', 'Reviewed', 'Reviewed against it' + whenBy(e));
+    if (e.state === 'stale') return chip('stale', 'May be affected');
+  }
+  return e.state ? chip('warn', STATE_WORDS[e.state] || e.state) : null;
+}
+function diffBlock(seen, diff) {
+  const box = el('div', {class: 'diff mono'}, el('div', {class: 'since', text: seen ? 'What changed since it was reviewed at ' + seen : 'What changed since it was reviewed'}));
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('@@')) continue;
+    const kind = line.startsWith('+') ? 'a' : line.startsWith('-') ? 'd' : 'c';
+    box.append(el('div', {class: 'l ' + kind, text: (kind === 'a' ? '+ ' : kind === 'd' ? '− ' : '  ') + line.slice(1)}));
+  }
+  return box;
+}
+
+// ── the top bar and the sidebar ──────────────────────────────────────────────
+$('path').textContent = DATA.path;
+$('menu').append(ic('menu'));
+$('mode-brain').append(ic('map'), el('span', {class: 'lbl', text: 'Map'}));
+$('mode-hive').append(ic('hive'), el('span', {class: 'lbl', text: 'Whole hive'}));
+$('insptoggle').append(ic('panel'));
+$('back').append(ic('back'));
+$('zoom-in').append(ic('plus')); $('zoom-out').append(ic('minus')); $('zoom-fit').append(ic('fit'));
+$('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
+$('find').prepend(ic('search'));
+
+const LISTS = {
+  needs: {title: 'Needs you', icon: 'alert', of: needsYou},
+  open: {title: 'Open', icon: 'circle', of: () => inGroup('Open')},
+  read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread)},
+  pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned)},
+};
+const listOf = key => (key.startsWith('@') ? {title: key, icon: null, of: () => DATA.nodes.filter(n => n.tags.includes(key.slice(1)))} : LISTS[key]);
+
+function renderCounts() {
+  const count = (n, word, key, alert) => n ? el('button', {class: alert ? 'alert' : '', type: 'button', on: {click: () => showList(key)}},
+    el('b', {text: String(n)}), ' ' + word) : null;
+  const known = ['Decided', 'Found', 'Notes'].map(g => inGroup(g).length);
+  $('counts').replaceChildren(...[
+    count(needsYou().length, 'need you', 'needs', true), count(inGroup('Open').length, 'open', 'open'),
+    count(LISTS.read.of().length, 'to read', 'read'),
+    el('span', {class: 'muted', text: `${known[0]} decided · ${known[1]} found · ${plural(known[2], 'note')} · ${plural(placeNodes.length, 'place')}`}),
+  ].filter(Boolean));
+}
+function renderNav() {
+  const row = (key, label, icon, n, alert) => el('button', {type: 'button', 'data-key': key, on: {click: () => (key === 'home' ? select('') : showList(key))}},
+    ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
+  const pinned = LISTS.pinned.of().length;
+  $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'Needs you', 'alert', needsYou().length, true),
+    row('open', 'Open', 'circle', inGroup('Open').length), row('read', 'To read', 'read', LISTS.read.of().length),
+    pinned ? row('pinned', 'Pinned', 'pin', pinned) : '');
+}
+function toggleButton(on, name, title, change, extra = '') {
+  return el('button', {class: 'tg' + (on ? ' on' : '') + extra, type: 'button', title, 'aria-label': title,
+    on: {click: ev => { ev.stopPropagation(); change(); }}}, ic(name));
+}
+function renderTree() {
+  const deep = p => items().filter(n => within(n.place, p)).length;
+  $('places').replaceChildren(...placeNodes.map(p => {
+    const hidden = hiddenPlaces.has(p.path);
+    const row = el('div', {class: 'row' + (hidden || placeHidden(p.place || '\u0000') ? ' off' : ''), role: 'button', tabindex: '0', 'data-id': p.id,
+      style: `padding-left:${8 + 14 * (p.path.split('/').length - 1)}px`,
+      on: {click: () => select(p.id), keydown: ev => { if (ev.key === 'Enter') select(p.id); },
+           mouseenter: () => popArea(p.path), mouseleave: () => popArea(null)}},
+      el('span', {class: 'dot', style: 'background:' + colourOf(p.path)}), el('span', {class: 't', text: p.path.split('/').pop() + '/', title: p.path + '/'}),
+      el('span', {class: 'n', text: String(deep(p.path))}),
+      toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show it in the whole hive' : 'Hide it in the whole hive',
+        () => { if (hidden) hiddenPlaces.delete(p.path); else hiddenPlaces.add(p.path); applyTags(); }));
+    return row;
+  }));
+  $('tagshead').classList.toggle('hide', !tagNames.length);
+  $('tags').replaceChildren(...tagNames.map(t => {
+    const hidden = hiddenTags.has(t), outlined = outlinedTags.has(t);
+    return el('div', {class: 'row' + (hidden ? ' off' : ''), role: 'button', tabindex: '0', 'data-key': '@' + t,
+      on: {click: () => showList('@' + t), keydown: ev => { if (ev.key === 'Enter') showList('@' + t); }}},
+      el('span', {class: 'dot', style: 'background:' + tagColour(t)}), el('span', {class: 't', text: '@' + t}),
+      el('span', {class: 'n', text: String(DATA.nodes.filter(n => n.tags.includes(t)).length)}),
+      toggleButton(outlined, 'outline', outlined ? 'Stop outlining it' : 'Outline its items in the whole hive',
+        () => { if (outlined) outlinedTags.delete(t); else outlinedTags.add(t); applyTags(); }, ' outl'),
+      toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show its items' : 'Hide its items',
+        () => { if (hidden) hiddenTags.delete(t); else hiddenTags.add(t); applyTags(); }));
+  }));
+  $('showall').classList.toggle('hide', !(hiddenPlaces.size + hiddenTags.size));
+  markSide();
+}
+$('showall').addEventListener('click', () => { hiddenPlaces.clear(); hiddenTags.clear(); applyTags(); });
+function applyTags() {
+  store.set('hive-hidden-places', [...hiddenPlaces]); store.set('hive-hidden-tags', [...hiddenTags]); store.set('hive-outlined-tags', [...outlinedTags]);
+  renderTree();
+  if (cy) buildCy(true);
+}
+// What the inspector shows is marked on the left
+function markSide() {
+  const key = shown.kind === 'list' ? shown.key : shown.kind === 'node' && shown.id === '' ? 'home' : '';
+  const id = shown.kind === 'node' ? shown.id : null;
+  document.querySelectorAll('#nav button, #tags .row').forEach(b => b.classList.toggle('on', b.dataset.key === key));
+  document.querySelectorAll('#places .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
+}
+
+// Go to: any place or item by a few words
+function suggest(input, find, pick) {
+  const list = el('div', {class: 'suggest hide', role: 'listbox'});
+  input.parentElement.append(list);
+  let shown_ = [], on = -1;
+  const close = () => { list.classList.add('hide'); on = -1; };
+  const draw = () => {
+    list.replaceChildren(...shown_.map((n, i) => el('div', {class: i === on ? 'on' : '', role: 'option',
+      on: {pointerdown: ev => { ev.preventDefault(); close(); pick(n); }}},
+      markOf(n), el('span', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: n.ref || ''}))));
+    list.classList.toggle('hide', !shown_.length);
+  };
+  const update = () => { shown_ = find(input.value); on = shown_.length ? 0 : -1; draw(); };
+  input.addEventListener('input', update);
+  input.addEventListener('focus', () => { if (input.value) update(); });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { close(); input.blur(); return; }
+    if (list.classList.contains('hide')) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); on = (on + (ev.key === 'ArrowDown' ? 1 : shown_.length - 1)) % shown_.length; draw(); }
+    else if (ev.key === 'Enter' && on >= 0) { ev.preventDefault(); const n = shown_[on]; close(); pick(n); }
+  });
+  return {close};
+}
+function findNodes(text, filter = () => true, limit = 8) {
+  const q = text.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const said = n => ((isPlace(n) ? n.path + '/' : n.title) + ' ' + n.ref + ' ' + n.id).toLowerCase();
+  const rank = n => { const t = (isPlace(n) ? n.path : n.title).toLowerCase(); return t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : t.includes(q) ? 1 : 2; };
+  return DATA.nodes.filter(n => !n.external && filter(n) && words.every(w => said(n).includes(w)))
+    .sort((a, b) => rank(a) - rank(b) || (isPlace(b) - isPlace(a)) || a.title.length - b.title.length).slice(0, limit);
+}
+const qBox = $('q');
+suggest(qBox, text => findNodes(text), n => { qBox.value = ''; qBox.blur(); select(n.id); closeSide(); });
+
+// ── the inspector ────────────────────────────────────────────────────────────
+// Whatever is selected, as one page: an item, a place, a list, or home when nothing is.
+let shown = {kind: 'node', id: ''};
+const app = $('app'), insp = $('insp'), inspBody = $('inspbody');
+const histories = new Map();
+function inspect(what) {
+  shown = what;
+  renderInspector();
+  markSide();
+  if (store.get('hive-insp-off', false) === false) app.classList.remove('insp-off');
+}
+function showList(key) {
+  const ids = listOf(key).of().map(n => n.id);
+  hv.ids = ids.length ? new Set(ids) : null;
+  state.hiveSel = null; lightHive();
+  inspect({kind: 'list', key});
+  closeSide(); sheet(true);
+}
+function irow(n, ...trail) {
+  if (!n) return null;
+  return el('div', {class: 'irow', role: 'button', tabindex: '0',
+    on: {click: () => select(n.id), keydown: ev => { if (ev.key === 'Enter') select(n.id); },
+         mouseenter: () => pointAt(n.id), mouseleave: () => pointAt(null)}},
+    markOf(n), el('span', {class: 't', text: isPlace(n) ? n.path + '/' : n.title, title: n.title}),
+    ...trail, n.ref && !isPlace(n) ? el('span', {class: 'ref mono', text: n.ref}) : null);
+}
+function section(title, ...kids) {
+  const body = kids.flat().filter(Boolean);
+  if (!body.length) return null;
+  return el('div', {class: 'isec'}, el('h4', {text: title}), ...body);
+}
+function rowsOf(list, trail = () => []) { return list.length ? el('div', {class: 'rows'}, list.map(n => irow(n, ...trail(n)))) : null; }
+function where(n) {
+  const chain = ancestry(n.id).slice(0, -1).map(nodeOf).filter(Boolean);
+  if (!chain.length) return null;
+  const box = el('div', {class: 'where'});
+  chain.forEach((x, i) => {
+    if (i) box.append(el('span', {text: '/'}));
+    box.append(el('button', {type: 'button', text: x.id === '' ? 'Home' : x.title.replace(/\/$/, ''), on: {click: () => select(x.id)}}));
+  });
+  return box;
+}
+function head(n, title, chips, extra) {
+  return el('div', {class: 'ihead'}, n ? where(n) : null,
+    el('h2', {}, n ? markOf(n) : null, el('span', {text: title})),
+    chips && chips.length ? el('div', {class: 'chips'}, chips) : null, extra || null,
+    el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
+}
+function historyBlock(key, url) {
+  const box = el('div', {class: 'hist'});
+  const fill = rows => box.replaceChildren(...rows.map(r => el('div', {}, el('span', {class: 'when', text: r.when}),
+    el('span', {}, r.what, r.by ? el('span', {class: 'by', text: ' · ' + r.by}) : null))));
+  if (histories.has(key)) fill(histories.get(key));
+  if (DATA.live) getJSON(url).then(rows => { histories.set(key, rows); if (box.isConnected) fill(rows); }).catch(() => {});
+  return section('History', box);
+}
+function renderInspector() {
+  const keep = insp.scrollTop;
+  let page;
+  if (shown.kind === 'list') page = listPage(shown.key);
+  else {
+    if (shown.id !== '' && !byId.has(shown.id)) shown = {kind: 'node', id: ''};
+    const n = nodeOf(shown.id);
+    page = n.id === '' ? homePage() : isPlace(n) ? placePage(n) : itemPage(n);
+  }
+  inspBody.replaceChildren(...page.filter(Boolean));
+  insp.scrollTop = keep;
+  sayTitle();
+}
+function homePage() {
+  const needs = needsYou(), tops = placeNodes.filter(p => !p.place);
+  const recent = DATA.nodes.filter(n => !isPlace(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
+  return [head(null, 'Your hive', [chip('kind', plural(items().length, 'item')), chip('kind', plural(placeNodes.length, 'place'))]), el('div', {class: 'ibody'},
+    needs.length ? section('Needs you · ' + needs.length, rowsOf(needs.slice(0, 8), n => stateChips(n, true).slice(0, 1)),
+      needs.length > 8 ? el('button', {class: 'btn sm ghost', type: 'button', text: 'All ' + needs.length, on: {click: () => showList('needs')}}) : null)
+      : el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was reviewed.'),
+    section('Places', el('div', {class: 'rows'}, tops.map(p => irow(p, el('span', {class: 'sub', text: holds(p.path)}))))),
+    section('Latest', rowsOf(recent, n => [el('span', {class: 'sub', text: n.when})])),
+    historyBlock('', '/api/history?limit=12'))];
+}
+function placePage(n) {
+  const mine = items().filter(x => x.place === n.path);
+  const subs = placeNodes.filter(p => p.place === n.path);
+  const chips = [chip('kind', 'Place'), ...stateChips(n, true)];
+  return [head(n, n.path + '/', chips), el('div', {class: 'ibody'},
+    section('Where things stand', n.summary ? el('div', {class: 'prose', text: n.summary}) : el('div', {class: 'prose dim', text: 'Nothing written yet.'})),
+    section('Places', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
+    ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
+    !mine.length && !subs.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing here yet'})) : null,
+    historyBlock('p:' + n.path, '/api/history?limit=15&place=' + encodeURIComponent(n.path)))];
+}
+function itemPage(n) {
+  const out = rel => depEdges.filter(e => e.s === n.id && e.rel === rel);
+  const edgeRows = (list, side) => list.length ? el('div', {class: 'rows'}, list.map(e => {
+    const other = byId.get(side === 'right' ? e.s : e.t);
+    return other ? irow(other, depChip(e, side)) : el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), depChip(e, side));
+  })) : null;
+  const linked = new Set(out('source').map(e => (byId.get(e.t) || {}).title));
+  const said = (n.sources || []).filter(s => !linked.has(s));
+  const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
+  const url = /^https?:\/\//.test(n.url) ? n.url : '';
+  const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
+  return [head(n, n.title, chips), el('div', {class: 'ibody'},
+    url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
+      ic('external'), el('span', {class: 't', text: url}))) : null,
+    body ? section(n.external ? 'In another hive' : 'Text', el('div', {class: 'prose', text: body})) : null,
+    n.result ? section(n.dead_end ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: n.result})) : null,
+    section('Rests on', edgeRows(out('reason'), 'left')),
+    section('Sources', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s})))) : null),
+    section('Rests on it', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
+    section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
+    n.unsourced ? section('No source', el('div', {class: 'prose dim', text: n.unsourced})) : null,
+    section('Details', el('dl', {class: 'props'}, ...[
+      ['ID', n.ref], ['Place', n.place ? n.place + '/' : ''], [n.done ? 'Closed' : 'Written', n.when], ['By', n.by],
+    ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
+    n.external ? null : historyBlock('i:' + n.id, '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
+}
+function listPage(key) {
+  const def = listOf(key), list = def.of();
+  if (key === 'needs') {
+    const part = (title, f) => { const l = list.filter(f); return l.length ? section(title + ' · ' + l.length, rowsOf(l)) : null; };
+    return [head(null, 'Needs you', [chip(list.length ? 'stale' : 'fresh', list.length ? plural(list.length, 'item') : 'All clear')]), el('div', {class: 'ibody'},
+      part('May be affected', n => n.stale), part('Further down', n => n.upstream && !n.stale), part('To refresh', n => n.refresh && !n.stale && !n.upstream),
+      unsourced.length ? section('No source · ' + unsourced.length, rowsOf(unsourced, n => [el('span', {class: 'sub', text: n.unsourced})])) : null,
+      !list.length && !unsourced.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was reviewed.') : null)];
+  }
+  const byPlace = new Map();
+  sortKids(list).forEach(n => { const p = n.place || ''; if (!byPlace.has(p)) byPlace.set(p, []); byPlace.get(p).push(n); });
+  return [head(null, def.title, [chip('kind', plural(list.length, 'item'))]), el('div', {class: 'ibody'},
+    list.length ? [...byPlace].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 1))))
+      : el('div', {class: 'empty'}, el('b', {text: 'Nothing here'})))];
+}
+function sayTitle() {
+  const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
+  document.title = (n && n.id !== '' ? (isPlace(n) ? n.path + '/' : n.title) + ' · ' : shown.kind === 'list' ? listOf(shown.key).title + ' · ' : '') + 'Hive';
+}
+function closeInspector() {
+  if (phone.matches) { sheet(false); return; }
+  app.classList.add('insp-off'); store.set('hive-insp-off', true);
+}
+$('insptoggle').addEventListener('click', () => {
+  if (phone.matches) { sheet(!insp.classList.contains('up')); return; }
+  const off = !app.classList.contains('insp-off');
+  app.classList.toggle('insp-off', off); store.set('hive-insp-off', off);
+});
+if (store.get('hive-insp-off', false)) app.classList.add('insp-off');
+const inspW = store.get('hive-insp-w', 400);
+app.style.setProperty('--insp-w', inspW + 'px');
+$('grip').addEventListener('pointerdown', ev => {
+  const grip = ev.currentTarget, startX = ev.clientX, startW = insp.getBoundingClientRect().width;
+  grip.setPointerCapture(ev.pointerId); grip.classList.add('on');
+  const move = e => app.style.setProperty('--insp-w', Math.max(300, Math.min(680, startW + startX - e.clientX)) + 'px');
+  const up = () => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); store.set('hive-insp-w', Math.round(insp.getBoundingClientRect().width)); };
+  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up, {once: true});
+});
+// On a phone: the inspector is a sheet from the bottom, the places a drawer from the left
+const phone = matchMedia('(max-width: 760px)');
+function sheet(up) { if (phone.matches) insp.classList.toggle('up', up); }
+insp.addEventListener('click', ev => { if (phone.matches && !insp.classList.contains('up') && !ev.target.closest('.x')) sheet(true); });
+function closeSide() { $('side').classList.remove('open'); }
+$('menu').addEventListener('click', ev => { ev.stopPropagation(); $('side').classList.toggle('open'); });
+$('canvas').addEventListener('pointerdown', closeSide);
+
+// One way to select, whichever drawing is shown
+function select(id, from) {
+  hv.ids = null;
+  if (mode === 'hive') { selectHive(id || null); if (id) centerOn(id); inspect({kind: 'node', id: id || ''}); }
+  else go(id, from);
+  sheet(true);
+}
+function pointAt(id) { if (mode === 'hive' && cy) { pointed = id; lightHive(); } }
+
+// ── the map ──────────────────────────────────────────────────────────────────
+// The item in the middle; its place above; what it rests on and its sources to the left; what rests
+// on it to the right; what a place holds below. A click moves there, and the cards travel.
+function fillCard(c, n, role, rel) {
+  c.dataset.role = role;
+  c.className = 'bc ' + role + (n.stale ? ' stale' : '') + (n.external ? ' external' : '');
+  const tops = placeNodes.filter(p => !p.place).length;
+  const below = n.id === '' ? tops : (kidsOf.get(n.id) || []).length;
+  const parts = [el('div', {class: 't'}, markOf(n), el('span', {text: isPlace(n) ? n.path.split('/').pop() + '/' : n.title}))];
+  if (role === 'center') {
+    const count = items().length;
+    const desc = n.id === '' ? plural(count, 'item') + ' in ' + plural(placeNodes.length, 'place')
+      : isPlace(n) ? (n.summary ? n.summary.split('\n')[0] : holds(n.path))
+      : (n.description && n.description !== n.title ? n.description : '');
+    if (desc) parts.push(el('div', {class: 'd', text: desc}));
+    if (n.result) parts.push(el('div', {class: 'res', text: '→ ' + n.result}));
+    const meta = n.id === '' ? ''
+      : [KIND_LABEL[n.kind], n.ref, isPlace(n) ? n.path + '/' : n.place ? n.place + '/' : '', n.when, n.agent ? 'by ' + n.by : ''].filter(Boolean).join(' · ');
+    if (meta) parts.push(el('div', {class: 'm mono', text: meta}));
+    const open = inGroup('Open').length, read = LISTS.read.of().length;
+    const chips = n.id === '' ? [
+      flagged.length ? chip('stale', flagged.length + ' may be affected') : null, open ? chip('', open + ' open') : null,
+      read ? chip('warn', read + ' to read') : null, unsourced.length ? chip('warn', unsourced.length + ' with no source') : null,
+    ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
+    if (chips.length) parts.push(el('div', {class: 'chips'}, chips));
+  } else {
+    const meta = n.id === '' ? plural(tops, 'place')
+      : isPlace(n) ? holds(n.path)
+      : [n.external ? KIND_LABEL[n.kind] : n.ref, n.external ? '' : n.group, below ? below + ' in it' : ''].filter(Boolean).join(' · ');
+    parts.push(el('div', {class: 'm mono', text: meta}));
+    const chips = [];
+    const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
+    if (dep) chips.push(depChip(rel, role));
+    const said = dep && rel.state === 'stale' ? (role === 'right' ? 'May be affected' : 'Changed') : '';
+    chips.push(...stateChips(n, true).filter(x => x.textContent !== said));
+    if (chips.filter(Boolean).length) parts.push(el('div', {class: 'chips'}, chips.filter(Boolean)));
+  }
+  c.replaceChildren(...parts);
+  c.setAttribute('aria-label', (role === 'center' ? 'You are on: ' : 'Go to: ') + n.title);
+  c._go = role === 'center' ? null : () => go(n.id, c);
+}
+const brain = $('brain'), wireLayer = $('wirelayer');
+const live = new Map(), heads = new Map(), wires = new Map(), trail = [];
+const KID_CAP = 12;
+let current = null, expanded = false, plan = [], mode = 'brain';
+function newCard(key) {
+  const c = el('div', {class: 'bc', tabindex: '0', role: 'button'});
+  c.addEventListener('click', () => c._go && c._go());
+  c.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && c._go) { ev.preventDefault(); c._go(); } });
+  c.addEventListener('pointerenter', () => { const w = wires.get(key); if (w) w.classList.add('hot'); });
+  c.addEventListener('pointerleave', () => { const w = wires.get(key); if (w) w.classList.remove('hot'); });
+  brain.append(c);
+  return c;
+}
+function heading(key, text, x, y, width) {
+  let h = heads.get(key);
+  if (!h) {
+    h = el('div', {class: 'bh'}); heads.set(key, h); brain.append(h);
+    h.style.transition = 'none'; h.style.transform = `translate(${x}px,${y}px)`; h.style.opacity = 0; h.offsetWidth; h.style.transition = '';
+  }
+  h.textContent = text; h.style.width = width + 'px'; h.style.transform = `translate(${x}px,${y}px)`; h.style.opacity = 1; h._used = true;
+}
+function sizes(W) {
+  const P = 14;
+  if (W < 700) { const full = W - 2 * P; return {wide: false, center: full, side: full, parent: Math.min(280, full), kid: Math.min(210, full)}; }
+  const center = Math.min(380, Math.round(W * 0.37));
+  const side = Math.max(160, Math.min(240, Math.floor((W - center - 2 * 56 - 2 * P) / 2)));
+  return {wide: true, center, side, parent: 250, kid: W >= 960 ? 200 : 180};
+}
+function render(origin, animate = true) {
+  const a = around(current), W = brain.clientWidth || 800, S = sizes(W), P = 14, GY = 46, HEAD = 22, GAP = 10;
+  const want = [], seen = new Set();
+  const add = (n, role, rel) => { if (n && !seen.has(n.id)) { seen.add(n.id); want.push({key: n.id, n, role, rel}); } };
+  add(a.n, 'center');
+  a.parents.forEach(p => add(p, 'parent'));
+  a.relies.forEach(x => add(x.node, 'left', x.edge));
+  a.sources.forEach(x => add(x.node, 'src', x.edge));
+  a.reliedBy.forEach(x => add(x.node, 'right', x.edge));
+  const kids = a.kids.filter(k => !seen.has(k.id));
+  const cut = !expanded && kids.length > KID_CAP;
+  (cut ? kids.slice(0, KID_CAP - 1) : kids).forEach(k => add(k, 'kid'));
+  if (cut) want.push({key: '\u0000more', role: 'kid', more: kids.length - KID_CAP + 1});
+
+  const keep = new Set(want.map(w => w.key));
+  for (const [key, c] of live) if (!keep.has(key)) {
+    live.delete(key); c.style.opacity = 0; c.style.pointerEvents = 'none'; c._go = null; setTimeout(() => c.remove(), 400);
+  }
+  for (const w of want) {
+    w.fresh = !live.has(w.key);
+    if (w.fresh) live.set(w.key, newCard(w.key));
+    const c = w.c = live.get(w.key);
+    c.style.pointerEvents = '';
+    if (w.more) {
+      c.className = 'bc kid more'; c.replaceChildren(el('span', {text: '+' + w.more + ' more · show all'}));
+      c.setAttribute('aria-label', 'Show ' + w.more + ' more'); c._go = () => { expanded = true; render(c._box); };
+    } else fillCard(c, w.n, w.role, w.rel);
+    w.w = w.role === 'center' ? S.center : w.role === 'parent' ? S.parent : w.role === 'kid' ? S.kid : S.side;
+    c.style.width = w.w + 'px';
+  }
+  want.forEach(w => { w.h = w.c.offsetHeight; });
+
+  heads.forEach(h => { h._used = false; });
+  const group = r => want.filter(w => w.role === r);
+  let y = P;
+  const parents = group('parent');
+  if (parents.length) {
+    const rowW = parents.length * S.parent + (parents.length - 1) * GAP;
+    let x = (W - rowW) / 2;
+    heading('up', 'In', x, y, rowW); y += HEAD;
+    parents.forEach(w => { w.x = x; w.y = y; x += S.parent + GAP; });
+    y += Math.max(...parents.map(w => w.h)) + GY;
+  }
+  const center = want[0];
+  center.x = (W - S.center) / 2; center.y = y;
+  let bottom = y + center.h;
+  const column = (groups, x, top) => {
+    let yy = top;
+    for (const [key, label, list] of groups) {
+      if (!list.length) continue;
+      heading(key, label, x, yy, S.side); yy += HEAD;
+      list.forEach(w => { w.x = x; w.y = yy; yy += w.h + GAP; });
+      yy += 10;
+    }
+    return yy - 10 - GAP;
+  };
+  const leftGroups = [['relies', 'Rests on', group('left')], ['sources', 'Sources', group('src')]];
+  const rightGroups = [['reliedby', 'Rests on it', group('right')]];
+  if (S.wide) bottom = Math.max(bottom, column(leftGroups, P, y), column(rightGroups, W - P - S.side, y));
+  else if (want.some(w => ['left', 'right', 'src'].includes(w.role))) bottom = column([...leftGroups, ...rightGroups], P, bottom + GY);
+  const shownKids = group('kid');
+  if (shownKids.length) {
+    y = bottom + GY;
+    const cols = Math.max(1, Math.floor((W - 2 * P + GAP) / (S.kid + GAP)));
+    const gridW = Math.min(cols, shownKids.length) * (S.kid + GAP) - GAP, x0 = (W - gridW) / 2;
+    heading('down', (current === '' ? 'Places' : 'In it') + ' · ' + kids.length, x0, y, gridW); y += HEAD;
+    for (let i = 0; i < shownKids.length; i += cols) {
+      const row = shownKids.slice(i, i + cols);
+      row.forEach((w, j) => { w.x = x0 + j * (S.kid + GAP); w.y = y; w.row = i / cols; });
+      y += Math.max(...row.map(w => w.h)) + GAP;
+    }
+    bottom = y - GAP;
+  }
+  heads.forEach(h => { if (!h._used) h.style.opacity = 0; });
+  brain.style.height = (bottom + P) + 'px';
+
+  for (const w of want) {
+    const c = w.c;
+    if (w.fresh || !animate) {
+      c.style.transition = 'none';
+      const from = w.fresh && animate && origin
+        ? {x: origin.x + origin.w / 2 - w.w / 2, y: origin.y + origin.h / 2 - w.h / 2} : {x: w.x, y: w.y};
+      c.style.transform = `translate(${from.x}px,${from.y}px)` + (w.fresh && animate ? ' scale(.92)' : '');
+      c.style.opacity = w.fresh && animate ? 0 : 1;
+      c.offsetWidth;
+      c.style.transition = '';
+    }
+    c.style.transform = `translate(${w.x}px,${w.y}px)`;
+    c.style.opacity = 1;
+    c._box = {x: w.x, y: w.y, w: w.w, h: w.h};
+  }
+  plan = want;
+  traceWires(animate ? 560 : 0);
+}
+function boxOf(c) {
+  const b = c.getBoundingClientRect(), o = brain.getBoundingClientRect();
+  return {x: b.left - o.left, y: b.top - o.top, w: b.width, h: b.height};
+}
+const curve = (x1, y1, x2, y2, vertical) => {
+  if (vertical) { const m = (y2 - y1) / 2; return `M${x1} ${y1}C${x1} ${y1 + m} ${x2} ${y2 - m} ${x2} ${y2}`; }
+  const m = (x2 - x1) / 2; return `M${x1} ${y1}C${x1 + m} ${y1} ${x2 - m} ${y2} ${x2} ${y2}`;
+};
+function drawWires() {
+  if (!plan.length || mode !== 'brain') return;
+  const C = boxOf(plan[0].c), cx = C.x + C.w / 2, cy = C.y + C.h / 2, drawn = new Set();
+  for (const w of plan.slice(1)) {
+    if (w.more || (w.role === 'kid' && w.row)) continue;
+    drawn.add(w.key);
+    const B = boxOf(w.c), dep = w.rel && w.rel.rel !== 'tree';
+    const bad = dep && w.rel.state && w.rel.state !== 'fresh';
+    let d;
+    if (w.role === 'parent') d = curve(cx, C.y, B.x + B.w / 2, B.y + B.h, true);
+    else if (w.role === 'kid') d = curve(cx, C.y + C.h, B.x + B.w / 2, B.y, true);
+    else if (B.x + B.w <= C.x) d = curve(C.x, cy, B.x + B.w, B.y + B.h / 2, false);
+    else if (B.x >= C.x + C.w) d = w.role === 'right'
+      ? curve(B.x, B.y + B.h / 2, C.x + C.w, cy, false)
+      : curve(C.x + C.w, cy, B.x, B.y + B.h / 2, false);
+    else d = w.role === 'right' ? curve(B.x + B.w / 2, B.y, cx, C.y + C.h, true) : curve(cx, C.y + C.h, B.x + B.w / 2, B.y, true);
+    let path = wires.get(w.key);
+    if (!path) { path = sv('path', {}); wires.set(w.key, path); wireLayer.append(path); }
+    path.setAttribute('class', 'wire' + (dep ? ' dep' : '') + (dep && w.rel.rel === 'source' ? ' other' : '') + (bad ? ' stale' : ''));
+    if (dep) path.setAttribute('marker-end', bad ? 'url(#mk-stale)' : 'url(#mk)'); else path.removeAttribute('marker-end');
+    path.setAttribute('d', d);
+  }
+  for (const [key, path] of wires) if (!drawn.has(key)) { path.remove(); wires.delete(key); }
+}
+let traceUntil = 0;
+function traceWires(ms) {
+  const start = !traceUntil;
+  traceUntil = Math.max(traceUntil, performance.now() + ms);
+  if (!start) return;
+  const frame = () => {
+    drawWires();
+    if (performance.now() < traceUntil) requestAnimationFrame(frame); else { traceUntil = 0; drawWires(); }
+  };
+  requestAnimationFrame(frame);
+}
+function crumbs() {
+  const nav = $('crumbs');
+  nav.replaceChildren();
+  const chain = ancestry(current);
+  chain.forEach((id, i) => {
+    const n = nodeOf(id), last = i === chain.length - 1, label = id === '' ? 'Home' : isPlace(n) ? n.title : n.title;
+    if (i) nav.append(el('span', {class: 'sep', text: '/'}));
+    nav.append(last ? el('span', {class: 'crumb here', text: label, title: n.title})
+                    : el('button', {class: 'crumb', text: label, title: n.title, on: {click: () => go(id)}}));
+  });
+}
+function go(id, from, remember = true) {
+  if (nodeOf(id) === undefined) return;
+  if (mode !== 'brain') setMode('brain', false);
+  if (remember && current !== null && current !== id) trail.push(current);
+  const origin = from && from._box ? from._box : null, first = current === null;
+  current = id; expanded = false;
+  render(origin, !first);
+  crumbs();
+  $('back').disabled = !trail.length;
+  inspect({kind: 'node', id});
+  try { history.replaceState(null, '', id ? '#node=' + encodeURIComponent(id) : location.pathname); } catch (e) { /* a file: page may refuse */ }
+}
+function back() { if (trail.length) go(trail.pop(), null, false); }
+$('back').addEventListener('click', back);
+
+// ── the whole hive ───────────────────────────────────────────────────────────
+// Every item at once, drawn with Cytoscape.js. Live lays it out with forces (fcose), Mind maps as a
+// tree per top place (dagre). A place's area is a bubble set around its items only.
+const cyBox = $('graph');
+const hv = {q: '', ids: null};
+let cy = null, bubbles = null, cyRun = null;
+const cssOf = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const svgUri = body => 'data:image/svg+xml;utf8,' +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="-16 -16 32 32">${body}</svg>`);
+function iconOf(n, look) {
+  const parts = [], font = 'font-family="system-ui,-apple-system,sans-serif" text-anchor="middle" dominant-baseline="central"';
+  const mark = {link: ['↗', '#fff'], unread: ['•', cssOf('--k-link')], external: ['⇱', cssOf('--ink-2')]}[look];
+  if (mark) parts.push(`<text ${font} font-size="11" font-weight="700" fill="${mark[1]}">${mark[0]}</text>`);
+  if (look === 'done') parts.push(`<path d="M-8 0.5L-2.5 6L8 -6" fill="none" stroke="${cssOf('--k-done')}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`);
+  if (look === 'dead') parts.push(`<path d="M-6.5 -6.5L6.5 6.5M6.5 -6.5L-6.5 6.5" fill="none" stroke="${cssOf('--k-dead')}" stroke-width="3.2" stroke-linecap="round"/>`);
+  const colour = {stale: '--stale', changed: '--changed', refresh: '--warning', nosrc: '--s-nosrc', pin: '--s-pin'};
+  badgesOf(n).forEach(([cls, txt], i) => {
+    const [sx, sy] = [[1, -1], [1, 1], [-1, -1], [-1, 1]][i], x = sx * 10.5, y = sy * 10.5;
+    parts.push(`<circle cx="${x}" cy="${y}" r="5" fill="${cssOf(colour[cls])}" stroke="${cssOf('--surface')}" stroke-width="1.2"/>`,
+               `<text x="${x}" y="${y}" ${font} font-size="7" font-weight="800" fill="#fff">${txt}</text>`);
+  });
+  return parts.length ? svgUri(parts.join('')) : 'none';
+}
+const cut = (t, k) => (t.length > k ? t.slice(0, k - 1).trimEnd() + '…' : t);
+const TOPIC = ['#2563eb', '#d97706', '#0d9488', '#65a30d', '#7c3aed', '#0891b2', '#ca8a04', '#4f46e5', '#059669', '#ea580c', '#0284c7', '#57534e'];
+function colourOf(path) {
+  const tops = placeNodes.filter(p => !p.place), parts = (path || '').split('/');
+  const key = tops.length === 1 && parts.length > 1 ? parts.slice(0, 2).join('/') : parts[0];
+  const keys = [...new Set(placeNodes.map(p => p.path.split('/').slice(0, tops.length === 1 ? 2 : 1).join('/')))];
+  const i = keys.indexOf(key);
+  return i < 0 ? cssOf('--muted') : TOPIC[i % TOPIC.length];
+}
+const tagColour = t => TOPIC[(tagNames.indexOf(t) + 6) % TOPIC.length];
+const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
+function elementsOf() {
+  const visible = DATA.nodes.filter(shownInHive), ids = new Set(visible.map(n => n.id));
+  const nodes = visible.map(n => {
+    const look = looks(n);
+    return {group: 'nodes', data: {id: n.id, label: isPlace(n) ? n.title : cut(n.title, 30), icon: iconOf(n, look), topic: colourOf(isPlace(n) ? n.path : n.place)},
+            classes: look + (isPlace(n) && n.place ? ' nested' : '') + STATE(n) + (n.external ? ' external' : '')};
+  });
+  const lines = edges.filter(e => e.s !== e.t && ids.has(e.s) && ids.has(e.t)).map(e => ({group: 'edges',
+    data: {id: e.s + '\u0000' + e.t + '\u0000' + e.rel, source: e.s, target: e.t, rel: e.rel},
+    classes: {tree: 'tree', reason: 'dep', source: 'evidence'}[e.rel] + (e.rel !== 'tree' && e.state && e.state !== 'fresh' ? ' stale' : '')}));
+  return [...nodes, ...lines];
+}
+function cyStyle() {
+  const c = cssOf, ink = c('--ink'), muted = c('--muted');
+  const ring = (colour, w = 3) => ({'outline-width': w, 'outline-color': colour, 'outline-offset': 2, 'outline-opacity': 1});
+  return [
+    {selector: 'node', style: {width: 16, height: 16, 'background-color': c('--surface'), 'border-width': 0, label: 'data(label)',
+      'font-size': 11, 'font-family': 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif', color: c('--ink-2'),
+      'text-valign': 'bottom', 'text-margin-y': 4, 'text-background-color': c('--plane'), 'text-background-opacity': 0.85,
+      'text-background-padding': 1, 'text-background-shape': 'roundrectangle', 'min-zoomed-font-size': 7,
+      'background-image': 'data(icon)', 'background-width': 32, 'background-height': 32, 'background-clip': 'none',
+      'background-image-containment': 'over', 'bounds-expansion': 10, 'overlay-opacity': 0}},
+    {selector: 'node[icon = "none"]', style: {'background-image': 'none'}},
+    {selector: 'node.place', style: {width: 26, height: 26, 'background-color': 'data(topic)', 'font-size': 15, 'font-weight': 700,
+      color: 'data(topic)', 'text-valign': 'top', 'text-margin-y': -6, 'min-zoomed-font-size': 3, 'text-background-opacity': 0.85}},
+    {selector: 'node.place.nested', style: {width: 18, height: 18, 'font-size': 12, 'text-margin-y': -4, 'background-opacity': 0.75}},
+    {selector: 'node.note', style: {shape: 'rectangle', 'background-color': c('--k-note')}},
+    {selector: 'node.todo', style: {'border-width': 3, 'border-color': c('--k-todo')}},
+    {selector: 'node.done, node.dead', style: {'background-opacity': 0, color: muted}},
+    {selector: 'node.link', style: {'background-color': c('--k-link')}},
+    {selector: 'node.unread', style: {'border-width': 2.5, 'border-color': c('--k-link')}},
+    {selector: 'node.decision', style: {shape: 'diamond', width: 19, height: 19, 'background-color': c('--k-project')}},
+    {selector: 'node.file', style: {shape: 'round-rectangle'}},
+    {selector: 'node.external', style: {'background-opacity': 0.35, 'border-width': 1.5, 'border-style': 'dashed', 'border-color': muted}},
+    {selector: 'node.upstream, node.refresh', style: ring(c('--warning'))},
+    {selector: 'node.changed', style: {...ring(c('--changed')), color: c('--changed'), 'font-weight': 600}},
+    {selector: 'node.stale', style: {...ring(c('--stale'), 3.5), color: c('--stale'), 'font-weight': 600}},
+    {selector: 'edge', style: {width: 1.2, 'line-color': c('--axis'), 'curve-style': 'straight', opacity: 0.9}},
+    {selector: 'edge.dep', style: {'line-color': c('--dep'), opacity: 0.12, 'target-arrow-shape': 'triangle',
+      'target-arrow-color': c('--dep'), 'arrow-scale': 0.8}},
+    {selector: 'edge.evidence', style: {'line-color': c('--k-link'), 'line-style': 'dashed', 'line-dash-pattern': [4, 4], opacity: 0.12,
+      'target-arrow-shape': 'triangle', 'target-arrow-color': c('--k-link'), 'arrow-scale': 0.7}},
+    {selector: 'edge.stale', style: {'line-color': c('--stale'), 'target-arrow-color': c('--stale'), width: 2.4, opacity: 1}},
+    {selector: '.faded', style: {opacity: 0.14}},
+    {selector: 'edge.hot', style: {'line-color': ink, 'target-arrow-color': ink, width: 2.2, opacity: 1}},
+    {selector: 'node.sel', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.22, 'underlay-padding': 9, 'underlay-shape': 'ellipse'}},
+  ];
+}
+const AREA = {includeLabels: false, virtualEdges: true, nodeR0: 14, nodeR1: 40, edgeR0: 10, edgeR1: 22, morphBuffer: 8, pixelGroup: 6,
+              interactive: false};
+const areaOf = new Map();
+let popped = null;
+function clearAreas() { areaOf.clear(); if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
+function popArea(at) {
+  popped = at;
+  for (const [place, svg] of areaOf) {
+    svg.classList.toggle('pop', place === at);
+    svg.classList.toggle('back', !!at && !within(at, place));
+  }
+}
+function drawAreas() {
+  if (!cy) return;
+  if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
+  clearAreas();
+  const hubs = cy.nodes('.place').sort((a, b) => byId.get(a.id()).path.length - byId.get(b.id()).path.length);
+  for (const hub of hubs) {
+    const at = byId.get(hub.id()).path, colour = hub.data('topic');
+    const mine = cy.nodes().filter(x => { const n = byId.get(x.id()); return !!n && !n.external && within(isPlace(n) ? n.path : n.place, at); });
+    const area = bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {...AREA,
+      style: at.includes('/') ? {fill: tint(colour, 0.08), stroke: tint(colour, 0.55), strokeWidth: '1', strokeDasharray: '3 3'}
+                              : {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: '1.2'}});
+    area.node.style.color = colour;
+    areaOf.set(at, area.node);
+  }
+  for (const t of outlinedTags) {
+    const mine = cy.nodes().filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
+    if (mine.length && !hiddenTags.has(t))
+      bubbles.addPath(mine, cy.collection(), cy.nodes().not(mine), {...AREA, style: {fill: 'none', stroke: tagColour(t), strokeWidth: '1.6', strokeDasharray: '5 4'}});
+  }
+  popArea(popped);
+}
+let pointed = null;
+function lightHive() {
+  if (!cy) return;
+  const at = pointed || state.hiveSel;
+  const sel = at ? cy.getElementById(at) : cy.collection();
+  cy.batch(() => {
+    cy.elements().removeClass('faded hot sel');
+    if (sel.nonempty()) {
+      sel.addClass('sel');
+      cy.elements().not(sel.closedNeighborhood()).addClass('faded');
+      sel.connectedEdges().addClass('hot');
+    } else if (hv.ids) {
+      cy.elements().not(cy.nodes().filter(x => hv.ids.has(x.id()))).addClass('faded');
+    } else if (hv.q) {
+      const match = cy.nodes().filter(x => {
+        const n = byId.get(x.id());
+        return !!n && [n.title, n.description, n.ref, n.place, n.path, ...n.tags].join(' ').toLowerCase().includes(hv.q);
+      });
+      cy.elements().not(match).addClass('faded');
+    }
+  });
+}
+const SPOTS = 'hive-spots:' + DATA.path;
+let spots = store.get(SPOTS, {});
+function keepSpots() {
+  if (!cy || layout !== 'live') return;
+  cy.nodes().forEach(x => { const p = x.position(); spots[x.id()] = [Math.round(p.x), Math.round(p.y)]; });
+  store.set(SPOTS, spots);
+}
+function seeded(run) {
+  const real = Math.random;
+  let seed = 20261204;
+  Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  try { return run(); } finally { Math.random = real; }
+}
+const FORCES = {
+  nodeDimensionsIncludeLabels: true, nodeSeparation: 75, gravity: 0.25,
+  nodeRepulsion: x => (x.hasClass('place') ? 30000 : 8000),
+  idealEdgeLength: e => (e.hasClass('tree') ? (e.source().hasClass('place') ? 110 : 60) : 160),
+  edgeElasticity: e => (e.hasClass('tree') ? 0.45 : 0.05),
+};
+let fitNext = false;
+function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); if (fitNext) { fitNext = false; fitAll(); } }
+const shape = () => cy.nodes().union(cy.edges('.tree'));
+function runLayout(fresh) {
+  if (!cy) return;
+  if (cyRun) cyRun.stop();
+  clearAreas();
+  if (layout === 'mindmap') {
+    cyRun = cy.nodes().union(cy.edges('.tree')).layout({name: 'dagre', rankDir: 'RL', rankSep: 60, nodeSep: 6, edgeSep: 4,
+      ranker: 'tight-tree', nodeDimensionsIncludeLabels: true, animate: !fresh, animationDuration: 400, fit: true, padding: 40});
+    cyRun.one('layoutstop', settled); cyRun.run();
+    return;
+  }
+  let known = cy.nodes().filter(x => spots[x.id()]);
+  if (known.length < cy.nodes().length / 2) { spots = {}; known = cy.collection(); }
+  const unplaced = cy.nodes().not(known);
+  if (!unplaced.length) {
+    cyRun = cy.layout({name: 'preset', positions: x => ({x: spots[x.id()][0], y: spots[x.id()][1]}),
+                       animate: !fresh, animationDuration: 350, fit: fresh, padding: 40});
+    cyRun.one('layoutstop', settled); cyRun.run();
+    return;
+  }
+  if (!known.length) {
+    cyRun = shape().layout({name: 'fcose', quality: 'default', randomize: true, animate: false, fit: true, padding: 40,
+                       packComponents: true, numIter: 2500, ...FORCES});
+    cyRun.one('layoutstop', settled);
+    seeded(() => cyRun.run());
+    return;
+  }
+  known.forEach(x => x.position({x: spots[x.id()][0], y: spots[x.id()][1]}));
+  unplaced.forEach(x => {
+    const up = x.outgoers('edge.tree').targets().filter(p => spots[p.id()])[0];
+    const at = up ? spots[up.id()] : [0, 0];
+    x.position({x: at[0] + (Math.random() - 0.5) * 80, y: at[1] + (Math.random() - 0.5) * 80});
+  });
+  cyRun = shape().layout({name: 'fcose', quality: 'default', randomize: false, animate: !fresh, animationDuration: 450,
+                     fit: fresh, padding: 40, packComponents: false, numIter: 1500, ...FORCES,
+                     fixedNodeConstraint: known.map(x => ({nodeId: x.id(), position: {x: spots[x.id()][0], y: spots[x.id()][1]}}))});
+  cyRun.one('layoutstop', settled); cyRun.run();
+}
+function buildCy(relayout = false) {
+  const els = elementsOf();
+  if (!cy) {
+    if (cytoscape.use && window.cytoscapeFcose) cytoscape.use(window.cytoscapeFcose);
+    if (window.cytoscapeDagre) cytoscape.use(window.cytoscapeDagre);
+    if (window.CytoscapeBubbleSets && typeof cytoscape('core', 'bubbleSets') !== 'function') cytoscape.use(CytoscapeBubbleSets.default || CytoscapeBubbleSets);
+    cy = cytoscape({container: cyBox, elements: els, style: cyStyle(), minZoom: 0.05, maxZoom: 4,
+                    boxSelectionEnabled: false, selectionType: 'single'});
+    cy.on('tap', 'node', ev => { hv.ids = null; selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
+    cy.on('tap', ev => { if (ev.target === cy) { hv.ids = null; selectHive(null); inspect({kind: 'node', id: ''}); } });
+    cy.on('dbltap', 'node', ev => go(ev.target.id()));
+    cy.on('dbltap', ev => { if (ev.target === cy) fitAll(); });
+    cy.on('mouseover', 'node', ev => {
+      const n = byId.get(ev.target.id());
+      if (n) { pointed = n.id; lightHive(); tip(n, ev.originalEvent); popArea(n.external ? null : placeOf(n)); }
+    });
+    cy.on('mousemove', 'node', ev => { const n = byId.get(ev.target.id()); if (n) tip(n, ev.originalEvent); });
+    cy.on('mouseout', 'node', () => { pointed = null; lightHive(); hideTip(); popArea(null); });
+    cyBox.addEventListener('mouseleave', () => { if (pointed) { pointed = null; lightHive(); } hideTip(); popArea(null); });
+    cy.on('grab', 'node', () => clearAreas());
+    cy.on('free', 'node', ev => { if (layout === 'live') settleAround(ev.target); else drawAreas(); });
+    cy.on('pan zoom', () => hideTip());
+    runLayout(true);
+    return;
+  }
+  keepSpots();
+  const was = new Map(cy.nodes().map(x => [x.id(), {...x.position()}]));
+  clearAreas();
+  cy.batch(() => { cy.elements().remove(); cy.add(els); });
+  cy.nodes().forEach(x => { const at = was.get(x.id()); if (at) x.position(at); });
+  const changed = relayout || cy.nodes().some(x => !was.has(x.id())) || was.size !== cy.nodes().length;
+  if (layout === 'live' || changed) runLayout(false); else { drawAreas(); lightHive(); }
+}
+function settleAround(x) {
+  if (!cy) return;
+  if (cyRun) cyRun.stop();
+  const p = x.position();
+  clearAreas();
+  cyRun = shape().layout({name: 'fcose', quality: 'default', randomize: false, animate: true, animationDuration: 450, fit: false,
+                     packComponents: false, numIter: 600, ...FORCES, fixedNodeConstraint: [{nodeId: x.id(), position: {x: p.x, y: p.y}}]});
+  cyRun.one('layoutstop', settled); cyRun.run();
+}
+function flash(x) {
+  const colour = cssOf('--changed');
+  let n = 0;
+  const ring = () => {
+    if (n++ >= 2) { x.removeStyle('underlay-color underlay-shape underlay-opacity underlay-padding'); return; }
+    x.style({'underlay-color': colour, 'underlay-shape': 'ellipse', 'underlay-opacity': 0.55, 'underlay-padding': 2});
+    x.animate({style: {'underlay-opacity': 0, 'underlay-padding': 22}}, {duration: 1100, easing: 'ease-out', complete: ring});
+  };
+  ring();
+}
+function fitAll() { if (cy) cy.animate({fit: {eles: cy.elements(), padding: 40}}, {duration: 300}); }
+function restyleCy() {
+  if (!cy) return;
+  cy.style(cyStyle());
+  cy.nodes().forEach(x => { const n = byId.get(x.id()); if (n) x.data('icon', iconOf(n, looks(n))); });
+  drawAreas();
+}
+let layout = store.get('hive-layout', 'live') === 'mindmap' ? 'mindmap' : 'live';
+function setLayout(l) {
+  const before = layout;
+  layout = l;
+  store.set('hive-layout', l);
+  for (const name of ['live', 'mindmap']) {
+    const b = $('layout-' + name);
+    b.classList.toggle('on', name === l); b.setAttribute('aria-selected', name === l);
+  }
+  if (mode === 'hive' && cy && before !== l) { fitNext = true; runLayout(false); }
+  else if (mode === 'hive') showLayout();
+}
+function showLayout() {
+  if (!cy) buildCy(); else { cy.resize(); drawAreas(); }
+  selectHive(state.hiveSel);
+}
+function selectHive(id) {
+  state.hiveSel = id && byId.has(id) ? id : null;
+  hideTip();
+  lightHive();
+}
+function centerOn(id) {
+  if (!cy) return;
+  const x = cy.getElementById(id);
+  if (x.nonempty()) cy.animate({center: {eles: x}, zoom: Math.max(cy.zoom(), 1)}, {duration: 300});
+}
+$('layout-live').addEventListener('click', () => setLayout('live'));
+$('layout-mindmap').addEventListener('click', () => setLayout('mindmap'));
+const zoomBy = f => {
+  if (!cy) return;
+  const box = cyBox.getBoundingClientRect();
+  cy.animate({zoom: {level: Math.max(0.05, Math.min(4, cy.zoom() * f)), renderedPosition: {x: box.width / 2, y: box.height / 2}}}, {duration: 200});
+};
+$('zoom-in').addEventListener('click', () => zoomBy(1.5));
+$('zoom-out').addEventListener('click', () => zoomBy(1 / 1.5));
+$('zoom-fit').addEventListener('click', fitAll);
+$('relayout').addEventListener('click', () => { spots = {}; store.set(SPOTS, {}); runLayout(true); });
+
+function setMode(m, refresh = true) {
+  mode = m;
+  for (const [name, on] of [['brain', m === 'brain'], ['hive', m === 'hive']]) {
+    $('mode-' + name).classList.toggle('on', on); $('mode-' + name).setAttribute('aria-selected', on);
+  }
+  $('brainwrap').classList.toggle('hide', m !== 'brain');
+  $('maptool').classList.toggle('hide', m !== 'brain');
+  $('hive').classList.toggle('hide', m !== 'hive');
+  $('hivetool').classList.toggle('hide', m !== 'hive');
+  if (m === 'hive') {
+    const at = shown.kind === 'node' && shown.id ? shown.id : null;
+    if (at && byId.has(at)) state.hiveSel = at;
+    showLayout();
+    try { history.replaceState(null, '', '#view=hive'); } catch (e) { /* a file: page may refuse */ }
+  } else if (refresh) {
+    const at = shown.kind === 'node' ? shown.id : current;
+    if (at !== current && nodeOf(at) !== undefined) go(at); else if (current !== null) render(null, false);
+  }
+}
+$('mode-brain').addEventListener('click', () => setMode('brain'));
+$('mode-hive').addEventListener('click', () => setMode('hive'));
+new ResizeObserver(() => { if (mode === 'brain' && current !== null) render(null, false); if (mode === 'hive' && cy) cy.resize(); }).observe($('canvas'));
+
+// ── tooltip, legend, theme ───────────────────────────────────────────────────
+const tipEl = $('tip');
+function tip(n, ev) {
+  tipEl.replaceChildren(el('div', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}),
+    el('div', {class: 'k mono', text: KIND_LABEL[n.kind] + (n.ref ? ' · ' + n.ref : '')}),
+    n.description && n.description !== n.title ? el('div', {class: 'd', text: cut(n.description, 160)}) : null,
+    stateChips(n, true)[0] || null);
+  tipEl.style.display = 'block';
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  tipEl.style.left = Math.min(innerWidth - w - 8, ev.clientX + 14) + 'px';
+  tipEl.style.top = Math.min(innerHeight - h - 8, ev.clientY + 14) + 'px';
+}
+function hideTip() { tipEl.style.display = 'none'; }
+const LOOKS = [['place', 'A place'], ['note', 'Note or finding'], ['decision', 'Decision'], ['todo', 'Open'], ['done', 'Done'],
+  ['dead', 'Ruled out'], ['link', 'Source'], ['unread', 'To read'], ['external', 'In another hive'], ['file', 'File']];
+function renderLegend() {
+  const have = new Set(DATA.nodes.map(looks));
+  const legend = $('legend');
+  legend.replaceChildren(...LOOKS.filter(([k]) => have.has(k)).map(([k, label]) => el('span', {}, shapeSvg(k, 'k-' + k), el('span', {text: label}))));
+  const states = [[n => n.stale, {stale: true}, 'May be affected'], [n => n.upstream, {upstream: true}, 'Further down'],
+    [n => n.changed, {changed: true}, 'Changed'], [n => n.refresh, {refresh: true}, 'To refresh'],
+    [n => n.unsourced, {unsourced: 'x'}, 'No source'], [n => n.pinned, {pinned: true}, 'Pinned']];
+  for (const [has, n, label] of states) if (DATA.nodes.some(has)) legend.append(el('span', {}, shapeSvg('note', 'k-note' + STATE(n), n), el('span', {text: label})));
+}
+$('legendbtn').addEventListener('click', () => {
+  const open = $('legend').classList.toggle('hide') === false;
+  $('legendbtn').setAttribute('aria-expanded', String(open)); store.set('hive-legend', open);
+});
+if (store.get('hive-legend', false)) { $('legend').classList.remove('hide'); $('legendbtn').setAttribute('aria-expanded', 'true'); }
+const themeBtn = $('theme'), THEMES = ['auto', 'light', 'dark'];
+function setTheme(t) {
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+  themeBtn.replaceChildren(ic({auto: 'auto', light: 'sun', dark: 'moon'}[t]));
+  themeBtn.title = 'Theme: ' + t; themeBtn.dataset.t = t;
+  store.set('hive-theme', t);
+  restyleCy();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => restyleCy());
+themeBtn.addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(themeBtn.dataset.t || 'auto') + 1) % 3]));
+addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape' || typing()) return;
+  if (mode === 'brain') back(); else if (state.hiveSel) { selectHive(null); inspect({kind: 'node', id: ''}); }
+});
+
+function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegend(); }
+
+// ── start ────────────────────────────────────────────────────────────────────
+// The address can say what to open on: #/p/<place>[!map|!history], #node=<address>, #view=hive,
+// #layout=live|mindmap, #theme=dark, #tab=changes (what needs you)
+const atPlace = location.hash.match(/^#\/p\/([^!]+)(?:!(map|history))?$/);
+const hash = new URLSearchParams(atPlace ? '' : location.hash.slice(1));
+setTheme(THEMES.includes(hash.get('theme')) ? hash.get('theme') : store.get('hive-theme', 'auto'));
+renderChrome();
+const scoped = atPlace && placeNodes.find(n => n.path === decodeURIComponent(atPlace[1]).replace(/\/$/, ''));
+const startAt = byId.has(hash.get('node')) ? hash.get('node') : scoped ? scoped.id : '';
+setMode('brain', false);
+setLayout(['live', 'mindmap'].includes(hash.get('layout')) ? hash.get('layout') : layout);
+go(startAt, null, false);
+if (hash.get('view') === 'hive' || (atPlace && atPlace[2] === 'map')) setMode('hive');
+if (hash.get('tab') === 'changes') showList('needs');
+if (phone.matches) sheet(false);
+
+// ── live ─────────────────────────────────────────────────────────────────────
+// Served by `hive serve`, the page follows the hive: each commit, whoever made it, fetches the graph
+// again and every view is drawn again from it, each where it was; what the change touched lights up.
+function refresh(data, touched) {
+  const before = current === null ? [] : ancestry(current);
+  DATA = data; derive();
+  renderChrome();
+  for (let i = trail.length - 1; i >= 0; i--) if (nodeOf(trail[i]) === undefined) trail.splice(i, 1);
+  if (current !== null) {
+    if (nodeOf(current) === undefined) current = before.reverse().find(id => nodeOf(id) !== undefined) ?? '';
+    if (mode === 'brain') render(null, true);
+    crumbs();
+    $('back').disabled = !trail.length;
+  }
+  if (cy) buildCy();
+  selectHive(state.hiveSel);
+  histories.clear();
+  renderInspector();
+  light(touched || []);
+}
+function light(ids) {
+  for (const id of ids) {
+    const x = cy && cy.getElementById(id);
+    if (x && x.nonempty()) flash(x);
+    const e = live.get(id);
+    if (!e) continue;
+    e.classList.remove('pulse'); e.getBoundingClientRect();
+    e.classList.add('pulse');
+    clearTimeout(e._pulse); e._pulse = setTimeout(() => e.classList.remove('pulse'), 2600);
+  }
+}
+async function fetchGraph(touched = []) {
+  const res = await fetch('/api/graph', {credentials: 'same-origin', cache: 'no-store'});
+  if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), {status: res.status});
+  const data = await res.json();
+  refresh({...data, live: true}, touched);
+  return data;
+}
+function follow() {
+  if (!DATA.live || !window.EventSource || new URLSearchParams(location.search).has('still')) return;
+  const pill = $('livestate');
+  const say = (cls, text) => { pill.className = 'livestate ' + cls; pill.textContent = text; };
+  let head = DATA.head || '', timer = 0, fetching = false, waiting = new Set();
+  say('wait', 'Connecting');
+  const source = new EventSource('/api/events');
+  const pull = async () => {
+    if (fetching) { timer = setTimeout(pull, 300); return; }
+    fetching = true;
+    const touched = [...waiting]; waiting = new Set();
+    try {
+      const data = await fetchGraph(touched);
+      head = data.head || head;
+    } catch (e) {
+      if (e.status === 401) { source.close(); say('off', 'Not signed in'); return; }
+      touched.forEach(id => waiting.add(id)); timer = setTimeout(pull, 2000);
+    } finally { fetching = false; }
+  };
+  const soon = ids => { ids.forEach(id => waiting.add(id)); clearTimeout(timer); timer = setTimeout(pull, 250); };
+  source.addEventListener('open', () => say('on', 'Live'));
+  source.addEventListener('error', () => say('wait', 'Reconnecting'));
+  source.addEventListener('hello', ev => { say('on', 'Live'); const d = JSON.parse(ev.data); if (d.head && d.head !== head) soon([]); });
+  source.addEventListener('commit', ev => soon(JSON.parse(ev.data).touched || []));
+  source.addEventListener('reset', () => soon([]));
+}
+follow();

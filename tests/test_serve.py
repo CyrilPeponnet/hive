@@ -230,12 +230,15 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
     auth = {"authorization": f"Bearer {TOKEN}"}
     _, _, shell = _request(app, **auth)
-    assert f'"live": true, "head": "{head}"'.encode() in shell and b"new EventSource('/api/events')" in shell
+    assert f'"live": true, "head": "{head}"'.encode() in shell and b'src="/static/page.js"' in shell
+    assert b"new EventSource('/api/events')" in _request(app, "/static/page.js", **auth)[2]
     _, _, body = _request(app, "/api/view", query="at=p/limits", **auth)
     shown = json.loads(body)
     assert shown["place"] == "limits" and "Bursts of 20." in shown["html"] and 'href="#/i/' in shown["html"]
     _, _, body = _request(app, "/api/history", query="place=limits", **auth)
     assert json.loads(body)[0]["what"] == "add: Bursts of 20."
+    _, _, body = _request(app, "/api/history", query="item=bursts", **auth)
+    assert [row["what"] for row in json.loads(body)] == ["add: Bursts of 20."]
     _, _, body = _request(app, "/api/graph", **auth)
     graph = json.loads(body)
     drawn = {n["id"]: n for n in graph["nodes"]}
@@ -266,6 +269,9 @@ def test_the_page_draws_with_the_libraries_served_next_to_it(root: Path) -> None
     assert "script-src 'self'" in headers["content-security-policy"]  # this server's, no other site's
     status, headers, body = _request(app, "/static/cytoscape.min.js", authorization=f"Bearer {TOKEN}")
     assert status == 200 and headers["content-type"].startswith("text/javascript") and b"Cytoscape Consortium" in body[:400]
+    for name, kind in server.OWN.items():  # the page's own script, style and logo, each as what it is
+        status, headers, _ = _request(app, f"/static/{name}", authorization=f"Bearer {TOKEN}")
+        assert status == 200 and headers["content-type"].startswith(kind)
     assert _request(app, "/static/../server.py", authorization=f"Bearer {TOKEN}")[0] == 404  # only those files
     assert _request(app, "/static/LICENSES.md", authorization=f"Bearer {TOKEN}")[0] == 404
     assert _request(app, "/static/cytoscape.min.js")[0] == 401  # and only with the token
