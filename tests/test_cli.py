@@ -70,14 +70,15 @@ def test_done_with_a_reason_decides(hive: Path, capsys: pytest.CaptureFixture[st
     assert code == 0 and 'Decided "Rail pass or single tickets?"' in out and "→ Single tickets" in out
 
 
-def test_review_exits_1_while_something_needs_you(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_check_exits_1_while_something_needs_you(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "We land at 18:40", "trip/", "--source", "booking")
     run(capsys, "add", "Train to Shinjuku", "trip/", "--reason", "18:40")
     assert run(capsys, "review")[0] == 0
     run(capsys, "edit", "18:40", "We land at 22:50")
-    code, out = run(capsys, "review", "--diff")
+    code, out = run(capsys, "check", "--diff")
     assert code == 1 and "Train to Shinjuku" in out and "+We land at 22:50" in out
-    assert run(capsys, "review", "Shinjuku", "trains", "run", "until", "midnight")[0] == 0
+    assert run(capsys, "review")[0] == 1  # the older name, the same exit code
+    assert run(capsys, "check", "Shinjuku", "trains", "run", "until", "midnight")[0] == 0
     assert run(capsys, "review")[0] == 0
 
 

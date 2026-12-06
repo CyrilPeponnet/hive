@@ -399,7 +399,7 @@ def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> N
     plan = _act(app, "add", text="Plan: a token bucket in front of the API.", place="plans/", reason=[fact])[1]["id"]
     verbs.edit(root, fact, "Each key refills 120 tokens a minute.")
     assert deps.check(root, load(root, plan))[0].state == deps.STALE  # type: ignore[arg-type]
-    assert _act(app, "review", item=plan, why="the bucket takes 120")[0] == 200
+    assert _act(app, "check", item=plan, why="the bucket takes 120")[0] == 200
     assert deps.check(root, load(root, plan))[0].state == deps.FRESH  # type: ignore[arg-type]
     assert _act(app, "review", item=plan, why="")[0] == 400  # a review says why
 

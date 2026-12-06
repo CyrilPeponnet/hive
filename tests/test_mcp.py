@@ -55,8 +55,8 @@ def test_review_and_batch(tool) -> None:
                                        'add "Train to Shinjuku" trip/ --reason trip/landing\n')
     assert "in one commit" in said and "Train to Shinjuku" in said
     tool("hive_edit", item="trip/landing", text="We land at 22:50")
-    assert "Train to Shinjuku" in tool("hive_review", diff=True)
-    assert tool("hive_review", item="Shinjuku", why="trains run until midnight").startswith("Checked")
+    assert "Train to Shinjuku" in tool("hive_check", diff=True) and "Train to Shinjuku" in tool("hive_review", diff=True)
+    assert tool("hive_check", item="Shinjuku", why="trains run until midnight").startswith("Checked")
 
 
 def test_what_an_agent_writes_is_signed_by_it(tool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

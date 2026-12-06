@@ -45,8 +45,8 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("context", "what an agent gets first: the pins, the topic, what needs you"),
         ("serve", "the hive in the browser, on this machine only"),
     ]),
-    ("Check", [("review", "what needs you, then what to tidy up (exit 1 if anything needs you); "
-                          "review ITEM 'why': record that you checked it")]),
+    ("Check", [("check", "what needs you, then what to tidy up (exit 1 if anything needs you); "
+                         "check ITEM 'why': record that you checked it (review: the older name)")]),
     ("Set up", [
         ("init", "create the hive"),
         ("use", "this folder's work goes to a topic (.hive.yaml)"),
@@ -67,7 +67,7 @@ EXAMPLES = {
     "done": ['hive done "rail pass" "Single tickets" --reason @rail', 'hive done nara "No free day" --ruled-out'],
     "edit": ['hive edit trip/ "Two weeks in Japan, Apr 3-17"', 'hive edit 4c1e "We land at 22:50" --source "airline email"'],
     "link": ["hive link d4e5 reason 8a1b", "hive link 7305 source https://example.com/fares"],
-    "review": ["hive review --diff", 'hive review d4e5 "still 25k cheaper"'],
+    "check": ["hive check --diff", 'hive check d4e5 "still 25k cheaper"'],
     "use": ["hive use dev/billing/", "hive use --remove"],
 }
 console = Console(highlight=False, soft_wrap=True)
@@ -226,7 +226,7 @@ def cmd_context(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def cmd_review(args: argparse.Namespace, root: Path) -> int:
+def cmd_check(args: argparse.Namespace, root: Path) -> int:
     if args.item:
         return said(verbs.reviewed(root, args.item, _rest(args), args.trigger))
     found = check.check(root, _used(root), args.diff, context.budget_of(root))
@@ -391,11 +391,11 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
 
 HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
-    "drop": cmd_drop, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
+    "drop": cmd_drop, "list": cmd_list, "read": cmd_read, "context": cmd_context, "check": cmd_check, "review": cmd_check,
     "use": cmd_use, "serve": cmd_serve, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
-WRITES = {"add", "edit", "link", "move", "tag", "done", "drop", "review"}
+WRITES = {"add", "edit", "link", "move", "tag", "done", "drop", "check", "review"}
 NO_HIVE = {"init", "completion", "mcp"}
 
 
@@ -419,9 +419,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--hive", metavar="PATH", help="the hive (env: HIVE_HOME; default ~/.hive)")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
-    def command(name: str) -> argparse.ArgumentParser:
+    def command(name: str, aliases: list[str] | None = None) -> argparse.ArgumentParser:
         examples = EXAMPLES.get(name)
-        return sub.add_parser(name, **({} if name in HIDDEN else {"help": HELP[name]}),
+        return sub.add_parser(name, aliases=aliases or [], **({} if name in HIDDEN else {"help": HELP[name]}),
                               description=HELP[name][0].upper() + HELP[name][1:] + ".",
                               formatter_class=argparse.RawDescriptionHelpFormatter,
                               epilog="Examples:\n" + "\n".join(f"  {e}" for e in examples) if examples else None)
@@ -485,7 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
     completed(p.add_argument("place", nargs="?", default=""))
     p.add_argument("--about", default="", metavar="WORDS")
     p.add_argument("--budget", type=int, default=0, metavar="CHARS", help=f"default {context.BUDGET}")
-    p = writes(command("review"))
+    p = writes(command("check", ["review"]))
     completed(p.add_argument("item", nargs="?", default="", help="the item or topic/ you checked"))
     p.add_argument("rest", nargs="*", metavar="WHY", help="what you checked")
     p.add_argument("--diff", action="store_true", help="show what changed")
@@ -533,7 +533,7 @@ def overview() -> str:
 
 
 INTERMIXED = {"add": "words", "list": "words", "edit": "rest", "done": "rest", "tag": "rest", "link": "rest",
-              "review": "rest"}
+              "check": "rest", "review": "rest"}
 
 
 def parse(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace:

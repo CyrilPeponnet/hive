@@ -337,9 +337,9 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
             made = verbs.drop(root, ref, force=bool(data.get("force")), trigger=PERSON)
         elif action == "tag":
             made = verbs.tag(root, ref, many("add"), many("remove"), trigger=PERSON)
-        elif action == "review":
+        elif action in ("check", "review"):
             made = verbs.reviewed(root, ref, text("why"), trigger=PERSON)
         else:
-            raise HiveError(f"no action {action!r}: add, done, edit, move, link, drop, tag, review")
+            raise HiveError(f"no action {action!r}: add, done, edit, move, link, drop, tag, check")
     node = made.node or (made.moved[0] if made.moved else None)
     return {"done": made.lines[0] if made.lines else "done", "id": node.address if node else ""}

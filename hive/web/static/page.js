@@ -756,7 +756,7 @@ async function buildPanel(n, key) {
       el('div', {}, el('div', {class: 'hint', text: 'Changed: ' + ((byId.get(e.t) || {}).title || e.t)}), diffBlock(e.seen, e.diff)));
     const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: 'Set to be looked at again by now.'})
       : n.upstream && !n.stale ? el('div', {class: 'hint', text: 'Something it rests on rests on what changed.'}) : null;
-    return panel('Still holds', [note, ...diffs, why], f => send(f, 'review', {item: ref, why: why.read()}), 'Record');
+    return panel('Still holds', [note, ...diffs, why], f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
   }
   if (key === 'move') {
     const to = placeField('');
@@ -1127,7 +1127,7 @@ function banner(text, hint) {
 }
 
 // ── keys ─────────────────────────────────────────────────────────────────────
-// a add · d close it · e edit · m move · t tags · l link · r review · / go to · Esc back · ? all of them
+// a add · d close it · e edit · m move · t tags · l link · r check · / go to · Esc back · ? all of them
 const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Add, from anywhere'], ['D', 'Close it: done, decided or ruled out'],
   ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Its tags'], ['L', 'Link it: pick the other end'], ['R', 'Check what needs you, one by one'],
   ['J K', 'Next and previous, while checking'], ['↵', 'The first thing to do, while checking'], ['/', 'Go to an item or a topic'],
