@@ -297,7 +297,9 @@ def test_an_item_in_another_hive_can_be_a_reason_and_goes_stale(root: Path, tmp_
 
 
 def test_a_remote_head_is_kept_between_commands(root: Path, tmp_path: Path) -> None:
+    import hashlib
     import shutil
+    import time
 
     from hive.core.store import Node, save
     from hive.tracking import remote
@@ -308,8 +310,12 @@ def test_a_remote_head_is_kept_between_commands(root: Path, tmp_path: Path) -> N
     where, _ = remote.parse(f"git+file://{other}#a.md")
     sha = remote.head(where)
     remote._HEADS.clear()  # a new command
+    save(other, Node(address="a", title="A", description="", content="y"), "edit: a")
+    assert remote.head(where) != sha  # a hive on this machine is asked every time
+    away = remote.Remote(repo="https://example.com/x.git", ref=where.ref, path=where.path)
+    (remote._cache(away.repo) / f"head-{hashlib.sha1(away.ref.encode()).hexdigest()[:12]}").write_text(f"{time.time()} {sha}")
     shutil.rmtree(other)
-    assert remote.head(where) == sha
+    assert remote.head(away) == sha  # one over the network is kept a minute, across commands
 
 
 # ── OKF on disk ───────────────────────────────────────────────────────────────

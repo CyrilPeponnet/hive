@@ -150,7 +150,7 @@ def head(remote: Remote) -> str:
     key = (remote.repo, remote.ref)
     cache = _cache(remote.repo)
     seen = cache / f"head-{hashlib.sha1(remote.ref.encode()).hexdigest()[:12]}"  # noqa: S324 - a cache key
-    cached = _HEADS.get(key) or _seen(seen)
+    cached = _HEADS.get(key) or (None if remote.repo.startswith("file:") else _seen(seen))  # a hive here: cheap to ask
     if cached and time.time() - cached[0] < _FRESH_FOR:
         return cached[1]
     try:
