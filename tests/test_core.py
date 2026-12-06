@@ -355,7 +355,7 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
     assert said["type"] == "Note" and said["tags"] == ["@pump"]
     assert said["generated"]["by"] == "human:t" and said["generated"]["at"].endswith("Z")
     assert said["sources"][0] == {"resource": "installer manual"}
-    assert said["sources"][1]["resource"] == "/heating/example-com-heat-pumps.md"  # a page: saved as a source
+    assert said["sources"][1]["resource"] == "https://example.com/heat-pumps"  # a page: its address, no item of its own
 
     planned = on_disk(plan)
     assert planned["generated"]["by"] == "claude-code/2.1"

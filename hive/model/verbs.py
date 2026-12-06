@@ -33,7 +33,7 @@ _UNITS = {"h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=
 _STATE_HELP = {
     items.DONE: "@done is set by hive done, with what came of it",
     items.DEAD_END: "@dead-end is set by hive done --ruled-out, with why",
-    items.UNREAD: "@unread is set by saving a URL alone",
+    items.UNREAD: "a URL alone is a to-do to read it: hive add https://…",
     items.DECIDED_STATE: "@decided is set by hive done --reason, with what was decided",
 }
 
@@ -135,19 +135,14 @@ def where(nodes: list[Node], place: str, default: str = "") -> places.Resolved:
     return places.Resolved(INBOX)
 
 
-def _ensure_source(root: Path, url: str, place: str, title: str, trigger: str, result: Result) -> Node:
-    existing = next((n for n in items.current(iter_nodes(root)) if n.metadata.get("url") == url), None)
-    if existing is not None:
-        return existing
-    shown = re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
-    address = places.free_address(root, place, title or shown)
-    node = Node(
-        address=address, title=_short(title or shown, 80), description=_short(title or shown, 200),
-        content=url, metadata={"url": url, "handle": new_handle(root, address), "created": now(), "by": who(trigger)},
-    )
-    save(root, node, format_commit("save", node.title, trigger))
-    result.lines.append(f"Source {node.title} {_ref(iter_nodes(root), address)} in {place}/")
-    return node
+def shown_url(url: str) -> str:
+    return re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
+
+
+def _saved(nodes: list[Node], url: str) -> Node | None:
+    """What already holds this address: a to-do to read it, or a source saved before there were none."""
+    return next((n for n in items.current(nodes) if n.metadata.get("url") == url
+                 or (items.is_open(n) and n.metadata.get("resource") == url)), None)
 
 
 def _add_said(node: Node, said: list[str], trigger: str) -> None:
@@ -184,17 +179,30 @@ def _display(root: Path, value: links.Value) -> str:
     return f"{title} {_ref(iter_nodes(root), node.address)}"
 
 
+def _page(node: Node) -> bool:
+    return items.is_source(node) or (items.is_open(node) and bool(node.metadata.get("resource")))
+
+
 def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result: Result) -> None:
     said: list[str] = []
     tracked: list[str] = []
     for raw in raws:
-        value = links.read(iter_nodes(root), raw, node.address, prefer=items.is_source)
+        value = links.read(iter_nodes(root), raw, node.address, prefer=_page)
         if value.kind == links.GROUP:
             raise HiveError("a tag groups items; it is not where something came from")
+        saved = _saved(iter_nodes(root), value.target) if value.kind == links.PAGE else None
+        if saved is not None and items.is_source(saved):  # a page saved before: what comes from it is tracked
+            tracked.append(saved.address)
+            result.sources.append(f"{saved.title} {_ref(iter_nodes(root), saved.address)}")
+            continue
         if value.kind == links.PAGE:
-            page = _ensure_source(root, value.target, places.place_of(node.address), "", trigger, result)
-            tracked.append(page.address)
-            result.sources.append(f"{page.title} {_ref(iter_nodes(root), page.address)}")
+            said.append(value.target)
+            result.sources.append(shown_url(value.target))
+            continue
+        named = load(root, value.target) if value.kind == links.ITEM else None
+        if named is not None and items.is_open(named) and named.metadata.get("resource"):  # a page still to read
+            said.append(str(named.metadata["resource"]))
+            result.sources.append(shown_url(said[-1]))
             continue
         if value.kind in (links.ITEM, links.HIVE):
             tracked.append(value.target)
@@ -238,7 +246,7 @@ def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result
 
 def _write(
     root: Path, place: str, text: str, *, todo: bool = False, tags: set[str] | None = None,
-    pinned: bool = False, title: str = "", name: str = "", trigger: str = "",
+    pinned: bool = False, title: str = "", name: str = "", trigger: str = "", resource: str = "",
 ) -> Node:
     head = title or _first_line(text)
     if name:
@@ -250,6 +258,8 @@ def _write(
     metadata = {"handle": new_handle(root, address), "created": now(), "by": who(trigger)}
     if todo:
         metadata["status"] = items.OPEN
+    if resource:
+        metadata["resource"] = resource
     node = Node(
         address=address, title=_short(head, 200 if todo else 80),
         description=_short(title or _first_line(text), 200), content=text.strip(),
@@ -314,25 +324,20 @@ def add(
     result = Result()
     if spot.new:
         result.lines.append(f"New topic {spot.path}/")
+    to_read = bool(url) and (todo or not text.strip())
+    if to_read and not text.strip():
+        saved = _saved(nodes, url)
+        if saved is not None:
+            result.lines.append(f"Already saved: {saved.title} {_ref(nodes, saved.address)} in {places.place_of(saved.address)}/")
+            result.node = saved
+            return result
     head = title or _first_line(text) or url
     with batch(root, head, trigger, kind="add"):
-        source = _ensure_source(root, url, spot.path, title if not text.strip() else "", trigger, result) if url else None
-        if not text.strip() and not todo:
-            assert source is not None
-            if not any(line.startswith("Source ") for line in result.lines):
-                result.lines.append(f"Already saved: {source.title} {_ref(iter_nodes(root), source.address)} "
-                                    f"in {places.place_of(source.address)}/")
-            if own or pinned:
-                source.labels |= own
-                source.pinned = source.pinned or pinned
-                save(root, source)
-            result.node = load(root, source.address)
-            return result
-        body = text.strip() or (f"Read {source.title}" if source else "")
-        node = _write(root, spot.path, body, todo=todo, tags=own, pinned=pinned, title=title if text.strip() else "",
-                      name=name, trigger=trigger)
-        if source is not None:
-            sources.insert(0, source.address)
+        body = text.strip() or f"Read: {_short(title or shown_url(url), 74)}"
+        node = _write(root, spot.path, body, todo=todo or to_read, tags=own, pinned=pinned,
+                      title=title if text.strip() else "", name=name, trigger=trigger, resource=url if to_read else "")
+        if url and not to_read:
+            sources.insert(0, url)
         if sources:
             attach_sources(root, node, sources, trigger, result)
         if reasons:
@@ -345,7 +350,7 @@ def add(
             _replace(root, node, replaces, result)
         result.node = load(root, node.address)
     nodes = iter_nodes(root)
-    shown = items.kind(result.node).replace("-", " ").capitalize()
+    shown = "To read" if items.to_read(result.node, nodes) else items.kind(result.node).replace("-", " ").capitalize()
     result.lines.append(f"{shown} \"{result.node.title}\" {_ref(nodes, result.node.address)} in {spot.path}/"
                         + result.tail())
     return result
@@ -381,7 +386,7 @@ def closable(nodes: list[Node], ref: str) -> Node:
     if found:
         raise HiveError(f"{ref!r} matches {len(found)} open items: " + "; ".join(n.title for n in found[:5]))
     node = links.find_item(nodes, ref)
-    raise HiveError(f"{node.title} is {'already done' if items.is_done(node) else 'not a to-do or a source to read'}")
+    raise HiveError(f"{node.title} is {'already done' if items.is_done(node) else 'not a to-do'}")
 
 
 def done(
@@ -393,6 +398,7 @@ def done(
     if dead_end and not outcome.strip():
         raise HiveError("say why it is ruled out, so nobody tries it again")
     result = Result()
+    url = str(node.metadata.get("resource") or node.metadata.get("url") or "")
     with batch(root, node.title, trigger, outcome, kind="dead-end" if dead_end else "done"):
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
         if dead_end:
@@ -408,17 +414,33 @@ def done(
         node = load(root, node.address) or node
         if replaces:
             _replace(root, node, replaces, result)
-        pages = [t for t in items.source_links(node) if (page := load(root, t)) and items.is_source(page)]
-        if pages and outcome.strip() and not dead_end and items.is_todo(node) and not reasons:
-            found = add(root, outcome.strip(), place=places.place_of(node.address), sources=pages, new=True,
-                        trigger=trigger).node
-            result.lines.append(f"Finding \"{_short(found.title, 80)}\" {_ref(iter_nodes(root), found.address)}"
-                                f" from {', '.join(_display(root, links.Value(p, links.ITEM, p)) for p in pages)}")
+        if url and outcome.strip() and not dead_end and not reasons and not _cited(nodes, node):
+            was = node.title
+            _as_finding(node, url, outcome, trigger)
+            save(root, node)
+            result.node = load(root, node.address)
+            return Result(node=result.node, lines=[f"Finding \"{_short(node.title, 80)}\" {_ref(iter_nodes(root), node.address)}"
+                                                   f" from {shown_url(url)} (was: {_short(was, 60)})"])
         result.node = load(root, node.address)
     word = "Ruled out" if dead_end else "Decided" if items.is_decision(result.node) else "Done"
     result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}"
                         + (f" → {_short(outcome, 80)}" if outcome.strip() else "") + result.tail())
     return result
+
+
+def _cited(nodes: list[Node], node: Node) -> bool:
+    return any(link.to == node.address and link.rel in deps.TRACKED for other in nodes for link in other.links)
+
+
+def _as_finding(node: Node, url: str, said: str, trigger: str) -> None:
+    """A to-do to read a page, closed with what it said: the same item, now a finding from the page."""
+    for key in ("url", "resource", "status", "done", "done_by", "result"):
+        node.metadata.pop(key, None)
+    node.metadata["type"] = okf.TYPES["note"]
+    node.labels -= {items.UNREAD, items.DECIDED_STATE}
+    node.title, node.description = _short(_first_line(said), 80), _short(_first_line(said), 200)
+    node.content = said.strip()
+    _add_said(node, [url], trigger)
 
 
 def edit(

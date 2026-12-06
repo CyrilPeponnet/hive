@@ -55,8 +55,9 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     out = [line(node, names, state, with_rests=False), _header(node)]
     if flag:
         out.append(f"{'⏱' if flag == TO_REFRESH else '!'} {flag_text(names, state, node.address)}")
-    if node.metadata.get("url"):
-        out.append(str(node.metadata["url"]))
+    address = node.metadata.get("url") or node.metadata.get("resource")
+    if address:
+        out.append(str(address))
     text = node.content.strip()
     if text and text != node.title:
         out += ["", text]

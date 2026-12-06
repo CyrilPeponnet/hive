@@ -139,7 +139,7 @@ def graph_data(root: Path) -> dict[str, object]:
         return {
             "ref": f"[{ids[n.address]}]" if n and n.address in ids else "",
             "description": n.description if n else "", "content": n.content.strip() if n else "",
-            "pinned": bool(n and n.pinned), "url": str(meta.get("url") or ""),
+            "pinned": bool(n and n.pinned), "url": str(meta.get("url") or meta.get("resource") or ""),
             "when": str(meta.get("done") or meta.get("created") or "")[:10],
             "result": str(meta.get("result") or ""), "by": okf.shown(by), "agent": bool(by) and not okf.is_human(by),
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
@@ -287,8 +287,8 @@ def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
         out["error"] = str(error)
         return out
     text = typed.text.strip()
-    kind = items.TODO_KIND if todo else items.FINDING if text and typed.url else items.NOTE if text else \
-        items.SOURCE_KIND if typed.url else ""
+    kind = items.TODO_KIND if todo or (typed.url and not text) else items.FINDING if text and typed.url else \
+        items.NOTE if text else ""
     out.update(text=text, url=typed.url, place=spot.path, new_place=spot.new, typed_place=bool(typed.place),
                tags=sorted(own), kind=kind, todo=todo, pinned=pinned)
     if text:

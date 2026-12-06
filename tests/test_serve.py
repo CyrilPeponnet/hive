@@ -18,7 +18,7 @@ pytest.importorskip("uvicorn")
 
 from hive.cli.main import batch_commands  # noqa: E402
 from hive.core import okf  # noqa: E402
-from hive.core.store import HiveError, init_hive, load  # noqa: E402
+from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
 from hive.web import page, server  # noqa: E402
@@ -314,7 +314,7 @@ def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -
     todo = said["id"]
     assert status == 200 and items.is_open(load(root, todo)) and items.reasons(load(root, todo)) == [fact]  # type: ignore[arg-type]
     status, said = _act(app, "add", url="https://example.com/buckets", place="limits/")
-    assert status == 200 and items.is_source(load(root, said["id"]))  # type: ignore[arg-type]
+    assert status == 200 and items.to_read(load(root, said["id"]), iter_nodes(root))  # type: ignore[arg-type]
     assert _act(app, "link", item=todo, rel="source", targets=[said["id"]])[0] == 200
     assert _act(app, "link", item=todo, rel="likes", targets=[said["id"]])[0] == 400  # a link that is not one
     assert _act(app, "tag", item=todo, add=["urgent"], remove=["api"])[0] == 200
@@ -375,7 +375,7 @@ def test_a_line_as_hive_add_takes_it_is_previewed_then_added_where_the_person_is
     assert shown["kind"] == "to-do" and shown["place"] == "events" and shown["new_place"] and shown["tags"] == ["venue"]
     assert preview("A note, nowhere named", "limits")["place"] == "limits"  # where the person is
     assert preview("A note https://example.com/a")["kind"] == "finding"
-    assert preview("https://example.com/a")["kind"] == "source"
+    assert preview("https://example.com/a")["kind"] == "to-do"
     assert preview("x a/ b/")["error"].startswith("two places")
     assert preview("Bursts of 20 requests on top of the rate")["same"]["id"] == "limits/bursts-of-20"
     assert not (root / "events").exists()  # a preview writes nothing

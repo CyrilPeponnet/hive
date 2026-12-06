@@ -53,7 +53,7 @@ def since(nodes: list[Node], when: str) -> str:
 def picker(nodes: list[Node], tags: list[str], words: list[str], after: str) -> Callable[[Node], bool]:
     wanted = [places.slug(tag.lstrip("@")) for tag in tags]
     state = {items.TODO: items.is_open, items.DONE: items.is_done, items.DEAD_END: items.is_dead_end,
-             items.PINNED: lambda n: n.pinned, items.UNREAD: lambda n: items.unread(n, nodes)}
+             items.PINNED: lambda n: n.pinned, items.UNREAD: lambda n: items.to_read(n, nodes)}
     cutoff = since(nodes, after) if after else ""
     lowered = [word.lower() for word in words]
 

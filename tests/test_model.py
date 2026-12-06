@@ -5,6 +5,7 @@ import pytest
 from hive.core.store import HiveError, init_hive, iter_nodes, load
 from hive.model import items, places, verbs
 from hive.tracking import deps
+from hive.views import page
 
 
 @pytest.fixture
@@ -64,18 +65,40 @@ def test_kinds_follow_links(hive: Path) -> None:
     assert items.kind(verbs.add(hive, "Budget £6,000", place="trip/").node) == items.NOTE
 
 
-def test_url_and_text_make_a_source_and_a_finding(hive: Path) -> None:
+def test_url_and_text_make_one_finding_from_the_url(hive: Path) -> None:
     made = verbs.add(hive, "Otter lists action items, not decisions", url="https://otter.ai", place="competitors/")
-    source = next(n for n in iter_nodes(hive) if n.metadata.get("url"))
-    assert items.kind(made.node) == items.FINDING
-    assert source.address in items.source_links(made.node)
-    assert not items.unread(source, iter_nodes(hive))
+    assert items.kind(made.node) == items.FINDING and items.said_sources(made.node) == ["https://otter.ai"]
+    assert len(iter_nodes(hive)) == 1 and "from otter.ai" in made.lines[-1].replace("source: ", "from ")
 
 
-def test_a_url_alone_is_a_source_to_read(hive: Path) -> None:
-    made = verbs.add(hive, url="https://granola.ai", place="competitors/")
-    assert items.kind(made.node) == items.SOURCE_KIND
-    assert items.unread(made.node, iter_nodes(hive))
+def test_a_url_alone_is_a_to_do_to_read_and_what_it_said_makes_it_a_finding(hive: Path) -> None:
+    made = verbs.add(hive, url="https://granola.ai/pricing", place="competitors/").node
+    assert made.title == "Read: granola.ai/pricing" and items.to_read(made, iter_nodes(hive))
+    assert page.group_of(made, iter_nodes(hive)) == "To read"
+    said = verbs.done(hive, "granola", "Granola lists decisions only on its team plan")
+    after = load(hive, made.address)
+    assert said.lines[0].startswith('Finding "Granola lists decisions') and after.metadata["handle"] == made.metadata["handle"]
+    assert items.kind(after) == items.FINDING and items.said_sources(after) == ["https://granola.ai/pricing"]
+    assert not items.is_todo(after) and "resource" not in after.metadata
+
+
+def test_a_link_saved_before_still_reads_as_to_read_and_closes_into_a_finding(hive: Path) -> None:
+    (hive / "old").mkdir()
+    (hive / "old" / "otter.md").write_text("---\ntype: Link\ntitle: otter.ai\nresource: https://otter.ai\n"
+                                           "x-hive-handle: 0a1b\n---\nhttps://otter.ai\n")
+    old = load(hive, "old/otter")
+    assert items.to_read(old, iter_nodes(hive)) and page.group_of(old, iter_nodes(hive)) == "To read"
+    verbs.done(hive, "otter", "Otter lists action items")
+    assert items.kind(load(hive, "old/otter")) == items.FINDING
+    assert load(hive, "old/otter").frontmatter()["type"] == "Note"
+
+
+def test_a_place_written_before_still_reads_and_a_new_one_is_a_topic(hive: Path) -> None:
+    verbs.edit(hive, "trip/", "Two weeks in Japan")
+    assert load(hive, places.page_address("trip")).frontmatter()["type"] == "Topic"
+    path = hive / "trip" / "README.md"
+    path.write_text(path.read_text().replace("type: Topic", "type: Place"))
+    assert places.standing(hive, "trip") == "Two weeks in Japan" and places.all_places(iter_nodes(hive)) == ["trip"]
 
 
 def test_states_are_set_by_commands_only(hive: Path) -> None:
@@ -154,8 +177,9 @@ def test_a_repeat_is_refused_and_corroborate_adds_a_source(hive: Path) -> None:
 def test_reading_a_source_does_not_flag_what_was_found_in_it(hive: Path) -> None:
     verbs.add(hive, url="https://www.japan-guide.com/", place="trip/", title="japan-guide.com")
     verbs.add(hive, "A 7-day pass costs ¥50,000", place="trip/", sources=["japan-guide"])
-    verbs.done(hive, "japan-guide", "Read: the pass prices")
-    assert [d.state for d in deps.check(hive, load(hive, "trip/a-7-day-pass-costs-50-000"))] == [deps.FRESH]
+    verbs.done(hive, "japan-guide", "The pass prices, by length")
+    assert items.said_sources(load(hive, "trip/a-7-day-pass-costs-50-000")) == ["https://www.japan-guide.com/"]
+    assert deps.check(hive, load(hive, "trip/a-7-day-pass-costs-50-000")) == []
 
 
 def test_for_writes_stale_after(hive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -264,11 +288,11 @@ def test_a_file_outside_a_repository_is_kept_home_relative(hive: Path, tmp_path:
 
 def test_what_the_trip_walkthrough_found(hive: Path) -> None:
     page = verbs.add(hive, url="https://smart-ex.jp/en/", place="trip/", title="smartEX").node
-    assert verbs.add(hive, url="https://smart-ex.jp/en/", place="trip/").lines[0].startswith("Already saved: smartEX")
+    assert verbs.add(hive, url="https://smart-ex.jp/en/", place="trip/").lines[0].startswith("Already saved: Read: smartEX")
     verbs.add(hive, "smartEX sells seats a month ahead", place="trip/", sources=["smartex"])
     fares = verbs.add(hive, "Single tickets cost 51k", place="trip/", sources=["smartex"]).node
-    assert items.source_links(fares) == [page.address]
-    assert verbs.done(hive, "smartex", "Read: fares and how to book").lines[0].startswith("Done")
+    assert items.said_sources(fares) == [page.metadata["resource"]]
+    assert verbs.done(hive, "smartex", "Fares and how to book").lines[0].startswith("Finding")
     dates = verbs.add(hive, "Out Sat 3 April", place="trip/", title="Dates and flights", sources=["booking"]).node
     verbs.edit(hive, dates.address, "Out Sun 4 April")
     assert load(hive, dates.address).title == "Dates and flights"
@@ -320,7 +344,7 @@ def test_closing_a_to_do_to_read_writes_the_finding(hive: Path) -> None:
               tags=["@todo"])
     verbs.done(hive, "keyset", "Keyset needs a unique indexed sort key.")
     found = [n for n in iter_nodes(hive) if items.kind(n) == items.FINDING]
-    assert [n.title for n in found] == ["Keyset needs a unique indexed sort key."]
+    assert [n.title for n in found] == ["Keyset needs a unique indexed sort key."] and len(iter_nodes(hive)) == 1
 
 
 def test_what_is_closed_does_not_need_you(hive: Path) -> None:

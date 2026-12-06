@@ -193,7 +193,8 @@ function looks(n) {
   if (isPlace(n)) return 'place';
   if (n.external) return n.kind;
   if (n.dead_end) return 'dead';
-  if (n.kind === 'source') return n.unread ? 'unread' : 'link';
+  if (n.unread) return 'unread';
+  if (n.kind === 'source') return 'link';
   if (n.kind === 'to-do') return n.open ? 'todo' : 'done';
   return n.kind === 'decision' || n.kind === 'decided' ? 'decision' : 'note';
 }
@@ -581,7 +582,7 @@ const reviewable = n => n && !n.external && (n.stale || n.refresh || n.unreviewe
   depEdges.some(e => e.s === n.id && e.state && !['fresh', 'missing'].includes(e.state)));
 const PANELS = {
   done: {label: 'Done…', icon: 'check', when: n => n.open},
-  said: {label: 'Write what it said', icon: 'check', when: n => n.kind === 'source' && !n.done},
+  said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
   holds: {label: 'Still holds…', icon: 'check', when: reviewable},
   move: {label: 'Move…', when: () => true},
   tag: {label: 'Tags…', when: n => !isPlace(n)},
@@ -591,7 +592,7 @@ const PANELS = {
 function primaryOf(n) {
   if (n.stale || n.refresh) return 'holds';
   if (n.open) return 'done';
-  if (n.kind === 'source' && !n.done) return 'said';
+  if (n.unread) return 'said';
   return null;
 }
 function actionBar(n) {
@@ -844,9 +845,9 @@ function previewAdd() {
 function drawPreview(p) {
   if (p.error) { cmd.prev.replaceChildren(el('div', {class: 'ferr', text: p.error})); return; }
   if (!p.kind) { cmd.prev.replaceChildren(el('div', {class: 'muted', text: 'Nothing to add yet: write what it says.'})); return; }
-  const fake = {kind: p.kind, open: p.todo, unread: true};
+  const fake = {kind: p.kind, open: p.todo, unread: !!p.url && (p.todo || !p.text)};
   const host = p.url ? p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : '';
-  const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: p.todo ? 'To-do' : p.kind === 'source' ? 'Link to read' : KIND_LABEL[p.kind] || p.kind}),
+  const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: p.url && (p.todo || !p.text) ? 'To read' : p.todo ? 'To-do' : KIND_LABEL[p.kind] || p.kind}),
     el('span', {class: 'muted', text: 'in'}),
     el('span', {class: 'chip'}, el('span', {class: 'dot', style: 'background:' + colourOf(p.place)}), p.place + '/'),
     p.new_place ? chip('warn', 'New topic') : null,
@@ -855,7 +856,7 @@ function drawPreview(p) {
     host ? el('span', {class: 'chip', title: p.url}, ic('external'), host.length > 40 ? host.slice(0, 39) + '…' : host) : null);
   const parts = [line];
   if (p.text) parts.push(el('div', {class: 'cmdtext', text: p.text}));
-  if (p.url && p.text) parts.push(el('div', {class: 'muted', text: 'The link is saved too, as where it comes from.'}));
+  if (p.url && p.text && !p.todo) parts.push(el('div', {class: 'muted', text: 'A finding from that page: the address is where it came from.'}));
   if (p.same) parts.push(el('div', {class: 'cmdsame'}, ic('alert'),
     el('span', {text: 'Looks like ' + (p.same.ref ? '[' + p.same.ref + '] ' : '') + '“' + p.same.title + '”' + (p.same.done ? ', already done' : '')}),
     byId.has(p.same.id) ? el('button', {class: 'btn ghost sm', type: 'button', text: 'Show it', on: {click: () => { closeAdd(); select(p.same.id); }}}) : null));
@@ -1161,7 +1162,7 @@ addEventListener('keydown', ev => {
   else if (!helpEl.classList.contains('hide')) return;
   else if (k === '/') { ev.preventDefault(); if (phone.matches) $('side').classList.add('open'); qBox.focus(); }
   else if (k === 'r') { ev.preventDefault(); reviewAt(0); }
-  else if (k === 'd') open(n && n.kind === 'source' && !n.done && !n.open ? 'said' : 'done');
+  else if (k === 'd') open(n && n.unread ? 'said' : 'done');
   else if (k === 'e' && n) { ev.preventDefault(); openPanel(n, 'edit'); }
   else if (k === 'm') open('move');
   else if (k === 't') open('tag');

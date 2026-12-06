@@ -71,6 +71,8 @@ def mark(node: Node, flag: str = "") -> str:
         return "✗"
     if items.is_done(node) and not items.is_source(node) and items.kind(node) != items.DECIDED:
         return "✓"
+    if items.is_open(node) and node.metadata.get("resource"):
+        return "↗"
     return MARKS.get(items.kind(node), "")
 
 
