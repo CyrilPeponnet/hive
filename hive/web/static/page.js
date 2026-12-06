@@ -489,7 +489,7 @@ function topicPage(n) {
   const subs = topicNodes.filter(p => p.topic === n.path);
   const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
-    section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: n.summary}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'}))),
+    section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'}))),
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
     !mine.length && !subs.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing here yet'})) : null,
@@ -519,8 +519,8 @@ function itemPage(n) {
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: url}))) : null,
-    editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: body}))) : null,
-    n.result ? section(n.dead_end ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: n.result})) : null,
+    editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: soft(body)}))) : null,
+    n.result ? section(n.dead_end ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: soft(n.result)})) : null,
     section('Because', edgeRows(out('reason'), 'left')),
     section('From', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
     section('Used in', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
@@ -1800,6 +1800,9 @@ addEventListener('keydown', ev => {
   if (ev.key !== 'Escape') return;
   if (mode === 'brain') back(); else if (state.hiveSel) { selectHive(null); inspect({kind: 'node', id: ''}); }
 });
+
+// Markdown's soft line breaks read as spaces; blank lines, lists and quotes keep theirs
+const soft = text => text.replace(/([^\n])\n(?![\n\s>#|]|[-*+] |\d+\. )/g, '$1 ');
 
 function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegend(); }
 
