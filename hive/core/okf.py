@@ -28,6 +28,7 @@ the one place that turns them into OKF and back:
     x-hive-closed {by, at}  who closed a to-do or a link, and when (the result
                             is written under its text)
     x-hive-evidence-files   the files it cites as sources, each pinned to the version read
+    x-hive-record {by, at, why}  it says what was: its sources stay, and are no longer checked
 
 `x-hive-under`, `x-hive-links` and `x-hive-files`, written by earlier versions, are still read.
 """

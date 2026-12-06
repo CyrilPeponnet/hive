@@ -145,7 +145,7 @@ def graph_data(root: Path) -> dict[str, object]:
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
             "waits": [by_address[a].title for a in state.waiting(n.address)] if n and n.address in state.needs else [],
             "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.upstream else [],
-            "unsourced": state.unsourced.get(n.address, "") if n else "",
+            "unsourced": state.unsourced.get(n.address, "") if n else "", "record": bool(n and items.is_record(n)),
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),
             "tags": items.tags(n) if n else [], "external": False,
@@ -344,7 +344,7 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         elif action == "tag":
             made = verbs.tag(root, ref, many("add"), many("remove"), trigger=PERSON)
         elif action in ("check", "review"):
-            made = verbs.reviewed(root, ref, text("why"), trigger=PERSON)
+            made = verbs.reviewed(root, ref, text("why"), trigger=PERSON, record=bool(data.get("record")))
         else:
             raise HiveError(f"no action {action!r}: add, done, edit, move, link, drop, tag, check")
     node = made.node or (made.moved[0] if made.moved else None)

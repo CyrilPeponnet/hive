@@ -61,6 +61,13 @@ def is_decision(node: Node) -> bool:
     return node.kind == "note" and bool(reasons(node))
 
 
+RECORD = "x-hive-record"  # {by, at, why}: it says what was, so what it came from is not checked any more
+
+
+def is_record(node: Node) -> bool:
+    return bool(node.metadata.get(RECORD))
+
+
 def unreviewed(node: Node) -> bool:
     """Written by an agent and not yet verified by a person."""
     by = str(node.metadata.get("by") or "")

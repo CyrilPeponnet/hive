@@ -534,6 +534,7 @@ function itemPage(n) {
     n.unsourced ? section('No source', el('div', {class: 'prose dim', text: n.unsourced})) : null,
     section('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', n.when], ['By', n.by],
+      ['A record', n.record ? 'what it came from is not checked any more' : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
 }
@@ -634,6 +635,7 @@ const PANELS = {
   done: {label: 'Done…', icon: 'check', when: n => n.open},
   said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
   holds: {label: 'Still holds…', icon: 'check', when: reviewable},
+  record: {label: "It's a record…", when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
   move: {label: 'Move…', when: () => true},
   tag: {label: 'Tags…', when: n => !isTopic(n)},
   link: {label: 'Link…', when: n => !isTopic(n) || n.page},
@@ -807,6 +809,11 @@ async function buildPanel(n, key) {
     const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: 'Set to be looked at again by now.'})
       : n.upstream && !n.stale ? el('div', {class: 'hint', text: 'Something it rests on rests on what changed.'}) : null;
     return panel('Still holds', [note, ...diffs, why], f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
+  }
+  if (key === 'record') {
+    const why = textArea('', 'What it records: a run, what was built, what was said on the day', 2);
+    return panel("It's a record", [el('div', {class: 'hint', text: 'It says what was. What it came from stays, as it was, and stops flagging.'}), why],
+      f => send(f, 'check', {item: ref, why: why.read(), record: true}), 'Record');
   }
   if (key === 'move') {
     const to = topicField('');

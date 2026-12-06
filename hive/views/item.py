@@ -6,7 +6,7 @@ from hive.core import hives, okf
 from hive.core.store import HiveError, Node, iter_nodes, replacements
 from hive.model import items, links, topics
 from hive.tracking import deps, evidence, remote
-from hive.tracking.review import TO_REFRESH, checked_by, review
+from hive.tracking.review import TO_REFRESH, checked_by, day, review
 from hive.views.lines import Names, age, block, line
 from hive.views.page import flag_text, topic_text
 
@@ -55,6 +55,12 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     out = [line(node, names, state, with_rests=False), _header(node)]
     if flag:
         out.append(f"{'⏱' if flag == TO_REFRESH else '!'} {flag_text(names, state, node.address)}")
+    record = node.metadata.get(items.RECORD) if items.is_record(node) else None
+    as_it_was = f" · as it was, {day(str(record.get('at', '')))}" if isinstance(record, dict) else ""
+    if isinstance(record, dict):
+        who = " by you" if okf.is_human(str(record.get("by", ""))) else f" by {okf.shown(str(record.get('by', '')))}"
+        out.append(f"A record{who}, {day(str(record.get('at', '')))}: {record.get('why', '')} · what it came from is "
+                   "not checked any more")
     address = node.metadata.get("url") or node.metadata.get("resource")
     if address:
         out.append(str(address))
@@ -68,7 +74,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     for label, targets, extra in (("Because", items.reasons(node), []), ("From", items.source_links(node), said)):
         rows = [row for t in targets for row in (_rest_row(tracked[t], names, state.state(tracked[t]), diff)
                                                   if t in tracked else [names.named(t)])]
-        out += block(label, rows + extra)
+        out += block(label, [row + as_it_was if not row.startswith(" ") else row for row in rows + extra])
     files = [dep for dep in state.for_item(node.address) if evidence.is_target(dep.target)]
     out += block("Files", [row for dep in files for row in [f"{dep.target[len(evidence.PREFIX):]} · "
                                                               f"{dep.label()}",

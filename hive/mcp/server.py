@@ -234,13 +234,15 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(lambda: answer(verbs.drop(root, item, bool(force), caller())))
 
     @tool(WRITES)
-    def hive_check(item: str = "", why: str = "", diff: bool = False) -> str:
+    def hive_check(item: str = "", why: str = "", diff: bool = False, record: bool = False) -> str:
         """What is to check after a change and what is to refresh (diff=true: what changed), then what to
-        tidy up. With item= and why=: record that you checked it."""
+        tidy up. With item= and why=: record that you checked it; item= a file or an item that changed checks
+        everything resting on it. record=true: the item says what was (a run's results), so what it came from
+        stops flagging."""
 
         def run() -> str:
             if item:
-                return answer(verbs.reviewed(root, item, why, caller()))
+                return answer(verbs.reviewed(root, item, why, caller(), record=bool(record)))
             return check.check(root, used(), bool(diff), context.budget_of(root)).text
 
         return guarded(run)
@@ -266,9 +268,9 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(WRITES)
-    def hive_review(item: str = "", why: str = "", diff: bool = False) -> str:
+    def hive_review(item: str = "", why: str = "", diff: bool = False, record: bool = False) -> str:
         """The older name of hive_check: the same tool."""
-        return hive_check(item, why, diff)
+        return hive_check(item, why, diff, record)
 
     return found
 

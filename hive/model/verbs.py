@@ -673,10 +673,20 @@ def _resting_on(root: Path, nodes: list[Node], ref: str) -> tuple[str, list[tupl
     return label, [(dep.dependent, dep.target) for dep in flagged if state.cause_of(dep) == cause]
 
 
-def reviewed(root: Path, ref: str, why: str, trigger: str = "") -> Result:
+def reviewed(root: Path, ref: str, why: str, trigger: str = "", record: bool = False) -> Result:
+    """A person (or an agent) checked it, or what rests on a change; or says it is a record, so what it came
+    from is no longer checked."""
     if not why.strip():
         raise HiveError('say what you checked: hive check ITEM "why"')
     nodes = iter_nodes(root)
+    if record:
+        node = links.find_item(nodes, ref)
+        with batch(root, f"{node.title}: a record", trigger, evidence=why, kind="check"):
+            fresh = load(root, node.address) or node
+            fresh.metadata[items.RECORD] = {"by": who(trigger), "at": now(), "why": why.strip()}
+            save(root, fresh)
+        return Result(node=load(root, node.address),
+                      lines=[f"A record: {_quoted(node)} keeps what it came from, as it was, and stops flagging"])
     label, resting = _resting_on(root, nodes, ref)
     if resting:
         with batch(root, f"what rests on {label}", trigger, evidence=why, kind="check"):

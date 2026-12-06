@@ -421,3 +421,17 @@ def test_an_item_that_changed_checks_what_rests_on_it(root: Path, shop: Path) ->
     assert found.needs == 1 and "! Free shipping starts at $75. changed · 2 items rest on it" in found.text
     verbs.reviewed(root, fact, "both still make sense at $75")
     assert not {*plans} & review.review(root).needs
+
+
+def test_a_record_keeps_what_it_came_from_and_stops_flagging(root: Path, shop: Path) -> None:
+    address = _note(root, "Run of 2026-11-30: free shipping at $50 converted 4% better.")
+    (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
+    found = check.check(root).text
+    assert '? 1 is dated, maybe a record of what was' in found and "--record" in found
+
+    verbs.reviewed(root, address, "the results of that run", record=True)
+    assert address not in review.review(root).needs
+    assert check.check(root).text == "Nothing needs you."
+    shown = item.item_text(root, address)
+    assert "A record by you" in shown and "what it came from is not checked any more" in shown
+    assert evidence.pins_of(load(root, address))  # its sources stay

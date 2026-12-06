@@ -69,7 +69,8 @@ EXAMPLES = {
     "done": ['hive done "rail pass" "Single tickets" --reason @rail', 'hive done nara "No free day" --ruled-out'],
     "edit": ['hive edit trip/ "Two weeks in Japan, Apr 3-17"', 'hive edit 4c1e "We land at 22:50" --source "airline email"'],
     "link": ["hive link d4e5 reason 8a1b", "hive link 7305 source https://example.com/fares"],
-    "check": ["hive check --diff", 'hive check d4e5 "still 25k cheaper"'],
+    "check": ["hive check --diff", 'hive check d4e5 "still 25k cheaper"', 'hive check pricing.py "VAT unchanged"',
+              'hive check 13af --record "the results of that run"'],
     "use": ["hive use dev/billing/", "hive use --remove"],
     "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive --hive research list",
               "hive read research:literature/token-cost/", "hive hives remove research"],
@@ -232,7 +233,7 @@ def cmd_context(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_check(args: argparse.Namespace, root: Path) -> int:
     if args.item:
-        return said(verbs.reviewed(root, args.item, _rest(args), args.trigger))
+        return said(verbs.reviewed(root, args.item, _rest(args), args.trigger, record=args.record))
     found = check.check(root, _used(root), args.diff, context.budget_of(root))
     show(found.text)
     return 1 if found.needs else 0
@@ -532,6 +533,8 @@ def build_parser() -> argparse.ArgumentParser:
     completed(p.add_argument("item", nargs="?", default="", help="the item or topic/ you checked"))
     p.add_argument("rest", nargs="*", metavar="WHY", help="what you checked")
     p.add_argument("--diff", action="store_true", help="show what changed")
+    p.add_argument("--record", action="store_true",
+                   help="it says what was (a run's results, what was built): what it came from stops flagging")
     p = command("use")
     completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
