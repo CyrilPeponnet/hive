@@ -73,7 +73,7 @@ hive hives add mika ~/hive-mika             # your hives by name: --hive mika, m
 hive batch -m "together" < commands.txt     # several commands, one commit or none
 hive mcp                   # the server agents connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell
-hive completion zsh
+eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, items, mika:…
 ```
 
 ## Marks

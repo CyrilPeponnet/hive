@@ -207,8 +207,11 @@ the `claude mcp add` line). `--call` runs one tool from a shell; a name given tw
 
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
 
-Rebuild the cache index from the files · print the shell completion setup (topics, tags and names
-complete).
+Rebuild the cache index from the files · print the shell completion setup: add
+`eval "$(hive completion zsh)"` to `~/.zshrc` (or `bash` to `~/.bashrc`; `fish` to a file in
+`~/.config/fish/completions/`). Commands, flags, topics, tags and item names complete, so do the
+names of your hives after `--hive` and in `hive hives remove`, and `mika:` completes what is in
+that hive.
 
 ## The agent's tools (MCP)
 

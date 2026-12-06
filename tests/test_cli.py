@@ -150,6 +150,24 @@ def test_completion_offers_topics_tags_and_names(hive: Path, capsys: pytest.Capt
     assert complete("book", asked) == ["book-the-ryokan"]
 
 
+def test_completion_offers_your_hives_and_what_is_in_them(hive: Path, tmp_path: Path,
+                                                          capsys: pytest.CaptureFixture[str]) -> None:
+    import argparse
+
+    from hive.cli.main import complete, complete_hive, complete_hives
+
+    other = tmp_path / "mika"
+    run(capsys, "--hive", str(other), "init")
+    run(capsys, "--hive", str(other), "add", "Last bus at 22:45", "tokyo/")
+    run(capsys, "hives", "add", "mika", str(other))
+    asked = argparse.Namespace(hive=str(hive))
+    assert complete_hive("m") == ["mika"]
+    assert complete("mi", asked) == ["mika:"]
+    assert complete("mika:", asked) == ["mika:last-bus-at-22-45", "mika:tokyo/"]
+    assert complete_hives("", argparse.Namespace(what=[])) == ["add", "remove"]
+    assert complete_hives("", argparse.Namespace(what=["remove"])) == ["mika"]
+
+
 def test_ruled_out_is_the_word_and_dead_end_still_works() -> None:
     from hive.cli.main import build_parser, parse
 

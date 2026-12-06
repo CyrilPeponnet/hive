@@ -420,23 +420,46 @@ NO_HIVE = {"init", "completion", "mcp", "hives"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
+    name, colon, rest = prefix.partition(":")
+    other = hives.path_of(name) if colon else None
     try:
-        nodes = iter_nodes(hive_root(getattr(parsed_args, "hive", None)))
+        nodes = iter_nodes(other or hive_root(getattr(parsed_args, "hive", None)))
     except Exception:  # noqa: BLE001
         return []
+    if other is not None:  # mika:tokyo/x, an item in a listed hive
+        return [f"{name}:{found}" for found in _names(nodes, rest)]
     if prefix.startswith("@"):
-        found = {f"@{tag}" for node in nodes for tag in items.tags(node)} | {"@todo", "@pinned"}
-    else:
-        found = {f"{topic}/" for topic in topics.all_topics(nodes)}
-        found |= {node.address.rsplit("/", 1)[-1] for node in nodes if node.kind != "topic"}
+        tags = {f"@{tag}" for node in nodes for tag in items.tags(node)} | {"@todo", "@pinned"}
+        return sorted(tag for tag in tags if tag.startswith(prefix))
+    return _names(nodes, prefix) + sorted(f"{n}:" for n in hives.listed() if prefix and n.startswith(prefix))
+
+
+def _names(nodes: list, prefix: str) -> list[str]:
+    found = {f"{topic}/" for topic in topics.all_topics(nodes)}
+    found |= {node.address.rsplit("/", 1)[-1] for node in nodes if node.kind != "topic"}
     return sorted(name for name in found if name.startswith(prefix))
+
+
+def complete_hive(prefix: str, **_: object) -> list[str]:
+    return sorted(name for name in hives.listed() if name.startswith(prefix))
+
+
+def complete_hives(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
+    said = parsed_args.what
+    if len(said) == 2 and said[0] == "add":
+        from argcomplete.completers import DirectoriesCompleter
+
+        return list(DirectoriesCompleter()(prefix))
+    choices = ["add", "remove"] if not said else list(hives.listed()) if said == ["remove"] else []
+    return [choice for choice in choices if choice.startswith(prefix)]
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hive", description="Hive: a shared notebook for you and your agents.",
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=overview())
     parser.add_argument("--version", action="version", version=f"hive {__version__}")
-    parser.add_argument("--hive", metavar="PATH|NAME", help="the hive, or its name in hive hives (env: HIVE_HOME; default ~/.hive)")
+    parser.add_argument("--hive", metavar="PATH|NAME", help="the hive, or its name in hive hives (env: HIVE_HOME; default ~/.hive)"
+                        ).completer = complete_hive  # type: ignore[attr-defined]
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
     def command(name: str, aliases: list[str] | None = None) -> argparse.ArgumentParser:
@@ -512,7 +535,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("use")
     completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
-    command("hives").add_argument("what", nargs="*", metavar="add NAME PATH | remove NAME")
+    command("hives").add_argument("what", nargs="*", metavar="add NAME PATH | remove NAME"
+                                  ).completer = complete_hives  # type: ignore[attr-defined]
 
     p = command("init")
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")
@@ -582,7 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     with contextlib.suppress(ImportError):
         import argcomplete
 
-        argcomplete.autocomplete(parser)
+        argcomplete.autocomplete(parser, exclude=list(HIDDEN))
     args = parse(parser, argv)
     try:
         return run(args)
