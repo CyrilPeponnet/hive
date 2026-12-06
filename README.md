@@ -131,7 +131,7 @@ Needs you
 | Session context | `hive context`: what is pinned, what needs you and the topic, within a budget, cut from the bottom |
 | `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for agents there |
 | The browser | `hive serve`: the same pages, linked, with each topic's History, Around it and Everything, live as agents commit |
-| Other hives | Rest on an item in someone else's hive by its URL; told when it changes over there |
+| Other hives | Rest on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 
 ## Project status

@@ -791,7 +791,9 @@ Landing at Haneda after 22:00:
 ```
 
 In real life the URL is a page on GitHub or GitLab
-(`https://github.com/mika/tokyo-notes/blob/main/tokyo/haneda-late-arrival.md`). You plan your
+(`https://github.com/mika/tokyo-notes/blob/main/tokyo/haneda-late-arrival.md`). A hive on your
+own disk can have a name instead: after `hive hives add mika ~/hive-trip-mika`, it is
+`mika:tokyo/haneda-late-arrival`, and the browser switches between your hives. You plan your
 arrival on it, and on your own dates:
 
 ```bash

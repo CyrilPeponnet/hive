@@ -51,6 +51,7 @@ hive list @todo            # every open to-do; @done, @dead-end, @pinned, @unrea
 hive list trip/ ryokan --since 7d
 hive read itinerary --diff # one item: from, because, whether they changed, where it is used
 hive read "git+file:///Users/you/hive-mika#tokyo/haneda.md"   # an item in another hive
+hive read mika:tokyo/haneda  # the same, once mika is in hive hives
 hive context trip/         # what an agent gets first
 hive serve trip            # the same pages in the browser, with History, Around it and Everything
 ```
@@ -68,6 +69,7 @@ hive check itinerary "Sunday start still fits"     # checked, recorded with why 
 ```bash
 hive init                  # ~/.hive, or $HIVE_HOME, or --hive PATH
 hive use api/              # this folder's work goes to api/ (.hive.yaml); hive use --remove
+hive hives add mika ~/hive-mika             # your hives by name: --hive mika, mika:tokyo/x
 hive batch -m "together" < commands.txt     # several commands, one commit or none
 hive mcp                   # the server agents connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell

@@ -18,7 +18,7 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 | A topic | `trip/kyoto/`: always with a trailing `/`. In full, by its last part (`kyoto/`), or by the start of each part (`t/k/`) when that names one topic. `hive use` and `hive edit topic/` take it in full or by its last part only. A near miss of an existing name is refused ("did you mean kyoto/?"). |
 | An item | Its `[id]` (`4c1e`, with or without brackets), its address (`trip/kyoto/ryokan`), its name (`ryokan`), a few words of its title, or a phrase from its text. More than one match is refused with the matches listed. |
 | A topic as an item | `trip/`: its page, for `read`, `link`, `check`. |
-| An item in another hive | Its URL: `git+file:///path/to/hive#tokyo/note.md`, `git+ssh://…#…`, or a GitHub/GitLab blob URL. |
+| An item in another hive | Its URL: `git+file:///path/to/hive#tokyo/note.md`, `git+ssh://…#…`, or a GitHub/GitLab blob URL. In a hive you listed (`hive hives`), `NAME:address`: `mika:tokyo/note`, `mika:tokyo/` for a topic's page; stored as its URL, shown by its name. |
 | A tag | `@ask-sam`; written with or without `@` in a file, it is the same tag. |
 
 What follows `--source` and `--reason` is read in this order: `@tag` (its items, now), another
@@ -52,9 +52,9 @@ States are set by commands and filtered by, never typed: `@done`, `@dead-end` an
 
 ## Commands
 
-`hive [--hive PATH] <command> …` · `hive --version` · `hive <command> --help`
+`hive [--hive PATH|NAME] <command> …` · `hive --version` · `hive <command> --help`
 
-`--hive PATH` names the hive (else `$HIVE_HOME`, else `~/.hive`). With no command, `hive` shows
+`--hive PATH` names the hive, or its name in `hive hives` (else `$HIVE_HOME`, else `~/.hive`). With no command, `hive` shows
 the home. A command that takes `-` reads it from stdin.
 
 ### Write
@@ -186,6 +186,14 @@ Write `.hive.yaml` in this folder: work started here goes to that topic (`add`, 
 `check`, and the agent's tools). No topic: show which one this folder uses. `--remove` deletes
 the nearest `.hive.yaml`.
 
+#### `hive hives [add NAME PATH | remove NAME]`
+
+Your hives by name, in `~/.config/hive/hives.yaml` (`$HIVE_CONFIG`), not in any hive. No
+argument: the names and their paths, `*` on the one in use. `add` checks there is a hive there;
+`remove` takes the name off the list and leaves the hive as it is. A name is a letter, then
+letters, digits, `-` and `_`. Then `--hive NAME`, `NAME:address` for an item there, and the
+browser's list of hives (`/h/NAME/`, the same token).
+
 #### `hive batch [-m MESSAGE] [--evidence TEXT] < commands`
 
 Write commands, one per line as typed in a shell (without `hive`), in one commit or none. A quote
@@ -212,8 +220,8 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | Tool | Parameters |
 |---|---|
 | `hive_context` | `topic`, `about`, `budget` |
-| `hive_list` | `topic`, `tags`, `words`, `since`, `all` |
-| `hive_read` | `item` (required), `diff` |
+| `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `hive` |
+| `hive_read` | `item` (required), `diff`, `hive` |
 | `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `reason` (list), `replaces` (list), `holds_for`, `title`, `name`, `corroborate`, `new` |
 | `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title` |
 | `hive_link` | `item`, `rel` (`source` or `reason`), `to` (list), `remove` |
@@ -226,13 +234,14 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_review` | the older name of `hive_check` |
 
 `holds_for` is the CLI's `--for` (`for` is a Python keyword). `place=` and `dead_end=` still work. `corroborate=true` adds the caller's
-source to the item it repeats. Read tools are marked read-only, `hive_drop` destructive.
+source to the item it repeats. `hive="mika"` reads one of the person's listed hives; `item="mika:tokyo/x"` too. Read tools are marked read-only, `hive_drop` destructive.
 
 ## Environment
 
 | Variable | |
 |---|---|
 | `HIVE_HOME` | the hive (default `~/.hive`) |
+| `HIVE_CONFIG` | your list of hives (default `~/.config/hive/hives.yaml`) |
 | `HIVE_TRIGGER` | who is acting: `human:you`, `claude-code/2.1`. Else an agent's shell says so (`AI_AGENT`, `CLAUDECODE`), else the person. For the MCP tools, a person's name is ignored. |
 | `HIVE_NOW` | the time to act at (ISO 8601), for examples and tests |
 | `HIVE_CACHE` | the cache (default `~/.cache/hive`): the index, other hives fetched, repositories found |
@@ -300,6 +309,16 @@ folder applies.
 ```yaml
 topic: api/       # `place:`, written by older versions, still reads
 id: b61b          # the topic's page id: the folder follows the topic when it moves
+```
+
+### `hives.yaml`
+
+Your list of hives, written by `hive hives add`; a path may start with `~/`.
+
+```yaml
+hives:
+  research: ~/Dev/hive-research/notebook
+  mika: ~/hive-mika
 ```
 
 ## Exit codes

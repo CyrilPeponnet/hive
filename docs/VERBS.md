@@ -1044,8 +1044,8 @@ hives:
 
 - **Shown by name.** A link into a listed hive reads `research:literature/token-cost/x` in the
   terminal, for an agent and in the browser; one into a hive not listed reads as before.
-- **A name** is a word: letters, digits, `-` and `_`, at least two characters, never `/` or `.`;
-  so `a.py:14`, `C:\…` and `https://…` are never read as one. `NAME:address` with a name not on
+- **A name** is a word: a letter, then letters, digits, `-` and `_`, never `/` or `.`;
+  so `18:40`, `a.py:14`, `C:\…` and `https://…` are never read as one. `NAME:address` with a name not on
   the list is refused, with the names that are.
 - **Nothing in a hive changes**: the files keep the URL, so a hive moved, shared or read by
   someone without the list still works.
