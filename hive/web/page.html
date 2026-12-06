@@ -15,6 +15,7 @@
   <span class="livestate hide" id="livestate" role="status" aria-live="polite"></span>
   <nav class="counts" id="counts" aria-label="The hive in numbers"></nav>
   <span class="spacer"></span>
+  <button class="btn sm addbtn" id="addbtn" title="Add to the hive (A or ⌘K)"></button>
   <div class="seg" role="tablist" aria-label="View">
     <button id="mode-brain" role="tab" title="One item at a time, with everything around it"></button>
     <button id="mode-hive" role="tab" title="Every item at once"></button>
@@ -66,6 +67,14 @@
   </div>
 </main>
 <section class="insp" id="insp" aria-label="Inspector"><div class="grip" id="grip" title="Drag to resize"></div><div id="inspbody"></div></section>
+</div>
+<div class="cmdk hide" id="cmdk" role="dialog" aria-modal="true" aria-label="Add to the hive">
+  <div class="cmdbox">
+    <div class="cmdin fieldwrap"><input id="cmdq" placeholder="Add a note, a to-do, a link…" autocomplete="off" spellcheck="false" aria-label="What to add, as hive add takes it"></div>
+    <div class="cmdprev" id="cmdprev" aria-live="polite"></div>
+    <div class="cmdmsg" id="cmdmsg"></div>
+    <div class="cmdfoot"><span><span class="kbd">↵</span> Add</span><span><span class="kbd">Tab</span> Complete</span><span><span class="kbd">Esc</span> Close</span><button class="btn sm primary" id="cmdgo" type="button">Add</button></div>
+  </div>
 </div>
 <div id="tip"></div><div class="toasts" id="toasts" aria-live="polite"></div>
 <script>let DATA = /*DATA*/;</script>

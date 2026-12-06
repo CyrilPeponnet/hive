@@ -92,22 +92,22 @@ def view(root: Path, at: str) -> dict[str, str]:
     return {"title": "Home", "place": "", "html": to_html(home.home(root), known)}
 
 
-_LOG = "--format=%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1e"
-
-
 def history(root: Path, place: str, limit: int = 50, item: str = "") -> list[dict[str, str]]:
     """The newest commits touching a place, or one item (followed through moves)."""
     if item:
         node = links.find_item(iter_nodes(root), _ref(item))
-        out = git._run("log", f"-{limit}", _LOG, "--follow", "--", node_path(root, node.address).relative_to(root).as_posix(),
-                       cwd=root, check=False).stdout
-        rows = [r.strip("\n").split("\x1f") for r in out.split("\x1e")]
-        made = [(r[0], r[1], r[2].strip()) for r in rows if len(r) == 3 and r[0]]
+        path = node_path(root, node.address).relative_to(root).as_posix()
+        out = git._run("log", f"-{limit}", "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f",
+                       "--name-status", "--follow", "--", path, cwd=root, check=False).stdout
+        made = []
+        for record in out.split("\x1e")[1:]:
+            stamp, subject, by, status = (record.split("\x1f") + ["", "", "", ""])[:4]
+            made.append((stamp, subject, by.strip()))
+            if status.strip().startswith("C"):  # written as a copy of another item: its history is not this one's
+                break
     else:
         made = git.recent(root / place if place else root, limit)
     return [{"when": age(stamp), "what": subject, "by": by} for stamp, subject, by in made]
-
-
 
 
 PERSON = "operator"  # every write from the page is the person's
@@ -267,6 +267,38 @@ def item(root: Path, ref: str) -> dict[str, Any]:
             "version": version_of(root, node.address)}
 
 
+def _typed(line: str) -> Any:
+    from hive.cli.args import read_words  # what the command line takes, read the same way
+
+    return read_words(line.split())
+
+
+def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
+    """What `hive add <line>` would make, read as the command reads it, `default` the place when none is
+    typed (where the person is); nothing is written."""
+    out: dict[str, Any] = {"text": "", "url": "", "place": "", "new_place": False, "tags": [], "kind": "",
+                           "todo": False, "same": None, "error": ""}
+    try:
+        typed = _typed(line)
+        own, todo, pinned = verbs.split_tags(typed.tags)
+        nodes = iter_nodes(root)
+        spot = verbs.where(nodes, typed.place, default.strip("/") if default.strip("/") in places.all_places(nodes) else "")
+    except HiveError as error:
+        out["error"] = str(error)
+        return out
+    text = typed.text.strip()
+    kind = items.TODO_KIND if todo else items.FINDING if text and typed.url else items.NOTE if text else \
+        items.SOURCE_KIND if typed.url else ""
+    out.update(text=text, url=typed.url, place=spot.path, new_place=spot.new, typed_place=bool(typed.place),
+               tags=sorted(own), kind=kind, todo=todo, pinned=pinned)
+    if text:
+        same = items.similar(nodes, text, todo=todo)
+        if same is not None:
+            out["same"] = {"id": same.address, "title": same.title, "ref": handles(nodes).get(same.address, ""),
+                           "done": items.is_done(same)}
+    return out
+
+
 def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
     """One action from the page, through the verb its command calls, as the person: what came of it, and the item."""
     def text(key: str) -> str:
@@ -279,7 +311,12 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
     def place(key: str) -> str:
         return text(key).strip("/") + "/" if text(key).strip("/") else ""
 
-    if action == "add":
+    if action == "add" and text("line"):  # as `hive add` takes it, in the place the person is if none is typed
+        typed = _typed(text("line"))
+        default = text("default").strip("/")
+        made = verbs.add(root, typed.text, typed.url, typed.place, typed.tags, new=bool(data.get("new")),
+                         default_place=default if default in places.all_places(iter_nodes(root)) else "", trigger=PERSON)
+    elif action == "add":
         made = verbs.add(root, text("text"), text("url"), place("place"), many("tags"), sources=many("source"),
                          reasons=many("reason"), title=text("title"), new=bool(data.get("new")), trigger=PERSON)
     else:

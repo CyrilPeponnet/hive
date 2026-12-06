@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -346,6 +347,38 @@ def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
     status, said = _act(app, "add", text=text + " Again.", place="limits/", source=["design"])
     assert status == 409 and said["again"] == "new" and said["same"]
     assert _act(app, "add", text=text + " Again.", place="limits/", source=["design"], new=True)[0] == 200
+
+
+def test_a_line_as_hive_add_takes_it_is_previewed_then_added_where_the_person_is(app: Any, root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+
+    def preview(line: str, where: str = "") -> dict[str, Any]:
+        query = urllib.parse.urlencode({"q": line, "in": where})
+        status, _, body = _request(app, "/api/preview", query=query, **auth)
+        assert status == 200
+        return json.loads(body)
+
+    shown = preview("Book the hall @todo @venue events/")
+    assert shown["kind"] == "to-do" and shown["place"] == "events" and shown["new_place"] and shown["tags"] == ["venue"]
+    assert preview("A note, nowhere named", "limits")["place"] == "limits"  # where the person is
+    assert preview("A note https://example.com/a")["kind"] == "finding"
+    assert preview("https://example.com/a")["kind"] == "source"
+    assert preview("x a/ b/")["error"].startswith("two places")
+    assert preview("Bursts of 20 requests on top of the rate")["same"]["id"] == "limits/bursts-of-20"
+    assert not (root / "events").exists()  # a preview writes nothing
+    status, said = _act(app, "add", line="Book the hall for the spring meetup @todo @venue", default="limits")
+    assert status == 200 and said["id"].startswith("limits/") and items.is_open(load(root, said["id"]))  # type: ignore[arg-type]
+    status, said = _act(app, "add", line="Book the hall for the spring meetup @todo")
+    assert status == 409 and said["again"] == "new" and "--" not in said["error"]  # no command-line wording
+    assert _act(app, "add", line="Book the hall for the spring meetup @todo", new=True)[0] == 200
+
+
+def test_an_item_written_like_another_has_only_its_own_history(app: Any) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    assert _act(app, "add", line="Book the hall for the spring meetup @todo events/")[0] == 200
+    said = _act(app, "add", line="Book the hall for the spring meetup @todo events/spring/", new=True)[1]
+    _, _, body = _request(app, "/api/history", query=f"item={said['id']}", **auth)
+    assert len(json.loads(body)) == 1
 
 
 def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> None:

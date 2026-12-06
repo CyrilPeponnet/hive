@@ -741,6 +741,100 @@ async function send(form, key, body) {
   toast(said.done, 'ok', made && shown.id !== made.id ? ['Show', () => select(made.id)] : null);
 }
 
+// ── adding ───────────────────────────────────────────────────────────────────
+// `a` or ⌘K: one line, as `hive add` takes it (a place ends with /, tags start with @, @todo makes a
+// to-do, a URL saves a link). The hive reads it the same way the command does and says what it will be.
+const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), seq: 0, timer: 0, back: null};
+function hereNow() {
+  const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
+  return !n || n.external || n.kind === 'home' ? '' : isPlace(n) ? n.path : n.place || '';
+}
+function openAdd(text = '') {
+  cmd.back = document.activeElement;
+  cmd.box.classList.remove('hide');
+  cmd.input.value = text; cmd.msg.replaceChildren();
+  cmd.input.focus();
+  previewAdd();
+}
+function closeAdd() {
+  cmd.box.classList.add('hide'); cmd.seq++;
+  if (cmd.back && cmd.back.focus && document.contains(cmd.back)) cmd.back.focus();
+}
+const ADD_HINT = [['place/', 'where it goes'], ['@tag', 'a tag'], ['@todo', 'a to-do'], ['https://…', 'a link to read']];
+function previewAdd() {
+  clearTimeout(cmd.timer);
+  const line = cmd.input.value.trim(), seq = ++cmd.seq;
+  if (!line) {
+    const here = hereNow();
+    cmd.prev.replaceChildren(el('div', {class: 'cmdhint'}, ...ADD_HINT.map(([w, d]) => el('span', {}, el('code', {text: w}), ' ' + d))),
+      el('div', {class: 'muted', text: here ? 'Goes in ' + here + '/ unless you name a place.' : 'Goes in the inbox unless you name a place.'}));
+    return;
+  }
+  cmd.timer = setTimeout(async () => {
+    let p;
+    try { p = await getJSON('/api/preview?q=' + encodeURIComponent(line) + '&in=' + encodeURIComponent(hereNow())); }
+    catch (e) { p = {error: e.message}; }
+    if (seq === cmd.seq) drawPreview(p);
+  }, 110);
+}
+function drawPreview(p) {
+  if (p.error) { cmd.prev.replaceChildren(el('div', {class: 'ferr', text: p.error})); return; }
+  if (!p.kind) { cmd.prev.replaceChildren(el('div', {class: 'muted', text: 'Nothing to add yet: write what it says.'})); return; }
+  const fake = {kind: p.kind, open: p.todo, unread: true};
+  const host = p.url ? p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : '';
+  const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: p.todo ? 'To-do' : p.kind === 'source' ? 'Link to read' : KIND_LABEL[p.kind] || p.kind}),
+    el('span', {class: 'muted', text: 'in'}),
+    el('span', {class: 'chip'}, el('span', {class: 'dot', style: 'background:' + colourOf(p.place)}), p.place + '/'),
+    p.new_place ? chip('warn', 'New place') : null,
+    !p.typed_place && p.place !== 'inbox' ? el('span', {class: 'muted', text: 'where you are'}) : null,
+    ...p.tags.map(t => chip('tag', '@' + t)), p.pinned ? chip('', 'Pinned') : null,
+    host ? el('span', {class: 'chip', title: p.url}, ic('external'), host.length > 40 ? host.slice(0, 39) + '…' : host) : null);
+  const parts = [line];
+  if (p.text) parts.push(el('div', {class: 'cmdtext', text: p.text}));
+  if (p.url && p.text) parts.push(el('div', {class: 'muted', text: 'The link is saved too, as where it comes from.'}));
+  if (p.same) parts.push(el('div', {class: 'cmdsame'}, ic('alert'),
+    el('span', {text: 'Looks like ' + (p.same.ref ? '[' + p.same.ref + '] ' : '') + '“' + p.same.title + '”' + (p.same.done ? ', already done' : '')}),
+    byId.has(p.same.id) ? el('button', {class: 'btn ghost sm', type: 'button', text: 'Show it', on: {click: () => { closeAdd(); select(p.same.id); }}}) : null));
+  cmd.prev.replaceChildren(...parts);
+}
+async function sendAdd(anyway = false) {
+  const line = cmd.input.value.trim();
+  if (!line) return;
+  cmd.msg.replaceChildren(el('div', {class: 'muted', text: 'Adding…'}));
+  const {ok, status, said} = await post('add', {line, default: hereNow(), new: anyway});
+  if (!ok) {
+    const again = status === 409 && said.again === 'new';
+    const above = again && cmd.prev.querySelector('.cmdsame');
+    cmd.msg.replaceChildren(el('div', {class: 'ferr'}, el('span', {text: above ? 'Not added yet: is it another one?' : said.error || 'It did not work: HTTP ' + status}),
+      again ? el('div', {class: 'arow'},
+        el('button', {class: 'btn sm primary', type: 'button', text: 'Add anyway', on: {click: () => sendAdd(true)}}),
+        said.id && byId.has(said.id) && !above ? el('button', {class: 'btn sm', type: 'button', text: 'Show it', on: {click: () => { closeAdd(); select(said.id); }}}) : null) : null));
+    return;
+  }
+  cmd.input.value = '';
+  closeAdd();
+  try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
+  if (byId.has(said.id)) select(said.id);
+  toast(said.done);
+}
+cmd.input.addEventListener('input', () => { cmd.msg.replaceChildren(); previewAdd(); });
+suggest(cmd.input, text => {
+  const word = (text.match(/\S*$/) || [''])[0].toLowerCase();
+  if (word.startsWith('@')) return [...new Set(['todo', 'pinned', ...tagNames])].filter(t => t.startsWith(word.slice(1)) && t !== word.slice(1)).slice(0, 8).map(t => '@' + t);
+  if (word.includes('/') && !word.endsWith('/')) return placeNodes.map(p => p.path + '/').filter(p => p.includes(word.replace(/\/$/, '')) && p !== word).slice(0, 8);
+  return [];
+}, w => { cmd.input.value = cmd.input.value.replace(/\S*$/, w + ' '); cmd.input.focus(); previewAdd(); },
+  w => [el('span', {class: 'ic muted', text: w.startsWith('@') ? '@' : '/'}), el('span', {class: 't', text: w})]);
+cmd.input.addEventListener('keydown', ev => {
+  if (ev.defaultPrevented) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeAdd(); }
+  else if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); sendAdd(); }
+});
+cmd.box.addEventListener('pointerdown', ev => { if (ev.target === cmd.box) closeAdd(); });
+$('addbtn').append(ic('plus'), el('span', {text: 'Add'}), el('span', {class: 'kbd', text: 'A'}));
+$('addbtn').addEventListener('click', () => openAdd());
+$('cmdgo').addEventListener('click', () => sendAdd());
+
 // ── the map ──────────────────────────────────────────────────────────────────
 // The item in the middle; its place above; what it rests on and its sources to the left; what rests
 // on it to the right; what a place holds below. A click moves there, and the cards travel.
@@ -1329,7 +1423,10 @@ function setTheme(t) {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => restyleCy());
 themeBtn.addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(themeBtn.dataset.t || 'auto') + 1) % 3]));
 addEventListener('keydown', ev => {
-  if (ev.key !== 'Escape' || typing()) return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); if (cmd.box.classList.contains('hide')) openAdd(); else closeAdd(); return; }
+  if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.key === 'a' && cmd.box.classList.contains('hide')) { ev.preventDefault(); openAdd(); return; }
+  if (ev.key !== 'Escape') return;
   if (mode === 'brain') back(); else if (state.hiveSel) { selectHive(null); inspect({kind: 'node', id: ''}); }
 });
 

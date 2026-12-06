@@ -306,3 +306,34 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .chip.pick .mark{width:12px;height:12px}
 .editable{cursor:text;border-radius:6px;margin:-4px -6px;padding:4px 6px}
 .editable:hover{background:var(--wash-2)}
+
+/* adding: the command bar */
+.addbtn{gap:6px}
+.addbtn .kbd{height:16px;min-width:16px;font-size:10px}
+.cmdk{position:fixed;inset:0;z-index:60;display:flex;justify-content:center;align-items:flex-start;padding:14vh 16px 16px;
+  background:rgba(10,10,12,.32);animation:fade .12s ease-out}
+.cmdbox{width:min(640px,100%);background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 48px rgba(0,0,0,.25);
+  display:grid;animation:rise .14s ease-out}
+.cmdin input{width:100%;height:52px;padding:0 18px;border:0;border-bottom:1px solid var(--hairline);background:none;font-size:15px;outline:none;
+  border-radius:12px 12px 0 0}
+.cmdin .suggest{top:calc(100% - 4px);left:12px;right:12px}
+.cmdprev{display:grid;gap:8px;padding:14px 18px;min-height:64px;align-content:start}
+.cmdprev:empty{display:none}
+.cmdline{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cmdline .mark{width:16px;height:16px}
+.cmdline .dot{width:7px;height:7px;border-radius:50%}
+.cmdtext{color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:6.5em;overflow:hidden;
+  padding-left:10px;border-left:2px solid var(--border)}
+.cmdhint{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--ink-2)}
+.cmdhint code{font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 5px;border-radius:4px;background:var(--wash-2);color:var(--ink)}
+.cmdsame{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--warning);
+  background:color-mix(in srgb,var(--warning) 9%,transparent)}
+.cmdsame span:not(.ic){flex:1;min-width:0}
+.cmdmsg{padding:0 18px}
+.cmdmsg:empty{display:none}
+.cmdmsg>*{padding-bottom:12px}
+.cmdfoot{display:flex;gap:16px;padding:8px 18px;border-top:1px solid var(--hairline);color:var(--muted);font-size:12px}
+.cmdfoot>span{display:inline-flex;align-items:center;gap:6px}
+.cmdfoot .btn{margin-left:auto}
+@keyframes fade{from{opacity:0}}
+@media (max-width:760px){.cmdk{padding-top:8vh}.cmdfoot>span{display:none}.addbtn span:not(.ic){display:none}.addbtn{width:28px;padding:0}}

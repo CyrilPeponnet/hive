@@ -25,6 +25,7 @@ from urllib.parse import parse_qsl, urlencode
 
 from hive.core import git
 from hive.core.store import HiveError
+from hive.model import items
 from hive.model.verbs import RepeatError
 from hive.web import page as web
 
@@ -251,6 +252,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
     def one(request: Request) -> Response:
         return answer(lambda: web.item(root, request.query_params.get("id", "")))
 
+    def preview(request: Request) -> Response:
+        return answer(lambda: web.preview(root, request.query_params.get("q", ""), request.query_params.get("in", "")))
+
     async def do(request: Request) -> Response:
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             return JSONResponse({"error": "send the action as JSON"}, 415)
@@ -265,7 +269,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except web.ChangedError as error:
             return JSONResponse({"error": str(error), "diff": error.diff}, 409)
         except RepeatError as error:  # the page can send it again, marked new
-            return JSONResponse({"error": str(error), "same": error.ref, "again": "new"}, 409)
+            done = " (already done)" if items.is_done(error.node) else ""
+            return JSONResponse({"error": f'This looks like {error.ref} "{error.node.title}"{done}.', "same": error.ref,
+                                 "id": error.node.address, "again": "new"}, 409)
         except HiveError as error:
             return JSONResponse({"error": str(error)}, 400)
 
@@ -294,7 +300,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         return Response((STATIC / name).read_bytes(), media_type=OWN.get(name, "text/javascript"))
 
     routes = [Route("/", page), Route("/api/graph", graph), Route("/api/view", view), Route("/api/history", history),
-              Route("/api/item", one), Route("/api/act/{action}", do, methods=["POST"]), Route("/api/events", events),
+              Route("/api/item", one), Route("/api/preview", preview), Route("/api/act/{action}", do, methods=["POST"]), Route("/api/events", events),
               Route("/static/{name}", library)]
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
