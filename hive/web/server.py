@@ -1,8 +1,9 @@
 """hive serve: one hive in a browser, live, on this machine only.
 
-It serves the page (/), each view as HTML (/api/view), a place's history and map (/api/history,
-/api/graph), the drawing library (/static/) and what happens to the hive as server-sent events
-(/api/events: a commit, whoever made it; reset when the history moved in a way that cannot be told).
+It serves the page (/), the whole hive as data (/api/graph), each view as HTML (/api/view), a place's
+history (/api/history), one item to change (/api/item), the person's actions (POST /api/act/<verb>),
+the drawing libraries (/static/) and what happens to the hive as server-sent events (/api/events: a
+commit, whoever made it; reset when the history moved in a way that cannot be told).
 
 It can read everything in the hive, so it is guarded:
 - it listens on 127.0.0.1 only, unless told otherwise (--host 0.0.0.0: the token still guards it,
@@ -24,13 +25,14 @@ from urllib.parse import parse_qsl, urlencode
 
 from hive.core import git
 from hive.core.store import HiveError
+from hive.model.verbs import RepeatError
 from hive.web import page as web
 
 INTERVAL = 1.0  # seconds between two looks at the hive
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
 STATIC = Path(__file__).parent / "static"
 LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
-             "cytoscape-bubblesets.min.js")
+             "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js")
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
 
@@ -206,6 +208,7 @@ async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, b
 def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False) -> App:
     """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open)."""
     from starlette.applications import Starlette
+    from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
     from starlette.routing import Route
@@ -222,8 +225,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
             with contextlib.suppress(asyncio.CancelledError):
                 await watching
 
-    def page(_: Request) -> Response:
-        return HTMLResponse(web.render(root, git.head(root)))
+    def page(_: Request) -> Response:  # the page follows the events from the commit it shows
+        head = git.head(root)
+        return HTMLResponse(web.render(root, {"live": True, "head": head}))
 
     def answer(make: Callable[[], Any]) -> Response:
         try:
@@ -235,10 +239,33 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         return answer(lambda: web.view(root, request.query_params.get("at", "")))
 
     def history(request: Request) -> Response:
-        return answer(lambda: web.history(root, request.query_params.get("place", "")))
+        limit = request.query_params.get("limit", "")
+        return answer(lambda: web.history(root, request.query_params.get("place", ""), int(limit) if limit.isdigit() else 50))
 
-    def graph(request: Request) -> Response:
-        return answer(lambda: web.graph(root, request.query_params.get("place", "")))
+    def graph(_: Request) -> Response:
+        head = git.head(root)  # read first: a commit made meanwhile is in the data, and is told again
+        return JSONResponse({**web.graph_data(root), "head": head})
+
+    def one(request: Request) -> Response:
+        return answer(lambda: web.item(root, request.query_params.get("id", "")))
+
+    async def do(request: Request) -> Response:
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            return JSONResponse({"error": "send the action as JSON"}, 415)
+        try:
+            data = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "that is not JSON"}, 400)
+        if not isinstance(data, dict):
+            return JSONResponse({"error": "send the action's fields as an object"}, 400)
+        try:
+            return JSONResponse(await run_in_threadpool(web.act, root, request.path_params["action"], data))
+        except web.ChangedError as error:
+            return JSONResponse({"error": str(error), "diff": error.diff}, 409)
+        except RepeatError as error:  # the page can send it again, marked new
+            return JSONResponse({"error": str(error), "same": error.ref, "again": "new"}, 409)
+        except HiveError as error:
+            return JSONResponse({"error": str(error)}, 400)
 
     async def events(_: Request) -> Response:
         queue = hub.listen()
@@ -264,8 +291,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
             return Response("not found", 404, media_type="text/plain")
         return Response((STATIC / name).read_bytes(), media_type="text/javascript")
 
-    routes = [Route("/", page), Route("/api/view", view), Route("/api/history", history), Route("/api/graph", graph),
-              Route("/api/events", events), Route("/static/{name}", library)]
+    routes = [Route("/", page), Route("/api/graph", graph), Route("/api/view", view), Route("/api/history", history),
+              Route("/api/item", one), Route("/api/act/{action}", do, methods=["POST"]), Route("/api/events", events),
+              Route("/static/{name}", library)]
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 

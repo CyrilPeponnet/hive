@@ -16,8 +16,9 @@ pytest.importorskip("starlette")
 pytest.importorskip("uvicorn")
 
 from hive.cli.main import batch_commands  # noqa: E402
-from hive.core.store import HiveError, init_hive  # noqa: E402
-from hive.model import verbs  # noqa: E402
+from hive.core import okf  # noqa: E402
+from hive.core.store import HiveError, init_hive, load  # noqa: E402
+from hive.model import items, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
 from hive.web import page, server  # noqa: E402
 
@@ -164,7 +165,7 @@ def test_only_the_token_opens_it_and_then_a_cookie_keeps_it_out_of_the_address(a
     cookie = headers["set-cookie"]
     assert cookie.startswith(f"hive_token_{PORT}={TOKEN};") and "HttpOnly" in cookie and "SameSite=Strict" in cookie
     status, headers, body = _request(app, cookie=f"other=1; hive_token_{PORT}={TOKEN}")
-    assert status == 200 and b"<title>hive \xc2\xb7 hive</title>" in body
+    assert status == 200 and b"<title>Hive</title>" in body
     assert "frame-ancestors 'none'" in headers["content-security-policy"] and headers["x-content-type-options"] == "nosniff"
     assert "access-control-allow-origin" not in headers
 
@@ -225,22 +226,37 @@ def test_a_page_listening_sees_a_note_written_elsewhere_as_it_is_committed(root:
     assert not thread.is_alive()
 
 
-def test_the_page_follows_the_hive_and_shows_the_same_views(app: Any, root: Path) -> None:
+def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_views(app: Any, root: Path) -> None:
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
-    _, _, shell = _request(app, authorization=f"Bearer {TOKEN}")
-    assert f'data-head="{head}"'.encode() in shell and b'new EventSource("/api/events")' in shell
     auth = {"authorization": f"Bearer {TOKEN}"}
+    _, _, shell = _request(app, **auth)
+    assert f'"live": true, "head": "{head}"'.encode() in shell and b"new EventSource('/api/events')" in shell
     _, _, body = _request(app, "/api/view", query="at=p/limits", **auth)
     shown = json.loads(body)
     assert shown["place"] == "limits" and "Bursts of 20." in shown["html"] and 'href="#/i/' in shown["html"]
     _, _, body = _request(app, "/api/history", query="place=limits", **auth)
     assert json.loads(body)[0]["what"] == "add: Bursts of 20."
-    _, _, body = _request(app, "/api/graph", query="place=limits", **auth)
-    drawn = {e["data"]["id"]: e["data"] for e in json.loads(body)["elements"]}
-    assert drawn["place:limits"]["label"] == "limits/" and drawn["limits/bursts-of-20"]["kind"] == "finding"
-    assert drawn["limits/bursts-of-20>up"] == {"id": "limits/bursts-of-20>up", "source": "limits/bursts-of-20", "target": "place:limits",
-                                        "rel": "tree"}
+    _, _, body = _request(app, "/api/graph", **auth)
+    graph = json.loads(body)
+    drawn = {n["id"]: n for n in graph["nodes"]}
+    assert graph["head"] == head
+    assert drawn["limits/README"]["kind"] == "place" and drawn["limits/README"]["title"] == "limits/"
+    assert drawn["limits/bursts-of-20"]["kind"] == "finding" and drawn["limits/bursts-of-20"]["group"] == "Found"
+    assert {"s": "limits/bursts-of-20", "t": "limits/README", "rel": "tree"} in graph["edges"]
     assert _request(app, "/api/view", query="at=p/nowhere", **auth)[0] == 404
+
+
+def test_the_graph_says_what_rests_on_what_and_what_may_be_affected(root: Path) -> None:
+    fact = verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"]).node.address
+    plan = verbs.add(root, "A token bucket, bursts of 20.", place="limits/plans/", reasons=[fact]).node.address
+    verbs.edit(root, fact, "Bursts of 60.")
+    graph = page.graph_data(root)
+    drawn = {n["id"]: n for n in graph["nodes"]}
+    [reason] = [e for e in graph["edges"] if e["rel"] == "reason"]
+    assert (reason["s"], reason["t"], reason["state"]) == (plan, fact, deps.STALE) and "+Bursts of 60." in reason["diff"]
+    assert drawn[plan]["flag"] == "may be affected" and drawn[plan]["kind"] == "decision"
+    assert {"s": "limits/plans/README", "t": "limits/README", "rel": "tree"} in graph["edges"]  # a place in its place
+    assert drawn["limits/plans/README"]["place"] == "limits"
 
 
 def test_the_page_draws_with_the_libraries_served_next_to_it(root: Path) -> None:
@@ -259,13 +275,88 @@ def test_open_to_the_network_any_name_reaches_it_and_the_token_and_origin_still_
     verbs.add(root, "Bursts of 20.", place="limits/", sources=["design"])
     app = server.application(root, TOKEN, PORT, open_to_network=True)
     lan = {"host": f"192.168.1.20:{PORT}"}
-    assert _request(app, "/api/view", **lan)[0] == 401  # the token, still
-    assert _request(app, "/api/view", **lan, authorization=f"Bearer {TOKEN}")[0] == 200
-    assert _request(app, "/api/view", **lan, authorization=f"Bearer {TOKEN}", origin=f"http://192.168.1.20:{PORT}")[0] == 200
-    assert _request(app, "/api/view", **lan, authorization=f"Bearer {TOKEN}", origin="https://attacker.example")[0] == 403
+    assert _request(app, "/api/graph", **lan)[0] == 401  # the token, still
+    assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}")[0] == 200
+    assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}", origin=f"http://192.168.1.20:{PORT}")[0] == 200
+    assert _request(app, "/api/graph", **lan, authorization=f"Bearer {TOKEN}", origin="https://attacker.example")[0] == 403
 
 
 def test_what_people_and_agents_wrote_is_shown_as_text_never_as_html(root: Path) -> None:
     verbs.add(root, "<script>alert(1)</script> & <b>bold</b>", place="x/")
     html = page.view(root, "p/x")["html"]
     assert "<script>" not in html and "&lt;script&gt;" in html and "&amp;" in html
+
+
+# ── acting from the page ──────────────────────────────────────────────────────
+
+
+def _act(app: Any, action: str, **fields: Any) -> tuple[int, dict[str, Any]]:
+    """An action as the page sends it: JSON, signed in by the cookie, from the page's own origin."""
+    status, _, body = _request(app, f"/api/act/{action}", method="POST", body=json.dumps(fields).encode(),
+                               cookie=f"hive_token_{PORT}={TOKEN}", origin=f"http://127.0.0.1:{PORT}",
+                               content_type="application/json")
+    return status, json.loads(body or b"{}")
+
+
+def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -> None:
+    status, said = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits", source=["the design"])
+    assert status == 200 and said["done"].startswith('Finding "Each key refills')
+    fact = said["id"]
+    assert okf.is_human(str(load(root, fact).metadata["by"]))  # type: ignore[union-attr]  # the person's, not an agent's
+    status, said = _act(app, "add", text="Build the bucket", place="limits/", tags=["todo", "api"], reason=[fact])
+    todo = said["id"]
+    assert status == 200 and items.is_open(load(root, todo)) and items.reasons(load(root, todo)) == [fact]  # type: ignore[arg-type]
+    status, said = _act(app, "add", url="https://example.com/buckets", place="limits/")
+    assert status == 200 and items.is_source(load(root, said["id"]))  # type: ignore[arg-type]
+    assert _act(app, "link", item=todo, rel="source", targets=[said["id"]])[0] == 200
+    assert _act(app, "link", item=todo, rel="likes", targets=[said["id"]])[0] == 400  # a link that is not one
+    assert _act(app, "tag", item=todo, add=["urgent"], remove=["api"])[0] == 200
+    assert items.tags(load(root, todo)) == ["urgent"]  # type: ignore[arg-type]
+    status, said = _act(app, "move", item=todo, to="work")
+    assert status == 200 and said["id"].startswith("work/")
+    status, said = _act(app, "done", item=said["id"], result="shipped")
+    assert status == 200 and items.is_done(load(root, said["id"]))  # type: ignore[arg-type]
+    status, said = _act(app, "edit", item="limits/README", text="Bursts of 20, refilled at 100 a minute.")
+    assert status == 200 and load(root, "limits/README").content.strip().startswith("Bursts of 20")  # type: ignore[union-attr]
+
+
+def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: Any, root: Path) -> None:
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits/", source=["design"])[1]["id"]
+    status, _, body = _request(app, "/api/item", query=f"id={fact}", authorization=f"Bearer {TOKEN}")
+    opened = json.loads(body)
+    assert status == 200 and opened["content"] == "Each key refills 100 tokens a minute." and opened["version"]
+    verbs.edit(root, fact, "Each key refills 120 tokens a minute.", trigger="pi/0.9")  # an agent, meanwhile
+    status, said = _act(app, "edit", item=fact, text="Each key refills 110 tokens a minute.", version=opened["version"])
+    assert status == 409 and "-Each key refills 100 tokens a minute." in said["diff"]
+    assert "+Each key refills 120 tokens a minute." in said["diff"]
+    assert load(root, fact).content.strip() == "Each key refills 120 tokens a minute."  # type: ignore[union-attr]
+    fresh = json.loads(_request(app, "/api/item", query=f"id={fact}", authorization=f"Bearer {TOKEN}")[2])
+    assert _act(app, "edit", item=fact, text="Each key refills 110 tokens a minute.", version=fresh["version"])[0] == 200
+
+
+def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
+    text = "Rate limits: 100 requests a minute per key, with bursts of 20."
+    assert _act(app, "add", text=text, place="limits/", source=["design"])[0] == 200
+    status, said = _act(app, "add", text=text + " Again.", place="limits/", source=["design"])
+    assert status == 409 and said["again"] == "new" and said["same"]
+    assert _act(app, "add", text=text + " Again.", place="limits/", source=["design"], new=True)[0] == 200
+
+
+def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> None:
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", place="limits/", source=["design"])[1]["id"]
+    plan = _act(app, "add", text="Plan: a token bucket in front of the API.", place="plans/", reason=[fact])[1]["id"]
+    verbs.edit(root, fact, "Each key refills 120 tokens a minute.")
+    assert deps.check(root, load(root, plan))[0].state == deps.STALE  # type: ignore[arg-type]
+    assert _act(app, "review", item=plan, why="the bucket takes 120")[0] == 200
+    assert deps.check(root, load(root, plan))[0].state == deps.FRESH  # type: ignore[arg-type]
+    assert _act(app, "review", item=plan, why="")[0] == 400  # a review says why
+
+
+def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:
+    note = json.dumps({"text": "Forged.", "place": "x/"}).encode()
+    cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}
+    assert _request(app, "/api/act/add", method="POST", body=note, content_type="application/json", **cookie)[0] == 403
+    form = {"origin": f"http://127.0.0.1:{PORT}", "content_type": "application/x-www-form-urlencoded", **cookie}
+    assert _request(app, "/api/act/add", method="POST", body=b"text=Forged.", **form)[0] == 415
+    script = {"authorization": f"Bearer {TOKEN}", "content_type": "application/json"}  # a script with the token
+    assert _request(app, "/api/act/add", method="POST", body=note, **script)[0] == 200
