@@ -12,29 +12,29 @@ In Claude Code (or any assistant connected to Hive), ask:
 
 > *Look at move/ in my hive and get quotes from three removal companies.*
 
-It looks first, so it knows what's already there: it sees the van was a dead end, and doesn't try
+It looks first, so it knows what's already there: it sees the van was ruled out, and doesn't try
 again. Then it writes each quote as a finding, with where it found it, and closes the to-do with
 what came of it:
 
 <!-- agent: a-look a-swift a-box a-vango a-done -->
 ```
-hive_list(place="move/")
+hive_list(topic="move/")
 → move/
-  Open         ○ Get quotes from removal companies [3ebc]
+  To do        ○ Get quotes from removal companies [3ebc]
+  To read      ↗ Read: A checklist to go through [8ecb]
+  Findings     Moving day: Saturday 14 March. [8703] ← the sale contract
   Done         ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
-  Found        Moving day: Saturday 14 March. [8703] ← the sale contract
-  To read      ↗ A checklist to go through [71c5]
   Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 
-hive_add(place="move/", source="swiftmovers.example.com, price calculator",
+hive_add(topic="move/", source="swiftmovers.example.com, price calculator",
          text="Swift Movers: £850 for a two-bedroom flat, packing included.")
 → Finding "Swift Movers: £850 for a two-bedroom flat, packing included." [eede] in move/ · source: swiftmovers.example.com, price calculator
 
-hive_add(place="move/", source="boxandco.example.com, quote form",
+hive_add(topic="move/", source="boxandco.example.com, quote form",
          text="Box & Co: £990, packing £150 extra.")
 → Finding "Box & Co: £990, packing £150 extra." [e473] in move/ · source: boxandco.example.com, quote form
 
-hive_add(place="move/", source="vango.example.com, price list",
+hive_add(topic="move/", source="vango.example.com, price list",
          text="VanGo: £1,100, insurance included.")
 → Finding "VanGo: £1,100, insurance included." [0142] in move/ · source: vango.example.com, price list
 
@@ -49,12 +49,12 @@ hive_done(item="get quotes", result="Three quotes. Swift Movers is cheapest and 
 
 <!-- typealong: a-look a-swift a-box a-vango a-done -->
 ```bash
-hive mcp --call hive_list place=move/
-hive mcp --call hive_add place=move/ source="swiftmovers.example.com, price calculator" \
+hive mcp --call hive_list topic=move/
+hive mcp --call hive_add topic=move/ source="swiftmovers.example.com, price calculator" \
   text="Swift Movers: £850 for a two-bedroom flat, packing included."
-hive mcp --call hive_add place=move/ source="boxandco.example.com, quote form" \
+hive mcp --call hive_add topic=move/ source="boxandco.example.com, quote form" \
   text="Box & Co: £990, packing £150 extra."
-hive mcp --call hive_add place=move/ source="vango.example.com, price list" \
+hive mcp --call hive_add topic=move/ source="vango.example.com, price list" \
   text="VanGo: £1,100, insurance included."
 hive mcp --call hive_done item="get quotes" \
   result="Three quotes. Swift Movers is cheapest and includes packing."
@@ -74,15 +74,15 @@ It looks at `move/` and finds the quotes already there, so it doesn't search aga
 
 <!-- agent: a-next -->
 ```
-hive_list(place="move/")
+hive_list(topic="move/")
 → move/
-  Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
-               ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
-  Found        Box & Co: £990, packing £150 extra. [e473] ← boxandco.example.com, quote form
+  To read      ↗ Read: A checklist to go through [8ecb]
+  Findings     Box & Co: £990, packing £150 extra. [e473] ← boxandco.example.com, quote form
                Swift Movers: £850 for a two-bedroom flat, packing included. [eede] ← swiftmovers.example.com, price calculat…
                VanGo: £1,100, insurance included. [0142] ← vango.example.com, price list
                Moving day: Saturday 14 March. [8703] ← the sale contract
-  To read      ↗ A checklist to go through [71c5]
+  Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
+               ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
   Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
@@ -91,7 +91,7 @@ hive_list(place="move/")
 
 <!-- typealong: a-next -->
 ```bash
-hive mcp --call hive_list place=move/
+hive mcp --call hive_list topic=move/
 ```
 
 </details>
@@ -106,18 +106,18 @@ hive list move/
 <!-- out: m-look -->
 ```
 move/
-Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
-             ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
-Found        Box & Co: £990, packing £150 extra. [e473] ← boxandco.example.com, quote form
+To read      ↗ Read: A checklist to go through [8ecb]
+Findings     Box & Co: £990, packing £150 extra. [e473] ← boxandco.example.com, quote form
              Swift Movers: £850 for a two-bedroom flat, packing included. [eede] ← swiftmovers.example.com, price calculat…
              VanGo: £1,100, insurance included. [0142] ← vango.example.com, price list
              Moving day: Saturday 14 March. [8703] ← the sale contract
-To read      ↗ A checklist to go through [71c5]
+Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
+             ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
 Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
 `hive read ITEM` shows one item in full, with who wrote it: what your assistant wrote says "by
-claude-code, not reviewed" until you look at it, so you always know who wrote what. You decide,
+claude-code, not checked by you yet" until you look at it, so you always know who wrote what. You decide,
 and write the next step:
 
 ```bash

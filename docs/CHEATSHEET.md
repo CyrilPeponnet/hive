@@ -2,12 +2,12 @@
 
 ## The model
 
-- **Places are folders.** `trip/kyoto/` holds items; its page (`hive edit trip/ "…"`) says where
-  things stand. Shortcuts work (`kyoto/`, `t/k/`); an item with no place goes to `inbox/`.
+- **Topics are folders.** `trip/kyoto/` holds items; its page (`hive edit trip/ "…"`) says where
+  things stand. Shortcuts work (`kyoto/`, `t/k/`); an item with no topic goes to `inbox/`.
 - **What an item is follows from how you write it.** Nothing to declare.
-- **Two links:** `--source` (where it came from) and `--reason` (what it rests on). Both are
-  checked: when one changes, what rests on it *may be affected*.
-- **Tags group** items across places (`@ask-sam`, `@rail`). `@todo` makes a to-do, `@pinned` pins.
+- **Two links:** `--source` (shown *from*: where it came from) and `--reason` (shown *because*:
+  why). Both are checked: when one changes, what is *used in* it is *to check*.
+- **Tags group** items across topics (`@ask-sam`, `@rail`). `@todo` makes a to-do, `@pinned` pins.
 - Name an item by `[id]`, its address, its name, or a few words of it.
 
 | You write | It is |
@@ -17,10 +17,10 @@
 | Text `--reason X` | a **decision** (both links: the reason wins) |
 | `@todo` | a **to-do**, whatever its text |
 | A to-do closed `--reason X` | **decided**: a decision from then on |
-| A to-do closed `--dead-end` | **ruled out**, with why |
-| A URL alone | a **source**, to read |
-| A URL and text | a source, and a **finding** from it |
-| A URL, text and `@todo` | a to-do to read it; closing it with what you found writes the finding |
+| A to-do closed `--ruled-out` | **ruled out**, with why |
+| A URL alone | a to-do **to read** it, "Read: …"; closing it with what it said makes it a finding |
+| A URL and text | a **finding** from that URL |
+| A URL, text and `@todo` | a to-do to read it, saying why |
 
 ## Write
 
@@ -35,32 +35,32 @@ hive edit trip/ "Two weeks in Japan, Apr 3-17"      # where things stand
 hive edit dates --source "airline email" --content -
 hive edit budget --append "Trains: about £600"
 hive link itinerary reason dates                    # afterwards; --remove takes it off
-hive move bank trip/                                # an item or a place; ids and links follow
+hive move bank trip/                                # an item or a topic; ids and links follow
 hive tag "rail pass" @ask-sam                       # --remove @ask-sam; @pinned pins
 hive done "rail pass" "Single tickets" --reason @rail
-hive done nara "No free day" --dead-end
-hive drop 4c1e                                      # a commit: git can undo it; --force for a place
+hive done nara "No free day" --ruled-out
+hive drop 4c1e                                      # a commit: git can undo it; --force for a topic
 ```
 
 ## Look
 
 ```bash
 hive                       # home: what needs you, what to continue, what changed lately
-hive list trip/            # a place as one page
+hive list trip/            # a topic as one page
 hive list @todo            # every open to-do; @done, @dead-end, @pinned, @unread, or your tags
 hive list trip/ ryokan --since 7d
-hive read itinerary --diff # one item: its sources and reasons, whether they changed, what rests on it
+hive read itinerary --diff # one item: from, because, whether they changed, where it is used
 hive read "git+file:///Users/you/hive-mika#tokyo/haneda.md"   # an item in another hive
 hive context trip/         # what an agent gets first
-hive serve trip            # the same pages in the browser, with History and Map
+hive serve trip            # the same pages in the browser, with History, Around it and Everything
 ```
 
 ## Check
 
 ```bash
-hive review                          # Needs you, then Tidy up; exit 1 while something needs you
-hive review --diff                   # with what changed
-hive review itinerary "Sunday start still fits"    # it still holds, recorded with why
+hive check                           # Needs you, then Tidy up; exit 1 while something needs you
+hive check --diff                    # with what changed
+hive check itinerary "Sunday start still fits"     # checked, recorded with why (review: the older name)
 ```
 
 ## Set up
@@ -70,7 +70,7 @@ hive init                  # ~/.hive, or $HIVE_HOME, or --hive PATH
 hive use api/              # this folder's work goes to api/ (.hive.yaml); hive use --remove
 hive batch -m "together" < commands.txt     # several commands, one commit or none
 hive mcp                   # the server agents connect to; --http for a URL
-hive mcp --call hive_list place=trip/       # one tool call, from a shell
+hive mcp --call hive_list topic=trip/       # one tool call, from a shell
 hive completion zsh
 ```
 
@@ -78,29 +78,29 @@ hive completion zsh
 
 | Mark | Means |
 |---|---|
-| `!` | may be affected: something it rests on changed |
+| `!` | to check: something it rests on changed; or waits on one to check |
 | `⏱` | to refresh: past what `--for` said it holds |
 | `○` | open to-do |
 | `✓` | done |
 | `✗` | ruled out |
-| `↗` | a source |
-| `←` | what it rests on (sources or reasons) · `→` what came of it |
+| `↗` | to read |
+| `←` | where it came from, or why · `→` what came of it |
 
 ## The agent's tools (MCP)
 
 | Tool | Does |
 |---|---|
-| `hive_context` | call first: pins, what needs the person, the place |
-| `hive_list` | a place, a tag, words, since |
+| `hive_context` | call first: pins, what needs the person, the topic |
+| `hive_list` | a topic (`topic=`), a tag, words, since |
 | `hive_read` | one item in full |
-| `hive_add` | one thing, in a place, with `source=` or `reason=` |
-| `hive_edit` | change an item's text, or a place's page |
+| `hive_add` | one thing, in a topic, with `source=` or `reason=` |
+| `hive_edit` | change an item's text, or a topic's page |
 | `hive_link` | a source or a reason afterwards |
-| `hive_move` | an item or a place to a place |
+| `hive_move` | an item or a topic to a topic |
 | `hive_tag` | add or remove tags |
-| `hive_done` | close with what came of it; `reason=` decides, `dead_end=true` rules out |
+| `hive_done` | close with what came of it; `reason=` decides, `ruled_out=true` rules out |
 | `hive_drop` | delete (a commit) |
-| `hive_review` | what needs review; `item=` `why=` records it still holds |
+| `hive_check` | what needs checking; `item=` `why=` records that you checked (`hive_review`: the older name) |
 | `hive_batch` | several commands, one commit |
 
-A list parameter takes the name twice: `source=a source=b`.
+A list parameter takes the name twice: `source=a source=b`. `place=` and `dead_end=` still work.

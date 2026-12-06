@@ -1003,6 +1003,7 @@ Decisions · Findings · Notes · Done · Ruled out · Topics.
 | A URL, text and `@todo` | A **to-do** with the address, saying why, under *To read* |
 | `hive done` on a to-do with an address, with what it said | That item, in place (same id), **becomes a finding** from the URL |
 | `hive done … --ruled-out "nothing new"` | Closed, ruled out: nobody reads it again |
+| A finding `--source` a page still to read | The to-do to read it is done ("found: …") |
 
 A bookmark is a finding: write what the page is for next to its URL ("JR Pass official site,
 prices and passes"). Hives written before keep reading: a `Link` file shows under *To read* while

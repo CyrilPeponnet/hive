@@ -23,8 +23,8 @@ same one.
 
 ## Write things down
 
-Everything you write is an **item**, and it lives in a **place**: a folder, written with a slash at
-the end. Here, `move/`. You don't create places; the first item in one makes it.
+Everything you write is an **item**, and it lives in a **topic**: a folder, written with a slash at
+the end. Here, `move/`. You don't create topics; the first item in one makes it.
 
 What you know, and where it came from, is a **finding**: `--source` says how you know it.
 
@@ -33,7 +33,7 @@ hive add "Moving day: Saturday 14 March." move/ --name moving-day --source "the 
 ```
 <!-- out: m-date -->
 ```
-✓ New place move/
+✓ New topic move/
 ✓ Finding "Moving day: Saturday 14 March." [8703] in move/ · source: the sale contract
 ```
 
@@ -53,13 +53,13 @@ hive add https://www.example.com/moving-checklist move/ --title "A checklist to 
 ✓ To do "Get quotes from removal companies" [3ebc] in move/
 ✓ To do "Tell the bank the new address" [19aa] in move/
 ✓ To do "Borrow a van from a friend" [97bd] in move/
-✓ Source A checklist to go through [71c5] in move/
+✓ To read "Read: A checklist to go through" [8ecb] in move/
 ```
 
 Each item gets a short id in brackets, like `[3ebc]`. Wherever Hive asks for an item, give the id,
 its name, or a few words of it.
 
-Text with no place goes to `inbox/`, to sort out later with `hive move ITEM move/`. Text with no
+Text with no topic goes to `inbox/`, to sort out later with `hive move ITEM move/`. Text with no
 `--source` is a plain **note**.
 
 ---
@@ -72,27 +72,27 @@ hive list move/
 <!-- out: m-about -->
 ```
 move/
-Open         ○ Borrow a van from a friend [97bd]
+To do        ○ Borrow a van from a friend [97bd]
              ○ Get quotes from removal companies [3ebc]
              ○ Tell the bank the new address [19aa]
-Found        Moving day: Saturday 14 March. [8703] ← the sale contract
-To read      ↗ A checklist to go through [71c5]
+To read      ↗ Read: A checklist to go through [8ecb]
+Findings     Moving day: Saturday 14 March. [8703] ← the sale contract
 ```
 
 What is still open comes first, then what was found, then what is left to read. `hive` on its own
 shows what needs you and where you left off; `hive list @todo` shows every open to-do, in every
-place.
+topic.
 
 ---
 
 ## Close what's done
 
 Say what came of it, so whoever reads it next knows. A to-do that went nowhere is worth closing
-too: `--dead-end` keeps why, so nobody tries it again:
+too: `--ruled-out` keeps why, so nobody tries it again:
 
 ```bash
 hive done "tell the bank" "Done online; new cards arrive in a week"
-hive done "borrow a van" "Nobody has one big enough for a sofa" --dead-end
+hive done "borrow a van" "Nobody has one big enough for a sofa" --ruled-out
 ```
 <!-- out: m-done m-dead -->
 ```

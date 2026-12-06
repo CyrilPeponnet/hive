@@ -23,7 +23,7 @@ at() {
   export HIVE_NOW="$1T09:00:00Z" GIT_AUTHOR_DATE="$1T09:00:00Z" GIT_COMMITTER_DATE="$1T09:00:00Z"
   export HIVE_TRIGGER="$2"
 }
-# add <place/name> <title> [hive add options…]   (text on stdin)
+# add <topic/name> <title> [hive add options…]   (text on stdin)
 add() { local at="$1" title="$2"; shift 2; h add - "${at%/*}/" --name "${at##*/}" --title "$title" "$@"; }
 
 at 2026-10-01 human:you
@@ -140,7 +140,7 @@ add tally/ui/money-display "Showing money" @payments @rounding --reason tally/da
 MD
 
 # ── The four repositories, and what each rests on ────────────────────────────
-# Each repository is a folder that uses its place (hive use), here in a scratch
+# Each repository is a folder that uses its topic (hive use), here in a scratch
 # directory, since the repositories themselves are not part of the example.
 REPOS="$(mktemp -d)"
 trap 'rm -rf "$REPOS"' EXIT
@@ -218,8 +218,8 @@ h done tally/api/cursors "tally-api PR #212 merged; 14 pagination tests pass"
 h add "A cursor is base64 of (created_at, id) signed with the API key id. Do not parse it in a client: the format will change when we add sort options." \
   tally/api/ @pagination --source "tally-api/app/pagination.py"
 h add "Return an approximate total from pg_class.reltuples" @todo @pagination tally/api/ --name approx-total
-h done tally/api/approx-total "Off by up to 30% on small accounts (12 accounts on staging): there is no total." --dead-end
-(cd "$REPOS/api" && h review tally/api/conventions "tally-api PR #212: keyset queries on all 6 list endpoints; tests/test_pagination.py 14 passed")
+h done tally/api/approx-total "Off by up to 30% on small accounts (12 accounts on staging): there is no total." --ruled-out
+(cd "$REPOS/api" && h check tally/api/conventions "tally-api PR #212: keyset queries on all 6 list endpoints; tests/test_pagination.py 14 passed")
 h add "Move the DataTable to cursors: drop page numbers and the total" @todo @pagination tally/web/ \
   --reason tally/contract/pagination
 h add "Move the list hook to cursors" @todo @pagination tally/mobile/ --reason tally/contract/pagination
@@ -261,7 +261,7 @@ Webhook events we act on:
 Amounts arrive in minor units in `amount_paid_minor`. The event id is `event.id`.
 MD
 h done tally/api/stripe-upgrade "tally-api PR #231 merged; 31 payment tests pass on stripe-mock"
-(cd "$REPOS/api" && h review tally/api/conventions "tally-api PR #231: handlers renamed, amount field updated, 31 payment tests passed")
+(cd "$REPOS/api" && h check tally/api/conventions "tally-api PR #231: handlers renamed, amount field updated, 31 payment tests passed")
 h add "stripe-mock does not send the renamed event unless started with the new API version flag; the worker tests pass against the old name by accident." \
   tally/worker/ @stripe-upgrade --source "tally-worker: pytest tests/test_webhooks.py with and without STRIPE_API_VERSION"
 h add "Rename the webhook handlers to invoice.paid" @todo @stripe-upgrade tally/worker/ --reason tally/payments/stripe
@@ -285,8 +285,8 @@ h add "Fix tax rounding in tally-api and the worker PDF" @todo @rounding tally/a
 h edit tally/data/money --source tally/payments/cent-drift --source "rule agreed with the accountant: round per line" \
   --append "**Rounding.** Tax and discounts are computed and rounded **per line**, half away from zero, and the invoice total is the sum of the rounded lines. Never compute tax on the subtotal. Any code that shows a total must sum the line amounts it was given, not recompute them."
 h done tally/api/rounding "Both round per line now; INV-20418 matches to the cent (PRs #236 and #88)"
-(cd "$REPOS/api" && h review tally/api/conventions "tally-api PR #236: totals.py rounds per line; tests/test_totals.py 22 passed")
-(cd "$REPOS/worker" && h review tally/worker/conventions "tally-worker PR #88: PDF sums API line amounts instead of recomputing")
+(cd "$REPOS/api" && h check tally/api/conventions "tally-api PR #236: totals.py rounds per line; tests/test_totals.py 22 passed")
+(cd "$REPOS/worker" && h check tally/worker/conventions "tally-worker PR #88: PDF sums API line amounts instead of recomputing")
 add tally/web/editor-totals "The invoice editor can disagree with the saved invoice by a cent" @rounding \
   --source "tally-web/components/InvoiceEditor.tsx, lineTotal()" <<'MD'
 The web invoice editor computes line totals client-side for instant feedback, so it can
@@ -308,7 +308,7 @@ h add https://docs.stripe.com/upgrades --title "Stripe API upgrades" tally/payme
 h add "Export through the API, or a worker job that emails a link?" @todo @csv-export tally/data/
 
 show home
-show review review
+show review check
 show topic list @pagination
 show web list tally/web/
 

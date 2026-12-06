@@ -9,3 +9,6 @@ the list is empty.
       `python3 docs/build_guide.py --screenshots`. The ones in docs/img show the old browser view.
 - [ ] Not built yet (VERBS.md, "As built"): reads recorded, "used by" a folder, the
       quoted-values check
+- [ ] Existing hives written before the vocabulary keep working (`Link` and `Place` files read);
+      a one-off script can rewrite them (topic pages, URLs nothing rests on), outside Hive.
+- [ ] Internal names still say place (`hive/model/places.py`, `--json`'s `place` field).

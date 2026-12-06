@@ -15,14 +15,14 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 
 | What | How it is named |
 |---|---|
-| A place | `trip/kyoto/`: always with a trailing `/`. In full, by its last part (`kyoto/`), or by the start of each part (`t/k/`) when that names one place. `hive use` and `hive edit place/` take it in full or by its last part only. A near miss of an existing name is refused ("did you mean kyoto/?"). |
+| A topic | `trip/kyoto/`: always with a trailing `/`. In full, by its last part (`kyoto/`), or by the start of each part (`t/k/`) when that names one topic. `hive use` and `hive edit topic/` take it in full or by its last part only. A near miss of an existing name is refused ("did you mean kyoto/?"). |
 | An item | Its `[id]` (`4c1e`, with or without brackets), its address (`trip/kyoto/ryokan`), its name (`ryokan`), a few words of its title, or a phrase from its text. More than one match is refused with the matches listed. |
-| A place as an item | `trip/`: its page, for `read`, `link`, `review`. |
+| A topic as an item | `trip/`: its page, for `read`, `link`, `check`. |
 | An item in another hive | Its URL: `git+file:///path/to/hive#tokyo/note.md`, `git+ssh://…#…`, or a GitHub/GitLab blob URL. |
 | A tag | `@ask-sam`; written with or without `@` in a file, it is the same tag. |
 
 What follows `--source` and `--reason` is read in this order: `@tag` (its items, now), another
-hive's URL, a URL (`https://…`, a page), `place/` (its page), a file (`config/limits.yaml`,
+hive's URL, a URL (`https://…`, a page: its address is kept), `topic/` (its page), a file (`config/limits.yaml`,
 `~/notes/a.md`; one outside home and outside any repository is refused), an item, else words: a
 text source, or, for `--reason`, a new note with those words.
 
@@ -33,20 +33,22 @@ Inferred from how it is written; never declared.
 | Written | Kind | Listed under |
 |---|---|---|
 | Text | note | Notes |
-| Text, `--source` | finding | Found |
-| Text, `--reason` (with or without a source) | decision | Decided |
-| `@todo` | to-do | Open, then Done |
-| A to-do closed with `--reason` | decided (a decision) | Decided |
-| A to-do closed with `--dead-end` | ruled out | Ruled out |
-| A URL alone | source | To read, then Done |
-| A URL and text | a source, and a finding from it | Found |
-| A URL, text, `@todo` | a source, and a to-do to read it | Open; closing it with a result writes the finding |
+| Text, `--source` | finding | Findings |
+| Text, `--reason` (with or without a source) | decision | Decisions |
+| `@todo` | to-do | To do, then Done |
+| A to-do closed with `--reason` | decided (a decision) | Decisions |
+| A to-do closed with `--ruled-out` | ruled out | Ruled out |
+| A URL alone | a to-do "Read: …" with the address | To read; `hive done` with what it said makes it a finding, in place |
+| A URL and text | a finding from that URL | Findings |
+| A URL, text, `@todo` | a to-do with the address, saying why | To read, the same way |
 
-A place's page lists, in order: Needs you, Pinned, Open, Done, Decided, Found, Notes, To read,
-Ruled out, Parts. A long group is cut (`--all` shows every line); Needs you and Ruled out never are.
+A topic's page lists, in order: Needs you, Pinned, To do, To read, Decisions, Findings, Notes,
+Done, Ruled out, Topics. A long group is cut (`--all` shows every line); Needs you and Ruled out
+never are. A URL saved by an older Hive (`type: Link`) still reads: under To read while nothing
+came from it, and `hive done` on it the same way.
 
 States are set by commands and filtered by, never typed: `@done`, `@dead-end` and `@decided` by
-`hive done`, `@unread` by saving a URL alone. `@todo` and `@pinned` are typed.
+`hive done`; `@unread` picks what is to read. `@todo` and `@pinned` are typed.
 
 ## Commands
 
@@ -59,17 +61,17 @@ the home. A command that takes `-` reads it from stdin.
 
 #### `hive add WORDS… [options]`
 
-Words are read by what they are: a URL, a `place/`, `@tags`, the rest is the text. Two places are
-refused. No place: the folder's (`.hive.yaml`), else `inbox/`. `-` reads the text from stdin.
+Words are read by what they are: a URL, a `topic/`, `@tags`, the rest is the text. Two topics are
+refused. No topic: the folder's (`.hive.yaml`), else `inbox/`. `-` reads the text from stdin.
 
 | Option | |
 |---|---|
-| `--source X` | where it came from (repeatable) |
-| `--reason X` | what it rests on (repeatable); `@tag` takes its items now |
+| `--source X` | where it came from (repeatable), shown as *from* |
+| `--reason X` | why: what it rests on (repeatable), shown as *because*; `@tag` takes its items now |
 | `--replaces ITEM` | the item of the same kind it replaces (repeatable); a to-do is never replaced |
 | `--for 2h\|3d\|1w\|3m\|1y\|ever` | how long it holds; after that it is *to refresh* |
 | `--title T` | its title (else the first line of the text) |
-| `--name N` | its file name in its place |
+| `--name N` | its file name in its topic |
 | `--new` | add it even if it looks like an existing item |
 | `--corroborate` | add your source to the existing item that says it |
 
@@ -77,7 +79,7 @@ A repeat of an existing item is refused, naming it; a repeat of a done one says 
 
 #### `hive edit ITEM [TEXT…] [options]`
 
-`hive edit place/ "TEXT"` writes where things stand (a new place is made).
+`hive edit topic/ "TEXT"` writes where things stand (a new topic is made).
 
 | Option | |
 |---|---|
@@ -88,11 +90,11 @@ A repeat of an existing item is refused, naming it; a repeat of a done one says 
 
 #### `hive link ITEM source|reason ITEM… [--remove]`
 
-Give an item, or a place's page, a source or a reason afterwards; `--remove` takes them off.
+Give an item, or a topic's page, a source or a reason afterwards; `--remove` takes them off.
 
-#### `hive move ITEM place/`
+#### `hive move ITEM topic/`
 
-An item, or a place with everything in it. Ids and links follow.
+An item, or a topic with everything in it. Ids and links follow.
 
 #### `hive tag ITEM @TAG… [--remove @TAG]`
 
@@ -101,24 +103,25 @@ command sets it.
 
 #### `hive done ITEM [RESULT…] [options]`
 
-Close a to-do or a source with what came of it.
+Close a to-do with what came of it. A to-do to read a URL, closed with what it said, becomes a
+finding from that URL: the same item, with the same id.
 
 | Option | |
 |---|---|
 | `--reason X` | what decides it: the to-do becomes *decided* (repeatable) |
 | `--replaces ITEM` | the decision it supersedes (repeatable) |
-| `--dead-end` | it went nowhere; the result says why (required) |
+| `--ruled-out` | it went nowhere; the result says why (required). `--dead-end` still works |
 
 #### `hive drop ITEM [--force]`
 
-Delete an item or a place, as a commit. Refused while something links to it; `--force` also
-drops what a place holds and the links to it.
+Delete an item or a topic, as a commit. Refused while something links to it; `--force` also
+drops what a topic holds and the links to it.
 
 ### Look
 
-#### `hive list [place/] [@TAG…] [WORD…] [options]`
+#### `hive list [topic/] [@TAG…] [WORD…] [options]`
 
-A place as one page; with tags or words, what they pick across places; with nothing, the home
+A topic as one page; with tags or words, what they pick across topics; with nothing, the home
 (Needs you, Continue, Recent).
 
 | Option | |
@@ -127,45 +130,49 @@ A place as one page; with tags or words, what they pick across places; with noth
 | `--all` | every line, where a group is cut |
 | `--json` | one object per item: `id`, `address`, `title`, `kind`, `place`, `group`, `tags` |
 
-`@todo` picks open to-dos; `@done`, `@dead-end`, `@pinned`, `@unread` pick those states.
+`@todo` picks open to-dos; `@done`, `@dead-end` (ruled out), `@pinned`, `@unread` (to read) pick those states.
 
 #### `hive read ITEM… [--diff] [--json]`
 
-One item in full: its text, sources and reasons with whether each changed since it was reviewed,
-the files it cites, what rests on it, what replaced it or it replaces, what mentions it, its tags.
-`place/` reads a place's page; a URL reads an item in another hive. `--diff` shows what changed;
+One item in full: its text, *From* and *Because* with whether each changed since it was checked
+("checked by you, 3 Dec: why"), the files it cites, where it is *used in*, what replaced it or it
+replaces, what mentions it, its tags. `topic/` reads a topic's page; a URL reads an item in another hive. `--diff` shows what changed;
 `--json` prints the stored fields.
 
-#### `hive context [place/] [--about WORDS] [--budget CHARS]`
+#### `hive context [topic/] [--about WORDS] [--budget CHARS]`
 
-What an agent gets first: the instructions, what is pinned, what needs the person, the place as
+What an agent gets first: the instructions, what is pinned, what needs the person, the topic as
 `list` shows it, the other lines of work. Cut from the bottom to the budget (default 16000, or
-`context_budget` in `index.md`); the header, Needs you and Ruled out are never cut. No place: the
+`context_budget` in `index.md`); the header, Needs you and Ruled out are never cut. No topic: the
 folder's.
 
-#### `hive serve [place] [--port N] [--host H] [--no-open]`
+#### `hive serve [topic] [--port N] [--host H] [--no-open]`
 
-The same pages in the browser, with links, and a History and a Map for each place. Read only;
+The same pages in the browser, with links, a History for each topic, and the graph: *Around it*
+(one item and what is around it) and *Everything*. Read only;
 it follows changes live. Listens on 127.0.0.1 with a token in the address; `--host` opens it to
 your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab.
 
 ### Check
 
-#### `hive review [--diff]`
+#### `hive check [--diff]`
 
-**Needs you**: what *may be affected* (something it rests on changed, was replaced or is
-unreachable) and what is *to refresh*, each once. What is *further down* (it rests on something
-that may be affected) is not listed again: "· 3 more wait on it" says how many clear once that
-one is checked, and counts on the home and the places leave them out too. **Tidy up**: claims with no source that something relies on or that an agent wrote,
+`hive review` is the older name: the same command, the same exit code.
+
+**Needs you**: what is *to check* (something it rests on changed, was replaced or is
+unreachable) and what is *to refresh*, each once. What *waits on* one to check (it rests on
+something itself to check) is not listed again: "· Hotels waits on it" names it, one or two, else
+"· 3 more wait on it"; they clear once that one is checked, and counts on the home and the topics
+leave them out too. **Tidy up**: claims with no source that something relies on or that an agent wrote,
 "where things stand" with five or more changes since, groups too long to show, pins that no
 longer fit the context. What is done or ruled out never needs you; a decided to-do does. In a
-folder with `.hive.yaml`, its place comes first.
+folder with `.hive.yaml`, its topic comes first.
 
-#### `hive review ITEM WHY…`
+#### `hive check ITEM WHY…`
 
-It still holds, recorded with why: every changed source and reason is pinned again, a stale item
-is renewed for its `--for`, and a person's review of an agent's item marks it reviewed. Refused
-when there is nothing to review.
+Checked, recorded with why: every changed source and reason is pinned again, a stale item is
+renewed for its `--for`, and a person's check of an agent's item marks it checked. The commit
+says `check:`. Refused when there is nothing to check.
 
 ### Set up
 
@@ -173,17 +180,17 @@ when there is nothing to review.
 
 Create the hive. `--in-repo`: a folder of the git repository it is in, next to the rest.
 
-#### `hive use [place/] [--remove]`
+#### `hive use [topic/] [--remove]`
 
-Write `.hive.yaml` in this folder: work started here goes to that place (`add`, `context`,
-`review`, and the agent's tools). No place: show which one this folder uses. `--remove` deletes
+Write `.hive.yaml` in this folder: work started here goes to that topic (`add`, `context`,
+`check`, and the agent's tools). No topic: show which one this folder uses. `--remove` deletes
 the nearest `.hive.yaml`.
 
 #### `hive batch [-m MESSAGE] [--evidence TEXT] < commands`
 
 Write commands, one per line as typed in a shell (without `hive`), in one commit or none. A quote
 may span lines; a trailing `\` continues a line; `#` starts a comment. `--name` gives an item an
-address a later line can use. Only writes: `add edit link move tag done drop review`.
+address a later line can use. Only writes: `add edit link move tag done drop check`.
 
 #### `hive mcp [--http [--port N] [--host H]] [--call TOOL NAME=VALUE…]`
 
@@ -192,32 +199,33 @@ the `claude mcp add` line). `--call` runs one tool from a shell; a name given tw
 
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
 
-Rebuild the cache index from the files · print the shell completion setup (places, tags and names
+Rebuild the cache index from the files · print the shell completion setup (topics, tags and names
 complete).
 
 ## The agent's tools (MCP)
 
 An agent writes as itself (its client's name, e.g. `claude-code/2.1`), never as a person: what it
-writes shows "not reviewed" until a person reviews it. A place is required for `hive_add` unless
+writes shows "not checked by you yet" until a person checks it. A topic is required for `hive_add` unless
 the folder's `.hive.yaml` names one, or the call corroborates an existing item. List parameters take a list, or the same name twice with
 `--call`. An error is one line starting with `error:`, saying what to do instead.
 
 | Tool | Parameters |
 |---|---|
-| `hive_context` | `place`, `about`, `budget` |
-| `hive_list` | `place`, `tags`, `words`, `since`, `all` |
+| `hive_context` | `topic`, `about`, `budget` |
+| `hive_list` | `topic`, `tags`, `words`, `since`, `all` |
 | `hive_read` | `item` (required), `diff` |
-| `hive_add` | `text`, `place`, `url`, `tags`, `source` (list), `reason` (list), `replaces` (list), `holds_for`, `title`, `name`, `corroborate`, `new` |
+| `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `reason` (list), `replaces` (list), `holds_for`, `title`, `name`, `corroborate`, `new` |
 | `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title` |
 | `hive_link` | `item`, `rel` (`source` or `reason`), `to` (list), `remove` |
 | `hive_move` | `item`, `to` |
 | `hive_tag` | `item`, `tags`, `remove` |
-| `hive_done` | `item` (required), `result`, `reason` (list), `replaces` (list), `dead_end` |
+| `hive_done` | `item` (required), `result`, `reason` (list), `replaces` (list), `ruled_out` |
 | `hive_drop` | `item`, `force` |
-| `hive_review` | `item`, `why`, `diff` |
+| `hive_check` | `item`, `why`, `diff` |
 | `hive_batch` | `commands`, `message` |
+| `hive_review` | the older name of `hive_check` |
 
-`holds_for` is the CLI's `--for` (`for` is a Python keyword). `corroborate=true` adds the caller's
+`holds_for` is the CLI's `--for` (`for` is a Python keyword). `place=` and `dead_end=` still work. `corroborate=true` adds the caller's
 source to the item it repeats. Read tools are marked read-only, `hive_drop` destructive.
 
 ## Environment
@@ -242,9 +250,9 @@ bundle. Every change is a commit whose message says what changed, with `Trigger:
 ```
 ~/.hive/
   index.md                 the bundle's root: okf_version, and settings
-  inbox/                   items with no place
+  inbox/                   items with no topic
   trip/
-    README.md              the place's page: where things stand (type: Place)
+    README.md              the topic's page: where things stand (type: Topic)
     dates.md               an item
     kyoto/
       README.md
@@ -257,10 +265,10 @@ bundle. Every change is a commit whose message says what changed, with `Trigger:
 
 ```markdown
 ---
-type: Note                     # Note, To-do, Link or Place
+type: Note                     # Note, To-do or Topic
 title: Dates and flights
 description: Dates and flights
-tags: ['@pinned']              # @pinned, @done, @dead-end, @decided, @unread, and your own
+tags: ['@pinned']              # @pinned, @done, @dead-end, @decided, and your own
 generated: {by: human:you, at: '2026-09-06T09:00:00Z'}
 sources:
 - resource: Sky Airways booking, 6 September      # a text source
@@ -273,11 +281,11 @@ The text, in Markdown.
 
 | Field | |
 |---|---|
-| `type` | `Note`, `To-do`, `Link` (with `resource`, its URL) or `Place` |
+| `type` | `Note`, `To-do` (with `resource`: the URL to read) or `Topic`; `Link` and `Place`, written by older versions, still read |
 | `status` | `open` or `done` for a to-do; `deprecated` with `superseded_by` for a replaced item |
-| `sources` | text sources; items it came from (`x-hive-source`, pinned) and rests on (`x-hive-relies`, pinned): `seen` is the commit it was read at, `reviewed`/`by`/`evidence` the last review |
+| `sources` | text sources; items it came from (`x-hive-source`, pinned) and rests on (`x-hive-relies`, pinned): `seen` is the commit it was read at, `reviewed`/`by`/`evidence` the last check |
 | `x-hive-evidence-files` | files it cites: `path`, `repo`, `blob`, `at`, `by` |
-| `verified` | `[{by, at}]`: reviews |
+| `verified` | `[{by, at}]`: checks |
 | `stale_after`, `x-hive-for` | when it is to refresh, and the `--for` that set it |
 | `x-hive-closed` | `{by, at}`: who closed it; the result is written under its text as **Result.** |
 | `x-hive-handle` | the short id, kept across moves |
@@ -290,8 +298,8 @@ Written by `hive use` in a folder (a repository, usually); the nearest one up fr
 folder applies.
 
 ```yaml
-place: api/
-id: b61b          # the place's page id: the folder follows the place when it moves
+topic: api/       # `place:`, written by older versions, still reads
+id: b61b          # the topic's page id: the folder follows the topic when it moves
 ```
 
 ## Exit codes
@@ -299,6 +307,6 @@ id: b61b          # the place's page id: the folder follows the place when it mo
 | Code | |
 |---|---|
 | 0 | done |
-| 1 | `hive review`: something needs you |
+| 1 | `hive check`: something needs you |
 | 2 | refused or failed: the message says why, and what to do instead |
 | 130 | interrupted |

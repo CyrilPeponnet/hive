@@ -18,14 +18,14 @@ hive tag moving-day @pinned
 ✓ Tagged 1 item: +@pinned
 ```
 
-Keep pins few: `hive review` says when they no longer fit. `hive tag moving-day --remove @pinned`
+Keep pins few: `hive check` says when they no longer fit. `hive tag moving-day --remove @pinned`
 unpins it.
 
 ---
 
 ## Tags of your own
 
-A place is where an item lives; a **tag** is a group of your own, across places. Any word with an
+A topic is where an item lives; a **tag** is a group of your own, across topics. Any word with an
 `@` will do:
 
 ```bash
@@ -39,7 +39,7 @@ hive list @this-week
 
 ✓ To do "Cancel the internet" [f04b] in move/
 
-Open         ○ Cancel the internet [f04b] · move/
+To do        ○ Cancel the internet [f04b] · move/
              ○ Pack the kitchen [f66c] · move/
 ```
 
@@ -79,7 +79,7 @@ and what replaced them.
 
 ## Write where things stand
 
-A place has a few lines of its own, on where things stand. They come first wherever the place
+A topic has a few lines of its own, on where things stand. They come first wherever the topic
 shows up, for you and your assistant:
 
 ```bash
@@ -92,15 +92,15 @@ hive list move/
 
 move/ — Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitch…   (just now)
 Pinned       Moving day: Saturday 21 March. [8703] ← the sale contract, the buyers asked for one more week
-Open         ○ Cancel the internet [f04b]
+To do        ○ Cancel the internet [f04b]
              ○ Pack the kitchen [f66c]
+To read      ↗ Read: A checklist to go through [8ecb]
+Decisions    Swift Movers booked for Saturday 21 March, 8am. [d292] ← Moving day: Saturday 21 March. [8703]
+             Parking permit for the van on Saturday 21 March. [4660] ← Moving day: Saturday 21 March. [8703]
+Findings     Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swi… [b8e5] ← swiftmovers.example.com, price calculat…, boxandco.example.com, quote form +1
 Done         ✓ Book Swift Movers for moving day [9e76] → Booked for the 14th, 8am
              ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
              ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
-Decided      Swift Movers booked for Saturday 21 March, 8am. [d292] ← Moving day: Saturday 21 March. [8703]
-             Parking permit for the van on Saturday 21 March. [4660] ← Moving day: Saturday 21 March. [8703]
-Found        Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swi… [b8e5] ← swiftmovers.example.com, price calculat…, boxandco.example.com, quote form +1
-To read      ↗ A checklist to go through [71c5]
 Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
@@ -115,11 +115,11 @@ You know Hive. Five commands do most of it:
 
 | Command | What it does |
 |---|---|
-| `hive add "…" place/` | Write something down: `--source` where it came from, `--reason` what it rests on, `@todo` to do |
-| `hive list place/` | See a place; `hive list @tag` a tag across places; `hive` what needs you |
-| `hive done "…" "what came of it"` | Close a to-do; `--dead-end` if it went nowhere, `--reason` to decide |
+| `hive add "…" topic/` | Write something down: `--source` where it came from, `--reason` what it rests on, `@todo` to do |
+| `hive list topic/` | See a topic; `hive list @tag` a tag across topics; `hive` what needs you |
+| `hive done "…" "what came of it"` | Close a to-do; `--ruled-out` if it went nowhere, `--reason` to decide |
 | `hive tag "…" @tag` | Tag something later: your own tags, or `@pinned` |
-| `hive review` | What may be affected because something it rests on changed |
+| `hive check` | What is to check because something it rests on changed |
 
 The rest your assistant does: ask it to look first, write down what it finds, and close what it
 finishes.

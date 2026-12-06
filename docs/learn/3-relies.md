@@ -33,19 +33,19 @@ The buyers ask for one more week. Update moving day, and say where the new date 
 
 ```bash
 hive edit moving-day "Moving day: Saturday 21 March." --source "the buyers asked for one more week"
-hive review
+hive check
 ```
 <!-- out: r-change r-status -->
 ```
 ✓ Edited "Moving day: Saturday 21 March." [8703] · source: the buyers asked for one more week
 
 Needs you
-  ! Swift Movers booked for Saturday 14 March, 8am. [d292] may be affected: Moving day: Saturday 21 March. changed
-  ! Parking permit for the van on Saturday 14 March. [4660] may be affected: Moving day: Saturday 21 March. changed
+  ! Swift Movers booked for Saturday 14 March, 8am. [d292] to check: Moving day: Saturday 21 March. changed
+  ! Parking permit for the van on Saturday 14 March. [4660] to check: Moving day: Saturday 21 March. changed
 ```
 
-`hive review` lists what needs you: the booking and the permit were made for the old date, so they
-**may be affected**. `hive review --diff` also shows what changed, line by line.
+`hive check` lists what needs you: the booking and the permit were made for the old date, so they
+**to check**. `hive check --diff` also shows what changed, line by line.
 
 ---
 
@@ -55,35 +55,35 @@ Call the movers, update the booking, and say what you checked:
 
 ```bash
 hive edit booking "Swift Movers booked for Saturday 21 March, 8am."
-hive review booking "Swift moved the booking to the 21st"
+hive check booking "Swift moved the booking to the 21st"
 ```
 <!-- out: r-fix r-confirm -->
 ```
 ✓ Edited "Swift Movers booked for Saturday 21 March, 8am." [d292]
-✓ Reviewed "Swift Movers booked for Saturday 21 March, 8am.": Swift moved the booking to the 21st
+✓ Checked "Swift Movers booked for Saturday 21 March, 8am.": Swift moved the booking to the 21st
 ```
 
-`hive review ITEM "why"` records that you looked, and why it holds: a note of who checked, not a
+`hive check ITEM "why"` records that you looked, and why it holds: a note of who checked, not a
 proof.
 
 Leave the permit to your assistant. Ask it:
 
 > *The move is now on the 21st. Check what needs changing in my hive.*
 
-It asks Hive what needs review, fixes the permit, and says what it checked:
+It asks Hive what needs checking, fixes the permit, and says what it checked:
 
 <!-- agent: r-a-status r-a-edit r-a-confirm -->
 ```
-hive_review()
+hive_check()
 → Needs you
-    ! Parking permit for the van on Saturday 14 March. [4660] may be affected: Moving day: Saturday 21 March. changed
+    ! Parking permit for the van on Saturday 14 March. [4660] to check: Moving day: Saturday 21 March. changed
 
 hive_edit(item="permit", text="Parking permit for the van on Saturday 21 March.",
           source="the council's website: permit moved online")
 → Edited "Parking permit for the van on Saturday 21 March." [4660] · source: the council's website: permit moved online
 
-hive_review(item="permit", why="moved the permit to the 21st")
-→ Reviewed "Parking permit for the van on Saturday 21 March.": moved the permit to the 21st
+hive_check(item="permit", why="moved the permit to the 21st")
+→ Checked "Parking permit for the van on Saturday 21 March.": moved the permit to the 21st
 ```
 
 <details>
@@ -91,16 +91,16 @@ hive_review(item="permit", why="moved the permit to the 21st")
 
 <!-- typealong: r-a-status r-a-edit r-a-confirm -->
 ```bash
-hive mcp --call hive_review
+hive mcp --call hive_check
 hive mcp --call hive_edit item=permit text="Parking permit for the van on Saturday 21 March." \
   source="the council's website: permit moved online"
-hive mcp --call hive_review item=permit why="moved the permit to the 21st"
+hive mcp --call hive_check item=permit why="moved the permit to the 21st"
 ```
 
 </details>
 
 ```bash
-hive review
+hive check
 ```
 <!-- out: r-status-2 -->
 ```

@@ -26,20 +26,20 @@ Hive is one place where you and your agents write it down. An agent with an empt
 three weeks later, sees where things stand, what is left to do and what was already tried, with
 why. And it keeps track of what rests on what:
 
-- **One verb writes.** `hive add` takes text, a URL, a `place/` and `@tags`, in any order. What
-  you wrote decides what it is: a note, a finding (it has a source), a decision (it has reasons),
-  a to-do (`@todo`), a link to read (a URL).
-- **Places are folders.** `trip/kyoto/`, `api/`: each with "where things stand" on top. A
-  folder of code can point at its place (`hive use api/`), so whatever you or an agent write
+- **One verb writes.** `hive add` takes text, a URL, a `topic/` and `@tags`, in any order. What
+  you wrote decides what it is: a note, a finding (it says where it came from), a decision (it
+  says why), a to-do (`@todo`), a page to read (a URL alone).
+- **Topics are folders.** `trip/kyoto/`, `api/`: each with "where things stand" on top. A
+  folder of code can point at its topic (`hive use api/`), so whatever you or an agent write
   there lands in it.
 - **What it rests on is checked.** A finding names its source, a decision its reasons, a note
-  about code the file it read. When one of them changes, whatever rests on it *may be affected*,
+  about code the file it read. When one of them changes, whatever rests on it is *to check*,
   with the diff, until someone checks it and says why it still holds.
 - **Dead ends are kept.** A lead that went nowhere is ruled out with why, so nobody tries it again.
 - **Plain files in git.** One markdown file per item, in the [Open Knowledge Format][okf].
   Every write is a commit that says who made it; `git log` is the history of why things changed.
 
-<img src="docs/img/hero.png" alt="A place in the browser: where things stand, then what needs you, what is open, decided and found">
+<img src="docs/img/hero.png" alt="A topic in the browser: where things stand, then what needs you, what is to do, the decisions and findings">
 
 ## How it works
 
@@ -50,12 +50,12 @@ why. And it keeps track of what rests on what:
             └───────────────────────────┼────────────────────────────┘
                                         ▼
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ THE HIVE: a git repository of markdown files, one folder per place        │
-│ notes · findings · decisions · to-dos · links · who wrote what, and why   │
+│ THE HIVE: a git repository of markdown files, one folder per topic        │
+│ notes · findings · decisions · to-dos · who wrote what, and why           │
 └──────────────────────────────────────┬────────────────────────────────────┘
                                        │ something an item rests on changes
                                        ▼
-                     hive review: what needs you, with the diff,
+                     hive check: what needs you, with the diff,  
                      until someone checks it and records why it holds
 ```
 
@@ -64,8 +64,9 @@ why. And it keeps track of what rests on what:
 | Text | A **note** | Edited or replaced, never closed |
 | Text and `--source` | A **finding** | Edited or replaced |
 | Text and `--reason` | A **decision** | Replaced by a new decision, with its own reasons |
-| `@todo` | A **to-do** | `hive done`, with what came of it; `--reason` makes it a decision; `--dead-end` rules it out |
-| A URL | A **link**, to read | A finding from it, or `hive done` with what it said |
+| `@todo` | A **to-do** | `hive done`, with what came of it; `--reason` makes it a decision; `--ruled-out` rules it out |
+| A URL alone | A **to-do to read it** | `hive done` with what it said: it becomes a finding from that URL |
+| A URL and text | A **finding** from that URL | Edited or replaced |
 
 ## Quick start
 
@@ -80,34 +81,36 @@ claude mcp add --scope user hive -- hive mcp   # give your agents the tools (any
 Then, from a terminal:
 
 ```bash
-hive add https://smart-ex.jp/en/ trip/getting-around/            # a link to read
-hive add "Rail pass or single tickets?" @todo getting-around/      # a to-do; places take shortcuts
+hive add https://smart-ex.jp/en/ trip/getting-around/            # a page to read
+hive add "Rail pass or single tickets?" @todo getting-around/      # a to-do; topics take shortcuts
 hive add "Single tickets cost ¥51,000 each" getting-around/ --source smart-ex
 hive done "rail pass" "Single tickets" --reason "single tickets cost"   # decided, with why
 
-hive list trip/getting-around/     # the place: what needs you, open, decided, found, to read
-hive review                        # what may be affected by a change, then what to tidy up
+hive list trip/getting-around/     # the topic: what needs you, to do, to read, decisions, findings
+hive check                         # what is to check after a change, then what to tidy up
 hive serve                         # the same, in the browser, live
 ```
 
-A place, as `hive list` shows it, after an assistant read the links and settled the rail pass:
+A topic, as `hive list` shows it, after an assistant read the pages and settled the rail pass:
 
 ```
 trip/getting-around/ — No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000.…
-Open         ○ Book the four shinkansen legs on smartEX, each one month before [7a79] ← Rail pass o…
-Done         ↗ japan-guide.com [f4bc] → Read: the same pass prices (now a second source); nothing…
-Decided      Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089] ← S…
-Found        A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [404…
-             Single tickets for our route cost about ¥51,000 each; the pass we would need co… [b80…
-             smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one mo… [2c2…
+To do        ○ Book the four shinkansen legs on smartEX, each one month before [7a79] ← Rail pass o…
+Decisions    Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089] ← S…
+Findings     A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [404f…
+             Single tickets for our route cost about ¥51,000 each; the pass we would need co… [b804…
+             smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one mo… [2c26…
+Done         ✓ Read: japan-guide.com [2a3e] → found: A 14-day Japan Rail Pass costs ¥80,000 per adu…
+             ✓ Read: Japan Rail Pass (official) [10b2] → found: A 14-day Japan Rail Pass costs ¥80,…
+             ✓ Read: smartEX: shinkansen tickets online [8bd6] → found: smartEX sells Tokaido and S…
 ```
 
 And weeks later, when a friend's note the arrival plan rests on changes in her own hive:
 
 ```
-$ hive review --diff
+$ hive check --diff
 Needs you
-  ! Getting to the hotel on arrival [a176] may be affected: hive-trip-mika: tokyo/haneda-late-arrival changed
+  ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
       -- The limousine bus to Shinjuku runs until 23:30 and drops you at the big hotels.
       +- Since November the last limousine bus to Shinjuku leaves at **22:45**.
   ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] is to refresh
@@ -119,21 +122,21 @@ Needs you
 
 | Feature | What it gives you |
 | ------- | ----------------- |
-| Places | Folders with "where things stand"; shortcuts (`t/k/`), near misses refused, the inbox for the rest |
-| Inferred kinds | Note, finding, decision, to-do, link: from what you wrote, never declared |
-| Sources and reasons | Pinned to the version read; a change flags what rests on it, and on through what rests on that |
-| Files as sources | A note citing `src/pricing.py:14` may be affected when that file changes |
-| Review | `hive review`: *Needs you*, then *Tidy up*; `hive review ITEM "why"` records that it still holds; exit 1 while something needs you |
-| Agents over MCP | Twelve tools, the same verbs; every write signed with the agent's name, "not reviewed" until a person reads it |
-| Session context | `hive context`: what is pinned, what needs you and the place, within a budget, cut from the bottom |
-| `hive use` | A folder of code sends its work to a place (`.hive.yaml`), for you and for agents there |
-| The browser | `hive serve`: the same pages, linked, with each place's History and Map, live as agents commit |
+| Topics | Folders with "where things stand"; shortcuts (`t/k/`), near misses refused, the inbox for the rest |
+| Inferred kinds | Note, finding, decision, to-do: from what you wrote, never declared |
+| From and because | Pinned to the version read; a change flags what rests on it, and what waits on that is folded under it |
+| Files as sources | A note citing `src/pricing.py:14` is to check when that file changes |
+| Check | `hive check`: *Needs you*, then *Tidy up*; `hive check ITEM "why"` records that you checked; exit 1 while something needs you |
+| Agents over MCP | Twelve tools, the same verbs; every write signed with the agent's name, "not checked by you yet" until a person checks it |
+| Session context | `hive context`: what is pinned, what needs you and the topic, within a budget, cut from the bottom |
+| `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for agents there |
+| The browser | `hive serve`: the same pages, linked, with each topic's History, Around it and Everything, live as agents commit |
 | Other hives | Rest on an item in someone else's hive by its URL; told when it changes over there |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 
 ## Project status
 
-Hive is **alpha** (0.6). Places, inferred kinds, change tracking, review, the MCP server and the
+Hive is **alpha** (0.6). Topics, inferred kinds, change tracking, checks, the MCP server and the
 browser view are built and tested. The file format is OKF and stable; the commands may still
 change before 1.0.
 
