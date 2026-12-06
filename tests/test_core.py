@@ -175,7 +175,9 @@ def test_what_rests_on_something_that_may_be_affected_says_so(root: Path) -> Non
     assert state.needs == {"patterns/itinerary"} and state.upstream == {"patterns/arrival"}
     (dep,) = state.for_item("patterns/arrival")
     assert dep.state == deps.FRESH and state.state(dep) == deps.UPSTREAM
-    assert "arrival [" in check.check(root).text and "may be affected, further down" in check.check(root).text
+    said = check.check(root)
+    assert "itinerary [" in said.text and "1 more waits on it" in said.text and "arrival [" not in said.text
+    assert said.needs == 1  # one change to check; what waits on it clears with it
     verbs.reviewed(root, "patterns/itinerary", "checked")
     assert review.review(root).upstream == set()
 

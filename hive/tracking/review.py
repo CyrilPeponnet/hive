@@ -57,6 +57,19 @@ class Review:
         seen.discard(address)
         return seen
 
+    def roots(self, address: str) -> set[str]:
+        """What a "further down" item waits on: the flagged items under it whose own change is to check."""
+        return self.basis(address) & self.needs
+
+    def waiting(self, address: str) -> int:
+        """How many "further down" items clear once this one is checked."""
+        return sum(1 for other in self.upstream if address in self.roots(other))
+
+    def causes(self, addresses: list[str]) -> list[str]:
+        """The flagged ones to show: each "further down" item folds under a cause that is shown with it."""
+        shown = set(addresses)
+        return [a for a in addresses if self.flagged(a) and not (a in self.upstream and self.roots(a) & shown)]
+
     def flagged(self, address: str) -> str:
         if address in self.needs:
             return "may be affected"

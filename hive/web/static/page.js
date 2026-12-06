@@ -135,7 +135,8 @@ derive();
 const state = {hiveSel: null};
 const inGroup = g => DATA.nodes.filter(n => n.group === g);
 const items = () => DATA.nodes.filter(n => !isPlace(n) && !n.external);
-const needsYou = () => DATA.nodes.filter(n => n.stale || n.upstream || n.refresh);
+// What needs you: each change to check, once; what only waits on one of them clears with it
+const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
 const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not reviewed', missing: 'missing', unreachable: 'unreachable',
                      upstream: 'basis changed', replaced: 'replaced'};
 const KIND_LABEL = {place: 'Place', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
@@ -511,11 +512,14 @@ function itemPage(n) {
 function listPage(key) {
   const def = listOf(key), list = def.of();
   if (key === 'needs') {
-    const part = (title, f) => { const l = list.filter(f); return l.length ? section(title + ' · ' + l.length, rowsOf(l)) : null; };
+    const part = (title, f, trail) => { const l = list.filter(f); return l.length ? section(title + ' · ' + l.length, rowsOf(l, trail)) : null; };
+    const waiting = DATA.nodes.filter(n => n.upstream && !n.stale);
     const start = queue().length ? el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (r)',
       on: {click: () => reviewAt(0)}}, ic('check'), 'Review one by one'), el('span', {class: 'hint', text: plural(queue().length, 'item') + ' to go through'})) : null;
     return [head(null, 'Needs you', [chip(list.length ? 'stale' : 'fresh', list.length ? plural(list.length, 'item') : 'All clear')], start), el('div', {class: 'ibody'},
-      part('May be affected', n => n.stale), part('Further down', n => n.upstream && !n.stale), part('To refresh', n => n.refresh && !n.stale && !n.upstream),
+      part('May be affected', n => n.stale, n => n.waits ? [el('span', {class: 'sub', text: `${n.waits} more wait${n.waits === 1 ? 's' : ''} on it`})] : []),
+      part('To refresh', n => n.refresh && !n.stale && !n.upstream),
+      waiting.length ? section('Waiting on those above · ' + waiting.length, el('div', {class: 'hint', text: 'They clear once what they wait on is checked.'}), rowsOf(waiting)) : null,
       unsourced.length ? section('No source · ' + unsourced.length, rowsOf(unsourced, n => [el('span', {class: 'sub', text: n.unsourced})])) : null,
       !list.length && !unsourced.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was reviewed.') : null)];
   }

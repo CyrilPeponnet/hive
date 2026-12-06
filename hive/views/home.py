@@ -18,7 +18,7 @@ def _counts(work: str, nodes: list[Node], state: Review) -> str:
     inside = [n for n in nodes if places.under(n.address, work)]
     todos = sum(1 for n in inside if items.is_open(n))
     unread = sum(1 for n in inside if items.unread(n, nodes))
-    flagged = sum(1 for n in inside if state.flagged(n.address))
+    flagged = len(state.causes([n.address for n in inside]))
     said = [f"{todos} to do" if todos else "", f"{unread} to read" if unread else "",
             f"{flagged} need{'s' * (flagged == 1)} you" if flagged else ""]
     return " · ".join(part for part in said if part) or f"{len(inside)} item{'s' * (len(inside) != 1)}"

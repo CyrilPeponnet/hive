@@ -608,8 +608,7 @@ hive review --diff
 <!-- out: review-chain -->
 ```
 Needs you
-  ! Hotels [1b58] may be affected, further down
-  ! Itinerary [ed6c] may be affected: Dates and flights changed
+  ! Itinerary [ed6c] may be affected: Dates and flights changed · 1 more waits on it
       --- trip/dates @ 44e8e23eeb5f
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
@@ -625,8 +624,9 @@ Tidy up
 ```
 
 - The itinerary **may be affected**: what it rests on changed, with the diff.
-- The hotels **may be affected, further down**: their own reason is unchanged, but it rests on
-  one that changed.
+- **1 more waits on it**: the hotels rest on the itinerary, so they are *further down*. They are
+  not a second thing to check: once the itinerary is checked, they clear with it. Their own page
+  still says so.
 - `hive review` exits 1 while something needs you, for scripts.
 
 You ask your assistant: *"The airline moved our flight. Update the itinerary."*
@@ -635,8 +635,7 @@ You ask your assistant: *"The airline moved our flight. Update the itinerary."*
 ```
 hive_review()
 → Needs you
-    ! Hotels [1b58] may be affected, further down
-    ! Itinerary [ed6c] may be affected: Dates and flights changed
+    ! Itinerary [ed6c] may be affected: Dates and flights changed · 1 more waits on it
 
   Tidy up
     · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: relied on by 1

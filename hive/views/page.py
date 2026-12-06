@@ -105,9 +105,10 @@ def _target(names: Names, target: str) -> str:
 
 def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
     rows: list[str] = []
+    shown = set(state.causes([n.address for n in selected]))
     for node in selected:
         flag = state.flagged(node.address)
-        if not flag:
+        if node.address not in shown:
             continue
         if flag == "to refresh":
             rows.append(f"⏱ {short(names.title(node.address))} {names.ref(node.address)} is to refresh")
@@ -115,7 +116,9 @@ def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
         changed = [dep for dep in state.for_item(node.address) if dep.state != deps.FRESH]
         what = "; ".join(sorted({f"{_target(names, dep.target)} {deps.LABEL.get(dep.state, dep.state)}"
                                  for dep in changed}))
-        rows.append(f"! {short(names.title(node.address))} {names.ref(node.address)} {flag}" + (f": {short(what, 80)}" if what else ""))
+        waiting = state.waiting(node.address)
+        rows.append(f"! {short(names.title(node.address))} {names.ref(node.address)} {flag}" + (f": {short(what, 80)}" if what else "")
+                    + (f" · {waiting} more wait{'s' * (waiting == 1)} on it" if waiting else ""))
     return rows
 
 
@@ -159,7 +162,7 @@ def build(
     if place:
         for part in places.parts_of(place, nodes):
             inside = [n for n in current if places.under(n.address, part)]
-            flagged = sum(1 for n in [*inside, *pages] if places.under(n.address, part) and state.flagged(n.address))
+            flagged = len(state.causes([n.address for n in [*inside, *pages] if places.under(n.address, part)]))
             counts = f"({len(inside)}" + (f", {flagged} need{'s' * (flagged == 1)} you" if flagged else "") + ")"
             page.parts.append(columns(part.rsplit("/", 1)[-1] + "/", places.standing(root, part), counts, said_width=50))
     return page

@@ -29,7 +29,8 @@ def check(root: Path, place: str = "", diff: bool = False, budget: int = 0) -> C
     count = len(needs)
     if diff:
         detailed = []
-        for row, node in zip(needs, [n for n in flaggable if state.flagged(n.address)], strict=True):
+        shown = set(state.causes([n.address for n in flaggable]))
+        for row, node in zip(needs, [n for n in flaggable if n.address in shown], strict=True):
             detailed.append(row)
             for dep in state.for_item(node.address):
                 detailed += [f"    {text}" for text in dep.diff.splitlines() if dep.state != deps.FRESH]

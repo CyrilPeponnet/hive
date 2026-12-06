@@ -143,6 +143,7 @@ def graph_data(root: Path) -> dict[str, object]:
             "when": str(meta.get("done") or meta.get("created") or "")[:10],
             "result": str(meta.get("result") or ""), "by": okf.shown(by), "agent": bool(by) and not okf.is_human(by),
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
+            "waits": state.waiting(n.address) if n and n.address in state.needs else 0,
             "unsourced": state.unsourced.get(n.address, "") if n else "",
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),

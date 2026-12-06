@@ -154,8 +154,9 @@ your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab.
 #### `hive review [--diff]`
 
 **Needs you**: what *may be affected* (something it rests on changed, was replaced or is
-unreachable), *further down* (it rests on something that may be affected), and what is *to
-refresh*. **Tidy up**: claims with no source that something relies on or that an agent wrote,
+unreachable) and what is *to refresh*, each once. What is *further down* (it rests on something
+that may be affected) is not listed again: "· 3 more wait on it" says how many clear once that
+one is checked, and counts on the home and the places leave them out too. **Tidy up**: claims with no source that something relies on or that an agent wrote,
 "where things stand" with five or more changes since, groups too long to show, pins that no
 longer fit the context. What is done or ruled out never needs you; a decided to-do does. In a
 folder with `.hive.yaml`, its place comes first.

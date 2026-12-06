@@ -77,7 +77,7 @@ def context(root: Path, place: str = "", about: str = "", budget: int = 0) -> st
             if other in (places.INBOX, work):
                 continue
             inside = [n for n in current if places.under(n.address, other)]
-            flagged = sum(1 for n in inside if state.flagged(n.address))
+            flagged = len(state.causes([n.address for n in inside]))
             opened = sum(1 for n in inside if items.is_open(n))
             said = ", ".join(p for p in (f"{flagged} needs you" if flagged else "", f"{opened} open" if opened else "")
                              if p)
