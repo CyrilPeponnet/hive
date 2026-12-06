@@ -337,3 +337,20 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .cmdfoot .btn{margin-left:auto}
 @keyframes fade{from{opacity:0}}
 @media (max-width:760px){.cmdk{padding-top:8vh}.cmdfoot>span{display:none}.addbtn span:not(.ic){display:none}.addbtn{width:28px;padding:0}}
+
+/* the review queue */
+.qbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 10px 8px 16px;
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel));border-bottom:1px solid var(--hairline)}
+.qbar .qtitle{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.qbar .qtitle .ic{color:var(--accent)}
+.qbar>*{white-space:nowrap;flex:none}
+.qbar .qpos{color:var(--muted)}
+.qbar~.ihead .x{display:none}
+.qbar .qleft{color:var(--ink-2);font-size:12px;font-weight:500;margin-right:4px}
+.qbar .spacer{flex:1 1 0}
+.qbar~.ihead{top:45px}
+.qhint{position:sticky;bottom:0;background:var(--panel);display:flex;gap:14px;flex-wrap:wrap;padding:10px 16px 12px;color:var(--muted);font-size:12px;border-top:1px solid var(--hairline)}
+.qhint>span{display:inline-flex;align-items:center;gap:4px}
+.arow.center{justify-content:center;margin-top:14px}
+.actbar .hint{color:var(--muted);font-size:12px}
+@media (max-width:760px){.qhint{display:none}}
