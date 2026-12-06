@@ -3,7 +3,8 @@
 It serves the page (/), the whole hive as data (/api/graph), each view as HTML (/api/view), a place's
 history (/api/history), one item to change (/api/item), the person's actions (POST /api/act/<verb>),
 the drawing libraries (/static/) and what happens to the hive as server-sent events (/api/events: a
-commit, whoever made it; reset when the history moved in a way that cannot be told).
+commit, whoever made it; reset when the history moved in a way that cannot be told). Each of the person's
+listed hives (`hive hives`) is served the same way under /h/NAME/, with the same token.
 
 It can read everything in the hive, so it is guarded:
 - it listens on 127.0.0.1 only, unless told otherwise (--host 0.0.0.0: the token still guards it,
@@ -23,8 +24,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-from hive.core import git
-from hive.core.store import HiveError
+from hive.core import git, hives
+from hive.core.store import HiveError, require_hive
 from hive.model.verbs import ForceError, RepeatError
 from hive.web import page as web
 
@@ -214,21 +215,35 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
     from starlette.routing import Route
 
-    hub = Hub(Feed(root))
+    hubs = {root.resolve(): Hub(Feed(root))}
+    watching: list[asyncio.Task[None]] = []
+
+    def pick(request: Request) -> Path:
+        """The hive a request is for: the one served, or a listed one under /h/NAME/."""
+        name = request.path_params.get("hive")
+        if name is None:
+            return root
+        found = hives.path_of(name)
+        if found is None:
+            raise HiveError(hives.unknown(name))
+        return require_hive(found)
+
+    def hub_of(at: Path) -> Hub:
+        if at.resolve() not in hubs:
+            hubs[at.resolve()] = hub = Hub(Feed(at))
+            watching.append(asyncio.create_task(hub.run(interval)))
+        return hubs[at.resolve()]
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Any) -> AsyncIterator[None]:
-        watching = asyncio.create_task(hub.run(interval))
+        watching.append(asyncio.create_task(hubs[root.resolve()].run(interval)))
         try:
             yield
         finally:
-            watching.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await watching
-
-    def page(_: Request) -> Response:  # the page follows the events from the commit it shows
-        head = git.head(root)
-        return HTMLResponse(web.render(root, {"live": True, "head": head}))
+            for task in watching:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
     def answer(make: Callable[[], Any]) -> Response:
         try:
@@ -236,23 +251,36 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except HiveError as error:
             return JSONResponse({"error": str(error)}, 404)
 
+    def page(request: Request) -> Response:  # the page follows the events from the commit it shows
+        try:
+            at = pick(request)
+        except HiveError as error:
+            return Response(str(error), 404, media_type="text/plain")
+        name = request.path_params.get("hive")
+        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else ""}))
+
     def view(request: Request) -> Response:
-        return answer(lambda: web.view(root, request.query_params.get("at", "")))
+        return answer(lambda: web.view(pick(request), request.query_params.get("at", "")))
 
     def history(request: Request) -> Response:
         query = request.query_params
         limit = query.get("limit", "")
-        return answer(lambda: web.history(root, query.get("place", ""), int(limit) if limit.isdigit() else 50, query.get("item", "")))
+        return answer(lambda: web.history(pick(request), query.get("place", ""), int(limit) if limit.isdigit() else 50,
+                                          query.get("item", "")))
 
-    def graph(_: Request) -> Response:
-        head = git.head(root)  # read first: a commit made meanwhile is in the data, and is told again
-        return JSONResponse({**web.graph_data(root), "head": head})
+    def graph(request: Request) -> Response:
+        def data() -> dict[str, Any]:
+            at = pick(request)
+            head = git.head(at)  # read first: a commit made meanwhile is in the data, and is told again
+            return {**web.graph_data(at), "head": head}
+
+        return answer(data)
 
     def one(request: Request) -> Response:
-        return answer(lambda: web.item(root, request.query_params.get("id", "")))
+        return answer(lambda: web.item(pick(request), request.query_params.get("id", "")))
 
     def preview(request: Request) -> Response:
-        return answer(lambda: web.preview(root, request.query_params.get("q", ""), request.query_params.get("in", "")))
+        return answer(lambda: web.preview(pick(request), request.query_params.get("q", ""), request.query_params.get("in", "")))
 
     async def do(request: Request) -> Response:
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -264,7 +292,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         if not isinstance(data, dict):
             return JSONResponse({"error": "send the action's fields as an object"}, 400)
         try:
-            return JSONResponse(await run_in_threadpool(web.act, root, request.path_params["action"], data))
+            return JSONResponse(await run_in_threadpool(web.act, pick(request), request.path_params["action"], data))
         except web.ChangedError as error:
             return JSONResponse({"error": str(error), "diff": error.diff}, 409)
         except RepeatError as error:  # the page can send it again, marked new
@@ -275,7 +303,11 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except HiveError as error:
             return JSONResponse({"error": str(error)}, 400)
 
-    async def events(_: Request) -> Response:
+    async def events(request: Request) -> Response:
+        try:
+            hub = hub_of(pick(request))
+        except HiveError as error:
+            return Response(str(error), 404, media_type="text/plain")
         queue = hub.listen()
 
         async def stream() -> AsyncIterator[bytes]:
@@ -299,9 +331,12 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
             return Response("not found", 404, media_type="text/plain")
         return Response((STATIC / name).read_bytes(), media_type=OWN.get(name, "text/javascript"))
 
-    routes = [Route("/", page), Route("/api/graph", graph), Route("/api/view", view), Route("/api/history", history),
-              Route("/api/item", one), Route("/api/preview", preview), Route("/api/act/{action}", do, methods=["POST"]), Route("/api/events", events),
-              Route("/static/{name}", library)]
+    hived = [("/", page, ["GET"]), ("/api/graph", graph, ["GET"]), ("/api/view", view, ["GET"]),
+             ("/api/history", history, ["GET"]), ("/api/item", one, ["GET"]), ("/api/preview", preview, ["GET"]),
+             ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"])]
+    routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")
+              for path, endpoint, methods in hived]
+    routes.append(Route("/static/{name}", library))
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 

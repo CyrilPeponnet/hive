@@ -58,6 +58,7 @@ const ICONS = {
 };
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
+const BASE = DATA.base || '';
 async function getJSON(url) {
   const res = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
   const data = await res.json();
@@ -66,7 +67,7 @@ async function getJSON(url) {
 }
 async function post(key, body) {
   try {
-    const res = await fetch('/api/act/' + key, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+    const res = await fetch(BASE + '/api/act/' + key, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
                                                 body: JSON.stringify(body)});
     return {ok: res.ok, status: res.status, said: await res.json()};
   } catch (e) { return {ok: false, status: 0, said: {error: 'Could not reach the hive: ' + e.message}}; }
@@ -261,7 +262,23 @@ function diffBlock(seen, diff) {
 }
 
 // ── the top bar and the sidebar ──────────────────────────────────────────────
-$('path').textContent = DATA.path;
+const hiveHref = (name, address) => '/h/' + encodeURIComponent(name) + '/' + (address ? '#node=' + encodeURIComponent(address) : '');
+function hiveMenu() {
+  const at = $('path'), listed = DATA.hives || [];
+  at.textContent = DATA.hive || DATA.path;
+  at.title = DATA.path;
+  at.disabled = !DATA.live || !listed.length;
+  if (at.disabled) return;
+  at.append(ic('down'));
+  const row = (name, path, href, here) => el('a', {role: 'menuitem', href, class: here ? 'here' : ''},
+    el('span', {class: 'nm', text: name}), el('span', {class: 'pth mono', text: path}), here ? ic('check') : null);
+  const list = el('div', {class: 'menu hide', role: 'menu'},
+    DATA.hive ? null : row('This hive', DATA.path, location.pathname, true),
+    listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here)));
+  at.after(list);
+  at.addEventListener('click', ev => { ev.stopPropagation(); list.classList.toggle('hide'); });
+}
+hiveMenu();
 $('menu').append(ic('menu'));
 $('mode-brain').append(ic('map'), el('span', {class: 'lbl', text: 'Around it'}));
 $('mode-hive').append(ic('hive'), el('span', {class: 'lbl', text: 'Everything'}));
@@ -465,7 +482,7 @@ function homePage() {
       : el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was checked.'),
     section('Topics', el('div', {class: 'rows'}, tops.map(p => irow(p, el('span', {class: 'sub', text: holds(p.path)}))))),
     section('Latest', rowsOf(recent, n => [el('span', {class: 'sub', text: n.when})])),
-    historyBlock('', '/api/history?limit=12'))];
+    historyBlock('', BASE + '/api/history?limit=12'))];
 }
 function placePage(n) {
   const mine = items().filter(x => x.place === n.path);
@@ -476,7 +493,7 @@ function placePage(n) {
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
     !mine.length && !subs.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing here yet'})) : null,
-    historyBlock('p:' + n.path, '/api/history?limit=15&place=' + encodeURIComponent(n.path)))];
+    historyBlock('p:' + n.path, BASE + '/api/history?limit=15&place=' + encodeURIComponent(n.path)))];
 }
 function changedBlock(n) {
   const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e => el('div', {},
@@ -498,9 +515,11 @@ function itemPage(n) {
   const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
   return [head(n, n.title, chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     shown.kind === 'review' && !panelFor(n) ? changedBlock(n) : null,
+    n.hive ? section('In another hive', el('a', {href: hiveHref(n.hive[0], n.hive[1]), class: 'irow static', style: 'cursor:pointer'},
+      ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: url}))) : null,
-    editing(n) ? section('Text', editing(n)) : body ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: body}))) : null,
+    editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: body}))) : null,
     n.result ? section(n.dead_end ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: n.result})) : null,
     section('Because', edgeRows(out('reason'), 'left')),
     section('From', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
@@ -510,7 +529,7 @@ function itemPage(n) {
     section('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.place ? n.place + '/' : ''], [n.done ? 'Closed' : 'Written', n.when], ['By', n.by],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
-    n.external ? null : historyBlock('i:' + n.id, '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
+    n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
 }
 function listPage(key) {
   const def = listOf(key), list = def.of();
@@ -783,7 +802,7 @@ async function buildPanel(n, key) {
     return panel('Add a source', [said], f => send(f, 'edit', {item: ref, source: said.read()}), 'Add');
   }
   let loaded;
-  try { loaded = await getJSON('/api/item?id=' + encodeURIComponent(ref)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
+  try { loaded = await getJSON(BASE + '/api/item?id=' + encodeURIComponent(ref)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
   const text = textArea(loaded.content, isPlace(n) ? 'Where things stand: two or three lines' : 'Its text', Math.min(14, Math.max(4, loaded.content.split('\n').length + 1)));
   return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version}), 'Save');
 }
@@ -837,7 +856,7 @@ function previewAdd() {
   }
   cmd.timer = setTimeout(async () => {
     let p;
-    try { p = await getJSON('/api/preview?q=' + encodeURIComponent(line) + '&in=' + encodeURIComponent(hereNow())); }
+    try { p = await getJSON(BASE + '/api/preview?q=' + encodeURIComponent(line) + '&in=' + encodeURIComponent(hereNow())); }
     catch (e) { p = {error: e.message}; }
     if (seq === cmd.seq) drawPreview(p);
   }, 110);
@@ -1832,7 +1851,7 @@ function light(ids) {
   }
 }
 async function fetchGraph(touched = []) {
-  const res = await fetch('/api/graph', {credentials: 'same-origin', cache: 'no-store'});
+  const res = await fetch(BASE + '/api/graph', {credentials: 'same-origin', cache: 'no-store'});
   if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), {status: res.status});
   const data = await res.json();
   refresh({...data, live: true}, touched);
@@ -1844,7 +1863,7 @@ function follow() {
   const say = (cls, text) => { pill.className = 'livestate ' + cls; pill.textContent = text; };
   let head = DATA.head || '', timer = 0, fetching = false, waiting = new Set();
   say('wait', 'Connecting');
-  const source = new EventSource('/api/events');
+  const source = new EventSource(BASE + '/api/events');
   const pull = async () => {
     if (fetching) { timer = setTimeout(pull, 300); return; }
     fetching = true;

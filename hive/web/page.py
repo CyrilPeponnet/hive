@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from hive.core import git, okf
+from hive.core import git, hives, okf
 from hive.core.store import (
     DEPENDS_ON,
     SOURCE,
@@ -194,8 +194,10 @@ def graph_data(root: Path) -> dict[str, object]:
 
     outside = sorted({str(e["t"]) for e in edges} - drawn)
     for target in outside:
+        listed: tuple[str, str] | None = None
         if remote.is_external(target):
-            label = remote.parse(target)[0].label()
+            where = remote.parse(target)[0]
+            label, listed = where.label(), hives.located(where.repo, where.path)
             kind, said = "external", f"In another hive: {label}"
         elif evidence.is_target(target):
             label = target[len(evidence.PREFIX):]
@@ -203,10 +205,12 @@ def graph_data(root: Path) -> dict[str, object]:
         else:
             continue
         shown.append({**facts(None), "id": target, "title": label, "description": said, "kind": kind,
-                      "group": kind, "place": "", "external": True,
+                      "group": kind, "place": "", "external": True, "hive": listed or "",
                       "url": target.replace(Path.home().as_posix(), "~") if kind == "external" else ""})
+    here = hives.name_of(root)
     return {"path": _home_path(root), "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
-            "edges": edges}
+            "edges": edges, "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
+                                                    for name, path in hives.listed().items()]}
 
 
 def render(root: Path, extra: dict[str, object] | None = None) -> str:

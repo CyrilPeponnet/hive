@@ -17,7 +17,7 @@ pytest.importorskip("starlette")
 pytest.importorskip("uvicorn")
 
 from hive.cli.main import batch_commands  # noqa: E402
-from hive.core import okf  # noqa: E402
+from hive.core import hives, okf  # noqa: E402
 from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
@@ -232,7 +232,7 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     auth = {"authorization": f"Bearer {TOKEN}"}
     _, _, shell = _request(app, **auth)
     assert f'"live": true, "head": "{head}"'.encode() in shell and b'src="/static/page.js"' in shell
-    assert b"new EventSource('/api/events')" in _request(app, "/static/page.js", **auth)[2]
+    assert b"new EventSource(BASE + '/api/events')" in _request(app, "/static/page.js", **auth)[2]
     _, _, body = _request(app, "/api/view", query="at=p/limits", **auth)
     shown = json.loads(body)
     assert shown["place"] == "limits" and "Bursts of 20." in shown["html"] and 'href="#/i/' in shown["html"]
@@ -412,3 +412,28 @@ def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:
     assert _request(app, "/api/act/add", method="POST", body=b"text=Forged.", **form)[0] == 415
     script = {"authorization": f"Bearer {TOKEN}", "content_type": "application/json"}  # a script with the token
     assert _request(app, "/api/act/add", method="POST", body=note, **script)[0] == 200
+
+
+def test_a_listed_hive_is_served_under_its_name_and_an_item_there_opens_in_it(root: Path, tmp_path: Path) -> None:
+    other = tmp_path / "other"
+    init_hive(other)
+    verbs.add(other, "Mika knows the night buses.", place="tokyo/", name="buses")
+    hives.add("mika", str(other))
+    hives.add("mine", str(root))
+    verbs.add(root, "Take the night bus.", place="trip/", reasons=["mika:tokyo/buses"])
+    app = server.application(root, TOKEN, PORT)
+    cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}
+    status, _, body = _request(app, "/api/graph", **cookie)
+    graph = json.loads(body)
+    assert status == 200 and graph["hive"] == "mine" and [h["name"] for h in graph["hives"] if h["here"]] == ["mine"]
+    [there] = [n for n in graph["nodes"] if n["kind"] == "external"]
+    assert there["title"] == "mika:tokyo/buses" and there["hive"] == ["mika", "tokyo/buses"]
+    status, _, body = _request(app, "/h/mika/api/graph", **cookie)
+    assert status == 200 and json.loads(body)["hive"] == "mika"
+    assert any(n["title"] == "Mika knows the night buses." for n in json.loads(body)["nodes"])
+    status, _, body = _request(app, "/h/mika/", **cookie)
+    assert status == 200 and b'"base": "/h/mika"' in body
+    assert _request(app, "/h/nobody/api/graph", **cookie)[0] == 404
+    status, _, body = _request(app, "/h/mika/api/act/add", method="POST", body=json.dumps({"text": "Last bus 01:00.", "place": "tokyo/"}).encode(),
+                               origin=f"http://127.0.0.1:{PORT}", content_type="application/json", **cookie)
+    assert status == 200 and any(n.title == "Last bus 01:00." for n in iter_nodes(other))

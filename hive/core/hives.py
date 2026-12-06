@@ -109,13 +109,19 @@ def expand(raw: str) -> str:
     return f"git+file://{repo[0]}#{repo[1]}{file}"
 
 
-def short(repo: str, path: str) -> str:
-    """`NAME:address` for a file in a listed hive, else ''."""
+def located(repo: str, path: str) -> tuple[str, str] | None:
+    """The listed hive a file of another repository is in, and its address there."""
     if not repo.startswith(("file://", "/")):
-        return ""
+        return None
     here = Path(repo.removeprefix("file://")).resolve()
     for name, root in listed().items():
         found = _repo(root)
         if found and found[0] == here and path.startswith(found[1]):
-            return f"{name}:{path[len(found[1]):].removesuffix('README.md').removesuffix('.md')}"
-    return ""
+            return name, path[len(found[1]):].removesuffix(".md")
+    return None
+
+
+def short(repo: str, path: str) -> str:
+    """`NAME:address` for a file in a listed hive, else ''."""
+    found = located(repo, path)
+    return f"{found[0]}:{found[1].removesuffix('README')}" if found else ""

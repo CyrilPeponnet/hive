@@ -72,7 +72,16 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px}
 .brand .logo{width:24px;height:24px;color:var(--ink);display:block}
 .brand .logo svg{width:24px;height:24px;display:block}
-.top .path{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.top .path{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;border:0;background:none;padding:2px 6px;border-radius:5px;cursor:pointer}
+.top .path:hover:not(:disabled){background:var(--wash-2);color:var(--ink)}
+.top .path:disabled{cursor:default}
+.hivepick .menu{min-width:260px}
+.menu a{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 10px;border-radius:5px;color:var(--ink)}
+.menu a:hover{background:var(--wash-2)}
+.menu a .nm{font-weight:600}
+.menu a .pth{grid-row:2;color:var(--muted);font-size:11px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .path svg{width:12px;height:12px;margin-left:4px;vertical-align:-2px}
+.menu a svg{grid-row:1/3;align-self:center;width:14px;height:14px;color:var(--accent)}
 .livestate{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
 .livestate::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .livestate.on{color:var(--good)}.livestate.wait{color:var(--warning)}.livestate.off{color:var(--stale)}
