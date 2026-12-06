@@ -34,7 +34,7 @@ from hive.core.store import (
 )
 from hive.model import items, links, places, verbs, words
 from hive.tracking import evidence, remote
-from hive.tracking.review import review, when
+from hive.tracking.review import day, review
 from hive.views import home
 from hive.views import page as place_page
 from hive.views.item import item_text
@@ -93,7 +93,7 @@ def view(root: Path, at: str) -> dict[str, str]:
 
 
 def history(root: Path, place: str, limit: int = 50, item: str = "") -> list[dict[str, str]]:
-    """The newest commits touching a place, or one item (followed through moves)."""
+    """The newest commits touching a topic, or one item (followed through moves); version bookkeeping is left out."""
     if item:
         node = links.find_item(iter_nodes(root), _ref(item))
         path = node_path(root, node.address).relative_to(root).as_posix()
@@ -107,7 +107,7 @@ def history(root: Path, place: str, limit: int = 50, item: str = "") -> list[dic
                 break
     else:
         made = git.recent(root / place if place else root, limit)
-    return [{"when": age(stamp), "what": subject, "by": by} for stamp, subject, by in made]
+    return [{"when": age(stamp), "what": subject, "by": by} for stamp, subject, by in made if not subject.startswith("pin:")]
 
 
 PERSON = "operator"  # every write from the page is the person's
@@ -123,7 +123,7 @@ def _home_path(root: Path) -> str:
 
 
 def graph_data(root: Path) -> dict[str, object]:
-    """Places, items, and what rests on what with where it stands, as plain data."""
+    """Topics, items, and what rests on what with where it stands, as plain data."""
     nodes = iter_nodes(root)
     state = review(root, nodes)
     ids, gone = handles(nodes), replacements(nodes)
@@ -143,7 +143,8 @@ def graph_data(root: Path) -> dict[str, object]:
             "when": str(meta.get("done") or meta.get("created") or "")[:10],
             "result": str(meta.get("result") or ""), "by": okf.shown(by), "agent": bool(by) and not okf.is_human(by),
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
-            "waits": state.waiting(n.address) if n and n.address in state.needs else 0,
+            "waits": [by_address[a].title for a in state.waiting(n.address)] if n and n.address in state.needs else [],
+            "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.upstream else [],
             "unsourced": state.unsourced.get(n.address, "") if n else "",
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),
@@ -161,8 +162,8 @@ def graph_data(root: Path) -> dict[str, object]:
         here = places.place_of(n.address)
         shown.append({**facts(n), "id": n.address, "title": n.title, "place": here,
                       "kind": items.kind(n), "open": items.is_open(n), "done": items.is_done(n),
-                      "dead_end": items.is_dead_end(n), "unread": items.unread(n, nodes),
-                      "group": place_page.group_of(n, nodes) or ("Sources" if items.is_source(n) else "Notes")})
+                      "dead_end": items.is_dead_end(n), "unread": items.to_read(n, nodes),
+                      "group": place_page.group_of(n, nodes) or "Notes"})
 
     drawn = {str(x["id"]) for x in shown}
     found = {(d.dependent, d.target): d for d in state.found}
@@ -176,7 +177,7 @@ def graph_data(root: Path) -> dict[str, object]:
         seen.add((source, target))
         edges.append({"s": source, "t": target, "rel": rel, "state": dep.state if dep else "",
                       "seen": dep.seen if dep else "", "diff": dep.diff if dep else "",
-                      "reviewed": when(dep.reviewed) if dep else "", "by": okf.shown(dep.by) if dep else "",
+                      "reviewed": day(dep.reviewed) if dep and dep.reviewed else "", "by": okf.shown(dep.by) if dep else "",
                       "evidence": dep.evidence if dep else ""})
 
     for n in [*claims, *(by_address[a] for a in drawn if a in by_address and by_address[a].kind == "place")]:

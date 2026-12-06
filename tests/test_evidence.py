@@ -88,7 +88,7 @@ def test_a_note_pins_the_files_its_evidence_names(root: Path, shop: Path) -> Non
     assert "x-hive-evidence-files" in node_path(root, address).read_text()  # kept in the note's frontmatter
     assert _states(root, address) == {"file:src/pricing.py": deps.FRESH}
     assert address not in review.review(root).needs
-    assert "Source       src/pricing.py:1, the ticket, and nothing.txt" in item.item_text(root, address)
+    assert "From         src/pricing.py:1, the ticket, and nothing.txt" in item.item_text(root, address)
 
 
 def test_a_changed_file_makes_the_note_need_review_and_reading_it_shows_the_diff(root: Path, shop: Path) -> None:
@@ -97,7 +97,7 @@ def test_a_changed_file_makes_the_note_need_review_and_reading_it_shows_the_diff
 
     assert _states(root, address) == {"file:src/pricing.py": deps.STALE}
     assert address in review.review(root).needs
-    assert "! may be affected" in item.item_text(root, address)
+    assert "! to check" in item.item_text(root, address)
     found = check.check(root, diff=True)
     assert found.needs == 1 and "src/pricing.py changed" in found.text
     assert "-FREE_SHIPPING_OVER = 50" in found.text and "+FREE_SHIPPING_OVER = 75" in found.text
@@ -204,13 +204,13 @@ def test_an_agent_note_is_marked_until_a_person_reviews_it(root: Path, shop: Pat
     from hive.core.store import save
 
     address = verbs.add(root, "Totals are computed in checkout.", place="shop/", trigger="claude-code/2.1").node.address
-    assert "by claude-code/2.1, not reviewed" in item.item_text(root, address)
+    assert "by claude-code/2.1, not checked by you yet" in item.item_text(root, address)
     node = load(root, address)
     node.metadata["verified"] = [{"by": "human:cyril", "at": "2026-11-25T00:00:00Z"}]
     save(root, node)
-    assert "not reviewed" not in item.item_text(root, address)
+    assert "not checked" not in item.item_text(root, address)
     person = verbs.add(root, "Stage before production.", place="shop/", trigger="operator").node.address
-    assert "not reviewed" not in item.item_text(root, person)
+    assert "not checked" not in item.item_text(root, person)
 
 
 # ── what the harness records is pinned too ───────────────────────────────────

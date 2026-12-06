@@ -36,7 +36,7 @@ def test_words_are_read_by_what_they_contain() -> None:
 def test_add_says_what_it_made_and_where(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, out = run(capsys, "add", "Gion is busiest 5-7pm", "trip/kyoto/", "--source", "japan-guide.com")
     assert code == 0
-    assert "✓ New place trip/kyoto/" in out
+    assert "✓ New topic trip/kyoto/" in out
     assert 'Finding "Gion is busiest 5-7pm"' in out and "· source: japan-guide.com" in out
     _, out = run(capsys, "add", "Call", "the", "bank", "@todo")
     assert "in inbox/" in out and "move it: hive move" in out
@@ -44,7 +44,7 @@ def test_add_says_what_it_made_and_where(hive: Path, capsys: pytest.CaptureFixtu
 
 def test_a_folder_fills_in_a_missing_place(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "use", "dev/billing/")
-    assert "place: dev/billing/" in (tmp_path / ".hive.yaml").read_text()
+    assert "topic: dev/billing/" in (tmp_path / ".hive.yaml").read_text()
     _, out = run(capsys, "add", "Retries back off with jitter")
     assert "in dev/billing/" in out and "(from .hive.yaml)" in out
     _, out = run(capsys, "add", "Buy milk", "home/")
@@ -56,7 +56,7 @@ def test_a_folder_fills_in_a_missing_place(hive: Path, tmp_path: Path, capsys: p
 def test_list_shows_a_place_and_nothing_shows_the_home(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "Nara or Uji?", "trip/", "@todo")
     _, out = run(capsys, "list", "trip/")
-    assert out.startswith("trip/") and "Open         ○ Nara or Uji? [" in out
+    assert out.startswith("trip/") and "To do        ○ Nara or Uji? [" in out
     _, out = run(capsys)
     assert "Continue" in out and "1 to do" in out
     _, out = run(capsys, "list", "--json", "@todo")
@@ -128,9 +128,9 @@ def test_read_and_context(hive: Path, capsys: pytest.CaptureFixture[str]) -> Non
     run(capsys, "add", "Metric units", "trip/", "@pinned")
     run(capsys, "add", "Gion is busiest 5-7pm", "trip/", "--source", "japan-guide.com")
     _, out = run(capsys, "read", "gion")
-    assert "Finding in trip/" in out and "Source       japan-guide.com" in out
+    assert "Finding in trip/" in out and "From         japan-guide.com" in out
     _, out = run(capsys, "context", "trip/")
-    assert "Pinned\n- Metric units" in out and "Found" in out
+    assert "Pinned\n- Metric units" in out and "Findings" in out
 
 
 def test_completion_offers_places_tags_and_names(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -143,3 +143,10 @@ def test_completion_offers_places_tags_and_names(hive: Path, capsys: pytest.Capt
     assert complete("t", asked) == ["trip/", "trip/kyoto/"]
     assert complete("@a", asked) == ["@ask-sam"]
     assert complete("book", asked) == ["book-the-ryokan"]
+
+
+def test_ruled_out_is_the_word_and_dead_end_still_works() -> None:
+    from hive.cli.main import build_parser, parse
+
+    for flag in ("--ruled-out", "--dead-end"):
+        assert parse(build_parser(), ["done", "nara", "no free day", flag]).ruled_out

@@ -1,4 +1,4 @@
-"""Places: the folders items live in. The top of a path is a line of work; a place's page is its README."""
+"""Topics: the folders items live in. The top of a path is a line of work; a topic's page is its README."""
 
 import difflib
 import re
@@ -92,7 +92,7 @@ def _matches(typed: list[str], places: list[str], shortcut: bool = True) -> list
 
 
 def _ambiguous(typed: str, found: list[str]) -> HiveError:
-    return HiveError(f"{typed} matches {len(found)} places: " + ", ".join(p + "/" for p in found))
+    return HiveError(f"{typed} matches {len(found)} topics: " + ", ".join(p + "/" for p in found))
 
 
 def _near(word: str, candidates: list[str]) -> str:
@@ -105,7 +105,7 @@ def resolve(nodes: list[Node], typed: str, create: bool = False, shortcut: bool 
     """A place from what was typed: in full, by its last name, or (shortcut) by the start of each part."""
     words = [slug(part) for part in typed.strip().strip("/").split("/")]
     if not all(words):
-        raise HiveError(f"not a place: {typed!r}")
+        raise HiveError(f"not a topic: {typed!r}")
     places = all_places(nodes)
     found = _matches(words, places, shortcut)
     if len(found) == 1:
@@ -114,11 +114,11 @@ def resolve(nodes: list[Node], typed: str, create: bool = False, shortcut: bool 
         raise _ambiguous(typed, found)
     if not create:
         near = _near(words[-1], places)
-        raise HiveError(f"no place {typed}" + (f": did you mean {near}/?" if near else ""))
+        raise HiveError(f"no topic {typed}" + (f": did you mean {near}/?" if near else ""))
     parent = resolve(nodes, "/".join(words[:-1]), create=True, shortcut=shortcut).path if len(words) > 1 else ""
     near = _near(words[-1], [p for p in places if place_of(p) == parent] if parent else places)
     if near:
-        raise HiveError(f"{typed} would be a new place, close to {near}/: did you mean {near}/?")
+        raise HiveError(f"{typed} would be a new topic, close to {near}/: did you mean {near}/?")
     return Resolved(f"{parent}/{words[-1]}" if parent else words[-1], new=True)
 
 
@@ -137,7 +137,7 @@ def write_page(root: Path, place: str, text: str, trigger: str = "") -> Node:
     address = page_address(place)
     node = load(root, address) or Node(
         address=address, title=place, content="", description=f"Where things stand in {place}/",
-        metadata={"type": "Place", "handle": new_handle(root, address)},
+        metadata={"type": "Topic", "handle": new_handle(root, address)},
     )
     node.content = text.strip()
     node.metadata.update({"created": now(), "by": who(trigger)})

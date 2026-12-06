@@ -1,4 +1,4 @@
-"""hive review: what needs you, then what to tidy up."""
+"""hive check: what needs you, then what to tidy up."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,8 +51,8 @@ def check(root: Path, place: str = "", diff: bool = False, budget: int = 0) -> C
             if places.inside(node.address, work):
                 name = group_of(node, nodes)
                 groups[name] = groups.get(name, 0) + 1
-        tidy += [f"· {work}/ {name}: {count} lines, more than {CAP} show: make a part?"
-                 for name, count in groups.items() if name in ("Open", "Found", "Notes") and count > 3 * CAP]
+        tidy += [f"· {work}/ {name}: {count} lines, more than {CAP} show: make a sub-topic?"
+                 for name, count in groups.items() if name in ("To do", "Findings", "Notes") and count > 3 * CAP]
     pins = [n for n in current if n.pinned]
     if budget and sum(len(n.content) for n in pins) > budget // 2:
         tidy.append(f"· {len(pins)} pinned: they no longer fit in full; unpin what does not hold everywhere")

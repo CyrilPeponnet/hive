@@ -31,25 +31,25 @@ from hive.views import check, context, home, item, page
 
 COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Write", [
-        ("add", "add a note, a to-do (@todo) or a source (a URL), in a place, with its source or reasons"),
-        ("edit", "change an item's text, or a place's where things stand (edit place/ '…')"),
+        ("add", "add a note, a to-do (@todo) or a URL to read, in a topic, with where it came from or why"),
+        ("edit", "change an item's text, or a topic's where things stand (edit topic/ '…')"),
         ("link", "give an item a source or a reason afterwards: link ITEM source|reason ITEM…"),
-        ("move", "move an item or a place: move ITEM place/"),
+        ("move", "move an item or a topic: move ITEM topic/"),
         ("tag", "add @tags to an item, or --remove them; @pinned pins it"),
-        ("done", "close a to-do or a source with what came of it; --reason decides; --dead-end rules it out"),
-        ("drop", "delete an item or a place (a commit: it can be undone)"),
+        ("done", "close a to-do with what came of it; --reason decides; --ruled-out rules it out"),
+        ("drop", "delete an item or a topic (a commit: it can be undone)"),
     ]),
     ("Look", [
-        ("list", "a place as one page, or what some @tags, words or --since pick; nothing: the home"),
-        ("read", "one item in full: what it rests on, what rests on it"),
-        ("context", "what an agent gets first: the pins, the place, what needs you"),
+        ("list", "a topic as one page, or what some @tags, words or --since pick; nothing: the home"),
+        ("read", "one item in full: where it came from, why, and where it is used"),
+        ("context", "what an agent gets first: the pins, the topic, what needs you"),
         ("serve", "the hive in the browser, on this machine only"),
     ]),
     ("Check", [("review", "what needs you, then what to tidy up (exit 1 if anything needs you); "
-                          "review ITEM 'why': it still holds")]),
+                          "review ITEM 'why': record that you checked it")]),
     ("Set up", [
         ("init", "create the hive"),
-        ("use", "this folder's work goes to a place (.hive.yaml)"),
+        ("use", "this folder's work goes to a topic (.hive.yaml)"),
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server agents connect to"),
         ("reindex", "rebuild the cache index from the files"),
@@ -64,7 +64,7 @@ EXAMPLES = {
             'hive add https://otter.ai "Otter lists action items, not decisions" competitors/',
             'hive add "Book the ryokan" kyoto/ --reason "Sam wants a ryokan" --for 3m'],
     "list": ["hive list trip/kyoto/", "hive list @todo", "hive list trip/ ryokan --since 7d"],
-    "done": ['hive done "rail pass" "Single tickets" --reason @rail', 'hive done nara "No free day" --dead-end'],
+    "done": ['hive done "rail pass" "Single tickets" --reason @rail', 'hive done nara "No free day" --ruled-out'],
     "edit": ['hive edit trip/ "Two weeks in Japan, Apr 3-17"', 'hive edit 4c1e "We land at 22:50" --source "airline email"'],
     "link": ["hive link d4e5 reason 8a1b", "hive link 7305 source https://example.com/fares"],
     "review": ["hive review --diff", 'hive review d4e5 "still 25k cheaper"'],
@@ -137,7 +137,7 @@ def cmd_add(args: argparse.Namespace, root: Path) -> int:
     said(result)
     node = result.node
     if node is not None and places.inside(node.address, places.INBOX) and not typed.place:
-        hint(f"in inbox · move it: hive move {handles(iter_nodes(root)).get(node.address, node.address)} place/")
+        hint(f"in inbox · move it: hive move {handles(iter_nodes(root)).get(node.address, node.address)} topic/")
     elif default and not typed.place:
         hint(f"(from {folder.FILE})")
     return 0
@@ -158,7 +158,7 @@ def cmd_link(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_move(args: argparse.Namespace, root: Path) -> int:
     if len(args.rest) != 1:
-        raise HiveError("hive move ITEM place/")
+        raise HiveError("hive move ITEM topic/")
     result = verbs.move(root, args.item, args.rest[0], args.trigger)
     return said(result)
 
@@ -169,7 +169,7 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_done(args: argparse.Namespace, root: Path) -> int:
     return said(verbs.done(root, args.item, _rest(args), reasons=args.reason, replaces=args.replaces,
-                           dead_end=args.dead_end, trigger=args.trigger))
+                           dead_end=args.ruled_out, trigger=args.trigger))
 
 
 def cmd_drop(args: argparse.Namespace, root: Path) -> int:
@@ -238,17 +238,17 @@ def cmd_use(args: argparse.Namespace, root: Path) -> int:
     if args.remove:
         file = folder.nearest(Path.cwd())
         if file is None:
-            raise HiveError("this folder uses no place")
+            raise HiveError("this folder uses no topic")
         file.unlink()
         ok(f"Removed {file}")
         return 0
     if not args.place:
         found = folder.used(root, Path.cwd())
-        print(f"{found.place}/ (from {found.file})" if found else "No place: this folder has no .hive.yaml")
+        print(f"{found.place}/ (from {found.file})" if found else "No topic: this folder has no .hive.yaml")
         return 0
     used = folder.use(root, Path.cwd(), args.place)
     if used.new:
-        ok(f"New place {used.place}/")
+        ok(f"New topic {used.place}/")
     ok(f"This folder uses {used.place}/ ({folder.FILE})")
     return 0
 
@@ -256,7 +256,7 @@ def cmd_use(args: argparse.Namespace, root: Path) -> int:
 def cmd_init(args: argparse.Namespace, root: Path) -> int:
     init_hive(root, in_repo=args.in_repo)
     ok(f"Created a hive at {root}")
-    hint('Next: hive add "something worth keeping" place/')
+    hint('Next: hive add "something worth keeping" topic/')
     return 0
 
 
@@ -434,7 +434,7 @@ def build_parser() -> argparse.ArgumentParser:
         action.completer = complete  # type: ignore[attr-defined]
 
     def named(p: argparse.ArgumentParser, rest: str = "") -> argparse.ArgumentParser:
-        completed(p.add_argument("item", help="its [id], address, a few words of it, or place/"))
+        completed(p.add_argument("item", help="its [id], address, a few words of it, or topic/"))
         if rest:
             completed(p.add_argument("rest", nargs="*", metavar=rest))
         return writes(p)
@@ -443,13 +443,13 @@ def build_parser() -> argparse.ArgumentParser:
         completed(p.add_argument(flag, action="append", default=[], metavar="ITEM", help=text))
 
     p = writes(command("add"))
-    completed(p.add_argument("words", nargs="*", metavar="TEXT | URL | place/ | @TAG"))
-    several(p, "--source", "where it came from: a URL, a file, an item, place/ or words (repeatable)")
-    several(p, "--reason", "what it rests on: an item, place/, @tag (its notes now) or words (a new note)")
+    completed(p.add_argument("words", nargs="*", metavar="TEXT | URL | topic/ | @TAG"))
+    several(p, "--source", "where it came from: a URL, a file, an item, topic/ or words (repeatable)")
+    several(p, "--reason", "why: an item, topic/, @tag (its notes now) or words (a new note)")
     several(p, "--replaces", "the item of the same kind it replaces")
     p.add_argument("--for", dest="duration", default="", metavar="2h|3d|1w|3m|1y|ever", help="how long it holds")
     p.add_argument("--title", default="")
-    p.add_argument("--name", default="", help="its file name in its place")
+    p.add_argument("--name", default="", help="its file name in its topic")
     p.add_argument("--new", action="store_true", help="add it even if it looks like an existing item")
     p.add_argument("--corroborate", action="store_true", help="add your source to the existing item that says it")
 
@@ -462,18 +462,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = named(command("link"), "source|reason ITEM")
     p.add_argument("--remove", action="store_true")
-    named(command("move"), "place/")
+    named(command("move"), "topic/")
     p = named(command("tag"), "@TAG")
     p.add_argument("--remove", action="append", default=[], metavar="@TAG")
     p = named(command("done"), "RESULT")
     several(p, "--reason", "what decides it")
     several(p, "--replaces", "the decision it supersedes")
-    p.add_argument("--dead-end", action="store_true", help="it went nowhere: say why")
+    p.add_argument("--ruled-out", "--dead-end", dest="ruled_out", action="store_true", help="it went nowhere: say why")
     p = named(command("drop"))
     p.add_argument("--force", action="store_true", help="also what it holds, and the links to it")
 
     p = command("list")
-    completed(p.add_argument("words", nargs="*", metavar="place/ | @TAG | WORD"))
+    completed(p.add_argument("words", nargs="*", metavar="topic/ | @TAG | WORD"))
     p.add_argument("--since", default="", metavar="WHEN", help="7d, a date, or an item")
     p.add_argument("--all", dest="whole", action="store_true", help="every line, where a group is cut")
     p.add_argument("--json", action="store_true")
@@ -486,17 +486,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--about", default="", metavar="WORDS")
     p.add_argument("--budget", type=int, default=0, metavar="CHARS", help=f"default {context.BUDGET}")
     p = writes(command("review"))
-    completed(p.add_argument("item", nargs="?", default="", help="the item or place/ you checked"))
-    p.add_argument("rest", nargs="*", metavar="WHY", help="why it still holds")
+    completed(p.add_argument("item", nargs="?", default="", help="the item or topic/ you checked"))
+    p.add_argument("rest", nargs="*", metavar="WHY", help="what you checked")
     p.add_argument("--diff", action="store_true", help="show what changed")
     p = command("use")
     completed(p.add_argument("place", nargs="?", default=""))
-    p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a place")
+    p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
 
     p = command("init")
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")
     p = command("serve")
-    p.add_argument("place", nargs="?", default="", help="open on this place")
+    p.add_argument("place", nargs="?", default="", help="open on this topic")
     p.add_argument("--port", type=int, default=0, help="default: any free port")
     p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to open it to your network (with its token)")
     p.add_argument("--no-open", action="store_true", help="print the address, open no browser")

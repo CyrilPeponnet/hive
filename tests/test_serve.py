@@ -245,7 +245,7 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     drawn = {n["id"]: n for n in graph["nodes"]}
     assert graph["head"] == head
     assert drawn["limits/README"]["kind"] == "place" and drawn["limits/README"]["title"] == "limits/"
-    assert drawn["limits/bursts-of-20"]["kind"] == "finding" and drawn["limits/bursts-of-20"]["group"] == "Found"
+    assert drawn["limits/bursts-of-20"]["kind"] == "finding" and drawn["limits/bursts-of-20"]["group"] == "Findings"
     assert {"s": "limits/bursts-of-20", "t": "limits/README", "rel": "tree"} in graph["edges"]
     assert _request(app, "/api/view", query="at=p/nowhere", **auth)[0] == 404
 
@@ -258,7 +258,7 @@ def test_the_graph_says_what_rests_on_what_and_what_may_be_affected(root: Path) 
     drawn = {n["id"]: n for n in graph["nodes"]}
     [reason] = [e for e in graph["edges"] if e["rel"] == "reason"]
     assert (reason["s"], reason["t"], reason["state"]) == (plan, fact, deps.STALE) and "+Bursts of 60." in reason["diff"]
-    assert drawn[plan]["flag"] == "may be affected" and drawn[plan]["kind"] == "decision"
+    assert drawn[plan]["flag"] == "to check" and drawn[plan]["kind"] == "decision"
     assert {"s": "limits/plans/README", "t": "limits/README", "rel": "tree"} in graph["edges"]  # a place in its place
     assert drawn["limits/plans/README"]["place"] == "limits"
 

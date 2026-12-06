@@ -114,6 +114,11 @@ def unread(node: Node, nodes: list[Node]) -> bool:
     return not any(node.address in source_links(other) for other in nodes)
 
 
+def to_read(node: Node, nodes: list[Node]) -> bool:
+    """A to-do with an address, still open, or a source saved before nothing came from yet."""
+    return (is_open(node) and bool(node.metadata.get("resource"))) or unread(node, nodes)
+
+
 def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
     first = text.strip().splitlines()[0] if text.strip() else ""
     mine = terms(first if todo else text)

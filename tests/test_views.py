@@ -30,8 +30,8 @@ def labels(text: str) -> list[str]:
 def test_a_place_reads_in_the_order_to_act(trip: Path) -> None:
     text = page.place_text(trip, "kyoto/")
     assert text.splitlines()[0].startswith("trip/kyoto/ — Ryokan booked; Nara undecided")
-    assert labels(text)[1:] == ["Needs", "Open", "Decided", "Found", "To", "Ruled", "Parts"]
-    assert "may be affected: Kikunoya is 12k cheaper changed" in text
+    assert labels(text)[1:] == ["Needs", "To", "To", "Decisions", "Findings", "Ruled", "Topics"]
+    assert "to check: Kikunoya is 12k cheaper changed" in text
     assert "✗ Stay in Osaka? " in text and "→ 45 min each way" in text
     assert "food/" in text and "(1)" in text
     verbs.add(trip, "Metric units", place="trip/kyoto/", tags=["@pinned"])
@@ -65,7 +65,7 @@ def test_read_shows_what_it_rests_on_and_what_rests_on_it(trip: Path) -> None:
     text = item.item_text(trip, "Ryokan Kikunoya")
     assert "Decision in trip/kyoto/" in text
     assert "Kikunoya is 12k cheaper" in text and "· changed" in text
-    assert "Ryokan Kikunoya" in item.item_text(trip, "12k cheaper").split("Rests on it")[1]
+    assert "Ryokan Kikunoya" in item.item_text(trip, "12k cheaper").split("Used in")[1]
 
 
 def test_review_needs_you_then_tidy_up_and_an_answer_clears_it(trip: Path) -> None:
@@ -91,7 +91,17 @@ def test_a_stale_item_is_to_refresh_until_reviewed(tmp_path: Path, monkeypatch: 
 def test_context_cuts_from_the_bottom_and_names_the_cut(trip: Path) -> None:
     verbs.add(trip, "Metric units", place="trip/", tags=["@pinned"])
     full = context.context(trip, "kyoto/")
-    assert "Pinned\n- Metric units" in full and "Found" in full
+    assert "Pinned\n- Metric units" in full and "Findings" in full
     small = context.context(trip, "kyoto/", budget=700)
     assert "Needs you" in small and "Ruled out" in small and "Found " not in small
-    assert "Cut to fit: " in small and "Parts: hive list trip/kyoto/" in small
+    assert "Cut to fit: " in small and "Topics: hive list trip/kyoto/" in small
+
+
+def test_what_waits_is_named_when_one_or_two_and_counted_beyond() -> None:
+    from hive.core.store import Node
+    from hive.views.lines import Names
+
+    names = Names([Node(address=f"t/{x}", title=x.capitalize(), content="") for x in ("hotels", "trains", "food")])
+    assert page.waits_on(names, ["t/hotels"]) == " · Hotels waits on it"
+    assert page.waits_on(names, ["t/hotels", "t/trains"]) == " · Hotels and Trains wait on it"
+    assert page.waits_on(names, ["t/hotels", "t/trains", "t/food"]) == " · 3 more wait on it"

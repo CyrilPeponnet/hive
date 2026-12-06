@@ -143,10 +143,10 @@ def test_confirm_repins_and_does_not_cascade(root: Path) -> None:
     _add(root, "patterns/a", depends_on=["patterns/b"])
     verbs.edit(root, "patterns/c", "v2")
     assert _states(root, "patterns/b") == {"patterns/c": deps.STALE}
-    assert verbs.reviewed(root, "patterns/b", "checked, b unaffected").lines[0].startswith('Reviewed "b"')
+    assert verbs.reviewed(root, "patterns/b", "checked, b unaffected").lines[0].startswith('Checked "b"')
     assert _states(root, "patterns/b") == {"patterns/c": deps.FRESH}
     assert _states(root, "patterns/a") == {"patterns/b": deps.FRESH}  # b's text did not change: a stays fresh
-    with pytest.raises(HiveError, match="nothing to review"):
+    with pytest.raises(HiveError, match="nothing to check"):
         verbs.reviewed(root, "patterns/b", "again")
 
 
@@ -176,7 +176,7 @@ def test_what_rests_on_something_that_may_be_affected_says_so(root: Path) -> Non
     (dep,) = state.for_item("patterns/arrival")
     assert dep.state == deps.FRESH and state.state(dep) == deps.UPSTREAM
     said = check.check(root)
-    assert "itinerary [" in said.text and "1 more waits on it" in said.text and "arrival [" not in said.text
+    assert "itinerary [" in said.text and "· arrival waits on it" in said.text and "arrival [" not in said.text
     assert said.needs == 1  # one change to check; what waits on it clears with it
     verbs.reviewed(root, "patterns/itinerary", "checked")
     assert review.review(root).upstream == set()
@@ -279,7 +279,7 @@ def test_an_item_in_another_hive_can_be_a_reason_and_goes_stale(root: Path, tmp_
     assert made.tail() == " · reason: other: patterns/sizing"
     read = item.item_text(root, url)
     assert read.startswith("Sizing rule\nIn another hive: other: patterns/sizing") and "Size for -2°C." in read
-    assert "Rests on it  Our plan." in read
+    assert "Used in      Our plan." in read
     (dep,) = deps.check(root, load(root, plan))
     assert (dep.state, len(dep.seen)) == ("fresh", 40) and dep.target == url
 

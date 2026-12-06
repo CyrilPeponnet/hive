@@ -45,8 +45,8 @@ OKF_VERSION = "0.3"
 INDEX, LOG = "index.md", "log.md"  # reserved: never items (§3.1)
 
 #: Hive's kinds as OKF types, and back (a type Hive does not know is read as a note)
-TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "place": "Place"}
-KINDS = {name.lower(): kind for kind, name in TYPES.items()}
+TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "place": "Topic"}
+KINDS = {name.lower(): kind for kind, name in TYPES.items()} | {"place": "place"}  # a topic was written as a Place
 
 X = "x-hive-"
 _ACTOR = re.compile(r"^(?:[a-z][a-z0-9+.-]*:\S.*|[^\s/:]+/\S+)$")

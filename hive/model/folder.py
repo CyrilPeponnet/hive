@@ -1,4 +1,4 @@
-"""hive use: a folder names the place its work goes to, in .hive.yaml, as go.work names modules."""
+"""hive use: a folder names the topic its work goes to, in .hive.yaml, as go.work names modules."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,14 +30,14 @@ def used(root: Path, cwd: Path) -> Used | None:
     if file is None:
         return None
     data = yaml.safe_load(file.read_text()) or {}
-    path, handle = str(data.get("place") or "").strip("/"), str(data.get("id") or "")
+    path, handle = str(data.get("topic") or data.get("place") or "").strip("/"), str(data.get("id") or "")
     if handle:
         page = next((n for n in iter_nodes(root) if n.metadata.get("handle") == handle and places.is_page(n)), None)
         if page is not None:
             return Used(places.place_of(page.address), file)
     if path:
         return Used(path, file)
-    raise HiveError(f"{file} names no place: hive use PLACE/ there, or remove it")
+    raise HiveError(f"{file} names no topic: hive use TOPIC/ there, or remove it")
 
 
 def use(root: Path, cwd: Path, typed: str) -> Used:
@@ -47,5 +47,5 @@ def use(root: Path, cwd: Path, typed: str) -> Used:
         with batch(root, f"{spot.path}/", kind="edit"):
             page = places.write_page(root, spot.path, "")
     file = cwd / FILE
-    file.write_text(yaml.safe_dump({"place": f"{spot.path}/", "id": page.metadata.get("handle", "")}, sort_keys=False))
+    file.write_text(yaml.safe_dump({"topic": f"{spot.path}/", "id": page.metadata.get("handle", "")}, sort_keys=False))
     return Used(spot.path, file, spot.new)

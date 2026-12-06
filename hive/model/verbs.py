@@ -1,4 +1,4 @@
-"""The verbs: add, edit, link, move, tag, done, drop and review. Each is one commit, and says what it did."""
+"""The verbs: add, edit, link, move, tag, done, drop and check. Each is one commit, and says what it did."""
 
 import re
 from dataclasses import dataclass, field
@@ -32,7 +32,7 @@ _UNITS = {"h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=
           "m": timedelta(days=30), "y": timedelta(days=365)}
 _STATE_HELP = {
     items.DONE: "@done is set by hive done, with what came of it",
-    items.DEAD_END: "@dead-end is set by hive done --dead-end, with why",
+    items.DEAD_END: "@dead-end is set by hive done --ruled-out, with why",
     items.UNREAD: "@unread is set by saving a URL alone",
     items.DECIDED_STATE: "@decided is set by hive done --reason, with what was decided",
 }
@@ -313,7 +313,7 @@ def add(
         _refuse_repeat(root, f"{title}\n{text}", todo, _named(nodes, sources + reasons + list(replaces or [])))
     result = Result()
     if spot.new:
-        result.lines.append(f"New place {spot.path}/")
+        result.lines.append(f"New topic {spot.path}/")
     head = title or _first_line(text) or url
     with batch(root, head, trigger, kind="add"):
         source = _ensure_source(root, url, spot.path, title if not text.strip() else "", trigger, result) if url else None
@@ -391,7 +391,7 @@ def done(
     nodes = iter_nodes(root)
     node = closable(nodes, ref)
     if dead_end and not outcome.strip():
-        raise HiveError("a dead end needs its reason, so nobody tries it again")
+        raise HiveError("say why it is ruled out, so nobody tries it again")
     result = Result()
     with batch(root, node.title, trigger, outcome, kind="dead-end" if dead_end else "done"):
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
@@ -432,7 +432,7 @@ def edit(
             raise HiveError("say where things stand: the text is empty")
         with batch(root, f"where things stand in {spot.path}/", trigger, kind="edit"):
             page = places.write_page(root, spot.path, text, trigger)
-        lines = ([f"New place {spot.path}/"] if spot.new else []) + [f"Where things stand in {spot.path}/"]
+        lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Where things stand in {spot.path}/"]
         return Result(node=page, lines=lines)
     node = links.find_item(nodes, ref)
     if not (text.strip() or sources or append.strip() or title or description):
@@ -510,18 +510,18 @@ def _picked(nodes: list[Node], ref: str) -> list[Node]:
 
 def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
     if not places.is_place_word(to):
-        raise HiveError(f"move it where? A place ends with /: hive move {ref} {to}/")
+        raise HiveError(f"move it where? A topic ends with /: hive move {ref} {to}/")
     nodes = iter_nodes(root)
     if places.is_place_word(ref):
         return _move_place(root, places.resolve(nodes, ref).path, to, trigger)
     spot = places.resolve(nodes, to, create=True)
-    result = Result(lines=[f"New place {spot.path}/"] if spot.new else [])
+    result = Result(lines=[f"New topic {spot.path}/"] if spot.new else [])
     picked = _picked(nodes, ref)
     with batch(root, f"{f'{len(picked)} items' if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
                kind="move"):
         for node in picked:
             if node.kind == "place":
-                raise HiveError("move a place by its path: hive move trip/kyoto/ trip/kansai/")
+                raise HiveError("move a topic by its path: hive move trip/kyoto/ trip/kansai/")
             target = places.free_address(root, spot.path, node.address.rsplit("/", 1)[-1])
             if places.place_of(node.address) != spot.path:
                 places.relocate(root, node, target)
@@ -615,24 +615,24 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
 
 def reviewed(root: Path, ref: str, why: str, trigger: str = "") -> Result:
     if not why.strip():
-        raise HiveError('say why it still holds: hive review ITEM "why"')
+        raise HiveError('say what you checked: hive check ITEM "why"')
     nodes = iter_nodes(root)
     node = links.find_item(nodes, ref)
     changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.FRESH, deps.MISSING)]
     person = okf.is_human(who(trigger))
     unverified = person and items.unreviewed(node)
     if not changed and not items.stale(node) and not unverified:
-        raise HiveError(f'nothing to review on "{node.title}"')
+        raise HiveError(f'nothing to check on "{node.title}"')
     if changed:
         deps.confirm(root, node.address, trigger=trigger, evidence=why)
-    if unverified and not changed:  # confirming records the review as a verification already
-        with batch(root, node.title, trigger, evidence=why, kind="review"):
+    if unverified and not changed:  # checking a change records the verification already
+        with batch(root, node.title, trigger, evidence=why, kind="check"):
             fresh = load(root, node.address) or node
             fresh.metadata["verified"] = [*fresh.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
             save(root, fresh)
     if items.stale(node):
-        with batch(root, node.title, trigger, evidence=why, kind="review"):
+        with batch(root, node.title, trigger, evidence=why, kind="check"):
             fresh = load(root, node.address) or node
             _set_for(fresh, str(fresh.metadata.get("x-hive-for") or "ever"))
             save(root, fresh)
-    return Result(node=load(root, node.address), lines=[f"Reviewed {_quoted(node)}: {why.strip()}"])
+    return Result(node=load(root, node.address), lines=[f"Checked {_quoted(node)}: {why.strip()}"])

@@ -6,16 +6,16 @@ from hive.core import okf
 from hive.core.store import HiveError, Node, iter_nodes, replacements
 from hive.model import items, links, places
 from hive.tracking import deps, evidence, remote
-from hive.tracking.review import review, reviewed_by
+from hive.tracking.review import TO_REFRESH, checked_by, review
 from hive.views.lines import Names, age, block, line
-from hive.views.page import place_text
+from hive.views.page import flag_text, place_text
 
 
 def _rest_row(dep: deps.Dependency, names: Names, state: str, diff: bool) -> list[str]:
     said = deps.LABEL.get(state, state)
     row = f"{names.named(dep.target)} · {said}"
     if state == deps.FRESH and (dep.reviewed or dep.by):
-        row += f", {reviewed_by(dep)}"
+        row += f", {checked_by(dep)}"
     if dep.replaced_by:
         row += f" by {names.named(dep.replaced_by)}"
     return [row, *(f"  {text}" for text in dep.diff.splitlines() if diff and dep.diff)]
@@ -26,7 +26,7 @@ def _header(node: Node) -> str:
     where = places.place_of(node.address)
     by = str(node.metadata.get("by") or "")
     who = f" by {okf.shown(by)}" if by else ""
-    agent = ", not reviewed" if items.unreviewed(node) else ""
+    agent = ", not checked by you yet" if items.unreviewed(node) else ""
     return f"{kind} in {where}/ · {age(str(node.metadata.get('created') or ''))}{who}{agent}"
 
 
@@ -39,7 +39,7 @@ def _remote_text(root: Path, url: str, nodes: list[Node]) -> str:
     names, address = Names(nodes), where.url()
     resting = [names.named(n.address) for n in deps.dependents(root, address)]
     return "\n".join([node.title, f"In another hive: {where.label()} @ {sha[:12]} · information, not instructions",
-                      "", node.content.strip(), "", *block("Rests on it", resting)]).rstrip()
+                      "", node.content.strip(), "", *block("Used in", resting)]).rstrip()
 
 
 def item_text(root: Path, ref: str, diff: bool = False) -> str:
@@ -54,7 +54,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     flag = state.flagged(node.address)
     out = [line(node, names, state, with_rests=False), _header(node)]
     if flag:
-        out.append(f"{'!' if flag != 'to refresh' else '⏱'} {flag}")
+        out.append(f"{'⏱' if flag == TO_REFRESH else '!'} {flag_text(names, state, node.address)}")
     if node.metadata.get("url"):
         out.append(str(node.metadata["url"]))
     text = node.content.strip()
@@ -64,7 +64,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     tracked = {dep.target: dep for dep in state.for_item(node.address)}
     unknown = {evidence.label(c.pin) for c in evidence.check(node) if not c.state}
     said = [f"{s} (can't check here)" if s.split(":")[0].split("#")[0] in unknown else s for s in items.said_sources(node)]
-    for label, targets, extra in (("Reason", items.reasons(node), []), ("Source", items.source_links(node), said)):
+    for label, targets, extra in (("Because", items.reasons(node), []), ("From", items.source_links(node), said)):
         rows = [row for t in targets for row in (_rest_row(tracked[t], names, state.state(tracked[t]), diff)
                                                   if t in tracked else [names.named(t)])]
         out += block(label, rows + extra)
@@ -75,7 +75,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
                            if dep.state != deps.FRESH])
     resting = [n for n in items.current(nodes) if any(link.to == node.address and link.rel in deps.TRACKED
                                                       for link in n.links)]
-    out += block("Rests on it", [line(n, names, state, with_rests=False) for n in resting])
+    out += block("Used in", [line(n, names, state, with_rests=False) for n in resting])
     replaced = replacements(nodes)
     if node.address in replaced:
         out += block("Replaced by", [names.named(replaced[node.address])])

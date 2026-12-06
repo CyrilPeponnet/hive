@@ -9,7 +9,7 @@
 </head><body>
 <div class="app" id="app">
 <header class="top">
-  <button class="btn ghost icon" id="menu" aria-label="Places and tags"></button>
+  <button class="btn ghost icon" id="menu" aria-label="Topics and tags"></button>
   <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"><path d="M357.4 116 458 44M128.8 248 55 204M248 356v106"/><circle cx="458" cy="44" r="24" fill="currentColor" stroke="none"/><circle cx="55" cy="204" r="24" fill="currentColor" stroke="none"/><circle cx="248" cy="462" r="24" fill="currentColor" stroke="none"/><polygon points="357.4,204.0 433.6,248.0 433.6,336.0 357.4,380.0 281.2,336.0 281.2,248.0" fill="#E0A030"/><polygon points="281.2,72.0 357.4,116.0 357.4,204.0 281.2,248.0 205.0,204.0 205.0,116.0"/><polygon points="205.0,204.0 281.2,248.0 281.2,336.0 205.0,380.0 128.8,336.0 128.8,248.0"/><path d="M322 296l25 24 46-46" stroke="#fff" stroke-width="22"/></svg></span>Hive</div>
   <span class="path mono" id="path"></span>
   <span class="livestate hide" id="livestate" role="status" aria-live="polite"></span>
@@ -23,10 +23,10 @@
   <button class="btn ghost icon" id="theme" aria-label="Theme"></button>
   <button class="btn ghost icon" id="insptoggle" aria-label="Show or hide the inspector" title="Show or hide the inspector"></button>
 </header>
-<aside class="side" id="side" aria-label="Places and tags">
-  <div class="find" id="find"><input id="q" placeholder="Go to…" autocomplete="off" spellcheck="false" aria-label="Go to an item or a place"><span class="kbd">/</span></div>
+<aside class="side" id="side" aria-label="Topics and tags">
+  <div class="find" id="find"><input id="q" placeholder="Go to…" autocomplete="off" spellcheck="false" aria-label="Go to an item or a topic"><span class="kbd">/</span></div>
   <nav class="nav" id="nav"></nav>
-  <div class="shead">Places<button id="showall" class="hide" title="Show every place and tag">Show all</button></div>
+  <div class="shead">Topics<button id="showall" class="hide" title="Show every topic and tag">Show all</button></div>
   <div class="tree" id="places"></div>
   <div class="shead" id="tagshead">Tags</div>
   <div class="tree" id="tags"></div>
@@ -42,7 +42,7 @@
     <div class="float hide" id="hivetool">
       <div class="seg" role="tablist" aria-label="Layout">
         <button id="layout-live" role="tab" title="Laid out by pulls and pushes: drag things around">Live</button>
-        <button id="layout-mindmap" role="tab" title="Each top place as a tree">Mind maps</button>
+        <button id="layout-mindmap" role="tab" title="Each top topic as a tree">Mind maps</button>
       </div>
       <button class="btn ghost sm" id="relayout" title="Lay the whole hive out again, from scratch">Re-layout</button>
     </div>

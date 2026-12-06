@@ -21,7 +21,7 @@ def node(root: Path, title: str):
 def test_place_is_a_folder_and_new_places_are_announced(hive: Path) -> None:
     made = verbs.add(hive, "Two weeks in April", place="trip/")
     assert made.node.address.startswith("trip/")
-    assert made.lines[0] == "New place trip/"
+    assert made.lines[0] == "New topic trip/"
     verbs.add(hive, "Ryokan near Gion", place="trip/kyoto/")
     assert places.all_places(iter_nodes(hive)) == ["trip", "trip/kyoto"]
 
@@ -33,7 +33,7 @@ def test_shortcuts_resolve_one_place_and_refuse_two(hive: Path) -> None:
     assert places.resolve(nodes, "t/k/").path == "trip/kyoto"
     assert places.resolve(nodes, "kyoto/").path == "trip/kyoto"
     verbs.add(hive, "Kyoto office", place="work/kyoto/")
-    with pytest.raises(HiveError, match="matches 2 places"):
+    with pytest.raises(HiveError, match="matches 2 topics"):
         places.resolve(iter_nodes(hive), "kyoto/")
 
 
@@ -230,7 +230,7 @@ def test_dropping_a_place_with_items_needs_force(hive: Path) -> None:
 
 def test_a_dead_end_needs_why(hive: Path) -> None:
     verbs.add(hive, "A day trip to Nara?", place="trip/", tags=["@todo"])
-    with pytest.raises(HiveError, match="needs its reason"):
+    with pytest.raises(HiveError, match="say why it is ruled out"):
         verbs.done(hive, "nara", dead_end=True)
     made = verbs.done(hive, "nara", "No free day", dead_end=True)
     assert made.lines[0].startswith("Ruled out") and items.is_dead_end(made.node)
@@ -284,14 +284,14 @@ def test_a_person_s_review_verifies_what_an_agent_wrote(hive: Path) -> None:
 
     verbs.add(hive, "The ferry runs every 20 min", place="trip/", sources=["timetable"], trigger="claude-code/2.1")
     verbs.add(hive, "Take the 9:20 boat", place="trip/", reasons=["ferry runs"], trigger="claude-code/2.1")
-    assert "not reviewed" in item.item_text(hive, "ferry runs")
+    assert "not checked" in item.item_text(hive, "ferry runs")
     verbs.reviewed(hive, "ferry runs", "checked the timetable", trigger="human:you")
-    assert "not reviewed" not in item.item_text(hive, "ferry runs")
+    assert "not checked" not in item.item_text(hive, "ferry runs")
     verbs.edit(hive, "ferry runs", "The ferry runs every 30 min", trigger="human:you")
     verbs.reviewed(hive, "9:20 boat", "30 min still fits", trigger="claude-code/2.1")
-    assert "not reviewed" in item.item_text(hive, "9:20 boat")
+    assert "not checked" in item.item_text(hive, "9:20 boat")
     verbs.reviewed(hive, "9:20 boat", "read it", trigger="human:you")
-    assert "not reviewed" not in item.item_text(hive, "9:20 boat")
+    assert "not checked" not in item.item_text(hive, "9:20 boat")
 
 
 def test_a_tag_written_without_at_is_a_tag(hive: Path) -> None:

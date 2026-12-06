@@ -1,10 +1,11 @@
-"""What needs review: what may be affected by a change, what is to refresh, and what has no source.
+"""What needs you: what is to check after a change, what waits on it, what is to refresh, what has no source.
 
-None of this says whether anything is true: "unchanged since reviewed" means someone looked at that
+None of this says whether anything is true: "unchanged since checked" means someone looked at that
 version, and nothing recorded has moved since.
 """
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from hive.core import okf
@@ -12,6 +13,7 @@ from hive.core.store import Node, iter_nodes, replacements
 from hive.model import items
 from hive.tracking import deps, remote
 
+TO_CHECK, WAITS, TO_REFRESH = "to check", "waits on", "to refresh"
 ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE, deps.REPLACED)
 
 
@@ -58,24 +60,24 @@ class Review:
         return seen
 
     def roots(self, address: str) -> set[str]:
-        """What a "further down" item waits on: the flagged items under it whose own change is to check."""
+        """What a waiting item waits on: the items under it whose own change is to check."""
         return self.basis(address) & self.needs
 
-    def waiting(self, address: str) -> int:
-        """How many "further down" items clear once this one is checked."""
-        return sum(1 for other in self.upstream if address in self.roots(other))
+    def waiting(self, address: str) -> list[str]:
+        """The items that wait on this one: they clear once it is checked."""
+        return sorted(other for other in self.upstream if address in self.roots(other))
 
     def causes(self, addresses: list[str]) -> list[str]:
-        """The flagged ones to show: each "further down" item folds under a cause that is shown with it."""
+        """The flagged ones to show: an item that waits folds under what it waits on, when that is shown."""
         shown = set(addresses)
         return [a for a in addresses if self.flagged(a) and not (a in self.upstream and self.roots(a) & shown)]
 
     def flagged(self, address: str) -> str:
         if address in self.needs:
-            return "may be affected"
+            return TO_CHECK
         if address in self.upstream:
-            return "may be affected, further down"
-        return "to refresh" if address in self.stale else ""
+            return WAITS
+        return TO_REFRESH if address in self.stale else ""
 
 
 def review(root: Path, nodes: list[Node] | None = None) -> Review:
@@ -110,14 +112,13 @@ def review(root: Path, nodes: list[Node] | None = None) -> Review:
     return result
 
 
-def when(stamp: str) -> str:
-    return stamp[:10]
+def day(stamp: str) -> str:
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).strftime("%-d %b")
+    except ValueError:
+        return stamp[:10]
 
 
-def reviewed_by(dep: deps.Dependency) -> str:
-    parts = ["reviewed"]
-    if dep.reviewed:
-        parts.append(when(dep.reviewed))
-    if dep.by:
-        parts.append(f"by {okf.shown(dep.by)}")
-    return " ".join(parts)
+def checked_by(dep: deps.Dependency) -> str:
+    who = (" by you" if okf.is_human(dep.by) else f" by {okf.shown(dep.by)}") if dep.by else ""
+    return f"checked{who}" + (f", {day(dep.reviewed)}" if dep.reviewed else "") + (f": {dep.evidence}" if dep.evidence else "")

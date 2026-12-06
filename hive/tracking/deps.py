@@ -51,18 +51,18 @@ FRESH, STALE, UNPINNED, MISSING = "fresh", "stale", "unpinned", "missing"
 UNREACHABLE = "unreachable"  # in another hive that cannot be fetched right now
 REPLACED = "replaced"  # another item has replaced it since
 # Not a state `check` returns: an unchanged dependency on something that itself
-# needs review, worked out by `hive.review` from the whole graph.
+# is to check, worked out by `hive.review` from the whole graph.
 UPSTREAM = "upstream"
 
 #: What each state is called wherever a person or an agent reads it. Plain
-#: about what is known: "unchanged" since someone reviewed it, not "fresh".
+#: about what is known: "unchanged" since someone checked it, not "fresh".
 LABEL = {
     FRESH: "unchanged",
     STALE: "changed",
-    UNPINNED: "not reviewed",
+    UNPINNED: "not checked",
     MISSING: "missing",
     UNREACHABLE: "unreachable",
-    UPSTREAM: "basis changed",
+    UPSTREAM: "to check",
     REPLACED: "replaced",
 }
 
@@ -118,7 +118,7 @@ def _check_external(dependent: str, link: Link) -> Dependency:
     except remote.RemoteError as error:
         return Dependency(dependent, link.to, link.seen, UNREACHABLE, diff=str(error))
     if then is None:
-        return Dependency(dependent, link.to, link.seen, STALE, diff="(pinned version not found)")
+        return Dependency(dependent, link.to, link.seen, STALE, diff="(the version it was checked against is gone)")
     old, new = _body(then), _body(now)
     if old == new:
         return Dependency(dependent, link.to, link.seen, FRESH)
@@ -153,7 +153,7 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
     if then is None:
         # The pin points at a commit or a path that is not there (rewritten
         # history). Not knowing is not the same as agreeing.
-        return Dependency(dependent, link.to, link.seen, STALE, diff="(pinned version not found)")
+        return Dependency(dependent, link.to, link.seen, STALE, diff="(the version it was checked against is gone)")
     old, new = _body(then), _said(target)
     if old == new or textlinks.without_paths(old) == textlinks.without_paths(new):
         # The same words: a link's path changes when what it points to moves, and that says nothing new
@@ -356,8 +356,8 @@ def confirm(
             # OKF §5.2: the review is a verification event on the item reviewed
             node.metadata["verified"] = [*node.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
             message = format_commit(
-                "confirm",
-                f"{node.title}: reviewed against changes",
+                "check",
+                f"{node.title}: checked against what changed",
                 trigger,
                 evidence,
             )

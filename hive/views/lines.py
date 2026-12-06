@@ -6,7 +6,7 @@ from datetime import datetime
 from hive.core.store import Node, handles, now
 from hive.model import items
 from hive.tracking import remote
-from hive.tracking.review import Review
+from hive.tracking.review import TO_CHECK, TO_REFRESH, WAITS, Review
 
 WIDTH = 12
 MARKS = {items.TODO_KIND: "○", items.SOURCE_KIND: "↗"}
@@ -63,9 +63,9 @@ def _parses(address: str) -> bool:
 
 
 def mark(node: Node, flag: str = "") -> str:
-    if flag.startswith("may be affected"):
+    if flag in (TO_CHECK, WAITS):
         return "!"
-    if flag == "to refresh":
+    if flag == TO_REFRESH:
         return "⏱"
     if items.is_dead_end(node):
         return "✗"

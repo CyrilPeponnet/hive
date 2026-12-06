@@ -10,7 +10,7 @@ from hive.views.lines import Names, age, columns, short
 from hive.views.page import needs_lines
 
 DONE_AS = {"add": "Added", "edit": "Edited", "done": "Done", "move": "Moved", "drop": "Dropped",
-           "tag": "Tagged", "link": "Linked", "review": "Reviewed", "confirm": "Reviewed", "batch": "Changed",
+           "tag": "Tagged", "link": "Linked", "check": "Checked", "review": "Checked", "confirm": "Checked", "batch": "Changed",
            "dead-end": "Ruled out", "corroborate": "Corroborated"}
 
 
@@ -51,4 +51,4 @@ def home(root: Path) -> str:
     for label, rows in (("Needs you", needs), ("Continue", cont), ("Recent", recent(root))):
         if rows:
             out += [*([""] if out else []), label, *[f"  {row}" for row in rows]]
-    return "\n".join(out) if out else 'An empty hive. Start with: hive add "what you know" place/'
+    return "\n".join(out) if out else 'An empty hive. Start with: hive add "what you know" topic/'

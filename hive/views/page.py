@@ -1,4 +1,4 @@
-"""A place as one page, and any selection of items as the same groups: what to act on first."""
+"""A topic as one page, and any selection of items as the same groups: what to act on first."""
 
 import re
 from collections.abc import Callable
@@ -9,11 +9,11 @@ from pathlib import Path
 from hive.core.store import HiveError, Node, iter_nodes, load, now
 from hive.model import items, links, places
 from hive.tracking import deps, evidence
-from hive.tracking.review import Review, review
+from hive.tracking.review import TO_REFRESH, WAITS, Review, review
 from hive.views.lines import Names, age, block, columns, line, short
 
 CAP = 10
-GROUPS = ("Pinned", "Open", "Done", "Decided", "Found", "Notes", "To read", "Ruled out")
+GROUPS = ("Pinned", "To do", "To read", "Decisions", "Findings", "Notes", "Done", "Ruled out")
 NEVER_CUT = ("Ruled out",)
 
 
@@ -24,12 +24,14 @@ def group_of(node: Node, nodes: list[Node]) -> str:
     if node.pinned and not items.is_done(node):
         return "Pinned"
     if kind in (items.DECISION, items.DECIDED):
-        return "Decided"
+        return "Decisions"
+    if items.to_read(node, nodes):
+        return "To read"
     if kind == items.TODO_KIND:
-        return "Open" if items.is_open(node) else "Done"
+        return "To do" if items.is_open(node) else "Done"
     if kind == items.SOURCE_KIND:
-        return "To read" if items.unread(node, nodes) else "Done" if items.is_done(node) else ""
-    return {items.FINDING: "Found", items.NOTE: "Notes"}.get(kind, "")
+        return "Done" if items.is_done(node) else ""
+    return {items.FINDING: "Findings", items.NOTE: "Notes"}.get(kind, "")
 
 
 def _stamp(node: Node) -> str:
@@ -75,7 +77,7 @@ class Page:
     needs: list[str] = field(default_factory=list)
     groups: dict[str, list[str]] = field(default_factory=dict)
     hidden: dict[str, int] = field(default_factory=dict)
-    parts: list[str] = field(default_factory=list)
+    topics: list[str] = field(default_factory=list)
 
     def sections(self) -> list[tuple[str, list[str]]]:
         head = f"{self.place}/" if self.place else ""
@@ -92,7 +94,7 @@ class Page:
             if self.hidden.get(name):
                 rows.append(f"+{self.hidden[name]} more: {more}")
             out.append((name, block(name, rows)))
-        out.append(("Parts", block("Parts", self.parts)))
+        out.append(("Topics", block("Topics", self.topics)))
         return [(name, rows) for name, rows in out if rows]
 
     def text(self) -> str:
@@ -103,6 +105,25 @@ def _target(names: Names, target: str) -> str:
     return target[len(evidence.PREFIX):] if evidence.is_target(target) else names.title(target)
 
 
+def waits_on(names: Names, waiting: list[str]) -> str:
+    """Who waits on an item: named when one or two, else counted."""
+    if not waiting:
+        return ""
+    if len(waiting) <= 2:
+        return f" · {' and '.join(short(names.title(a), 40) for a in waiting)} wait{'s' * (len(waiting) == 1)} on it"
+    return f" · {len(waiting)} more wait on it"
+
+
+def flag_text(names: Names, state: Review, address: str) -> str:
+    """Its flag with why: "to check: fares changed", "waits on Itinerary", "to refresh"."""
+    flag = state.flagged(address)
+    if flag == WAITS:
+        return f"{flag} " + ", ".join(short(names.title(a), 40) for a in sorted(state.roots(address)))
+    changed = [dep for dep in state.for_item(address) if dep.state != deps.FRESH] if flag != TO_REFRESH else []
+    said = "; ".join(sorted({f"{_target(names, dep.target)} {deps.LABEL.get(dep.state, dep.state)}" for dep in changed}))
+    return f"{flag}: {short(said, 80)}" if said else flag
+
+
 def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
     rows: list[str] = []
     shown = set(state.causes([n.address for n in selected]))
@@ -110,15 +131,11 @@ def needs_lines(selected: list[Node], names: Names, state: Review) -> list[str]:
         flag = state.flagged(node.address)
         if node.address not in shown:
             continue
-        if flag == "to refresh":
-            rows.append(f"⏱ {short(names.title(node.address))} {names.ref(node.address)} is to refresh")
+        head = f"{short(names.title(node.address))} {names.ref(node.address)}"
+        if flag == TO_REFRESH:
+            rows.append(f"⏱ {head} is to refresh")
             continue
-        changed = [dep for dep in state.for_item(node.address) if dep.state != deps.FRESH]
-        what = "; ".join(sorted({f"{_target(names, dep.target)} {deps.LABEL.get(dep.state, dep.state)}"
-                                 for dep in changed}))
-        waiting = state.waiting(node.address)
-        rows.append(f"! {short(names.title(node.address))} {names.ref(node.address)} {flag}" + (f": {short(what, 80)}" if what else "")
-                    + (f" · {waiting} more wait{'s' * (waiting == 1)} on it" if waiting else ""))
+        rows.append(f"! {head} {flag_text(names, state, node.address)}" + waits_on(names, state.waiting(node.address)))
     return rows
 
 
@@ -164,7 +181,7 @@ def build(
             inside = [n for n in current if places.under(n.address, part)]
             flagged = len(state.causes([n.address for n in [*inside, *pages] if places.under(n.address, part)]))
             counts = f"({len(inside)}" + (f", {flagged} need{'s' * (flagged == 1)} you" if flagged else "") + ")"
-            page.parts.append(columns(part.rsplit("/", 1)[-1] + "/", places.standing(root, part), counts, said_width=50))
+            page.topics.append(columns(part.rsplit("/", 1)[-1] + "/", places.standing(root, part), counts, said_width=50))
     return page
 
 
@@ -172,5 +189,5 @@ def place_text(root: Path, typed: str, **options: object) -> str:
     nodes = iter_nodes(root)
     place = places.resolve(nodes, typed).path
     if load(root, places.page_address(place)) is None and not any(places.under(n.address, place) for n in nodes):
-        raise HiveError(f"no place {typed}")
+        raise HiveError(f"no topic {typed}")
     return build(root, place, nodes=nodes, **options).text()  # type: ignore[arg-type]
