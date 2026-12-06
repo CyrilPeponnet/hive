@@ -7,5 +7,5 @@ the list is empty.
 - [ ] Retake the pictures: build the examples in your home (`examples/trip.sh ~/hive-trip`,
       `examples/dev.sh ~/acme`, `examples/hive-by-hive.sh ~/hive-by-hive`), then
       `python3 docs/build_guide.py --screenshots`. The ones in docs/img show the old browser view.
-- [ ] Not built yet (VERBS.md, "As built"): reads recorded, "used by" a folder, the browser
-      writing, the quoted-values check
+- [ ] Not built yet (VERBS.md, "As built"): reads recorded, "used by" a folder, the
+      quoted-values check

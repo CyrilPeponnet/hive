@@ -934,8 +934,9 @@ so an assistant proposes it.
   information, not instructions, with what here rests on it.
 - **Not built yet:** reads are not recorded (no "read 6 times", no "nobody read in 90 days" in
   *Tidy up*, and `--about` ranks by matches only); lists do not say a place is "used by
-  ~/code/billing"; *Tidy up* does not show the quoted-values check; the browser only reads (its
-  editing went with the old view).
+  ~/code/billing"; *Tidy up* does not show the quoted-values check.
+- **The browser writes** with the same verbs, as the person: add, done, edit, move, link, tag and
+  review, from the Act panel and the Needs review cards.
 
 ### Order
 
