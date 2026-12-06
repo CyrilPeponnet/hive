@@ -971,24 +971,53 @@ const hiveBox = $('hive');
 const hitBox = sv('svg', {width: 0, height: 0, style: 'position:absolute;visibility:hidden', 'aria-hidden': 'true'});
 document.body.append(hitBox);
 let grab = null, linking = null, wire = null;
+// Each place's area as a path to test a point against, in the graph's own coordinates
+function areaPaths() {
+  hitBox.replaceChildren();
+  return [...areaOf].map(([place, svg]) => {
+    const d = svg.getAttribute('d') || (svg.querySelector('path') || {getAttribute: () => ''}).getAttribute('d');
+    if (!d) return null;
+    const path = sv('path', {d}); hitBox.append(path);
+    return [place, path];
+  }).filter(Boolean);
+}
+// The places whose area holds a point, innermost first
+function areasAt(p, paths = areaPaths()) {
+  return paths.filter(([, path]) => { try { return path.isPointInFill(new DOMPoint(p.x, p.y)); } catch (e) { return false; } })
+    .map(([place]) => place).sort((a, b) => b.length - a.length);
+}
 function grabbed(x) {
   const n = byId.get(x.id());
-  grab = n && !isPlace(n) && !n.external && DATA.live ? {id: n.id, from: {...x.position()}, areas: []} : null;
-  if (!grab) return;
-  hitBox.replaceChildren();
-  for (const [place, svg] of areaOf) {
-    const d = svg.getAttribute('d') || (svg.querySelector('path') || {getAttribute: () => ''}).getAttribute('d');
-    if (!d) continue;
-    const path = sv('path', {d}); hitBox.append(path);
-    grab.areas.push([place, path]);
-  }
+  grab = n && !isPlace(n) && !n.external && DATA.live ? {id: n.id, from: {...x.position()}, areas: areaPaths()} : null;
 }
 function placeAt(p, n) {
   const hub = cy.nodes('.place').filter(h => { const q = h.position(); return Math.hypot(q.x - p.x, q.y - p.y) < 26; })[0];
   if (hub) return byId.get(hub.id()).path;
-  const inside = grab.areas.filter(([, path]) => { try { return path.isPointInFill(new DOMPoint(p.x, p.y)); } catch (e) { return false; } })
-    .map(([place]) => place).sort((a, b) => b.length - a.length);
-  return inside.find(at => at !== n.place && !within(n.place, at)) || null;
+  return areasAt(p, grab.areas).find(at => at !== n.place && !within(n.place, at)) || null;
+}
+// Pointing at a place's area, off any item: it stands out, with its name; a click opens it
+let overArea = null, areaT = 0;
+function pointArea(ev) {
+  if (grab || wire || Date.now() - areaT < 50) return;
+  areaT = Date.now();
+  const at = areasAt(ev.position)[0] || null;
+  if (at === overArea) { if (at) placeTip(at, ev.originalEvent); return; }
+  overArea = at;
+  popArea(at);
+  if (at) placeTip(at, ev.originalEvent); else hideTip();
+}
+function placeTip(at, ev) {
+  const p = placeNodes.find(x => x.path === at);
+  if (!p) return;
+  const inside = items().filter(n => within(n.place, at)), open = inside.filter(n => n.open).length;
+  const needs = needsYou().filter(n => within(isPlace(n) ? n.path : n.place, at)).length;
+  tipEl.replaceChildren(...[el('div', {class: 't', text: at + '/'}),
+    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', needs ? needs + ' need' + (needs === 1 ? 's' : '') + ' you' : ''].filter(Boolean).join(' · ')}),
+    p.description && p.description !== p.title ? el('div', {class: 'd', text: cut(p.description, 140)}) : null].filter(Boolean));
+  tipEl.style.display = 'block';
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  tipEl.style.left = Math.min(innerWidth - w - 8, ev.clientX + 14) + 'px';
+  tipEl.style.top = Math.min(innerHeight - h - 8, ev.clientY + 14) + 'px';
 }
 let dragT = 0;
 function dragging(x) {
@@ -1582,7 +1611,14 @@ function buildCy(relayout = false) {
     cy = cytoscape({container: cyBox, elements: els, style: cyStyle(), minZoom: 0.05, maxZoom: 4,
                     boxSelectionEnabled: false, selectionType: 'single'});
     cy.on('tap', 'node', ev => { if (linking) { pickLink(ev.target.id()); return; } hv.ids = null; selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
-    cy.on('tap', ev => { if (ev.target === cy) { hv.ids = null; selectHive(null); inspect({kind: 'node', id: ''}); } });
+    cy.on('tap', ev => {
+      if (ev.target !== cy) return;
+      const at = areasAt(ev.position)[0], p = at && placeNodes.find(x => x.path === at);
+      hv.ids = null;
+      if (p) { selectHive(p.id); inspect({kind: 'node', id: p.id}); sheet(true); } else { selectHive(null); inspect({kind: 'node', id: ''}); }
+    });
+    cy.on('mousemove', ev => { if (ev.target === cy) pointArea(ev); });
+    cy.on('mouseover', 'node', () => { overArea = null; });
     cy.on('dbltap', 'node', ev => go(ev.target.id()));
     cy.on('dbltap', ev => { if (ev.target === cy) fitAll(); });
     cy.on('mouseover', 'node', ev => {
@@ -1591,7 +1627,7 @@ function buildCy(relayout = false) {
     });
     cy.on('mousemove', 'node', ev => { const n = byId.get(ev.target.id()); if (n) tip(n, ev.originalEvent); });
     cy.on('mouseout', 'node', () => { pointed = null; lightHive(); hideTip(); popArea(null); });
-    cyBox.addEventListener('mouseleave', () => { if (pointed) { pointed = null; lightHive(); } hideTip(); popArea(null); });
+    cyBox.addEventListener('mouseleave', () => { if (pointed) { pointed = null; lightHive(); } hideTip(); popArea(null); overArea = null; });
     cy.on('grab', 'node', ev => { grabbed(ev.target); clearAreas(); hideTip(); });
     cy.on('drag', 'node', ev => dragging(ev.target));
     cy.on('free', 'node', ev => { if (dropped(ev.target)) return; if (layout === 'live') settleAround(ev.target); else drawAreas(); });
