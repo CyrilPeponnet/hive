@@ -52,6 +52,7 @@ const ICONS = {
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   pin: '<path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3z"/>',
+  file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/>',
 };
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
@@ -84,8 +85,10 @@ const outlinedTags = new Set(store.get('hive-outlined-tags', []));
 const isPlace = n => n.kind === 'place';
 const within = (path, place) => path === place || (path || '').startsWith(place + '/');
 const placeHidden = path => [...hiddenPlaces].some(p => within(path, p));
+const fileCount = () => DATA.nodes.filter(n => n.external && n.kind === 'file').length;
+const filesShown = () => store.get('hive-files', null) ?? fileCount() <= 15;
 function shownInHive(n) {
-  if (n.external) return true;
+  if (n.external) return n.kind !== 'file' || filesShown();
   if (placeHidden(isPlace(n) ? n.path : n.place)) return false;
   return isPlace(n) || !n.tags.length || n.tags.some(t => !hiddenTags.has(t));
 }
@@ -320,6 +323,11 @@ function renderTree() {
       toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show its items' : 'Hide its items',
         () => { if (hidden) hiddenTags.delete(t); else hiddenTags.add(t); applyTags(); }));
   }));
+  const files = fileCount(), on = filesShown();
+  $('files').replaceChildren(...(files ? [el('div', {class: 'row' + (on ? '' : ' off'), role: 'button', tabindex: '0', title: 'Files items cite as sources',
+    on: {click: () => { store.set('hive-files', !on); applyTags(); }}},
+    ic('file'), el('span', {class: 't', text: 'Cited files'}), el('span', {class: 'n', text: String(files)}),
+    toggleButton(!on, on ? 'eye' : 'eyeOff', on ? 'Hide them in the whole hive' : 'Show them in the whole hive', () => { store.set('hive-files', !on); applyTags(); }))] : []));
   $('showall').classList.toggle('hide', !(hiddenPlaces.size + hiddenTags.size));
   markSide();
 }
@@ -1383,12 +1391,14 @@ function iconOf(n, look) {
 }
 const cut = (t, k) => (t.length > k ? t.slice(0, k - 1).trimEnd() + '…' : t);
 const TOPIC = ['#2563eb', '#d97706', '#0d9488', '#65a30d', '#7c3aed', '#0891b2', '#ca8a04', '#4f46e5', '#059669', '#ea580c', '#0284c7', '#57534e'];
+// Each place down to the second level has its own colour, so sub-places read apart; past twelve, hues are spread
+const hex = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
 function colourOf(path) {
-  const tops = placeNodes.filter(p => !p.place), parts = (path || '').split('/');
-  const key = tops.length === 1 && parts.length > 1 ? parts.slice(0, 2).join('/') : parts[0];
-  const keys = [...new Set(placeNodes.map(p => p.path.split('/').slice(0, tops.length === 1 ? 2 : 1).join('/')))];
-  const i = keys.indexOf(key);
-  return i < 0 ? cssOf('--muted') : TOPIC[i % TOPIC.length];
+  const keys = [...new Set(placeNodes.map(p => p.path.split('/').slice(0, 2).join('/')))];
+  const i = keys.indexOf((path || '').split('/').slice(0, 2).join('/'));
+  if (i < 0) return cssOf('--muted');
+  return keys.length <= TOPIC.length ? TOPIC[i] : hex((i * 137.508) % 360, 0.62, 0.44);
 }
 const tagColour = t => TOPIC[(tagNames.indexOf(t) + 6) % TOPIC.length];
 const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
