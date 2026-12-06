@@ -58,7 +58,7 @@ class Guide:
 
 
 GUIDES = {
-    "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "to check",
+    "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "rest on it",
                           (("hive-by-hive", ("hive",), "!map"),)),
     # The beginner series: four short pages, one story and one notebook
     "1-start": Guide("learn/1-start.md", "learn/move.sh", "hive-move", "", 'Ruled out "Borrow a van from a friend"'),

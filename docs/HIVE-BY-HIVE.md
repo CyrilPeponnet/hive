@@ -75,8 +75,9 @@ hive check
 <!-- out: b-status -->
 ```
 Needs you
-  ! A choice is a to-do too: read it all, or start with the basics? [d41f] to check: Fact: this page has five topics. changed
-  ! Plan: read all four topics. It rests on the fact above. [e3af] to check: Fact: this page has five topics. changed
+  ! Fact: this page has five topics. changed · 2 items rest on it
+      A choice is a to-do too: read it all, or start with the basics? [d41f]
+      Plan: read all four topics. It rests on the fact above. [e3af]
 
 Tidy up
   · hive/ where things stand is 22 minutes ago, 15 changes since: hive edit hive/ "…"
@@ -84,7 +85,8 @@ Tidy up
 
 That is Hive in one move: when something you rested on changes, you hear about it. Read the
 change with `hive check --diff`, fix what needs fixing, then say why it still holds:
-`hive check reading-plan "five topics now; still worth reading"`.
+`hive check reading-plan "five topics now; still worth reading"`. The change is one entry with what
+rests on it, so when nothing needs fixing, one `hive check` on the fact checks both.
 
 ---
 

@@ -163,16 +163,33 @@ your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab.
 unreachable) and what is *to refresh*, each once. What *waits on* one to check (it rests on
 something itself to check) is not listed again: "· Hotels waits on it" names it, one or two, else
 "· 3 more wait on it"; they clear once that one is checked, and counts on the home and the topics
-leave them out too. **Tidy up**: claims with no source that something relies on or that an agent wrote,
+leave them out too. **One entry per cause**: when two items or more are to check because of
+the same change (a file, whatever part of it they cite; an item; an item in another hive), it is
+said once, "src/pricing.py changed · 2 items rest on it · 3 more wait", the items under it, the
+diff once with `--diff`; an item goes under the cause most items share, and its others read
+"· also …". The count and the exit code count entries. **A file git moved** is followed through the
+repository's renames: the same lines there are unchanged and nothing is said; moved and changed reads
+"hive/cli.py moved to hive/cli/main.py and changed", with the diff there; deleted reads "deleted in
+a1b2c3d: *the commit's subject*". Items whose text has a date are pointed at `--record`, once.
+**Tidy up**: claims with no source that something relies on or that an agent wrote,
 "where things stand" with five or more changes since, groups too long to show, pins that no
 longer fit the context. What is done or ruled out never needs you; a decided to-do does. In a
 folder with `.hive.yaml`, its topic comes first.
 
 #### `hive check ITEM WHY…`
 
-Checked, recorded with why: every changed source and reason is pinned again, a stale item is
-renewed for its `--for`, and a person's check of an agent's item marks it checked. The commit
-says `check:`. Refused when there is nothing to check.
+Checked, recorded with why: every changed source and reason is pinned again (a file git moved, at
+its new path; the source keeps the name it was cited by), a stale item is renewed for its `--for`,
+and a person's check of an agent's item marks it checked. The commit says `check:`. Refused when
+there is nothing to check.
+
+`hive check CAUSE WHY…`, where CAUSE is a file (`pricing.py`, by its path or its end) or an item
+that changed and is not itself to check: every item to check because of it is checked, in one
+commit. A path that matches two files is refused with both.
+
+`hive check ITEM --record WHY…`: the item says what was (a run's results, what was built, what a
+meeting decided), so later changes to what it came from do not make it wrong. Its sources stay, read
+"as it was, 30 Nov", and are not checked any more; `hive read` says it is a record, by whom and why.
 
 ### Set up
 
@@ -232,7 +249,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_tag` | `item`, `tags`, `remove` |
 | `hive_done` | `item` (required), `result`, `reason` (list), `replaces` (list), `ruled_out` |
 | `hive_drop` | `item`, `force` |
-| `hive_check` | `item`, `why`, `diff` |
+| `hive_check` | `item` (an item, or a file or an item that changed: all that rests on it), `why`, `diff`, `record` |
 | `hive_batch` | `commands`, `message` |
 | `hive_review` | the older name of `hive_check` |
 

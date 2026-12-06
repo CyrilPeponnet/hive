@@ -62,6 +62,8 @@ hive serve trip            # the same pages in the browser, with History, Around
 hive check                           # Needs you, then Tidy up; exit 1 while something needs you
 hive check --diff                    # with what changed
 hive check itinerary "Sunday start still fits"     # checked, recorded with why (review: the older name)
+hive check pricing.py "VAT unchanged"              # every item resting on that change, at once
+hive check 13af --record "that run's results"      # a record of what was: stops flagging
 ```
 
 ## Set up

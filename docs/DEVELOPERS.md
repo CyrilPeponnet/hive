@@ -406,9 +406,10 @@ decided to-do and the web note have one each:
 ```
 hive_check()
 → Needs you
-    ! The middleware reads its limits from config/ratelimit.yaml: 100 a minute per AP… [5f9a] to check: Rate limits changed; config/ratelimit.yaml changed
-    ! Rate-limit the public API: which scheme, how much? [4394] to check: Rate limits changed
-    ! The API page shows requests left from the RateLimit header, and says bursts of… [63d3] to check: Rate limits changed
+    ! Rate limits changed · 3 items rest on it
+        The middleware reads its limits from config/ratelimit.yaml: 100 a minute per AP… [5f9a] · also config/ratelimit.yaml changed
+        Rate-limit the public API: which scheme, how much? [4394]
+        The API page shows requests left from the RateLimit header, and says bursts of… [63d3]
 ```
 
 **It fixes its note and says why it still holds**, a record that someone looked. Then it closes
@@ -542,7 +543,9 @@ hive_list(topic="rate-limits/", since="2026-10-14")
 
 hive_check(diff=true)
 → Needs you
-    ! The API page shows requests left from the RateLimit header, and says bursts of… [63d3] to check: Rate limits changed
+    ! Rate limits changed · 2 items rest on it
+        The API page shows requests left from the RateLimit header, and says bursts of… [63d3]
+        Rate-limit the public API: which scheme, how much? [4394]
         --- rate-limits/rate-limits @ 1003b75f062b
         +++ rate-limits/rate-limits @ now
         @@ -1,5 +1,6 @@
@@ -553,7 +556,6 @@ hive_check(diff=true)
         +- Bursts were 20 until 3 November: too small for a batch client starting at full speed.
          - Buckets live in Redis, so every pod sees the same one.
          - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
-    ! Rate-limit the public API: which scheme, how much? [4394] to check: Rate limits changed
         --- rate-limits/rate-limits @ 10061e77b40f
         +++ rate-limits/rate-limits @ now
         @@ -1,5 +1,6 @@

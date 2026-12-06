@@ -40,12 +40,13 @@ hive check
 ✓ Edited "Moving day: Saturday 21 March." [8703] · source: the buyers asked for one more week
 
 Needs you
-  ! Swift Movers booked for Saturday 14 March, 8am. [d292] to check: Moving day: Saturday 21 March. changed
-  ! Parking permit for the van on Saturday 14 March. [4660] to check: Moving day: Saturday 21 March. changed
+  ! Moving day: Saturday 21 March. changed · 2 items rest on it
+      Swift Movers booked for Saturday 14 March, 8am. [d292]
+      Parking permit for the van on Saturday 14 March. [4660]
 ```
 
-`hive check` lists what needs you: the booking and the permit were made for the old date, so they
-**to check**. `hive check --diff` also shows what changed, line by line.
+`hive check` lists what needs you: the booking and the permit were made for the old date, so they are
+**to check**, together under the change they rest on. `hive check --diff` also shows what changed, line by line.
 
 ---
 
