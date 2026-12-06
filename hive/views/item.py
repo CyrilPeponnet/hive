@@ -12,8 +12,7 @@ from hive.views.page import flag_text, topic_text
 
 
 def _rest_row(dep: deps.Dependency, names: Names, state: str, diff: bool) -> list[str]:
-    said = deps.LABEL.get(state, state)
-    row = f"{names.named(dep.target)} · {said}"
+    row = f"{names.named(dep.target)} · {dep.label(state)}"
     if state == deps.FRESH and (dep.reviewed or dep.by):
         row += f", {checked_by(dep)}"
     if dep.replaced_by:
@@ -72,7 +71,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
         out += block(label, rows + extra)
     files = [dep for dep in state.for_item(node.address) if evidence.is_target(dep.target)]
     out += block("Files", [row for dep in files for row in [f"{dep.target[len(evidence.PREFIX):]} · "
-                                                              f"{deps.LABEL.get(dep.state, dep.state)}",
+                                                              f"{dep.label()}",
                                                               *(f"  {t}" for t in dep.diff.splitlines() if diff)]
                            if dep.state != deps.FRESH])
     resting = [n for n in items.current(nodes) if any(link.to == node.address and link.rel in deps.TRACKED

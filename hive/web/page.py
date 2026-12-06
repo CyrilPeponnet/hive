@@ -178,7 +178,7 @@ def graph_data(root: Path) -> dict[str, object]:
         edges.append({"s": source, "t": target, "rel": rel, "state": dep.state if dep else "",
                       "seen": dep.seen if dep else "", "diff": dep.diff if dep else "",
                       "reviewed": day(dep.reviewed) if dep and dep.reviewed else "", "by": okf.shown(dep.by) if dep else "",
-                      "evidence": dep.evidence if dep else ""})
+                      "evidence": dep.evidence if dep else "", "said": dep.said if dep else ""})
 
     for n in [*claims, *(by_address[a] for a in drawn if a in by_address and by_address[a].kind == "topic")]:
         for link in n.links:

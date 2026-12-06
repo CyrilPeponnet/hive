@@ -242,6 +242,8 @@ function stateChips(n, brief) {
 }
 const whenBy = e => (e.by ? ' by ' + e.by : '') + (e.reviewed ? ', ' + e.reviewed : '') + (e.evidence ? ': ' + e.evidence : '');
 function depChip(e, side) {
+  const moved = {fresh: 'Moved', stale: 'Moved, changed', missing: 'Deleted'}[e.state];
+  if (e.said && moved && side !== 'right') return chip(e.state === 'missing' ? 'warn' : e.state, moved, e.said[0].toUpperCase() + e.said.slice(1));
   if (side !== 'right') {
     if (e.state === 'fresh') return chip('fresh', 'Unchanged', 'Unchanged since checked' + whenBy(e));
     if (e.state === 'stale') return chip('stale', 'Changed', 'Changed since checked' + whenBy(e));

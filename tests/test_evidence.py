@@ -121,6 +121,32 @@ def test_a_deleted_file_needs_review_and_confirming_lets_the_pin_go(root: Path, 
     assert evidence.pins_of(load(root, address)) == []
 
 
+def test_a_file_git_moved_is_followed(root: Path, shop: Path) -> None:
+    address = _note(root, source="src/pricing.py:1-2")
+    (shop / "lib").mkdir()
+    _git(shop, "mv", "src/pricing.py", "lib/prices.py")
+    _git(shop, "commit", "-m", "move pricing")
+    assert _states(root, address) == {"file:src/pricing.py:1-2": deps.FRESH}  # the same lines: nothing to do
+
+    (shop / "lib" / "prices.py").write_text(PRICING.replace("= 50", "= 75"))
+    found = check.check(root, diff=True).text
+    assert "src/pricing.py:1-2 moved to lib/prices.py and changed" in found and "+FREE_SHIPPING_OVER = 75" in found
+    verbs.reviewed(root, address, "the minimum is 75 now")
+    pin = evidence.pins_of(load(root, address))[0]
+    assert (pin["path"], pin["moved"]) == ("src/pricing.py", "lib/prices.py")  # cited as before, read where it is
+    assert _states(root, address) == {"file:src/pricing.py:1-2": deps.FRESH}
+    verbs.edit(root, address, sources=["src/pricing.py:1-2"])
+    assert evidence.pins_of(load(root, address))  # its source still names it
+
+
+def test_a_file_git_deleted_says_in_which_commit(root: Path, shop: Path) -> None:
+    address = _note(root)
+    _git(shop, "rm", "-q", "src/pricing.py")
+    _git(shop, "commit", "-m", "drop the old pricing")
+    sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=shop, capture_output=True, text=True).stdout.strip()
+    assert f"src/pricing.py deleted in {sha}: drop the old pricing" in check.check(root).text
+
+
 def test_a_file_not_committed_keeps_its_diff_in_the_cache_not_in_the_repository(root: Path, shop: Path) -> None:
     draft = shop / "src" / "draft.py"
     draft.write_text("LIMIT = 10\n")

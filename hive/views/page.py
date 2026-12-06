@@ -120,7 +120,7 @@ def flag_text(names: Names, state: Review, address: str) -> str:
     if flag == WAITS:
         return f"{flag} " + ", ".join(short(names.title(a), 40) for a in sorted(state.roots(address)))
     changed = [dep for dep in state.for_item(address) if dep.state != deps.FRESH] if flag != TO_REFRESH else []
-    said = "; ".join(sorted({f"{_target(names, dep.target)} {deps.LABEL.get(dep.state, dep.state)}" for dep in changed}))
+    said = "; ".join(sorted({f"{_target(names, dep.target)} {dep.label()}" for dep in changed}))
     return f"{flag}: {short(said, 80)}" if said else flag
 
 
