@@ -354,3 +354,29 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .arow.center{justify-content:center;margin-top:14px}
 .actbar .hint{color:var(--muted);font-size:12px}
 @media (max-width:760px){.qhint{display:none}}
+
+/* gestures: the move popover, the wire of a shift-drag, the banner while picking */
+.popover{position:absolute;z-index:8;width:max-content;max-width:320px;display:grid;gap:10px;padding:12px;border:1px solid var(--border);
+  border-radius:8px;background:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.18);animation:rise .12s ease-out}
+.popover .ptext{line-height:1.45}
+.wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.wire line{stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4}
+#hive.linking #graph,#brainwrap.linking .bc{cursor:crosshair}
+.banner{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;
+  padding:6px 6px 6px 12px;border-radius:8px;background:var(--ink);color:var(--panel);box-shadow:var(--shadow);font-size:12.5px;white-space:nowrap}
+.banner .ic{color:var(--accent)}
+.banner .muted{color:color-mix(in srgb,var(--panel) 60%,transparent)}
+.banner .btn{color:inherit}
+.banner .btn:hover{background:rgba(255,255,255,.12)}
+/* the list of keys */
+.helpbox{width:min(720px,100%)}
+.hhead{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 12px 18px;border-bottom:1px solid var(--hairline)}
+.hcols{display:grid;grid-template-columns:1fr 1fr;gap:8px 28px;padding:14px 18px 18px}
+.hcols dl{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0;align-content:start}
+.hcols dt{display:flex;gap:4px;align-items:center}
+.hcols dt.g{color:var(--ink);font-weight:500}
+.hcols dd{margin:0;color:var(--ink-2)}
+@media (max-width:760px){.hcols{grid-template-columns:1fr}.banner{top:auto;bottom:16px;white-space:normal;max-width:calc(100% - 24px)}}
+.sfoot{margin-top:auto;display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--muted);font-size:12px;padding:12px 8px 4px;cursor:pointer;text-align:left}
+.sfoot:hover{color:var(--ink)}
+.side{display:flex;flex-direction:column}.side>*{flex:none}

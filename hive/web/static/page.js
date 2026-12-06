@@ -34,6 +34,7 @@ const ICONS = {
   auto: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.7 3.6M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -589,7 +590,9 @@ function actionBar(n) {
   if (first && PANELS[first]) bar.append(el('button', {class: 'btn primary sm', type: 'button', on: {click: () => openPanel(n, first)}}, ic(PANELS[first].icon || 'plus'), PANELS[first].label));
   bar.append(el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}));
   const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].when(n));
-  if (rest.length) bar.append(menuButton(rest.map(k => [k === 'holds' ? 'Review: still holds…' : PANELS[k].label, () => openPanel(n, k)])));
+  const entries = rest.map(k => [k === 'holds' ? 'Review: still holds…' : PANELS[k].label, () => openPanel(n, k)]);
+  if (PANELS.link.when(n)) entries.push(['Link from here: pick it on the map', () => linkFrom(n.id)]);
+  if (entries.length) bar.append(menuButton(entries));
   return bar;
 }
 function menuButton(entries) {
@@ -624,6 +627,7 @@ function pickList(placeholder, filter = n => !isPlace(n)) {
   input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && input.value.trim() && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); add(input.value.trim(), input.value.trim()); } });
   wrap.read = () => [...chosen.map(c => c.value), ...(input.value.trim() ? [input.value.trim()] : [])];
   wrap.focus = () => input.focus();
+  wrap.add = add;
   return wrap;
 }
 function placeField(value) {
@@ -725,9 +729,12 @@ async function buildPanel(n, key) {
     }, 'Save');
   }
   if (key === 'link') {
-    let rel = 'source';
+    const preset = act.preset && byId.get(act.preset);
+    act.preset = null;
+    let rel = preset && preset.kind !== 'source' ? 'reason' : 'source';
     const how = seg([['source', 'A source: where it came from'], ['reason', 'A reason: what it rests on']], rel, k => { rel = k; });
     const targets = pickList('a few words of an item, its [id], a URL or a file');
+    if (preset) targets.add(preset.id, isPlace(preset) ? preset.path + '/' : preset.title, preset);
     return panel('Link', [how, targets], f => send(f, 'link', {item: ref, rel, targets: targets.read()}), 'Link');
   }
   if (key === 'source') {
@@ -908,6 +915,7 @@ function reviewPage() {
 }
 addEventListener('keydown', ev => {
   if (shown.kind !== 'review' || typing() || ev.metaKey || ev.ctrlKey || ev.altKey || act.panel || !cmd.box.classList.contains('hide')) return;
+  if (!helpEl.classList.contains('hide') || pop || linking) return;
   const n = byId.get(shown.id);
   if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); reviewAt(shown.i + 1); }
   else if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); reviewAt(shown.i - 1); }
@@ -916,6 +924,179 @@ addEventListener('keydown', ev => {
     const first = reviewFirst(n);
     if (first === 'up') reviewTo(upstreamOf(n)); else if (first) openPanel(n, first);
   } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); showList('needs'); }
+}, true);
+
+// ── gestures ─────────────────────────────────────────────────────────────────
+// On the whole hive: an item dropped on another place's hub or area offers to move it there; a
+// shift-drag from one item to another links them; "Link from here" picks the other end on either map.
+const hiveBox = $('hive');
+const hitBox = sv('svg', {width: 0, height: 0, style: 'position:absolute;visibility:hidden', 'aria-hidden': 'true'});
+document.body.append(hitBox);
+let grab = null, linking = null, wire = null;
+function grabbed(x) {
+  const n = byId.get(x.id());
+  grab = n && !isPlace(n) && !n.external && DATA.live ? {id: n.id, from: {...x.position()}, areas: []} : null;
+  if (!grab) return;
+  hitBox.replaceChildren();
+  for (const [place, svg] of areaOf) {
+    const d = svg.getAttribute('d') || (svg.querySelector('path') || {getAttribute: () => ''}).getAttribute('d');
+    if (!d) continue;
+    const path = sv('path', {d}); hitBox.append(path);
+    grab.areas.push([place, path]);
+  }
+}
+function placeAt(p, n) {
+  const hub = cy.nodes('.place').filter(h => { const q = h.position(); return Math.hypot(q.x - p.x, q.y - p.y) < 26; })[0];
+  if (hub) return byId.get(hub.id()).path;
+  const inside = grab.areas.filter(([, path]) => { try { return path.isPointInFill(new DOMPoint(p.x, p.y)); } catch (e) { return false; } })
+    .map(([place]) => place).sort((a, b) => b.length - a.length);
+  return inside.find(at => at !== n.place && !within(n.place, at)) || null;
+}
+let dragT = 0;
+function dragging(x) {
+  if (!grab || grab.id !== x.id() || Date.now() - dragT < 60) return;
+  dragT = Date.now();
+  hideTip();
+  const n = byId.get(grab.id), to = placeAt(x.position(), n);
+  cy.nodes('.drop').removeClass('drop');
+  if (to && to !== n.place) cy.nodes('.place').filter(h => byId.get(h.id()).path === to).addClass('drop');
+}
+function dropped(x) {
+  cy.nodes('.drop').removeClass('drop');
+  if (!grab || grab.id !== x.id()) return false;
+  const n = byId.get(grab.id), from = grab.from, to = placeAt(x.position(), n);
+  grab = null;
+  if (!to || to === n.place) return false;
+  const back = () => { x.animate({position: from}, {duration: 250, complete: () => drawAreas()}); };
+  popover(x.renderedPosition(), [el('span', {}, 'Move ', el('b', {text: '“' + short(n.title, 40) + '”'}), ' to ', el('b', {text: to + '/'}), '?')],
+    'Move', async () => {
+      const {ok, status, said} = await post('move', {item: n.id, to: to + '/'});
+      if (!ok) { back(); toast(said.error || 'It did not move: HTTP ' + status, 'err'); return; }
+      try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
+      if (byId.has(said.id)) { selectHive(said.id); inspect({kind: 'node', id: said.id}); }
+      toast(said.done);
+    }, back);
+  return true;
+}
+const short = (t, k) => (t.length > k ? t.slice(0, k - 1) + '…' : t);
+let pop = null;
+function popover(at, body, label, yes, no) {
+  closePopover();
+  const done = run => { closePopover(); run && run(); };
+  const go = el('button', {class: 'btn primary sm', type: 'button', text: label, on: {click: () => done(yes)}});
+  pop = el('div', {class: 'popover', role: 'dialog'}, el('div', {class: 'ptext'}, ...body),
+    el('div', {class: 'arow'}, go, el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: () => done(no)}})));
+  pop._no = no;
+  hiveBox.append(pop);
+  const w = hiveBox.clientWidth, h = hiveBox.clientHeight;
+  pop.style.left = Math.max(8, Math.min(at.x + 14, w - pop.offsetWidth - 8)) + 'px';
+  pop.style.top = Math.max(8, Math.min(at.y + 14, h - pop.offsetHeight - 8)) + 'px';
+  go.focus();
+}
+function closePopover(cancel = false) { if (!pop) return; const no = pop._no; pop.remove(); pop = null; if (cancel && no) no(); }
+// Shift held: items stop moving, a drag draws a link instead
+const wireSvg = sv('svg', {class: 'wire hide', 'aria-hidden': 'true'}), wireLine = sv('line', {});
+wireSvg.append(wireLine); hiveBox.append(wireSvg);
+let shiftHeld = false;
+function shiftMode(on) {
+  if (!cy) return;
+  if (!on && wire) return;
+  cy.autoungrabify(on); cy.userPanningEnabled(!on);
+  hiveBox.classList.toggle('linking', on || !!linking);
+}
+addEventListener('keydown', ev => { if (ev.key === 'Shift' && mode === 'hive' && !typing()) { shiftHeld = true; shiftMode(true); } });
+addEventListener('keyup', ev => { if (ev.key === 'Shift') { shiftHeld = false; shiftMode(false); } });
+addEventListener('blur', () => { shiftHeld = false; wire = null; wireSvg.classList.add('hide'); shiftMode(false); });
+function wireFrom(x) {
+  const n = byId.get(x.id());
+  if (!n || n.external || !PANELS.link.when(n)) return;
+  wire = {id: n.id};
+  const p = x.renderedPosition();
+  for (const [k, v] of [['x1', p.x], ['y1', p.y], ['x2', p.x], ['y2', p.y]]) wireLine.setAttribute(k, v);
+  wireSvg.classList.remove('hide');
+}
+function wireTo(p) { if (wire) { wireLine.setAttribute('x2', p.x); wireLine.setAttribute('y2', p.y); } }
+function wireEnd(p) {
+  if (!wire) return;
+  const from = wire.id; wire = null;
+  wireSvg.classList.add('hide');
+  shiftMode(shiftHeld);
+  const hit = cy.nodes().filter(x => { const b = x.boundingBox(); return p.x >= b.x1 && p.x <= b.x2 && p.y >= b.y1 && p.y <= b.y2; })[0];
+  if (hit && hit.id() !== from && byId.has(hit.id())) openLink(from, hit.id());
+}
+// Link from here: the next item picked, on either map, is the other end
+function linkFrom(id) {
+  const n = byId.get(id);
+  if (!n) return;
+  linking = {from: id};
+  closePanel();
+  banner('Pick what “' + short(n.title, 48) + '” links to', 'Esc to cancel');
+  hiveBox.classList.add('linking'); $('brainwrap').classList.add('linking');
+}
+function stopLinking() {
+  linking = null; banner(null);
+  hiveBox.classList.remove('linking'); $('brainwrap').classList.remove('linking');
+}
+function pickLink(id) {
+  const from = linking && linking.from;
+  stopLinking();
+  if (from && id && id !== from && byId.has(id)) openLink(from, id);
+}
+function openLink(from, to) {
+  const n = byId.get(from);
+  if (mode === 'hive') { hv.ids = null; selectHive(from); inspect({kind: 'node', id: from}); } else go(from);
+  act.preset = to;
+  openPanel(n, 'link');
+}
+const bannerEl = el('div', {class: 'banner hide', role: 'status'});
+$('canvas').append(bannerEl);
+function banner(text, hint) {
+  bannerEl.classList.toggle('hide', !text);
+  if (text) bannerEl.replaceChildren(ic('link'), el('span', {text}), hint ? el('span', {class: 'muted', text: hint}) : null,
+    el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: stopLinking}}));
+}
+
+// ── keys ─────────────────────────────────────────────────────────────────────
+// a add · d close it · e edit · m move · t tags · l link · r review · / go to · Esc back · ? all of them
+const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Add, from anywhere'], ['D', 'Close it: done, decided or ruled out'],
+  ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Its tags'], ['L', 'Link it: pick the other end'], ['R', 'Review what needs you, one by one'],
+  ['J K', 'Next and previous, while reviewing'], ['↵', 'The first thing to do, while reviewing'], ['/', 'Go to an item or a place'],
+  ['Esc', 'Back, or close what is open'], ['?', 'This list']];
+const GESTURES = [['Drag an item onto a place', 'Move it there (whole hive)'], ['Shift-drag from one item to another', 'Link them (whole hive)'],
+  ['Double-click an item', 'Open it on the map'], ['Double-click the background', 'Fit everything in view']];
+const helpEl = el('div', {class: 'cmdk hide', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Keys and gestures',
+  on: {pointerdown: ev => { if (ev.target === helpEl) helpEl.classList.add('hide'); }}},
+  el('div', {class: 'cmdbox helpbox'}, el('div', {class: 'hhead'}, el('b', {text: 'Keys and gestures'}),
+    el('button', {class: 'btn ghost icon sm', type: 'button', 'aria-label': 'Close', on: {click: () => helpEl.classList.add('hide')}}, ic('x'))),
+  el('div', {class: 'hcols'},
+    el('dl', {}, ...KEYS.flatMap(([k, d]) => [el('dt', {}, ...k.split(' ').map(x => el('span', {class: 'kbd', text: x}))), el('dd', {text: d})])),
+    el('dl', {}, ...GESTURES.flatMap(([k, d]) => [el('dt', {class: 'g', text: k}), el('dd', {text: d})])))));
+document.body.append(helpEl);
+$('keys').addEventListener('click', () => helpEl.classList.remove('hide'));
+function shownItem() {
+  const id = ['node', 'review'].includes(shown.kind) ? shown.id : null;
+  const n = id ? byId.get(id) : null;
+  return canAct(n) ? n : null;
+}
+addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') {
+    if (!helpEl.classList.contains('hide')) { helpEl.classList.add('hide'); ev.stopImmediatePropagation(); return; }
+    if (pop) { closePopover(true); ev.stopImmediatePropagation(); return; }
+    if (linking) { stopLinking(); ev.stopImmediatePropagation(); return; }
+    return;
+  }
+  if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey || !cmd.box.classList.contains('hide') || pop) return;
+  const n = shownItem(), k = ev.key;
+  const open = key => { if (n && PANELS[key] && PANELS[key].when(n)) { ev.preventDefault(); openPanel(n, key); } };
+  if (k === '?') { ev.preventDefault(); helpEl.classList.toggle('hide'); }
+  else if (!helpEl.classList.contains('hide')) return;
+  else if (k === '/') { ev.preventDefault(); if (phone.matches) $('side').classList.add('open'); qBox.focus(); }
+  else if (k === 'r') { ev.preventDefault(); reviewAt(0); }
+  else if (k === 'd') open(n && n.kind === 'source' && !n.done && !n.open ? 'said' : 'done');
+  else if (k === 'e' && n) { ev.preventDefault(); openPanel(n, 'edit'); }
+  else if (k === 'm') open('move');
+  else if (k === 't') open('tag');
+  else if (k === 'l' && n && PANELS.link.when(n)) { ev.preventDefault(); linkFrom(n.id); }
 }, true);
 
 // ── the map ──────────────────────────────────────────────────────────────────
@@ -958,6 +1139,7 @@ function fillCard(c, n, role, rel) {
   c.replaceChildren(...parts);
   c.setAttribute('aria-label', (role === 'center' ? 'You are on: ' : 'Go to: ') + n.title);
   c._go = role === 'center' ? null : () => go(n.id, c);
+  c._id = n.id;
 }
 const brain = $('brain'), wireLayer = $('wirelayer');
 const live = new Map(), heads = new Map(), wires = new Map(), trail = [];
@@ -965,7 +1147,7 @@ const KID_CAP = 12;
 let current = null, expanded = false, plan = [], mode = 'brain';
 function newCard(key) {
   const c = el('div', {class: 'bc', tabindex: '0', role: 'button'});
-  c.addEventListener('click', () => c._go && c._go());
+  c.addEventListener('click', () => { if (linking && c._id !== undefined) pickLink(c._id); else if (c._go) c._go(); });
   c.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && c._go) { ev.preventDefault(); c._go(); } });
   c.addEventListener('pointerenter', () => { const w = wires.get(key); if (w) w.classList.add('hot'); });
   c.addEventListener('pointerleave', () => { const w = wires.get(key); if (w) w.classList.remove('hot'); });
@@ -1229,6 +1411,7 @@ function cyStyle() {
     {selector: 'edge.stale', style: {'line-color': c('--stale'), 'target-arrow-color': c('--stale'), width: 2.4, opacity: 1}},
     {selector: '.faded', style: {opacity: 0.14}},
     {selector: 'edge.hot', style: {'line-color': ink, 'target-arrow-color': ink, width: 2.2, opacity: 1}},
+    {selector: 'node.drop', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.35, 'underlay-padding': 16, 'underlay-shape': 'ellipse'}},
     {selector: 'node.sel', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.22, 'underlay-padding': 9, 'underlay-shape': 'ellipse'}},
   ];
 }
@@ -1307,6 +1490,10 @@ const FORCES = {
   edgeElasticity: e => (e.hasClass('tree') ? 0.45 : 0.05),
 };
 let fitNext = false;
+// A layout that has nothing to move may never say it stopped: settle it anyway, a little after it should have
+function watch(run, ms) {
+  setTimeout(() => { if (cyRun === run) { run.stop(); if (cyRun === run) settled(); } }, ms);
+}
 function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); if (fitNext) { fitNext = false; fitAll(); } }
 const shape = () => cy.nodes().union(cy.edges('.tree'));
 function runLayout(fresh) {
@@ -1325,7 +1512,7 @@ function runLayout(fresh) {
   if (!unplaced.length) {
     cyRun = cy.layout({name: 'preset', positions: x => ({x: spots[x.id()][0], y: spots[x.id()][1]}),
                        animate: !fresh, animationDuration: 350, fit: fresh, padding: 40});
-    cyRun.one('layoutstop', settled); cyRun.run();
+    cyRun.one('layoutstop', settled); cyRun.run(); watch(cyRun, 1200);
     return;
   }
   if (!known.length) {
@@ -1344,7 +1531,7 @@ function runLayout(fresh) {
   cyRun = shape().layout({name: 'fcose', quality: 'default', randomize: false, animate: !fresh, animationDuration: 450,
                      fit: fresh, padding: 40, packComponents: false, numIter: 1500, ...FORCES,
                      fixedNodeConstraint: known.map(x => ({nodeId: x.id(), position: {x: spots[x.id()][0], y: spots[x.id()][1]}}))});
-  cyRun.one('layoutstop', settled); cyRun.run();
+  cyRun.one('layoutstop', settled); cyRun.run(); watch(cyRun, 4000);
 }
 function buildCy(relayout = false) {
   const els = elementsOf();
@@ -1354,7 +1541,7 @@ function buildCy(relayout = false) {
     if (window.CytoscapeBubbleSets && typeof cytoscape('core', 'bubbleSets') !== 'function') cytoscape.use(CytoscapeBubbleSets.default || CytoscapeBubbleSets);
     cy = cytoscape({container: cyBox, elements: els, style: cyStyle(), minZoom: 0.05, maxZoom: 4,
                     boxSelectionEnabled: false, selectionType: 'single'});
-    cy.on('tap', 'node', ev => { hv.ids = null; selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
+    cy.on('tap', 'node', ev => { if (linking) { pickLink(ev.target.id()); return; } hv.ids = null; selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
     cy.on('tap', ev => { if (ev.target === cy) { hv.ids = null; selectHive(null); inspect({kind: 'node', id: ''}); } });
     cy.on('dbltap', 'node', ev => go(ev.target.id()));
     cy.on('dbltap', ev => { if (ev.target === cy) fitAll(); });
@@ -1365,8 +1552,12 @@ function buildCy(relayout = false) {
     cy.on('mousemove', 'node', ev => { const n = byId.get(ev.target.id()); if (n) tip(n, ev.originalEvent); });
     cy.on('mouseout', 'node', () => { pointed = null; lightHive(); hideTip(); popArea(null); });
     cyBox.addEventListener('mouseleave', () => { if (pointed) { pointed = null; lightHive(); } hideTip(); popArea(null); });
-    cy.on('grab', 'node', () => clearAreas());
-    cy.on('free', 'node', ev => { if (layout === 'live') settleAround(ev.target); else drawAreas(); });
+    cy.on('grab', 'node', ev => { grabbed(ev.target); clearAreas(); hideTip(); });
+    cy.on('drag', 'node', ev => dragging(ev.target));
+    cy.on('free', 'node', ev => { if (dropped(ev.target)) return; if (layout === 'live') settleAround(ev.target); else drawAreas(); });
+    cy.on('tapstart', 'node', ev => { if (ev.originalEvent && ev.originalEvent.shiftKey && DATA.live) wireFrom(ev.target); });
+    cy.on('tapdrag', ev => wireTo(ev.renderedPosition));
+    cy.on('tapend', ev => wireEnd(ev.position));
     cy.on('pan zoom', () => hideTip());
     runLayout(true);
     return;
@@ -1469,10 +1660,10 @@ new ResizeObserver(() => { if (mode === 'brain' && current !== null) render(null
 // ── tooltip, legend, theme ───────────────────────────────────────────────────
 const tipEl = $('tip');
 function tip(n, ev) {
-  tipEl.replaceChildren(el('div', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}),
+  tipEl.replaceChildren(...[el('div', {class: 't', text: isPlace(n) ? n.path + '/' : n.title}),
     el('div', {class: 'k mono', text: KIND_LABEL[n.kind] + (n.ref ? ' · ' + n.ref : '')}),
     n.description && n.description !== n.title ? el('div', {class: 'd', text: cut(n.description, 160)}) : null,
-    stateChips(n, true)[0] || null);
+    stateChips(n, true)[0]].filter(Boolean));
   tipEl.style.display = 'block';
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
   tipEl.style.left = Math.min(innerWidth - w - 8, ev.clientX + 14) + 'px';
