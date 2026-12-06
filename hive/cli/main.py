@@ -15,7 +15,6 @@ from rich.console import Console
 from rich.text import Text
 
 from hive import __version__
-from hive.cli.args import read_words
 from hive.core.store import (
     Changes,
     HiveError,
@@ -27,6 +26,7 @@ from hive.core.store import (
     require_hive,
 )
 from hive.model import folder, items, links, places, verbs
+from hive.model.words import read_words
 from hive.views import check, context, home, item, page
 
 COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [

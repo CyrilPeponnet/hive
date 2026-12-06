@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from hive.cli.args import read_words
 from hive.cli.main import batch_commands, main
 from hive.core.store import HiveError, iter_nodes, load
+from hive.model.words import read_words
 from hive.tracking import deps
 
 

@@ -32,7 +32,7 @@ from hive.core.store import (
     node_path,
     replacements,
 )
-from hive.model import items, links, places, verbs
+from hive.model import items, links, places, verbs, words
 from hive.tracking import evidence, remote
 from hive.tracking.review import review, when
 from hive.views import home
@@ -267,10 +267,8 @@ def item(root: Path, ref: str) -> dict[str, Any]:
             "version": version_of(root, node.address)}
 
 
-def _typed(line: str) -> Any:
-    from hive.cli.args import read_words  # what the command line takes, read the same way
-
-    return read_words(line.split())
+def _typed(line: str) -> words.Typed:
+    return words.read_words(line.split())
 
 
 def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
