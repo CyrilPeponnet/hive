@@ -70,9 +70,9 @@ GUIDES = {
                     after="3-relies"),
     "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "hive-trip-mika: tokyo/haneda-late-arrival changed",
                   (("notebook", ("trip/getting-around",), ""),
-                   ("needs-review", (), ""),
+                   ("needs-review", (), "#tab=changes"),
                    ("whole-hive", ("trip",), "!map"),
-                   ("hero", ("trip",), ""))),  # the README's picture
+                   ("hero", (), "#node=trip/arrival&view=hive"))),  # the README's picture
     "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "Nothing needs you.",
                  (("dev-map", ("rate-limits",), "!map"),)),
 }
@@ -346,26 +346,40 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
 # A picture of the page once it is drawn: Playwright's Chromium, given time for the layout to settle
 # (Chrome's own --screenshot waits for the page to be idle, which a drawing that keeps rendering never is)
 SHOOT = """
-import asyncio, sys
+import asyncio, base64, sys
 from playwright.async_api import async_playwright
-async def main(url, out):
+FRAME = '''<body style="margin:0;background:linear-gradient(#fff6de,#ecf0fa)"><div id="w" style="display:inline-block;
+padding:48px"><div style="border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 18px 50px rgba(40,40,60,.28)">
+<div style="height:28px;background:#f3f3f5;border-bottom:1px solid #e2e2e6;display:flex;gap:8px;align-items:center;
+padding-left:16px"><i style="width:10px;height:10px;border-radius:50%;background:#ff5f57"></i><i style="width:10px;
+height:10px;border-radius:50%;background:#febc2e"></i><i style="width:10px;height:10px;border-radius:50%;
+background:#28c840"></i></div><img src="data:image/png;base64,SHOT" style="display:block;width:WIDTHpx"></div></div>'''
+async def main(url, out, framed):
     async with async_playwright() as p:
         browser = await p.chromium.launch(args=["--use-mock-keychain", "--password-store=basic"])
-        page = await browser.new_page(viewport={"width": 1440, "height": 980})
+        size = {"width": 1600, "height": 960} if framed else {"width": 1440, "height": 980}
+        page = await browser.new_page(viewport=size, device_scale_factor=2 if framed else 1)
         await page.goto(url)
-        await page.wait_for_timeout(5000)
+        await page.wait_for_timeout(6000)
         await page.mouse.move(2, 2)
-        await page.screenshot(path=out, full_page=True)
+        if not framed:
+            await page.screenshot(path=out, full_page=True)
+        else:  # the README's picture: sharp, in a window, on a soft background
+            shot = base64.b64encode(await page.screenshot()).decode()
+            await page.set_viewport_size({"width": 1700, "height": 1100})
+            await page.set_content(FRAME.replace("SHOT", shot).replace("WIDTH", str(size["width"])))
+            await page.locator("#w").screenshot(path=out)
         await browser.close()
-asyncio.run(main(sys.argv[1], sys.argv[2]))
+asyncio.run(main(sys.argv[1], sys.argv[2], sys.argv[3] == "framed"))
 """
 
 
 PLAYWRIGHT = "playwright==1.58.0"  # draws with Chromium 1208: `playwright install chromium` fetches it once
 
 
-def shoot(url: str, out: Path) -> None:
-    done = subprocess.run(["uv", "run", "--quiet", "--with", PLAYWRIGHT, "python", "-c", SHOOT, url, str(out)],
+def shoot(url: str, out: Path, framed: bool = False) -> None:
+    done = subprocess.run(["uv", "run", "--quiet", "--with", PLAYWRIGHT, "python", "-c", SHOOT, url, str(out),
+                           "framed" if framed else "plain"],
                           capture_output=True, text=True, timeout=180)
     if done.returncode:
         raise SystemExit(f"no picture of {url}:\n{done.stderr.strip()[-2000:]}")
@@ -388,7 +402,7 @@ def screenshots(guide: Guide) -> None:
                     address = (re.findall(r"http://127\.0\.0\.1:\d+/\S+", line) or [""])[0]
                 if not address:
                     raise SystemExit("hive serve did not say where it listens")
-                shoot(address + fragment, IMAGES / (name + ".png"))  # a tab follows its topic: #/p/trip!map
+                shoot(address + fragment, IMAGES / (name + ".png"), framed=name == "hero")  # a tab follows its topic: #/p/trip!map
             finally:
                 serving.terminate()
             print(f"retook {IMAGES / (name + '.png')}")
