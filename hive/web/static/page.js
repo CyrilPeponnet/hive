@@ -933,6 +933,7 @@ const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: why => ke
   also: [asksOld(n) ? menuButton(REMIND.map(([k, label]) => ({label, run: () => remindIn(n, k)})), 'Remind me in…') : null, ...more]}) : null;
 // An answer given: everything drawn again from the hive, the next one to review in view
 async function answered(ids, said) {
+  act.id = act.panel = act.form = null;
   try { await fetchGraph(ids); } catch (e) { /* the live feed brings it */ }
   if (shown.kind === 'review') reviewAt(shown.i); else renderInspector();
   if (listing) drawList();
@@ -943,9 +944,9 @@ async function keepIt(n, why = KEPT) {
   if (!ok) return toast(said.error || 'It did not work', 'err');
   answered([n.id], 'Kept “' + cut(n.title, 60) + '”');
 }
-async function remindIn(n, k) {
-  const {ok, said} = await post('edit', {item: n.id, for: k});
-  if (!ok) return toast(said.error || 'It did not work', 'err');
+async function remindIn(n, k, form = null) {
+  const {ok, status, said} = await post('edit', {item: n.id, for: k});
+  if (!ok) return form ? failed(form, {status, said}, {}) : toast(said.error || 'It did not work', 'err');
   answered([n.id], k === 'ever' ? 'It will not ask about it again' : 'It asks again on ' + dayOf(dueAfter(k)));
 }
 // What the page did, undone by the verb that does the opposite
@@ -1100,7 +1101,7 @@ async function buildPanel(n, key) {
   }
   if (key === 'update') return updatePanel(n);
   if (key === 'replace') return replacePanel(n);
-  if (key === 'holdsfor') { const holds = holdsField(n); return panel('Remind me in…', [holds], f => send(f, 'edit', {item: n.id, for: holds.read()}), 'Save'); }
+  if (key === 'holdsfor') { const holds = holdsField(n); return panel('Remind me in…', [holds], f => remindIn(n, holds.read(), f), 'Save'); }
   if (key === 'drop') {
     const what = isTopic(n) ? n.path + '/ and everything in it' : '“' + cut(n.title, 60) + '”';
     return panel('Delete ' + what + '?', [el('div', {class: 'hint', text: 'It is one commit: git can bring it back.'})], async f => {
@@ -1115,13 +1116,20 @@ async function buildPanel(n, key) {
       act.id = act.panel = act.form = null;
       if (shown.id === n.id) select(listing ? '' : n.topic ? (topicNodes.find(t => t.path === n.topic) || {id: ''}).id : '');
       try { await fetchGraph([]); } catch (e) { renderInspector(); }
-      told(said);
+      toast('Deleted ' + what);
     }, 'Delete');
   }
   if (key === 'record') {
     const why = textArea('', 'What it records (optional): a run, what was built, what was said on the day', 2);
     return panel('It was true then', [el('div', {class: 'hint', text: 'It becomes a dated snapshot: what it is based on stays as it was, and it is never flagged again.'}), why],
-      f => send(f, 'check', {item: ref, why: why.read().trim() || 'It was true then', record: true}), 'Keep it as a snapshot');
+      async f => {
+        const body = {item: ref, why: why.read().trim() || 'It was true then', record: true};
+        f.busy(true);
+        const done = await post('check', body);
+        f.busy(false);
+        if (!done.ok) return failed(f, done, body);
+        answered([ref], 'A snapshot now: “' + cut(n.title, 60) + '” is never flagged again');
+      }, 'Keep it as a snapshot');
   }
   if (key === 'move') {
     if (isTopic(n)) {  // a new path renames it; an existing topic takes everything in it
@@ -1179,7 +1187,6 @@ async function updatePanel(n) {
     f.busy(false);
     if (!done.ok) return failed(f, done, body);
     if (!kept.ok && !edited) return failed(f, kept, body);
-    act.id = act.panel = act.form = null;
     answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”');
   }, 'Save', null, replaceable(n) ? doIt('Write a new version instead', () => openPanel(n, 'replace')) : null);
 }

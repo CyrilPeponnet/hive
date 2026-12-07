@@ -125,6 +125,12 @@ TEMPLATE = Path(__file__).with_name("page.html")
 RELS = {DEPENDS_ON: "reason", SOURCE: "source"}
 # The page's own words for what the terminal calls to check and to refresh
 _PAGE_WORDS = {"to check": "to review", "to refresh": "getting old", "Changed": "Source changed", "To refresh": "Getting old"}
+_RESTS = re.compile(r"(\d+) items? rests? on it")
+
+
+def _plain(text: str) -> str:
+    """What the terminal says rests on an item, as the page says it: 2 notes are based on it."""
+    return _RESTS.sub(lambda m: f"{m[1]} note{' is' if m[1] == '1' else 's are'} based on it", text)
 
 
 def _home_path(root: Path) -> str:
@@ -154,7 +160,7 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
         blocks[path] = [{**vars(row), "label": _PAGE_WORDS.get(row.label, row.label)}
                         for row in where.block(status, names, state, found.visit)]
     return {"date": found.date, "since": found.since, "after": found.after[:10],
-            "needs": [vars(n) for n in found.needs], "changes": [vars(c) for c in found.changes],
+            "needs": [vars(n) for n in found.needs], "changes": [{**vars(c), "text": _plain(c.text)} for c in found.changes],
             "topics": [topic(s) for s in found.topics], "quiet": [topic(s) for s in found.quiet],
             "inbox": found.inbox, "todo": found.todo, "read": found.read, "blocks": blocks}
 
@@ -185,7 +191,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
             "waits": [by_address[a].title for a in state.waiting(n.address)] if n and n.address in state.needs else [],
             "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.upstream else [],
-            "unsourced": state.unsourced.get(n.address, "") if n else "",
+            "unsourced": _plain(state.unsourced.get(n.address, "")) if n else "",
             "elsewhere": state.elsewhere.get(n.address, "") if n else "", "record": bool(n and items.is_record(n)),
             "dated": bool(n and n.address in dated),
             "sources": items.said_sources(n) if n else [],
@@ -254,7 +260,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     here = hives.name_of(root)
     return {"path": _home_path(root), "name": here or root.resolve().name, "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
             "edges": edges, "causes": causes,
-            "tidy": [vars(t) for t in check.tidy_up(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
+            "tidy": [{**vars(t), "said": _plain(t.said)} for t in check.tidy_up(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 
 
