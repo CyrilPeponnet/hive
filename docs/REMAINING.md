@@ -19,21 +19,23 @@ In order. Where the build differs from the design is recorded in docs/VERBS.md, 
    port); `hive serve --install` / `--uninstall` (launchd on macOS, a systemd user unit on Linux:
    at login, restarted if it stops, 127.0.0.1 only); `hive open [topic]` opens the running one; a
    Restart on the page when the server runs older code.
-5. [ ] **What the browser cannot do yet:** create a hive and add or remove one in your list;
-   rename or move a topic; the whole of Tidy up (summaries out of date, sub-topic hints); replace
-   an item and say how long it holds (buttons for `--replaces` and `--for`).
-6. [ ] The browser's Go to searches what items say (text, results, sources), grouped by topic.
-7. [ ] "Where things stand" written for you from decisions, what is open, what changed and what
-   needs you; your own text kept above it.
-8. [ ] `hive context` ranked (active topic, open work, what rests on it, recency, pins), not cut
-   from the bottom.
-9. [ ] The agent's instructions say what is worth recording (decisions, surprises, constraints,
-   dead ends, outside research) and what is not (what the code already shows).
-10. [ ] Adding in the browser asks in plain words: "Where did you learn this?", "What does this
-    depend on?"
-11. [ ] Narrower pins (a whole large file cited: suggest the lines or the heading); a change
-    touching nothing the note names folds under "Changed elsewhere in the file". Most of what the
-    research notebook still flags is whole files changed in place.
+Next, in this order:
+
+5. [ ] **Narrower pins.** A whole large file cited: the answer suggests the lines or the heading
+   read. A change touching nothing the note names folds under "Changed elsewhere in the file",
+   counted, not in Needs you. Most of what the research notebook still flags is whole files
+   changed in place; measured before and after.
+6. [ ] **Go to searches what items say** (text, results, sources), grouped by topic.
+7. [ ] **The browser does the rest of what matters:** rename or move a topic; create a hive, and
+   add or remove one in your list; adding asks in plain words ("Where did you learn this?",
+   "What does this depend on?").
+8. [ ] **The agent's instructions say what is worth recording** (decisions, surprises,
+   constraints, dead ends, outside research) and what is not (what the code already shows).
+
+After those: "where things stand" written for you from decisions, what is open, what changed and
+what needs you, your own text kept above it; `hive context` ranked (active topic, open work, what
+rests on it, recency, pins) once real sessions show what agents miss; the whole of Tidy up in the
+browser, and buttons for `--replaces` and `--for`.
 
 Later, if real use asks for them: everything a person said (`Sam`), findings that disagree shown
 side by side, a forge URL in `hive hives`, reads recorded, "used by" a folder, the quoted-values
