@@ -21,7 +21,7 @@ In order. Where the build differs from the design is recorded in docs/VERBS.md, 
    Restart on the page when the server runs older code.
 Next, in this order:
 
-5. [ ] **Narrower pins.** A whole large file cited: the answer suggests the lines or the heading
+5. [x] **Narrower pins.** A whole large file cited: the answer suggests the lines or the heading
    read. A change touching nothing the note names folds under "Changed elsewhere in the file",
    counted, not in Needs you. Most of what the research notebook still flags is whole files
    changed in place; measured before and after.
@@ -29,7 +29,7 @@ Next, in this order:
 7. [ ] **The browser does the rest of what matters:** rename or move a topic; create a hive, and
    add or remove one in your list; adding asks in plain words ("Where did you learn this?",
    "What does this depend on?").
-8. [ ] **The agent's instructions say what is worth recording** (decisions, surprises,
+8. [x] **The agent's instructions say what is worth recording** (decisions, surprises,
    constraints, dead ends, outside research) and what is not (what the code already shows).
 
 After those: "where things stand" written for you from decisions, what is open, what changed and

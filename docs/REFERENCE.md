@@ -169,7 +169,7 @@ listed hive under its name; says how to start one when none runs.
 
 ### Check
 
-#### `hive check [--diff]`
+#### `hive check [--diff] [--elsewhere]`
 
 **Needs you**: what is *to check* (something it rests on changed, was replaced or is
 unreachable) and what is *to refresh*, each once. What *waits on* one to check (it rests on
@@ -183,6 +183,13 @@ diff once with `--diff`; an item goes under the cause most items share, and its 
 repository's renames: the same lines there are unchanged and nothing is said; moved and changed reads
 "hive/cli.py moved to hive/cli/main.py and changed", with the diff there; deleted reads "deleted in
 a1b2c3d: *the commit's subject*". Items whose text has a date are pointed at `--record`, once.
+**Changed elsewhere in the file**: a whole file cited that changed where no changed line, nor the
+two around it, holds anything the item names that the file held (a name like `pin_of`, a quoted
+value, a heading, a file) is not in *Needs you* and not counted: one line says how many, and
+`hive check --elsewhere` lists them with what they name ("nothing it names changed: pin_of"). An
+item naming nothing the file holds, or only numbers, still flags; so does a file git moved. A whole
+file of more than 150 lines cited when an item is written gets a hint to name the lines or the
+heading read (`agent.py:120-160`, `agent.py#a-heading`), so only a change there flags it.
 **Tidy up**: claims with no source that something relies on or that an agent wrote,
 "where things stand" with five or more changes since, groups too long to show, pins that no
 longer fit the context. What is done or ruled out never needs you; a decided to-do does. In a
@@ -261,7 +268,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_tag` | `item`, `tags`, `remove` |
 | `hive_done` | `item` (required), `result`, `reason` (list), `replaces` (list), `ruled_out` |
 | `hive_drop` | `item`, `force` |
-| `hive_check` | `item` (an item, or a file or an item that changed: all that rests on it), `why`, `diff`, `record` |
+| `hive_check` | `item` (an item, or a file or an item that changed: all that rests on it), `why`, `diff`, `record`, `elsewhere` |
 | `hive_batch` | `commands`, `message` |
 
 `holds_for` is the CLI's `--for` (`for` is a Python keyword). `corroborate=true` adds the caller's

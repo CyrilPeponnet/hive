@@ -8,6 +8,9 @@
   `hive open [topic]` opens the one that runs. Every `hive serve` uses one token, kept in
   `~/.config/hive/token`, so an address outlives a restart. Once Hive's code changed under a
   server, the page says so, and the service restarts from the page.
+- **Narrower pins.** A whole file of more than 150 lines cited gets a hint to name the lines or the
+  heading read. A whole file that changed where nothing an item names is touched leaves *Needs you*:
+  "changed elsewhere in the file", counted on one line, listed by `hive check --elsewhere`.
 
 ### Removed
 - **The older names**: `hive review` (use `hive check`), `--dead-end` (use `--ruled-out`), and for

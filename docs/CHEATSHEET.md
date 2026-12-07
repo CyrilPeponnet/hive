@@ -63,6 +63,7 @@ hive open trip             # open the browser on the one that runs
 ```bash
 hive check                           # Needs you, then Tidy up; exit 1 while something needs you
 hive check --diff                    # with what changed
+hive check --elsewhere               # a whole file changed, nothing they name: not in Needs you
 hive check itinerary "Sunday start still fits"     # checked, recorded with why
 hive check pricing.py "VAT unchanged"              # every item resting on that change, at once
 hive check 13af --record "that run's results"      # a record of what was: stops flagging
