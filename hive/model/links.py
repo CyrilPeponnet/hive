@@ -1,4 +1,4 @@
-"""Reading what follows --source and --reason: a page, a file, another hive's item, an item, or text."""
+"""Reading what follows --source and --based-on: a page, a file, another hive's item, an item, or text."""
 
 import re
 from collections.abc import Callable
@@ -84,7 +84,7 @@ def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
         topic = topics.resolve(nodes, raw).path
         page = next((n for n in nodes if n.address == topics.page_address(topic)), None)
         if page is None:
-            raise HiveError(f'{topic}/ has no page yet: hive edit {topic}/ "where things stand"')
+            raise HiveError(f'{topic}/ has no summary yet: hive edit {topic}/ "its summary"')
         return page
     found = match_items(nodes, raw) or (match_items(nodes, raw, replaced=True) if replaced else [])
     if len(found) == 1:
@@ -98,7 +98,7 @@ def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
 def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], bool] | None = None) -> Value:
     raw = hives.expand(raw.strip())
     if not raw:
-        raise HiveError("an empty source or reason")
+        raise HiveError("an empty source, or nothing it is based on")
     if raw.startswith("@"):
         return Value(raw, GROUP, topics.slug(raw[1:]))
     if is_hive_url(raw):

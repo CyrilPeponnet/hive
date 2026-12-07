@@ -136,13 +136,13 @@ function derive() {
   byId = new Map(DATA.nodes.map(n => [n.id, n]));
   edges = DATA.edges.filter(e => byId.has(e.s));
   depEdges = edges.filter(e => e.rel !== 'tree');
-  attention = depEdges.filter(e => e.state && e.state !== 'fresh');
-  staleEdges = attention.filter(e => e.state === 'stale' && byId.has(e.t));
-  otherProblems = attention.filter(e => !(e.state === 'stale' && byId.has(e.t)));
+  attention = depEdges.filter(e => e.state && e.state !== 'same');
+  staleEdges = attention.filter(e => e.state === 'changed' && byId.has(e.t));
+  otherProblems = attention.filter(e => !(e.state === 'changed' && byId.has(e.t)));
   changedIds = new Set(staleEdges.map(e => e.t));
   DATA.nodes.forEach(n => {
-    n.changed = changedIds.has(n.id); n.stale = n.flag === 'to check';
-    n.upstream = n.flag === 'waits on'; n.refresh = n.flag === 'to refresh';
+    n.changed = changedIds.has(n.id); n.stale = n.flag === 'changed';
+    n.upstream = n.flag === 'after'; n.refresh = n.flag === 'old';
   });
   causeOf = new Map();
   (DATA.causes || []).forEach(c => c.items.forEach(id => causeOf.set(id, c)));
@@ -152,7 +152,7 @@ function derive() {
   changes = [...changedIds].map(id => {
     const all = dependentsOf.get(id) || [];
     const direct = new Set(all.map(e => e.s));
-    return {node: byId.get(id), behind: all.filter(e => e.state === 'stale'), inLine: all.filter(e => e.state === 'fresh'),
+    return {node: byId.get(id), behind: all.filter(e => e.state === 'changed'), inLine: all.filter(e => e.state === 'same'),
             further: [...downstream(id)].filter(x => !direct.has(x) && byId.has(x))};
   }).sort((a, b) => b.behind.length - a.behind.length || a.node.id.localeCompare(b.node.id));
   kidsOf = new Map(); parentsOf = new Map();
@@ -182,7 +182,7 @@ function entries() {
 const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
 const UP_TO_DATE = 'Nothing your notes are based on changed, and none is getting old.';
 // Why it is to review, in one line: what it is based on that changed, or how old it is
-const WHICH = {stale: 'which changed', missing: 'which was deleted', unpinned: 'which is not tracked',
+const WHICH = {changed: 'which changed', deleted: 'which was deleted', 'not-tracked': 'which is not tracked',
                unreachable: "which Hive can't reach", replaced: 'which was replaced'};
 const titleOf = id => (byId.get(id) || {}).title || id.replace(/^file:/, '');
 const named = list => cut(list[0], 60) + (list.length > 1 ? (list.length === 2 ? ' and ' + cut(list[1], 40) : ' and ' + (list.length - 1) + ' more') : '');
@@ -297,13 +297,13 @@ function stateChips(n, brief) {
 }
 const whenBy = e => (e.by ? ' by ' + byWho(e.by) : '') + (e.reviewed ? ', ' + dayOf(e.reviewed) : '') + (e.evidence ? ': ' + e.evidence : '');
 // What a link says of what it points at: the same as when it was checked, changed, or gone
-const STATE_WORDS = {fresh: ['fresh', '✓ Same'], stale: ['warn', 'Changed'], unpinned: ['warn', 'Not tracked'], missing: ['warn', 'Deleted'],
+const STATE_WORDS = {same: ['fresh', '✓ Same'], changed: ['warn', 'Changed'], 'not-tracked': ['warn', 'Not tracked'], deleted: ['warn', 'Deleted'],
                      unreachable: ['warn', "Can't reach"], replaced: ['warn', 'Replaced']};
 function depChip(e) {
   if (!e.state) return null;
-  const [kind, word] = e.said && e.state === 'fresh' ? ['', 'Moved'] : STATE_WORDS[e.state] || ['warn', e.state];
-  const said = e.said ? e.said[0].toUpperCase() + e.said.slice(1) : e.state === 'fresh' ? 'The same as when it was checked' + whenBy(e)
-    : e.state === 'stale' ? 'Changed since it was checked' + whenBy(e) : null;
+  const [kind, word] = e.said && e.state === 'same' ? ['', 'Moved'] : STATE_WORDS[e.state] || ['warn', e.state];
+  const said = e.said ? e.said[0].toUpperCase() + e.said.slice(1) : e.state === 'same' ? 'The same as when it was checked' + whenBy(e)
+    : e.state === 'changed' ? 'Changed since it was checked' + whenBy(e) : null;
   return chip(kind, word, said);
 }
 // What changed, in words: what it said and what it says now, the lines next to them dimmed, the version small
@@ -695,7 +695,7 @@ function topicPage(n) {
     historyBlock('p:' + n.path, BASE + '/api/history?limit=15&topic=' + encodeURIComponent(n.path)))];
 }
 // What changed in what it is based on: each one, and what it said and says now
-const changeRows = n => depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e => el('div', {},
+const changeRows = n => depEdges.filter(e => e.s === n.id && e.state === 'changed' && e.diff).map(e => el('div', {},
   irow(byId.get(e.t), depChip(e)) || el('div', {class: 'irow static'}, el('span', {class: 't', text: titleOf(e.t)}), depChip(e)),
   diffBlock(e.diff, {seen: e.seen, when: e.reviewed, of: e.t})));
 function changedBlock(n) { const rows = changeRows(n); return rows.length ? section('What changed', rows) : null; }
@@ -755,7 +755,7 @@ function listPage(key) {
 const doIt = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: ev => { ev.stopPropagation(); run(); }}});
 const plainCount = (n, group) => n + ' ' + (n === 1 ? group.toLowerCase().replace(/s$/, '') : group.toLowerCase());
 function tidySaid(t) {
-  if (t.kind === 'stands') return 'Its summary was written ' + dayOf(t.said) + ', ' + plural(t.count, 'change') + ' ago: update it.';
+  if (t.kind === 'summary') return 'Its summary was written ' + dayOf(t.said) + ', ' + plural(t.count, 'change') + ' ago: update it.';
   if (t.kind === 'overflow') return plainCount(t.count, t.group) + ', too many to read in one go: split some into a sub-topic.';
   return '';
 }
@@ -775,7 +775,7 @@ function tidyBody() {
   return [
     part('source', 'Where did these come from?', 'Nothing says where these came from, yet other items rest on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
-    part('stands', 'Summaries out of date', "A topic's summary is the few lines at its top. These were written before the latest changes: read them again and update them.",
+    part('summary', 'Summaries out of date', "A topic's summary is the few lines at its top. These were written before the latest changes: read them again and update them.",
       (t, n) => [el('span', {class: 'sub', text: 'written ' + dayOf(t.said) + ' · ' + plural(t.count, 'change') + ' since'}),
         live('Update the summary…', () => openPanel(n, 'edit'))]),
     part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the items that belong together into a sub-topic (⋯ › Move to a topic…).',
@@ -817,7 +817,7 @@ function drawList() {
 // in the review, under its own head, with a note to say what you checked
 function causeCard(c, alone = false) {
   const keepAll = async why => {
-    const {ok, said} = await post('check', {item: c.check, why});
+    const {ok, said} = await post('check', {item: c.keep, why});
     if (!ok) return toast(said.error || 'It did not work', 'err');
     answered([], 'Kept all ' + plural(c.items.length, 'note') + ' based on ' + cut(c.name, 50));
   };
@@ -825,7 +825,7 @@ function causeCard(c, alone = false) {
     el('div', {class: 'hint', text: basedOnIt(c.items.length)}), rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)),
     c.diff ? el('div', {class: 'diffs'}, diffBlock(c.diff, {of: c.id})) : null,
     DATA.live ? ask({keep: keepAll, update: () => reviewTo(c.id), keepLabel: 'Keep all', updateLabel: 'Go through them', note: alone}) : null,
-    alsoBlock(c.waits.map(id => byId.get(id)).filter(Boolean)));
+    alsoBlock(c.after.map(id => byId.get(id)).filter(Boolean)));
 }
 // One to review, in the list: what it is, why it is there, and the question
 function askRow(n) {
@@ -1821,7 +1821,7 @@ function fillCard(c, n, role, rel) {
     const chips = [];
     const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
     if (dep) chips.push(depChip(rel));
-    const said = dep && rel.state === 'stale' ? ['Changed', 'Source changed'] : [];  // the link says it already
+    const said = dep && rel.state === 'changed' ? ['Changed', 'Source changed'] : [];  // the link says it already
     chips.push(...stateChips(n, true).filter(x => !said.includes(x.textContent)));
     if (chips.filter(Boolean).length) parts.push(el('div', {class: 'chips'}, chips.filter(Boolean)));
   }
@@ -1972,7 +1972,7 @@ function drawWires() {
     if (w.more || (w.role === 'kid' && w.row)) continue;
     drawn.add(w.key);
     const B = boxOf(w.c), dep = w.rel && w.rel.rel !== 'tree';
-    const bad = dep && w.rel.state && w.rel.state !== 'fresh';
+    const bad = dep && w.rel.state && w.rel.state !== 'same';
     let d;
     if (w.role === 'parent') d = curve(cx, C.y, B.x + B.w / 2, B.y + B.h, true);
     else if (w.role === 'kid') d = curve(cx, C.y + C.h, B.x + B.w / 2, B.y, true);
@@ -2074,7 +2074,7 @@ function elementsOf() {
   });
   const lines = edges.filter(e => e.s !== e.t && ids.has(e.s) && ids.has(e.t)).map(e => ({group: 'edges',
     data: {id: e.s + '\u0000' + e.t + '\u0000' + e.rel, source: e.s, target: e.t, rel: e.rel},
-    classes: {tree: 'tree', reason: 'dep', source: 'evidence'}[e.rel] + (e.rel !== 'tree' && e.state && e.state !== 'fresh' ? ' stale' : '')}));
+    classes: {tree: 'tree', reason: 'dep', source: 'evidence'}[e.rel] + (e.rel !== 'tree' && e.state && e.state !== 'same' ? ' stale' : '')}));
   return [...nodes, ...lines];
 }
 function cyStyle() {

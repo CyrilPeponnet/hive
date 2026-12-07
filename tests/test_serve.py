@@ -21,7 +21,7 @@ from hive.core import hives, okf  # noqa: E402
 from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
-from hive.views import check  # noqa: E402
+from hive.views import review  # noqa: E402
 from hive.web import page, server  # noqa: E402
 
 PORT = 8765
@@ -268,13 +268,13 @@ def test_home_is_where_we_are_and_opening_the_page_is_a_visit(app: Any, root: Pa
 
 def test_the_graph_says_what_rests_on_what_and_what_may_be_affected(root: Path) -> None:
     fact = verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"]).node.address
-    plan = verbs.add(root, "A token bucket, bursts of 20.", topic="limits/plans/", reasons=[fact]).node.address
+    plan = verbs.add(root, "A token bucket, bursts of 20.", topic="limits/plans/", based_on=[fact]).node.address
     verbs.edit(root, fact, "Bursts of 60.")
     graph = page.graph_data(root)
     drawn = {n["id"]: n for n in graph["nodes"]}
     [reason] = [e for e in graph["edges"] if e["rel"] == "reason"]
-    assert (reason["s"], reason["t"], reason["state"]) == (plan, fact, deps.STALE) and "+Bursts of 60." in reason["diff"]
-    assert drawn[plan]["flag"] == "to check" and drawn[plan]["kind"] == "decision"
+    assert (reason["s"], reason["t"], reason["state"]) == (plan, fact, deps.CHANGED) and "+Bursts of 60." in reason["diff"]
+    assert drawn[plan]["flag"] == "changed" and drawn[plan]["kind"] == "decision"
     assert {"s": "limits/plans/README", "t": "limits/README", "rel": "tree"} in graph["edges"]  # a topic in its topic
     assert drawn["limits/plans/README"]["topic"] == "limits"
 
@@ -325,9 +325,9 @@ def test_a_first_visit_makes_its_topic_from_what_they_are_working_on(root: Path)
     app = server.application(root, TOKEN, PORT)
     status, said = _act(app, "add", line="Flights land Sunday 4 April at 22:50", start="Japan trip")
     assert status == 200 and said["done"] == "New topic japan-trip/" and said["id"].startswith("japan-trip/")
-    assert topics.standing(root, "japan-trip") == "Japan trip"
+    assert topics.summary(root, "japan-trip") == "Japan trip"
     status, said = _act(app, "add", line="Book the ryokan @todo", start="Japan trip")
-    assert said["id"].startswith("japan-trip/") and topics.standing(root, "japan-trip") == "Japan trip"
+    assert said["id"].startswith("japan-trip/") and topics.summary(root, "japan-trip") == "Japan trip"
     _, said = _act(app, "add", line="Call the bank")  # skipped: the inbox
     assert said["id"].startswith("inbox/")
 
@@ -339,7 +339,7 @@ def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -
     assert okf.is_human(str(load(root, fact).metadata["by"]))  # type: ignore[union-attr]  # the person's, not an agent's
     status, said = _act(app, "add", text="Build the bucket", topic="limits/", tags=["todo", "api"], reason=[fact])
     todo = said["id"]
-    assert status == 200 and items.is_open(load(root, todo)) and items.reasons(load(root, todo)) == [fact]  # type: ignore[arg-type]
+    assert status == 200 and items.is_open(load(root, todo)) and items.based_on(load(root, todo)) == [fact]  # type: ignore[arg-type]
     status, said = _act(app, "add", url="https://example.com/buckets", topic="limits/")
     assert status == 200 and items.to_read(load(root, said["id"]))  # type: ignore[arg-type]
     assert _act(app, "link", item=todo, rel="source", targets=[said["id"]])[0] == 200
@@ -373,12 +373,12 @@ def test_a_link_comes_off_and_an_item_is_deleted_from_the_page(app: Any, root: P
     plan = _act(app, "add", text="Buckets in Redis", topic="limits/", reason=[fact], source=["the redis docs"])[1]["id"]
     assert _act(app, "link", item=plan, rel="source", targets=["the redis docs"], remove=True)[0] == 200
     status, said = _act(app, "link", item=plan, rel="reason", targets=[fact], remove=True)
-    assert status == 200 and items.reasons(load(root, plan)) == []  # type: ignore[arg-type]
+    assert status == 200 and items.based_on(load(root, plan)) == []  # type: ignore[arg-type]
     _act(app, "link", item=plan, rel="reason", targets=[fact])
     status, said = _act(app, "drop", item=fact)
     assert status == 409 and said["again"] == "force" and "--force" not in said["error"]
     assert _act(app, "drop", item=fact, force=True)[0] == 200 and load(root, fact) is None
-    assert items.reasons(load(root, plan)) == []  # type: ignore[arg-type]
+    assert items.based_on(load(root, plan)) == []  # type: ignore[arg-type]
 
 
 def test_a_topic_is_renamed_from_the_page_and_what_rests_on_its_items_stays_fresh(app: Any, root: Path) -> None:
@@ -387,7 +387,7 @@ def test_a_topic_is_renamed_from_the_page_and_what_rests_on_its_items_stays_fres
     status, said = _act(app, "move", item="trip/rail/README", to="trip/getting-around/")
     assert status == 200 and said["id"] == "trip/getting-around/README"
     assert said["done"] == "Moved trip/rail/ into trip/getting-around/"
-    assert [d.state for d in deps.check(root, load(root, plan))] == [deps.FRESH]  # type: ignore[arg-type]
+    assert [d.state for d in deps.check(root, load(root, plan))] == [deps.SAME]  # type: ignore[arg-type]
 
 
 def test_the_add_box_asks_where_it_was_learnt_and_what_it_rests_on_and_the_typed_words_still_count(
@@ -397,8 +397,8 @@ def test_the_add_box_asks_where_it_was_learnt_and_what_it_rests_on_and_the_typed
     assert items.kind(found) == items.FINDING and "rail" in items.tags(found)  # type: ignore[arg-type]
     plan = _act(app, "add", line="Buy single tickets trip/", reason=[fact, "Sam hates long trains"])[1]["id"]
     decided = load(root, plan)
-    assert items.kind(decided) == items.DECISION and fact in items.reasons(decided)  # type: ignore[union-attr,arg-type]
-    assert len(items.reasons(decided)) == 2  # type: ignore[arg-type]
+    assert items.kind(decided) == items.DECISION and fact in items.based_on(decided)  # type: ignore[union-attr,arg-type]
+    assert len(items.based_on(decided)) == 2  # type: ignore[arg-type]
 
 
 def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
@@ -445,9 +445,9 @@ def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> N
     fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
     plan = _act(app, "add", text="Plan: a token bucket in front of the API.", topic="plans/", reason=[fact])[1]["id"]
     verbs.edit(root, fact, "Each key refills 120 tokens a minute.")
-    assert deps.check(root, load(root, plan))[0].state == deps.STALE  # type: ignore[arg-type]
+    assert deps.check(root, load(root, plan))[0].state == deps.CHANGED  # type: ignore[arg-type]
     assert _act(app, "check", item=plan, why="the bucket takes 120")[0] == 200
-    assert deps.check(root, load(root, plan))[0].state == deps.FRESH  # type: ignore[arg-type]
+    assert deps.check(root, load(root, plan))[0].state == deps.SAME  # type: ignore[arg-type]
     assert _act(app, "check", item=plan, why="")[0] == 400  # a check says why
 
 
@@ -463,21 +463,21 @@ def test_the_page_says_who_did_it_in_one_name_and_when_in_full(app: Any, root: P
     assert graph["name"] == root.name  # a hive not on your list goes by its folder's name, never its path
 
 
-def test_the_page_lists_what_hive_check_says_to_tidy_up_and_a_pin_comes_off(
+def test_the_page_lists_what_hive_review_says_to_clean_up_and_a_pin_comes_off(
         app: Any, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HIVE_NOW", "2026-01-01T00:00:00Z")
     verbs.edit(root, "limits/", "Rate limits: nothing decided yet.")
     monkeypatch.setenv("HIVE_NOW", "2026-02-01T00:00:00Z")
     dates = verbs.add(root, "Out on the 3rd.", topic="limits/").node.address
     for day in range(5):
-        verbs.add(root, f"Day {day}.", topic="limits/", reasons=[dates])
+        verbs.add(root, f"Day {day}.", topic="limits/", based_on=[dates])
     pinned = verbs.add(root, "Always ask first.", topic="limits/", tags=["@pinned"], sources=["the team"]).node.address
     graph = page.graph_data(root)
     tidy = {(t["kind"], t["address"] or t["topic"]): t for t in graph["tidy"]}
-    assert tidy[("source", dates)]["said"] == "5 notes are based on it"
-    behind = tidy[("stands", "limits")]
+    assert tidy[("source", dates)]["said"] == "5 notes based on it"
+    behind = tidy[("summary", "limits")]
     assert behind["count"] >= 7 and behind["said"].startswith("2026-01-01")
-    assert f"{behind['count']} changes since" in check.check(root).text  # as `hive check` says it
+    assert f"{behind['count']} changes since" in review.listing(root).text  # as `hive check` says it
     assert _act(app, "tag", item=pinned, remove=["@pinned"])[0] == 200
     assert not load(root, pinned).pinned
 
@@ -489,7 +489,7 @@ def test_an_item_is_replaced_and_said_how_long_it_holds_from_the_page(app: Any, 
     assert status == 200 and "replaces" in said["done"]
     assert load(root, old).metadata["superseded_by"] == said["id"]  # type: ignore[union-attr]
     new = load(root, said["id"])
-    assert new.metadata["x-hive-for"] == "3m" and new.metadata["stale_after"]  # type: ignore[union-attr]
+    assert new.metadata["x-hive-remind"] == "3m" and new.metadata["x-hive-remind-at"]  # type: ignore[union-attr]
     drawn = {n["id"]: n for n in page.graph_data(root)["nodes"]}
     assert drawn[said["id"]]["holds_for"] == "3m" and drawn[said["id"]]["replaces"] == ["No rail pass: single tickets."]
     assert _act(app, "add", text="Rail pass, again.", topic="trip/", replaces=[said["id"]])[0] == 400  # its links, again
@@ -511,7 +511,7 @@ def test_a_listed_hive_is_served_under_its_name_and_an_item_there_opens_in_it(ro
     verbs.add(other, "Mika knows the night buses.", topic="tokyo/", name="buses")
     hives.add("mika", str(other))
     hives.add("mine", str(root))
-    verbs.add(root, "Take the night bus.", topic="trip/", reasons=["mika:tokyo/buses"])
+    verbs.add(root, "Take the night bus.", topic="trip/", based_on=["mika:tokyo/buses"])
     app = server.application(root, TOKEN, PORT)
     cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}
     status, _, body = _request(app, "/api/graph", **cookie)

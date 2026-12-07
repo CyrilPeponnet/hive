@@ -7,7 +7,7 @@ from datetime import datetime
 from hive.core.store import Node, handles, now
 from hive.model import items
 from hive.tracking import remote
-from hive.tracking.review import TO_CHECK, TO_REFRESH, WAITS, Review
+from hive.tracking.review import AFTER, CHANGED, OLD, Review
 
 WIDTH = 12
 MARKS = {items.TODO_KIND: "○"}
@@ -64,9 +64,9 @@ def _parses(address: str) -> bool:
 
 
 def mark(node: Node, flag: str = "") -> str:
-    if flag in (TO_CHECK, WAITS):
+    if flag in (CHANGED, AFTER):
         return "!"
-    if flag == TO_REFRESH:
+    if flag == OLD:
         return "⏱"
     if items.is_ruled_out(node):
         return "✗"
@@ -78,8 +78,8 @@ def mark(node: Node, flag: str = "") -> str:
 
 
 def rests(node: Node, names: Names, limit: int = 2) -> str:
-    targets = items.reasons(node) or [*items.source_links(node)]
-    said = [] if items.reasons(node) else items.said_sources(node)
+    targets = items.based_on(node) or [*items.source_links(node)]
+    said = [] if items.based_on(node) else items.said_sources(node)
     shown = [names.named(t) for t in targets] + [short(re.sub(r"^https?://(www\.)?", "", s).rstrip("/"), 40) for s in said]
     if not shown:
         return ""

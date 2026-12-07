@@ -22,7 +22,7 @@ from typing import Any
 
 from hive.core import git, hives, okf
 from hive.core.store import (
-    DEPENDS_ON,
+    BASED_ON,
     SOURCE,
     HiveError,
     Node,
@@ -38,8 +38,9 @@ from hive.core.store import (
 from hive.model import items, links, topics, verbs, words
 from hive.tracking import evidence, remote
 from hive.tracking.review import Review, review
-from hive.views import check, context, home, where
+from hive.views import context, home, where
 from hive.views import page as topic_page
+from hive.views import review as listing
 from hive.views.item import item_text
 from hive.views.lines import WIDTH, Names, age
 
@@ -122,15 +123,7 @@ def person(who: str, me: str) -> str:
 
 PERSON = "operator"  # every write from the page is the person's
 TEMPLATE = Path(__file__).with_name("page.html")
-RELS = {DEPENDS_ON: "reason", SOURCE: "source"}
-# The page's own words for what the terminal calls to check and to refresh
-_PAGE_WORDS = {"to check": "to review", "to refresh": "getting old", "Changed": "Source changed", "To refresh": "Getting old"}
-_RESTS = re.compile(r"(\d+) items? rests? on it")
-
-
-def _plain(text: str) -> str:
-    """What the terminal says rests on an item, as the page says it: 2 notes are based on it."""
-    return _RESTS.sub(lambda m: f"{m[1]} note{' is' if m[1] == '1' else 's are'} based on it", text)
+RELS = {BASED_ON: "reason", SOURCE: "source"}
 
 
 def _home_path(root: Path) -> str:
@@ -145,22 +138,16 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
     found = home.look(root, visit, nodes, state, okf.actor(PERSON))
     names = Names(nodes)
 
-    def counted(said: str) -> str:
-        count, _, word = said.partition(" ")
-        return f"{count} {_PAGE_WORDS[word]}" if word in _PAGE_WORDS else said
-
     def topic(s: where.Status) -> dict[str, object]:
         return {"path": s.path, "id": topics.page_address(s.path), "name": s.name, "sentence": s.sentence,
-                "marks": [(mark, counted(said)) for mark, said in s.marks(200)], "last": age(s.last), "weeks": s.weeks,
-                "size": s.size}
+                "marks": s.marks(200), "last": age(s.last), "weeks": s.weeks, "size": s.size}
 
     blocks = {}
     for path in topics.all_topics(nodes):
-        status = where.status(root, path, nodes, state, found.after, okf.actor(PERSON))
-        blocks[path] = [{**vars(row), "label": _PAGE_WORDS.get(row.label, row.label)}
-                        for row in where.block(status, names, state, found.visit)]
-    return {"date": found.date, "since": found.since, "after": found.after[:10],
-            "needs": [vars(n) for n in found.needs], "changes": [{**vars(c), "text": _plain(c.text)} for c in found.changes],
+        status = where.status(root, path, nodes, state, found.cutoff, okf.actor(PERSON))
+        blocks[path] = [vars(row) for row in where.block(status, names, state, found.visit)]
+    return {"date": found.date, "since": found.since, "after": found.cutoff[:10],
+            "needs": [vars(n) for n in found.review], "changes": [vars(c) for c in found.changes],
             "topics": [topic(s) for s in found.topics], "quiet": [topic(s) for s in found.quiet],
             "inbox": found.inbox, "todo": found.todo, "read": found.read, "blocks": blocks}
 
@@ -176,7 +163,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     known = set(hubs)
     claims = [n for n in items.current(nodes)
               if n.kind != "topic" and (topics.topic_of(n.address) in known or "/" not in n.address)]
-    dated = set(check.dated_ones(items.current(nodes), state))
+    dated = set(listing.dated_ones(items.current(nodes), state))
 
     def facts(n: Node | None) -> dict[str, object]:
         meta = n.metadata if n else {}
@@ -186,13 +173,13 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
             "description": n.description if n else "", "content": n.content.strip() if n else "",
             "pinned": bool(n and n.pinned), "url": str(meta.get("resource") or ""),
             "when": str(meta.get("done") or meta.get("created") or ""), "written": str(meta.get("created") or ""),
-            "holds_for": str(meta.get("x-hive-for") or ""), "due": str(meta.get("stale_after") or ""),
+            "holds_for": str(meta.get(items.REMIND) or ""), "due": str(meta.get(items.REMIND_AT) or ""),
             "result": str(meta.get("result") or ""), "by": person(by, me), "agent": bool(by) and not okf.is_human(by),
-            "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
-            "waits": [by_address[a].title for a in state.waiting(n.address)] if n and n.address in state.needs else [],
-            "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.upstream else [],
-            "unsourced": _plain(state.unsourced.get(n.address, "")) if n else "",
-            "elsewhere": state.elsewhere.get(n.address, "") if n else "", "record": bool(n and items.is_record(n)),
+            "unreviewed": bool(n and items.is_new(n)), "flag": state.flagged(n.address) if n else "",
+            "waits": [by_address[a].title for a in state.behind(n.address)] if n and n.address in state.changed else [],
+            "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.after else [],
+            "unsourced": state.unknown_source.get(n.address, "") if n else "",
+            "elsewhere": state.elsewhere.get(n.address, "") if n else "", "record": bool(n and items.is_snapshot(n)),
             "dated": bool(n and n.address in dated),
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),
@@ -260,7 +247,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     here = hives.name_of(root)
     return {"path": _home_path(root), "name": here or root.resolve().name, "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
             "edges": edges, "causes": causes,
-            "tidy": [{**vars(t), "said": _plain(t.said)} for t in check.tidy_up(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
+            "tidy": [vars(t) for t in listing.cleanup(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 
 
@@ -374,12 +361,12 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         start = topics.slug(text("start"))
         default = default if default in topics.all_topics(iter_nodes(root)) else start
         made = verbs.add(root, typed.text, typed.url, typed.topic, typed.tags, sources=many("source"),
-                         reasons=many("reason"), new=bool(data.get("new")), default_topic=default, trigger=PERSON)
+                         based_on=many("reason"), new=bool(data.get("new")), default_topic=default, trigger=PERSON)
         if start and not typed.topic and any(line == f"New topic {start}/" for line in made.lines):
             verbs.edit(root, start + "/", text("start"), trigger=PERSON)
     elif action == "add":
         made = verbs.add(root, text("text"), text("url"), topic("topic"), many("tags"), sources=many("source"),
-                         reasons=many("reason"), replaces=many("replaces"), duration=text("for"), title=text("title"),
+                         based_on=many("reason"), replaces=many("replaces"), remind=text("for"), title=text("title"),
                          new=bool(data.get("new")), trigger=PERSON)
     else:
         ref = _ref(text("item"))
@@ -387,21 +374,21 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
             raise HiveError("act on what? Select an item first")
         _unchanged_since(root, ref, text("version"))
         if action == "done":
-            made = verbs.done(root, ref, text("result"), reasons=many("reason"), ruled_out=bool(data.get("ruled_out")),
+            made = verbs.done(root, ref, text("result"), based_on=many("reason"), ruled_out=bool(data.get("ruled_out")),
                               trigger=PERSON)
         elif action == "edit":
             made = verbs.edit(root, ref, text("text"), sources=many("source"), append=text("append"),
-                              duration=text("for"), trigger=PERSON)
+                              remind=text("for"), trigger=PERSON)
         elif action == "move":
             made = verbs.move(root, ref, topic("to"), trigger=PERSON)
         elif action == "link":
-            made = verbs.link(root, ref, text("rel"), many("targets"), remove=bool(data.get("remove")), trigger=PERSON)
+            made = verbs.link(root, ref, {"reason": BASED_ON}.get(text("rel"), text("rel")), many("targets"), remove=bool(data.get("remove")), trigger=PERSON)
         elif action == "drop":
-            made = verbs.drop(root, ref, force=bool(data.get("force")), trigger=PERSON)
+            made = verbs.delete(root, ref, force=bool(data.get("force")), trigger=PERSON)
         elif action == "tag":
             made = verbs.tag(root, ref, many("add"), many("remove"), trigger=PERSON)
         elif action == "check":
-            made = verbs.reviewed(root, ref, text("why"), trigger=PERSON, record=bool(data.get("record")))
+            made = verbs.keep(root, ref, text("why"), trigger=PERSON, snapshot=bool(data.get("record")))
         else:
             raise HiveError(f"no action {action!r}: add, done, edit, move, link, drop, tag, check")
     node = made.node or (made.moved[0] if made.moved else None)

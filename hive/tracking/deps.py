@@ -1,22 +1,22 @@
-"""Change propagation: which items rely on a version of something that moved.
+"""Change propagation: which items are based on a version of something that moved.
 
-A `depends-on` link carries `seen`, the version of its target it was last
-reviewed against, and who reviewed it, when, and why. The dependent **needs
+A `based-on` or `source` link carries `seen`, the version of its target it was last
+reviewed against, and who reviewed it, when, and why. The dependent is **to
 review** when the target's body has changed since that version.
 
-What this can say, and what it cannot: "unchanged" means the target is still
+What this can say, and what it cannot: "same" means the target is still
 the version someone reviewed. It does not mean the dependent is still true —
 the world may have moved without anyone editing the target, and a dependency
 nobody recorded is not checked at all.
 
 A dependency on an item another one has since **replaced** (`supersedes`)
-needs review too, against the replacement: the knowledge it rested on is no
-longer the current one. Confirming it moves the dependency onto the
+is to review too, against the replacement: the knowledge it rested on is no
+longer the current one. Keeping it moves the dependency onto the
 replacement.
 
-Only the body is compared, never the frontmatter. Confirming a dependency
+Only the body is compared, never the frontmatter. Keeping a dependency
 rewrites the dependent's own frontmatter (its pins), and if that counted as a
-change, confirming B against C would mark everything that depends on B stale
+change, keeping B after C changed would put everything based on B to review
 without B's knowledge having moved at all.
 """
 
@@ -26,7 +26,7 @@ from pathlib import Path
 
 from hive.core import git
 from hive.core.store import (
-    DEPENDS_ON,
+    BASED_ON,
     PENDING,
     TRACKED,
     HiveError,
@@ -47,35 +47,35 @@ from hive.core.store import (
 from hive.tracking import evidence as evidence_files
 from hive.tracking import remote, textlinks
 
-FRESH, STALE, UNPINNED, MISSING = "fresh", "stale", "unpinned", "missing"
+SAME, CHANGED, NOT_TRACKED, DELETED = "same", "changed", "not-tracked", "deleted"
 UNREACHABLE = "unreachable"  # in another hive that cannot be fetched right now
 REPLACED = "replaced"  # another item has replaced it since
-# Not a state `check` returns: an unchanged dependency on something that itself
-# is to check, worked out by `hive.review` from the whole graph.
-UPSTREAM = "upstream"
+# Not a state `check` returns: the same, but based on something itself to review,
+# worked out by `hive.tracking.review` from the whole graph.
+AFTER = "after"
 
-#: What each state is called wherever a person or an agent reads it. Plain
-#: about what is known: "unchanged" since someone checked it, not "fresh".
+#: What each state is called wherever a person or an agent reads it, as the page says it. Plain
+#: about what is known: the "same" as when someone looked, not "true".
 LABEL = {
-    FRESH: "unchanged",
-    STALE: "changed",
-    UNPINNED: "not checked",
-    MISSING: "missing",
-    UNREACHABLE: "unreachable",
-    UPSTREAM: "to check",
+    SAME: "same",
+    CHANGED: "changed",
+    NOT_TRACKED: "not tracked",
+    DELETED: "deleted",
+    UNREACHABLE: "can't reach",
+    AFTER: "to review",
     REPLACED: "replaced",
 }
 
 
 @dataclass
 class Dependency:
-    """One `depends-on` edge and where it stands."""
+    """One `based-on` or `source` edge and where it stands."""
 
     dependent: str
     target: str
     seen: str
-    state: str  # fresh | stale | unpinned | missing | unreachable | replaced (| upstream, from hive.review)
-    diff: str = ""  # what changed in the target since `seen` (or what replaces it says), when stale or replaced
+    state: str  # same | changed | not-tracked | deleted | unreachable | replaced (| after, from tracking.review)
+    diff: str = ""  # what changed in the target since `seen` (or what replaces it says), when changed or replaced
     reviewed: str = ""  # when it was last reviewed
     by: str = ""  # by whom
     evidence: str = ""  # on what grounds
@@ -115,21 +115,21 @@ def _check_external(dependent: str, link: Link) -> Dependency:
         where, _ = remote.parse(link.to)
         latest = remote.head(where)
         if not link.seen:
-            return Dependency(dependent, link.to, "", UNPINNED)
+            return Dependency(dependent, link.to, "", NOT_TRACKED)
         now = remote.show(where, latest)
         if now is None:
-            return Dependency(dependent, link.to, link.seen, MISSING)
+            return Dependency(dependent, link.to, link.seen, DELETED)
         then = remote.show(where, link.seen)
     except remote.RemoteError as error:
         return Dependency(dependent, link.to, link.seen, UNREACHABLE, diff=str(error))
     if then is None:
-        return Dependency(dependent, link.to, link.seen, STALE, diff="(the version it was checked against is gone)")
+        return Dependency(dependent, link.to, link.seen, CHANGED, diff="(the version it was checked against is gone)")
     old, new = _body(then), _body(now)
     if old == new:
-        return Dependency(dependent, link.to, link.seen, FRESH)
+        return Dependency(dependent, link.to, link.seen, SAME)
     label = where.label()
     return Dependency(
-        dependent, link.to, link.seen, STALE, diff=_diff(label, old, new, link.seen[:12], latest[:12])
+        dependent, link.to, link.seen, CHANGED, diff=_diff(label, old, new, link.seen[:12], latest[:12])
     )
 
 
@@ -138,11 +138,11 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
         return _check_external(dependent, link)
     target = load(root, link.to)
     if target is None:
-        return Dependency(dependent, link.to, link.seen, MISSING)
+        return Dependency(dependent, link.to, link.seen, DELETED)
     if not link.seen:
-        return Dependency(dependent, link.to, "", UNPINNED)
+        return Dependency(dependent, link.to, "", NOT_TRACKED)
     if link.seen == PENDING:  # recorded in a batch: as it is now inside it, not reviewed once outside
-        return Dependency(dependent, link.to, "", FRESH if in_batch(root) else UNPINNED)
+        return Dependency(dependent, link.to, "", SAME if in_batch(root) else NOT_TRACKED)
     # Where the target was at the reviewed version: it may have moved since
     then = git.show(link.seen, f"{link.seen_path or link.to}.md", cwd=root)
     if link.to in replaced:
@@ -158,12 +158,12 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
     if then is None:
         # The pin points at a commit or a path that is not there (rewritten
         # history). Not knowing is not the same as agreeing.
-        return Dependency(dependent, link.to, link.seen, STALE, diff="(the version it was checked against is gone)")
+        return Dependency(dependent, link.to, link.seen, CHANGED, diff="(the version it was checked against is gone)")
     old, new = _body(then), _said(target)
     if old == new or textlinks.without_paths(old) == textlinks.without_paths(new):
         # The same words: a link's path changes when what it points to moves, and that says nothing new
-        return Dependency(dependent, link.to, link.seen, FRESH)
-    return Dependency(dependent, link.to, link.seen, STALE, diff=_diff(link.to, old, new, link.seen, "now"))
+        return Dependency(dependent, link.to, link.seen, SAME)
+    return Dependency(dependent, link.to, link.seen, CHANGED, diff=_diff(link.to, old, new, link.seen, "now"))
 
 
 def check(root: Path, node: Node, replaced: dict[str, str] | None = None) -> list[Dependency]:
@@ -235,9 +235,9 @@ def impact(root: Path, target: str) -> list[tuple[str, int]]:
 
 
 def depend(
-    root: Path, dependent: str, target: str, trigger: str = "", evidence: str = "", rel: str = DEPENDS_ON
+    root: Path, dependent: str, target: str, trigger: str = "", evidence: str = "", rel: str = BASED_ON
 ) -> bool:
-    """Record that `dependent` relies on `target` as it is now.
+    """Record that `dependent` is based on `target` (or has it as a source) as it is now.
 
     An existing dependency is left alone, pin included: reading a node again
     is not the same as having brought the work back in line with it.
@@ -256,18 +256,18 @@ def depend(
             raise HiveError(f"both nodes must exist: {dependent}, {target}")
         replaced = replacements(iter_nodes(root))
         if target in replaced:
-            raise HiveError(f"{target} has been replaced by {replaced[target]}: rely on that instead")
+            raise HiveError(f"{target} has been replaced by {replaced[target]}: base it on that instead")
         if node.link_to(target, rel):
             return False
         if any(address == target for address, _ in impact(root, dependent)):
-            raise HiveError(f"{target} already depends on {dependent} — that would be a cycle")
+            raise HiveError(f"{target} is already based on {dependent} — that would be a cycle")
         link = Link(to=target, rel=rel)
         link.mark_reviewed(pin_now(root), trigger, evidence)  # in a batch: its commit, once made
         node.links.append(link)
         target_node = load(root, target)
         title = target_node.title if target_node else target
         message = format_commit(
-            "depend", f"{node.title} relies on {title}", trigger, evidence
+            "depend", f"{node.title} is based on {title}", trigger, evidence
         )
         save(root, node, message)
         return True
@@ -295,7 +295,7 @@ def _depend_external(root: Path, dependent: str, target: str, trigger: str, evid
         link.mark_reviewed(link.seen, trigger, evidence)
         node.links.append(link)
         label = remote.parse(link.to)[0].label()
-        message = format_commit("depend", f"{node.title} relies on {label}", trigger, evidence)
+        message = format_commit("depend", f"{node.title} is based on {label}", trigger, evidence)
         save(root, node, message)
         return True
 
@@ -303,22 +303,22 @@ def _depend_external(root: Path, dependent: str, target: str, trigger: str, evid
 def confirm(
     root: Path, dependent: str, target: str | None = None, trigger: str = "", evidence: str = ""
 ) -> list[str]:
-    """Record that `dependent` was reviewed against its targets as they are now.
+    """Keep `dependent`: record that it was reviewed against its targets as they are now.
 
     This is a record that someone looked, by whom and why — not a proof that
     the dependent is right.
 
     A dependency on an item that has been replaced moves onto the
-    replacement: reviewing it against what replaced it is what makes the
+    replacement: keeping it after what replaced it is what makes the
     dependent current again.
 
     Args:
         root: The hive.
         dependent: The item that was reviewed.
-        target: One thing it relies on (or what replaced it), or None for every
-            one that needs review.
-        trigger: Who reviewed it.
-        evidence: What they checked or changed.
+        target: One thing it is based on (or what replaced it), or None for every
+            one that is to review.
+        trigger: Who kept it.
+        evidence: The note they gave: what they checked or changed.
 
     Returns:
         The targets it was reviewed against (for a replaced one, its replacement).
@@ -332,12 +332,12 @@ def confirm(
         if target is not None and target not in found and evidence_files.target(target) in found:
             target = evidence_files.target(target)  # a file its evidence names, given by its path
         if target is not None and not any(target in (t, d.replaced_by) for t, d in found.items()):
-            raise HiveError(f"{dependent} does not depend on {target}")
+            raise HiveError(f"{dependent} is not based on {target}")
         pin = pin_now(root)
         repinned: list[str] = []
         for link in node.links:
             dep = found.get(link.to)
-            if link.rel not in TRACKED or dep is None or dep.state in (FRESH, MISSING):
+            if link.rel not in TRACKED or dep is None or dep.state in (SAME, DELETED):
                 continue
             if target is None or target in (link.to, dep.replaced_by):
                 if dep.state == REPLACED:
@@ -349,7 +349,7 @@ def confirm(
         # The files its evidence names, pinned again as they are now (a file that is gone loses its pin)
         repinned += evidence_files.repin(node, {
             name for name, dep in found.items()
-            if evidence_files.is_target(name) and dep.state in (STALE, MISSING) and target in (None, name)
+            if evidence_files.is_target(name) and dep.state in (CHANGED, DELETED) and target in (None, name)
         }, trigger)
         # Moving onto a replacement it already relied on leaves two links to it: keep the one just reviewed
         node.links = [
@@ -358,13 +358,8 @@ def confirm(
             or link is max((x for x in node.links if x.rel == link.rel and x.to == link.to), key=lambda x: x.reviewed)
         ]
         if repinned:
-            # OKF §5.2: the review is a verification event on the item reviewed
+            # OKF §5.2: keeping it is a verification event on the item kept
             node.metadata["verified"] = [*node.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
-            message = format_commit(
-                "check",
-                f"{node.title}: checked against what changed",
-                trigger,
-                evidence,
-            )
+            message = format_commit("keep", f"{node.title}: kept after what changed", trigger, evidence)
             save(root, node, message)
         return repinned

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hive.core.store import (
-    DEPENDS_ON,
+    BASED_ON,
     PENDING,
     SOURCE,
     HiveError,
@@ -16,6 +16,7 @@ from hive.core.store import (
     load,
     node_path,
     now,
+    prune_folders,
     save,
     who,
 )
@@ -126,7 +127,7 @@ def page(root: Path, topic: str) -> Node | None:
     return load(root, page_address(topic))
 
 
-def standing(root: Path, topic: str) -> str:
+def summary(root: Path, topic: str) -> str:
     node = page(root, topic)
     return node.content.strip() if node else ""
 
@@ -136,7 +137,7 @@ def write_page(root: Path, topic: str, text: str, trigger: str = "") -> Node:
 
     address = page_address(topic)
     node = load(root, address) or Node(
-        address=address, title=topic, content="", description=f"Where things stand in {topic}/",
+        address=address, title=topic, content="", description=f"Summary of {topic}/",
         metadata={"type": "Topic", "handle": new_handle(root, address)},
     )
     node.content = text.strip()
@@ -171,7 +172,7 @@ def relocate(root: Path, node: Node, target: str, nodes: list[Node] | None = Non
         other.content = textlinks.retarget(other.content, other.address, {old: target})
         for link in other.links:
             if link.to == old:
-                if link.rel in (DEPENDS_ON, SOURCE) and link.seen not in ("", PENDING) and not link.seen_path:
+                if link.rel in (BASED_ON, SOURCE) and link.seen not in ("", PENDING) and not link.seen_path:
                     link.seen_path = old
                 link.to = target
         save(root, other)
@@ -181,8 +182,3 @@ def relocate(root: Path, node: Node, target: str, nodes: list[Node] | None = Non
     prune_folders(root, gone.parent)
     return node
 
-
-def prune_folders(root: Path, folder: Path) -> None:
-    while folder != root and folder.exists() and not any(folder.iterdir()):
-        folder.rmdir()
-        folder = folder.parent

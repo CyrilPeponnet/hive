@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 from hive.core import okf
-from hive.core.store import DEPENDS_ON, SOURCE, Node, now, replacements
+from hive.core.store import BASED_ON, SOURCE, Node, now, replacements
 from hive.model.keywords import likeness, terms
 
 OPEN, DONE = "open", "done"
@@ -14,8 +14,8 @@ SAME = 0.4
 NOTE, FINDING, DECISION, TODO_KIND, DECIDED, TOPIC = "note", "finding", "decision", "to-do", "decided", "topic"
 
 
-def reasons(node: Node) -> list[str]:
-    return [link.to for link in node.links if link.rel == DEPENDS_ON]
+def based_on(node: Node) -> list[str]:
+    return [link.to for link in node.links if link.rel == BASED_ON]
 
 
 def source_links(node: Node) -> list[str]:
@@ -52,18 +52,19 @@ def is_ruled_out(node: Node) -> bool:
 def is_decision(node: Node) -> bool:
     if is_todo(node):
         return is_done(node) and DECIDED_STATE in node.labels
-    return node.kind == "note" and bool(reasons(node))
+    return node.kind == "note" and bool(based_on(node))
 
 
-RECORD = "x-hive-record"  # {by, at, why}: it says what was, so what it came from is not checked any more
+SNAPSHOT = "x-hive-snapshot"  # {by, at, why}: true then, so what it is based on is not checked any more
+REMIND, REMIND_AT = "x-hive-remind", "x-hive-remind-at"  # how long until it asks again (`3m`), and when
 
 
-def is_record(node: Node) -> bool:
-    return bool(node.metadata.get(RECORD))
+def is_snapshot(node: Node) -> bool:
+    return bool(node.metadata.get(SNAPSHOT))
 
 
-def unreviewed(node: Node) -> bool:
-    """Written by an agent and not yet verified by a person."""
+def is_new(node: Node) -> bool:
+    """Written by an agent and not yet kept by a person."""
     by = str(node.metadata.get("by") or "")
     return bool(by) and not okf.is_human(by) and not any(
         okf.is_human(str(e.get("by", ""))) for e in node.metadata.get("verified", []))
@@ -76,7 +77,7 @@ def kind(node: Node) -> str:
         if is_decision(node):
             return DECIDED
         return TODO_KIND
-    if reasons(node):
+    if based_on(node):
         return DECISION
     return FINDING if has_source(node) else NOTE
 
@@ -90,8 +91,9 @@ def tags(node: Node) -> list[str]:
     return sorted(node.labels - set(STATES))
 
 
-def stale(node: Node, at: str = "") -> bool:
-    when = str(node.metadata.get("stale_after") or "")
+def is_old(node: Node, at: str = "") -> bool:
+    """Getting old: the time it was to hold for has run out, so it asks again."""
+    when = str(node.metadata.get(REMIND_AT) or "")
     if not when:
         return False
     try:

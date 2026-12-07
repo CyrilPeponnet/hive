@@ -18,7 +18,7 @@ from typing import Any
 from hive.core import code, hives, okf
 from hive.core.store import HiveError, iter_nodes, require_hive
 from hive.model import folder, items, topics, verbs
-from hive.views import check, context, home, page
+from hive.views import context, home, page, review
 from hive.views import item as one
 from hive.views.lines import Names
 
@@ -176,8 +176,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                 raise HiveError('a topic is required: topic="trip/kyoto/" (an existing topic, or a new one)')
             try:
                 return answer(verbs.add(
-                    root, text, url, where, _tags(tags), sources=_many(source), reasons=_many(reason),
-                    replaces=_many(replaces), duration=holds_for, title=title, name=name, new=bool(new),
+                    root, text, url, where, _tags(tags), sources=_many(source), based_on=_many(reason),
+                    replaces=_many(replaces), remind=holds_for, title=title, name=name, new=bool(new),
                     also=bool(corroborate), trigger=caller(),
                 ))
             except verbs.RepeatError as error:
@@ -192,7 +192,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         up), or a topic's where things stand: item="trip/", text="Two weeks in Japan; flights booked".
         holds_for="3m": how long it holds from now."""
         return guarded(lambda: answer(verbs.edit(root, item, text, sources=_many(source), append=append,
-                                                 title=title, duration=holds_for, trigger=caller())))
+                                                 title=title, remind=holds_for, trigger=caller())))
 
     @tool(WRITES)
     def hive_link(item: str, rel: str, to: list[str] | str, remove: bool = False) -> str:
@@ -217,14 +217,14 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                   replaces: list[str] | str | None = None, ruled_out: bool = False) -> str:
         """Close a to-do with what came of it; a to-do to read a URL becomes a finding from it. reason=: what it
         was decided on (a decision). replaces=: the decision it supersedes. ruled_out=true: say why in result."""
-        return guarded(lambda: answer(verbs.done(root, item, result, reasons=_many(reason), replaces=_many(replaces),
+        return guarded(lambda: answer(verbs.done(root, item, result, based_on=_many(reason), replaces=_many(replaces),
                                                  ruled_out=bool(ruled_out), trigger=caller())))
 
     @tool(DROPS)
     def hive_drop(item: str, force: bool = False) -> str:
         """Delete an item or a topic (a commit: it can be undone). force=true: also what a topic holds and the
         links to it."""
-        return guarded(lambda: answer(verbs.drop(root, item, bool(force), caller())))
+        return guarded(lambda: answer(verbs.delete(root, item, bool(force), caller())))
 
     @tool(WRITES)
     def hive_check(item: str = "", why: str = "", diff: bool = False, record: bool = False,
@@ -237,8 +237,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
         def run() -> str:
             if item:
-                return answer(verbs.reviewed(root, item, why, caller(), record=bool(record)))
-            return check.check(root, used(), bool(diff), context.budget_of(root), elsewhere=bool(elsewhere)).text
+                return answer(verbs.keep(root, item, why, caller(), snapshot=bool(record)))
+            return review.listing(root, used(), bool(diff), context.budget_of(root), elsewhere=bool(elsewhere)).text
 
         return guarded(run)
 

@@ -5,7 +5,7 @@ as good as those files still being what was read. When a note is written, every
 file its evidence names inside a git repository is pinned: its path in the
 repository, which repository, and the git blob id of its content. When the note
 is checked again, each pin is compared with the file as it is now. A file that
-changed makes the note need review, with the difference shown, as a dependency on
+changed puts the note to review, with the difference shown, as a dependency on
 another item does; a file that is gone does too. `confirm` re-pins them.
 
 A source may name a part of a file: `design.md#the-cost-law` (a Markdown heading,
@@ -46,7 +46,7 @@ HOME = "~"  # the repo of a file outside any repository: stored home-relative, n
 KEY = "evidence_files"  # in a node's metadata; written as `x-hive-evidence-files`
 PREFIX = "file:"  # a pinned file as the target of a dependency: `file:shop/pricing.py`
 
-FRESH, STALE, MISSING = "fresh", "stale", "missing"  # the same words as hive.deps
+SAME, CHANGED, DELETED = "same", "changed", "deleted"  # the same words as hive.tracking.deps
 
 # A path-like word: segments of letters, digits, `.`, `_`, `-`, joined by `/`, ending in an
 # extension; optionally `:14`, `:14-20` or `#a-heading` after it.
@@ -174,23 +174,23 @@ def compare_part(pin: dict[str, Any], old: bytes, new: bytes, where: str = "") -
     was, now_ = _text(old), _text(new)
     found = span(was, part)
     if found is None:  # the pinned version has no such part (pinned by hand): the whole file
-        return STALE, "\n".join(difflib.unified_diff(was, now_, lineterm="", fromfile=f"{path} @ {blob[:12]}",
+        return CHANGED, "\n".join(difflib.unified_diff(was, now_, lineterm="", fromfile=f"{path} @ {blob[:12]}",
                                                       tofile=f"{here} now"))
     block = was[found[0]:found[1]]
     if part.startswith(":"):
         if _holds(now_, block):
-            return FRESH, ""
+            return SAME, ""
         there, until = _counterpart(was, now_, *found)
         now_at = f"{here}:{there + 1}-{until} now" if until > there else f"{here}: these lines are gone"
-        return STALE, "\n".join(difflib.unified_diff(block, now_[there:until], lineterm="",
+        return CHANGED, "\n".join(difflib.unified_diff(block, now_[there:until], lineterm="",
                                                       fromfile=f"{path}{part} @ {blob[:12]}", tofile=now_at))
     there = span(now_, part)
     current = now_[there[0]:there[1]] if there else []
     if current == block:
-        return FRESH, ""
+        return SAME, ""
     diff = "\n".join(difflib.unified_diff(block, current, lineterm="", fromfile=f"{path}{part} @ {blob[:12]}",
                                           tofile=f"{here}{part} now" if there else f"{here}: no such heading now"))
-    return (STALE if there else MISSING), diff
+    return (CHANGED if there else DELETED), diff
 
 
 def part_text(pin: dict[str, Any], data: bytes, pinned: bool) -> str:
@@ -548,7 +548,7 @@ class Checked:
 
     name: str  # the dependency target: file:<path>, or file:<path>#<heading> for a part
     pin: dict[str, Any]
-    state: str = FRESH  # fresh, stale, missing; "" when it cannot be checked here
+    state: str = SAME  # same, changed, deleted; "" when it cannot be checked here
     diff: str = ""
     now: str = ""  # where the file is now: its path, or where git moved it
     said: str = ""  # what happened to it, when more than changed or missing: "moved to …", "deleted in …"
@@ -627,7 +627,7 @@ def _compare(item: Checked, top: Path, data: bytes, text: str = "") -> None:
     p = item.pin
     if blob_id(data) == p["blob"]:
         return
-    item.state = STALE
+    item.state = CHANGED
     old = _version(top, p["blob"])
     if old is not None and p.get("section"):  # only the part it names counts
         item.state, item.diff = compare_part(p, old, data, item.now)
@@ -661,10 +661,10 @@ def check(node: Node) -> list[Checked]:
             elif deleted:
                 item.said = (f"moved to {moved}, " if moved else "") + f"deleted in {deleted}"
         if not (top / item.now).is_file():
-            item.state = MISSING if p.get("repo") != HOME or (top / item.now).parent.is_dir() else ""
+            item.state = DELETED if p.get("repo") != HOME or (top / item.now).parent.is_dir() else ""
         else:
             _compare(item, top, (top / item.now).read_bytes(), f"{node.title}\n{node.content}")
-            if item.said and item.state == STALE:
+            if item.said and item.state == CHANGED:
                 item.said += " and changed"
         found.append(item)
     return found
@@ -679,12 +679,12 @@ def repin(node: Node, names: set[str], trigger: str = "") -> list[str]:
     done: list[str] = []
     kept: list[dict[str, Any]] = []
     for item in check(node):
-        if item.name not in names or item.state not in (STALE, MISSING):
+        if item.name not in names or item.state not in (CHANGED, DELETED):
             kept.append(item.pin)
             continue
         done.append(item.name)
         top = locate(str(item.pin.get("repo", "")))
-        if item.state == STALE and top is not None:
+        if item.state == CHANGED and top is not None:
             data = (top / item.now).read_bytes()
             blob = blob_id(data)
             _keep(top, blob, data)

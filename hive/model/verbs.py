@@ -1,4 +1,4 @@
-"""The verbs: add, edit, link, move, tag, done, drop and check. Each is one commit, and says what it did."""
+"""The verbs: add, edit, link, move, tag, done, delete, keep and undo. Each is one commit, and says what it did."""
 
 import re
 from dataclasses import dataclass, field
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from hive.core import hives, okf
 from hive.core.store import (
-    DEPENDS_ON,
+    BASED_ON,
     SOURCE,
     HiveError,
     Node,
@@ -19,6 +19,7 @@ from hive.core.store import (
     new_handle,
     node_path,
     now,
+    prune_folders,
     replacements,
     save,
     who,
@@ -34,7 +35,7 @@ _STATE_HELP = {
     items.DONE: "@done is set by hive done, with what came of it",
     items.RULED_OUT: "@ruled-out is set by hive done --ruled-out, with why",
     items.UNREAD: "a URL alone is a to-do to read it: hive add https://…",
-    items.DECIDED_STATE: "@decided is set by hive done --reason, with what was decided",
+    items.DECIDED_STATE: "@decided is set by hive done --based-on, with what was decided",
 }
 
 
@@ -44,14 +45,14 @@ class Result:
     lines: list[str] = field(default_factory=list)
     moved: list[Node] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
-    reasons: list[str] = field(default_factory=list)
+    based_on: list[str] = field(default_factory=list)
     replaced: list[str] = field(default_factory=list)
     hints: list[str] = field(default_factory=list)  # said once, after: "agent.py is 900 lines: name what you read…"
     topic: str = ""  # where a topic moved to
 
     def tail(self) -> str:
         said = [f"source{'s' * (len(self.sources) > 1)}: {', '.join(self.sources)}" if self.sources else "",
-                f"reason{'s' * (len(self.reasons) > 1)}: {', '.join(self.reasons)}" if self.reasons else "",
+                f"based on: {', '.join(self.based_on)}" if self.based_on else "",
                 f"replaces {', '.join(self.replaced)}" if self.replaced else ""]
         return "".join(f" · {part}" for part in said if part)
 
@@ -108,25 +109,26 @@ def split_tags(words: list[str]) -> tuple[set[str], bool, bool]:
     return own, todo, pinned
 
 
-def stale_after(duration: str) -> str:
+def remind_at(duration: str) -> str:
+    """When an item said to hold for `duration` from now asks again: '' for ever."""
     if duration in ("ever", "forever"):
         return ""
     found = _DURATION.match(duration.strip())
     if not found:
-        raise HiveError(f"--for {duration}: a number and h, d, w, m (months) or y, or ever")
+        raise HiveError(f"--remind {duration}: a number and h, d, w, m (months) or y, or ever")
     start = datetime.fromisoformat(now().replace("Z", "+00:00")).astimezone(UTC)
     return okf.instant((start + int(found.group(1)) * _UNITS[found.group(2)]).isoformat())
 
 
-def _set_for(node: Node, duration: str) -> None:
+def _remind(node: Node, duration: str) -> None:
     if not duration:
         return
-    when = stale_after(duration)
-    node.metadata.pop("stale_after", None)
-    node.metadata.pop("x-hive-for", None)
+    when = remind_at(duration)
+    node.metadata.pop(items.REMIND_AT, None)
+    node.metadata.pop(items.REMIND, None)
     if when:
-        node.metadata["stale_after"] = when
-        node.metadata["x-hive-for"] = duration
+        node.metadata[items.REMIND_AT] = when
+        node.metadata[items.REMIND] = duration
 
 
 def where(nodes: list[Node], topic: str, default: str = "") -> topics.Resolved:
@@ -232,8 +234,8 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
         _track(root, node.address, target, SOURCE, trigger)
 
 
-def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result: Result,
-                   skip: frozenset[str] = frozenset()) -> None:
+def attach_based_on(root: Path, node: Node, raws: list[str], trigger: str, result: Result,
+                    skip: frozenset[str] = frozenset()) -> None:
     for raw in raws:
         nodes = iter_nodes(root)
         value = links.read(_without(nodes, skip), raw, node.address)
@@ -244,20 +246,20 @@ def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result
         if value.kind == links.GROUP:
             targets = [n.address for n in links.group(nodes, value.target)]
             if not targets:
-                raise HiveError(f"nothing carrying @{value.target} can be a reason (to-dos and sources are skipped)")
-            result.reasons += [f"{n.title} {_ref(nodes, n.address)}" for n in links.group(nodes, value.target)]
+                raise HiveError(f"nothing carrying @{value.target} can be what it is based on (to-dos and sources are skipped)")
+            result.based_on += [f"{n.title} {_ref(nodes, n.address)}" for n in links.group(nodes, value.target)]
         elif value.kind == links.TEXT:
             made = _write(root, topics.topic_of(node.address), value.raw, trigger=trigger)
             targets = [made.address]
-            result.reasons.append(f"{value.raw} {_ref(iter_nodes(root), made.address)} (a new note)")
+            result.based_on.append(f"{value.raw} {_ref(iter_nodes(root), made.address)} (a new note)")
         else:
             target = load(root, value.target) if value.kind == links.ITEM else None
             if target is not None and items.is_open(target):
-                raise HiveError(f"{target.title} is still open: close it first, then it can be a reason")
+                raise HiveError(f"{target.title} is still open: close it first, then something can be based on it")
             targets = [value.target]
-            result.reasons.append(_display(root, value))
+            result.based_on.append(_display(root, value))
         for target_address in targets:
-            _track(root, node.address, target_address, DEPENDS_ON, trigger)
+            _track(root, node.address, target_address, BASED_ON, trigger)
 
 
 def _write(
@@ -321,12 +323,12 @@ def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: 
 
 def add(
     root: Path, text: str = "", url: str = "", topic: str = "", tags: list[str] | None = None, *,
-    sources: list[str] | None = None, reasons: list[str] | None = None, replaces: list[str] | None = None,
-    duration: str = "", title: str = "", name: str = "", new: bool = False, also: bool = False,
+    sources: list[str] | None = None, based_on: list[str] | None = None, replaces: list[str] | None = None,
+    remind: str = "", title: str = "", name: str = "", new: bool = False, also: bool = False,
     default_topic: str = "", trigger: str = "",
 ) -> Result:
     own, todo, pinned = split_tags(tags or [])
-    sources, reasons = list(sources or []), list(reasons or [])
+    sources, based_on = list(sources or []), list(based_on or [])
     if not text.strip() and not url:
         raise HiveError("nothing to add: give text or a URL")
     if url and not links.is_url(url):
@@ -336,7 +338,7 @@ def add(
     nodes = iter_nodes(root)
     spot = where(nodes, topic, default_topic)
     if text.strip() and not new:
-        _refuse_repeat(root, f"{title}\n{text}", todo, _named(nodes, sources + reasons + list(replaces or [])))
+        _refuse_repeat(root, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
     old = frozenset(links.find_item(nodes, ref).address for ref in replaces or [])
     result = Result()
     if spot.new:
@@ -357,11 +359,11 @@ def add(
             sources.insert(0, url)
         if sources:
             attach_sources(root, node, sources, trigger, result, old)
-        if reasons:
-            attach_reasons(root, node, reasons, trigger, result, old)
+        if based_on:
+            attach_based_on(root, node, based_on, trigger, result, old)
         node = load(root, node.address) or node
-        if duration:
-            _set_for(node, duration)
+        if remind:
+            _remind(node, remind)
             save(root, node)
         if replaces:
             _replace(root, node, replaces, result)
@@ -386,7 +388,7 @@ def _replace(root: Path, node: Node, refs: list[str], result: Result) -> None:
         if items.is_todo(old) and not items.is_decision(old):
             raise HiveError(f"{old.title} is a to-do: a to-do is edited or closed, never replaced")
         if not items.same_kind(node, old):
-            listed = ", ".join(items.reasons(old) or items.source_links(old) or items.said_sources(old)) or "none"
+            listed = ", ".join(items.based_on(old) or items.source_links(old) or items.said_sources(old)) or "none"
             raise HiveError(f"{old.title} is a {items.kind(old)}, this is a {items.kind(node)}: give its links "
                             f"again (it had: {listed})")
         old.metadata["superseded_by"] = node.address
@@ -407,7 +409,7 @@ def closable(nodes: list[Node], ref: str) -> Node:
 
 
 def done(
-    root: Path, ref: str, outcome: str = "", *, reasons: list[str] | None = None,
+    root: Path, ref: str, outcome: str = "", *, based_on: list[str] | None = None,
     replaces: list[str] | None = None, ruled_out: bool = False, trigger: str = "",
 ) -> Result:
     nodes = iter_nodes(root)
@@ -420,18 +422,18 @@ def done(
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
         if ruled_out:
             node.labels.add(items.RULED_OUT)
-        elif reasons:
+        elif based_on:
             node.labels.add(items.DECIDED_STATE)
         if outcome.strip():
             node.metadata["result"] = outcome.strip()
             node.content = node.content.rstrip() + "\n\n**Result.** " + outcome.strip()
         save(root, node)
-        if reasons:
-            attach_reasons(root, node, reasons, trigger, result)
+        if based_on:
+            attach_based_on(root, node, based_on, trigger, result)
         node = load(root, node.address) or node
         if replaces:
             _replace(root, node, replaces, result)
-        if url and outcome.strip() and not ruled_out and not reasons and not _cited(nodes, node):
+        if url and outcome.strip() and not ruled_out and not based_on and not _cited(nodes, node):
             was = node.title
             _as_finding(node, url, outcome, trigger)
             save(root, node)
@@ -460,23 +462,38 @@ def _as_finding(node: Node, url: str, said: str, trigger: str) -> None:
     _add_said(node, [url], trigger)
 
 
+def _to_review(root: Path, node: Node) -> bool:
+    """To review: what it is based on changed, or it is getting old (not a snapshot, not closed)."""
+    from hive.tracking.review import ATTENTION
+
+    if items.is_snapshot(node) or (items.is_done(node) and items.kind(node) != items.DECIDED):
+        return False
+    return items.is_old(node) or any(dep.state in ATTENTION and not dep.quiet for dep in deps.check(root, node))
+
+
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
-    title: str = "", description: str = "", duration: str = "", trigger: str = "",
+    title: str = "", description: str = "", remind: str = "", trigger: str = "",
 ) -> Result:
+    """Change an item, or a topic's summary. One to review, given new words, is kept: it says what is true now."""
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
         spot = topics.resolve(nodes, ref, create=True, shortcut=False)
         if not text.strip():
-            raise HiveError("say where things stand: the text is empty")
-        with batch(root, f"where things stand in {spot.path}/", trigger, kind="edit"):
-            page = topics.write_page(root, spot.path, text, trigger)
-        lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Where things stand in {spot.path}/"]
-        return Result(node=page, lines=lines)
+            raise HiveError("write its summary: the text is empty")
+        page = topics.page(root, spot.path)
+        with batch(root, f"summary of {spot.path}/", trigger, kind="edit"):
+            topics.write_page(root, spot.path, text, trigger)
+            updated = page is not None and _to_review(root, page)
+            if updated:
+                keep(root, f"{spot.path}/", UPDATED, trigger)
+        lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Summary of {spot.path}/" + " · kept" * updated]
+        return Result(node=topics.page(root, spot.path), lines=lines)
     node = links.find_item(nodes, ref)
-    if not (text.strip() or sources or append.strip() or title or description or duration):
-        raise HiveError("edit what? Give the new text, --append, --title, --description, --source or --for")
+    if not (text.strip() or sources or append.strip() or title or description or remind):
+        raise HiveError("edit what? Give the new text, --append, --title, --description, --source or --remind")
     result = Result()
+    updated = bool(text.strip() or append.strip()) and _to_review(root, node)
     with batch(root, node.title, trigger, kind="edit"):
         if text.strip():
             derived = node.title == _short(_first_line(node.content), 200 if items.is_todo(node) else 80)
@@ -490,28 +507,35 @@ def edit(
         if description or text.strip():
             node.description = _short(description or _first_line(node.content), 200)
             node.described = True
-        _set_for(node, duration)  # from now: what rests on it keeps its text, so nothing is to check
+        _remind(node, remind)  # from now: what is based on it keeps its text, so nothing is to review
         save(root, node)
         if sources:
             attach_sources(root, node, sources, trigger, result)
+        if updated:
+            keep(root, node.address, UPDATED, trigger)
         result.node = load(root, node.address)
-    result.lines.insert(0, f"Edited \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}" + result.tail())
+    word = "Updated" if updated else "Edited"
+    result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}" + " · kept" * updated
+                        + result.tail())
     return result
 
 
+LINKS = ("source", "based-on")
+
+
 def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = False, trigger: str = "") -> Result:
-    if rel not in ("source", "reason"):
-        raise HiveError(f"link {rel}? A link is a source or a reason: hive link ITEM source|reason ITEM")
+    if rel not in LINKS:
+        raise HiveError(f"link {rel}? An item has a source, or is based on another: hive link ITEM source|based-on ITEM")
     nodes = iter_nodes(root)
     node = links.find_item(nodes, ref)
     result = Result()
-    with batch(root, f"{rel} of {node.title}", trigger, kind="link"):
+    with batch(root, f"{rel.replace('-', ' ')}: {node.title}", trigger, kind="link"):
         if remove:
             _unlink(root, node, rel, targets, result)
         elif rel == "source":
             attach_sources(root, node, targets, trigger, result)
         else:
-            attach_reasons(root, node, targets, trigger, result)
+            attach_based_on(root, node, targets, trigger, result)
         result.node = load(root, node.address)
     if not remove:
         result.lines.insert(0, f"Linked {_quoted(node)} {_ref(iter_nodes(root), node.address)}" + result.tail())
@@ -520,7 +544,8 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
 
 def _unlink(root: Path, node: Node, rel: str, targets: list[str], result: Result) -> None:
     nodes = iter_nodes(root)
-    wanted = DEPENDS_ON if rel == "reason" else SOURCE
+    wanted = SOURCE if rel == "source" else BASED_ON
+    missing = "has no source" if rel == "source" else "is not based on"
     for raw in targets:
         value = links.read(nodes, raw)
         before = len(node.links)
@@ -528,13 +553,13 @@ def _unlink(root: Path, node: Node, rel: str, targets: list[str], result: Result
         if rel == "source" and len(node.links) == before:
             kept = [s for s in items.said_sources(node) if s != value.target]
             if len(kept) == len(items.said_sources(node)):
-                raise HiveError(f"{node.title} has no {rel} {raw}")
+                raise HiveError(f"{node.title} {missing} {raw}")
             node.metadata.pop("evidence", None)
             node.metadata.pop("corroborated", None)
             _add_said(node, kept, "")
         elif len(node.links) == before:
-            raise HiveError(f"{node.title} has no {rel} {raw}")
-        result.lines.append(f"removed {rel}: {value.shown()}")
+            raise HiveError(f"{node.title} {missing} {raw}")
+        result.lines.append(f"{'source taken off' if rel == 'source' else 'no longer based on'}: {value.shown()}")
     save(root, node)
 
 
@@ -591,7 +616,7 @@ def _move_topic(root: Path, source: str, to: str, trigger: str) -> Result:
             rest = node.address[len(source) + 1:]
             if current.kind == "topic" and rest == topics.PAGE and kept_page is not None:
                 if current.content.strip():
-                    _write(root, target, f"Where things stood in {source}/\n\n{current.content.strip()}",
+                    _write(root, target, f"The summary of {source}/, before it moved here\n\n{current.content.strip()}",
                            trigger=trigger)
                 node_path(root, current.address).unlink()
                 continue
@@ -599,7 +624,7 @@ def _move_topic(root: Path, source: str, to: str, trigger: str) -> Result:
             if load(root, destination) is not None:
                 destination = topics.free_address(root, topics.topic_of(destination), rest.rsplit("/", 1)[-1])
             topics.relocate(root, current, destination)
-        topics.prune_folders(root, root / source)
+        prune_folders(root, root / source)
     result.topic = target
     return result
 
@@ -626,13 +651,13 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     return result
 
 
-def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result:
+def delete(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result:
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
         topic = topics.resolve(nodes, ref).path
         inside = [n for n in nodes if topics.under(n.address, topic) and n.kind != "topic"]
         if inside and not force:
-            raise ForceError(f"{topic}/ holds {len(inside)} item(s)", "move them first, or --force to drop them too")
+            raise ForceError(f"{topic}/ holds {len(inside)} item(s)", "move them first, or --force to delete them too")
         picked = [n for n in nodes if topics.under(n.address, topic)]
         label = f"{topic}/"
     else:
@@ -643,24 +668,24 @@ def drop(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result
     if inbound and not force:
         listed = ", ".join(n.title for n in inbound[:5])
         raise ForceError(f"{len(inbound)} item(s) link to it ({listed})", "--force to cut those links")
-    with batch(root, label, trigger, kind="drop"):
+    with batch(root, label, trigger, kind="delete"):
         for other in inbound:
             other.links = [link for link in other.links if link.to not in gone]
             save(root, other)
         for node in picked:
             path = node_path(root, node.address)
             path.unlink()
-            topics.prune_folders(root, path.parent)
-    return Result(lines=[f"Dropped {label}"])
+            prune_folders(root, path.parent)
+    return Result(lines=[f"Deleted {label}"])
 
 
-def _resting_on(root: Path, nodes: list[Node], ref: str) -> tuple[str, list[tuple[str, str]]]:
+def _based_on_change(root: Path, nodes: list[Node], ref: str) -> tuple[str, list[tuple[str, str]]]:
     """A change named by its file (or the end of its path), an item that changed, or an item in another hive,
-    and what is to check because of it: (its name, [(item, what it rests on)]); ("", []) when `ref` names none."""
+    and what is to review because of it: (its name, [(item, what it is based on)]); ("", []) when `ref` names none."""
     from hive.tracking.review import ATTENTION, review
 
     state = review(root, nodes)
-    flagged = [dep for dep in state.found if dep.dependent in state.needs | set(state.elsewhere)
+    flagged = [dep for dep in state.found if dep.dependent in state.changed | set(state.elsewhere)
                and dep.state in ATTENTION]
     wanted = ref.strip().removeprefix("./")
     files = sorted({state.cause_of(dep) for dep in flagged if evidence.is_target(dep.target)})
@@ -676,49 +701,48 @@ def _resting_on(root: Path, nodes: list[Node], ref: str) -> tuple[str, list[tupl
             node = links.find_item(nodes, ref)
         except HiveError:
             return "", []
-        if node.address in state.needs or items.stale(node):
+        if node.address in state.changed or items.is_old(node):
             return "", []
         cause, label = node.address, node.title
     return label, [(dep.dependent, dep.target) for dep in flagged if state.cause_of(dep) == cause]
 
 
-def reviewed(root: Path, ref: str, why: str, trigger: str = "", record: bool = False) -> Result:
-    """A person (or an agent) checked it, or what rests on a change; or says it is a record, so what it came
-    from is no longer checked."""
-    if not why.strip():
-        raise HiveError('say what you checked: hive check ITEM "why"')
+UPDATED = "updated after the change"  # the note of a keep that an edit made
+
+
+def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool = False) -> Result:
+    """Still true: someone looked at an item to review, or at everything based on a change (keep all). As a
+    snapshot it was true then: what it is based on stays as it was, and is never checked again. One commit."""
+    note = note.strip()
+    said = f": {note}" if note else ""
     nodes = iter_nodes(root)
-    if record:
+    if snapshot:
         node = links.find_item(nodes, ref)
-        with batch(root, f"{node.title}: a record", trigger, evidence=why, kind="check"):
+        with batch(root, f"{node.title}: a snapshot", trigger, evidence=note, kind="keep"):
             fresh = load(root, node.address) or node
-            fresh.metadata[items.RECORD] = {"by": who(trigger), "at": now(), "why": why.strip()}
+            fresh.metadata[items.SNAPSHOT] = {"by": who(trigger), "at": now(), **({"note": note} if note else {})}
             save(root, fresh)
         return Result(node=load(root, node.address),
-                      lines=[f"A record: {_quoted(node)} keeps what it came from, as it was, and stops flagging"])
-    label, resting = _resting_on(root, nodes, ref)
+                      lines=[f"A snapshot now: {_quoted(node)} was true then, and is never flagged again{said}"])
+    label, resting = _based_on_change(root, nodes, ref)
     if resting:
-        with batch(root, f"what rests on {label}", trigger, evidence=why, kind="check"):
+        with batch(root, f"what is based on {label}", trigger, evidence=note, kind="keep"):
             for dependent, target in resting:
-                deps.confirm(root, dependent, target, trigger, why)
+                deps.confirm(root, dependent, target, trigger, note)
         count = len({dependent for dependent, _ in resting})
-        return Result(lines=[f"Checked {count} item{'s' * (count != 1)} resting on {label}: {why.strip()}"])
+        return Result(lines=[f"Kept {count} note{'s' * (count != 1)} based on {label}{said}"])
     node = links.find_item(nodes, ref)
-    changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.FRESH, deps.MISSING)]
-    person = okf.is_human(who(trigger))
-    unverified = person and items.unreviewed(node)
-    if not changed and not items.stale(node) and not unverified:
-        raise HiveError(f'nothing to check on "{node.title}"')
-    if changed:
-        deps.confirm(root, node.address, trigger=trigger, evidence=why)
-    if unverified and not changed:  # checking a change records the verification already
-        with batch(root, node.title, trigger, evidence=why, kind="check"):
-            fresh = load(root, node.address) or node
+    changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.SAME, deps.DELETED)]
+    new = okf.is_human(who(trigger)) and items.is_new(node)
+    if not changed and not items.is_old(node) and not new:
+        raise HiveError(f'nothing to review on "{node.title}"')
+    with batch(root, node.title, trigger, evidence=note, kind="keep"):
+        if changed:  # it records that someone looked
+            deps.confirm(root, node.address, trigger=trigger, evidence=note)
+        fresh = load(root, node.address) or node
+        if new and not changed:
             fresh.metadata["verified"] = [*fresh.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
-            save(root, fresh)
-    if items.stale(node):
-        with batch(root, node.title, trigger, evidence=why, kind="check"):
-            fresh = load(root, node.address) or node
-            _set_for(fresh, str(fresh.metadata.get("x-hive-for") or "ever"))
-            save(root, fresh)
-    return Result(node=load(root, node.address), lines=[f"Checked {_quoted(node)}: {why.strip()}"])
+        if items.is_old(fresh):
+            _remind(fresh, str(fresh.metadata.get(items.REMIND) or "ever"))
+        save(root, fresh)
+    return Result(node=load(root, node.address), lines=[f"Kept {_quoted(node)}{said}"])

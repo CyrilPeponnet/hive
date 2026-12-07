@@ -14,7 +14,7 @@ remembers each file's mtime and size and the node it parsed to, so a read
 re-parses only the files that changed and reads the rest back from the database.
 It also carries three views over the nodes — `node_subject` (which items sit
 under a subject or carry a label), `edge` (the typed links, so what sits under
-what and what relies on what is a query, not a scan), and `fts` (full-text
+what and what is based on what is a query, not a scan), and `fts` (full-text
 search) — so `search` and `impact` need not touch every item.
 
 It lives in Hive's cache, one file per hive (`$HIVE_CACHE/index/<id>.sqlite`,
@@ -33,7 +33,7 @@ from pathlib import Path
 
 from hive.core.store import Node, _markdown, _parsed, node_path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _digest(root: Path) -> str:

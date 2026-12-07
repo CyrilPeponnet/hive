@@ -12,7 +12,8 @@ from hive.core.store import HiveError, handles, init_hive, iter_nodes, load, nod
 from hive.model import verbs
 from hive.research import write
 from hive.tracking import deps, review
-from hive.views import check, item
+from hive.views import item
+from hive.views.review import listing
 
 
 @pytest.fixture
@@ -123,11 +124,11 @@ def test_a_markdown_file_without_a_type_is_not_an_item(root: Path) -> None:
 def test_dependency_goes_stale_when_target_body_changes(root: Path) -> None:
     _add(root, "patterns/retry", "Retry 3 times.")
     _add(root, "entities/client", depends_on=["patterns/retry"])
-    assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
+    assert _states(root, "entities/client") == {"patterns/retry": deps.SAME}
     verbs.edit(root, "patterns/retry", "Retry 5 times.")
-    assert _states(root, "entities/client") == {"patterns/retry": deps.STALE}
-    found = check.check(root, diff=True)
-    assert found.needs == 1 and "-Retry 3 times." in found.text and "+Retry 5 times." in found.text
+    assert _states(root, "entities/client") == {"patterns/retry": deps.CHANGED}
+    found = listing(root, diff=True)
+    assert found.count == 1 and "-Retry 3 times." in found.text and "+Retry 5 times." in found.text
 
 
 def test_a_change_to_the_title_or_tags_alone_does_not_make_dependents_stale(root: Path) -> None:
@@ -135,7 +136,7 @@ def test_a_change_to_the_title_or_tags_alone_does_not_make_dependents_stale(root
     _add(root, "entities/client", depends_on=["patterns/retry"])
     verbs.edit(root, "patterns/retry", description="a better one-liner")
     verbs.tag(root, "patterns/retry", ["@reliability", "@pinned"])
-    assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
+    assert _states(root, "entities/client") == {"patterns/retry": deps.SAME}
 
 
 def test_confirm_repins_and_does_not_cascade(root: Path) -> None:
@@ -143,12 +144,12 @@ def test_confirm_repins_and_does_not_cascade(root: Path) -> None:
     _add(root, "patterns/b", depends_on=["patterns/c"])
     _add(root, "patterns/a", depends_on=["patterns/b"])
     verbs.edit(root, "patterns/c", "v2")
-    assert _states(root, "patterns/b") == {"patterns/c": deps.STALE}
-    assert verbs.reviewed(root, "patterns/b", "checked, b unaffected").lines[0].startswith('Checked "b"')
-    assert _states(root, "patterns/b") == {"patterns/c": deps.FRESH}
-    assert _states(root, "patterns/a") == {"patterns/b": deps.FRESH}  # b's text did not change: a stays fresh
-    with pytest.raises(HiveError, match="nothing to check"):
-        verbs.reviewed(root, "patterns/b", "again")
+    assert _states(root, "patterns/b") == {"patterns/c": deps.CHANGED}
+    assert verbs.keep(root, "patterns/b", "checked, b unaffected").lines[0] == 'Kept "b": checked, b unaffected'
+    assert _states(root, "patterns/b") == {"patterns/c": deps.SAME}
+    assert _states(root, "patterns/a") == {"patterns/b": deps.SAME}  # b's text did not change: a stays the same
+    with pytest.raises(HiveError, match="nothing to review"):
+        verbs.keep(root, "patterns/b", "again")
 
 
 def test_a_review_records_who_when_and_why(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,12 +158,12 @@ def test_a_review_records_who_when_and_why(root: Path, monkeypatch: pytest.Monke
     _add(root, "patterns/plan", "Day 1 Tokyo.")
     deps.depend(root, "patterns/plan", "entities/dates", trigger="agent", evidence="the booking")
     (dep,) = deps.check(root, load(root, "patterns/plan"))
-    assert (dep.state, dep.reviewed, dep.by, dep.evidence) == ("fresh", "2026-10-04T09:00:00Z", "agent/unknown",
+    assert (dep.state, dep.reviewed, dep.by, dep.evidence) == ("same", "2026-10-04T09:00:00Z", "agent/unknown",
                                                                "the booking")
     verbs.edit(root, "entities/dates", "Out on the 4th.")
     monkeypatch.setenv("HIVE_NOW", "2026-11-02T09:00:00Z")
-    verbs.reviewed(root, "patterns/plan", "moved day 1", trigger="you")
-    link = load(root, "patterns/plan").link_to("entities/dates", "depends-on")
+    verbs.keep(root, "patterns/plan", "moved day 1", trigger="you")
+    link = load(root, "patterns/plan").link_to("entities/dates", "based-on")
     assert (link.reviewed, link.by, link.evidence) == ("2026-11-02T09:00:00Z", "human:you", "moved day 1")
     assert load(root, "patterns/plan").metadata["verified"] == [{"by": "human:you", "at": "2026-11-02T09:00:00Z"}]
 
@@ -173,14 +174,14 @@ def test_what_rests_on_something_that_may_be_affected_says_so(root: Path) -> Non
     _add(root, "patterns/arrival", "Bus at 23:00.", depends_on=["patterns/itinerary"])
     verbs.edit(root, "entities/dates", "Out on the 4th.")
     state = review.review(root)
-    assert state.needs == {"patterns/itinerary"} and state.upstream == {"patterns/arrival"}
+    assert state.changed == {"patterns/itinerary"} and state.after == {"patterns/arrival"}
     (dep,) = state.for_item("patterns/arrival")
-    assert dep.state == deps.FRESH and state.state(dep) == deps.UPSTREAM
-    said = check.check(root)
-    assert "itinerary [" in said.text and "· arrival waits on it" in said.text and "arrival [" not in said.text
-    assert said.needs == 1  # one change to check; what waits on it clears with it
-    verbs.reviewed(root, "patterns/itinerary", "checked")
-    assert review.review(root).upstream == set()
+    assert dep.state == deps.SAME and state.state(dep) == deps.AFTER
+    said = listing(root)
+    assert "itinerary [" in said.text and "· arrival after it" in said.text and "arrival [" not in said.text
+    assert said.count == 1  # one change to review; what comes after it clears with it
+    verbs.keep(root, "patterns/itinerary", "checked")
+    assert review.review(root).after == set()
 
 
 def test_a_hand_edit_not_committed_is_seen_and_reviewing_settles_it(root: Path) -> None:
@@ -188,9 +189,9 @@ def test_a_hand_edit_not_committed_is_seen_and_reviewing_settles_it(root: Path) 
     _add(root, "entities/client", depends_on=["patterns/retry"])
     path = node_path(root, "patterns/retry")
     path.write_text(path.read_text().replace("v1", "v2 by hand"))
-    assert _states(root, "entities/client") == {"patterns/retry": deps.STALE}
-    verbs.reviewed(root, "entities/client", "checked")
-    assert _states(root, "entities/client") == {"patterns/retry": deps.FRESH}
+    assert _states(root, "entities/client") == {"patterns/retry": deps.CHANGED}
+    verbs.keep(root, "entities/client", "checked")
+    assert _states(root, "entities/client") == {"patterns/retry": deps.SAME}
     assert subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout == ""
 
 
@@ -200,8 +201,8 @@ def test_a_missing_target_and_a_cycle(root: Path) -> None:
     with pytest.raises(HiveError, match="cycle"):
         deps.depend(root, "patterns/a", "patterns/b")
     node_path(root, "patterns/a").unlink()
-    assert _states(root, "patterns/b") == {"patterns/a": deps.MISSING}
-    assert check.check(root).needs == 1
+    assert _states(root, "patterns/b") == {"patterns/a": deps.DELETED}
+    assert listing(root).count == 1
 
 
 def test_impact_is_transitive(root: Path) -> None:
@@ -213,31 +214,31 @@ def test_impact_is_transitive(root: Path) -> None:
 
 
 def test_claims_with_nothing_behind_them_are_shown(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    dates = verbs.add(root, "Out on the 3rd.", topic="trip/").node.address  # a person's fact, relied on
-    verbs.add(root, "Day 1.", topic="trip/", reasons=[dates])
+    dates = verbs.add(root, "Out on the 3rd.", topic="trip/").node.address  # a person's fact, based on
+    verbs.add(root, "Day 1.", topic="trip/", based_on=[dates])
     guess = verbs.add(root, "Tickets sell out in hours.", topic="tokyo/", trigger="claude-code/2.1").node.address
     cited = verbs.add(root, "Closed on Tuesdays.", topic="tokyo/", sources=["museum site"],
                       trigger="claude-code/2.1").node.address
     verbs.add(root, "I would love a ryokan.", topic="kyoto/")  # a person's wish: not a gap
     state = review.review(root)
-    assert state.unsourced == {dates: "1 item rests on it", guess: "written by an agent"}
-    assert cited not in state.unsourced
-    assert "Tidy up" in check.check(root).text
+    assert state.unknown_source == {dates: "1 note based on it", guess: "written by an agent"}
+    assert cited not in state.unknown_source
+    assert "Clean up" in listing(root).text
     verbs.edit(root, dates, sources=["booking confirmation"])  # a source, the text unchanged: flags nothing
     state = review.review(root)
-    assert dates not in state.unsourced and state.needs == set()
+    assert dates not in state.unknown_source and state.changed == set()
 
 
 def test_a_replaced_target_moves_onto_its_replacement_when_reviewed(root: Path) -> None:
     burst = verbs.add(root, "Burst of 20 per key.", topic="limits/", sources=["the decision"]).node.address
-    plan = verbs.add(root, "Dashboard shows the burst.", topic="web/", reasons=[burst]).node.address
+    plan = verbs.add(root, "Dashboard shows the burst.", topic="web/", based_on=[burst]).node.address
     bucket = verbs.add(root, "Token bucket: bursts of 60.", topic="limits/", sources=["the fix"], replaces=[burst],
                        new=True).node.address
     found = {dep.target: dep for dep in deps.check(root, load(root, plan))}
     assert found[burst].state == deps.REPLACED and found[burst].replaced_by == bucket
     assert load(root, burst).metadata["superseded_by"] == bucket
     assert deps.confirm(root, plan, None, "you", "now says 60") == [bucket]
-    assert [link.to for link in load(root, plan).links if link.rel == "depends-on"] == [bucket]
+    assert [link.to for link in load(root, plan).links if link.rel == "based-on"] == [bucket]
 
 
 # ── other hives ───────────────────────────────────────────────────────────────
@@ -275,28 +276,28 @@ def test_an_item_in_another_hive_can_be_a_reason_and_goes_stale(root: Path, tmp_
     save(other, Node(address="patterns/sizing", title="Sizing rule", description="How to size it",
                      content="Size for -2°C."), "learn: sizing")
     url = f"git+file://{other}#patterns/sizing.md"
-    made = verbs.add(root, "Our plan.", topic="patterns/", reasons=[url])
+    made = verbs.add(root, "Our plan.", topic="patterns/", based_on=[url])
     plan = made.node.address
-    assert made.tail() == " · reason: other: patterns/sizing"
+    assert made.tail() == " · based on: other: patterns/sizing"
     read = item.item_text(root, url)
     assert read.startswith("Sizing rule\nIn another hive: other: patterns/sizing") and "Size for -2°C." in read
-    assert "Used in      Our plan." in read
+    assert "Used by      Our plan." in read
     (dep,) = deps.check(root, load(root, plan))
-    assert (dep.state, len(dep.seen)) == ("fresh", 40) and dep.target == url
+    assert (dep.state, len(dep.seen)) == ("same", 40) and dep.target == url
 
     node = load(other, "patterns/sizing")
     node.content = "Size for -5°C."
     save(other, node, "edit: sizing")
-    found = check.check(root, diff=True)
-    assert found.needs == 1 and "-Size for -2°C." in found.text and "+Size for -5°C." in found.text
-    verbs.reviewed(root, plan, "re-checked")
-    assert deps.check(root, load(root, plan))[0].state == "fresh"
+    found = listing(root, diff=True)
+    assert found.count == 1 and "-Size for -2°C." in found.text and "+Size for -5°C." in found.text
+    verbs.keep(root, plan, "re-checked")
+    assert deps.check(root, load(root, plan))[0].state == "same"
 
     shutil.rmtree(other)
     shutil.rmtree(tmp_path / "cache")
     assert deps.check(root, load(root, plan))[0].state == deps.UNREACHABLE
     with pytest.raises(HiveError, match="cannot reach"):
-        verbs.link(root, plan, "reason", ["git+file:///nonexistent/hive#patterns/x.md"])
+        verbs.link(root, plan, "based-on", ["git+file:///nonexistent/hive#patterns/x.md"])
 
 
 def test_a_remote_head_is_kept_between_commands(root: Path, tmp_path: Path) -> None:
@@ -334,17 +335,17 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
                      tags=["@pump"]).node.address
     verbs.add(root, "Flow temperature must stay under 50C.", sources=["https://example.com/heat-pumps"], also=True)
     monkeypatch.setenv("HIVE_TRIGGER", "claude-code/2.1")
-    plan = verbs.add(root, "Size the radiators for 45C.", topic="heating/", reasons=[fact]).node.address
+    plan = verbs.add(root, "Size the radiators for 45C.", topic="heating/", based_on=[fact]).node.address
     monkeypatch.delenv("HIVE_TRIGGER")
     task = verbs.add(root, "Get three quotes", topic="heating/", tags=["@todo"]).node.address
     verbs.done(root, task, "GreenHeat, £6,400")
     verbs.edit(root, fact, append="Above that, the pump's efficiency drops.")
-    verbs.reviewed(root, plan, "checked the manual")
-    better = verbs.add(root, "Radiators sized for 45C.", topic="heating/", reasons=[fact], replaces=[plan],
+    verbs.keep(root, plan, "checked the manual")
+    better = verbs.add(root, "Radiators sized for 45C.", topic="heating/", based_on=[fact], replaces=[plan],
                        new=True).node.address
 
     okf_fields = {"type", "title", "description", "resource", "tags", "generated", "verified", "sources",
-                  "status", "superseded_by", "stale_after"}
+                  "status", "superseded_by"}
     for path in root.rglob("*.md"):
         if ".git" in path.parts or path.name == "index.md":
             continue
@@ -360,8 +361,8 @@ def test_files_are_open_knowledge_format(root: Path, monkeypatch: pytest.MonkeyP
 
     planned = on_disk(plan)
     assert planned["generated"]["by"] == "claude-code/2.1"
-    relied = planned["sources"][0]
-    assert relied["resource"] == f"/{fact}.md" and {"seen", "reviewed", "by", "evidence"} <= set(relied["x-hive-relies"])
+    based = planned["sources"][0]
+    assert based["resource"] == f"/{fact}.md" and {"seen", "reviewed", "by", "evidence"} <= set(based["x-hive-based-on"])
     assert planned["status"] == "deprecated" and planned["superseded_by"] == f"/{better}.md"
     assert [event["by"] for event in planned["verified"]] == ["human:t"]
 

@@ -53,14 +53,14 @@ def test_no_topic_goes_to_the_inbox(hive: Path) -> None:
 def test_kinds_follow_links(hive: Path) -> None:
     finding = verbs.add(hive, "Gion is busiest 5-7pm", topic="trip/", sources=["a colleague"]).node
     assert items.kind(finding) == items.FINDING
-    decision = verbs.add(hive, "Visit Gion in the morning", topic="trip/", reasons=[finding.address]).node
+    decision = verbs.add(hive, "Visit Gion in the morning", topic="trip/", based_on=[finding.address]).node
     assert items.kind(decision) == items.DECISION
     choice = verbs.add(hive, "Nara or Uji on day 3?", topic="trip/", tags=["@todo"]).node
     assert items.kind(choice) == items.TODO_KIND
-    follow = verbs.add(hive, "Book the morning tour", topic="trip/", tags=["@todo"], reasons=[decision.address]).node
+    follow = verbs.add(hive, "Book the morning tour", topic="trip/", tags=["@todo"], based_on=[decision.address]).node
     verbs.done(hive, follow.address, "booked")
     assert items.kind(load(hive, follow.address)) == items.TODO_KIND
-    verbs.done(hive, choice.address, "Nara", reasons=[finding.address])
+    verbs.done(hive, choice.address, "Nara", based_on=[finding.address])
     assert items.kind(load(hive, choice.address)) == items.DECIDED
     assert items.kind(verbs.add(hive, "Budget £6,000", topic="trip/").node) == items.NOTE
 
@@ -85,7 +85,7 @@ def test_a_url_alone_is_a_to_do_to_read_and_what_it_said_makes_it_a_finding(hive
 def test_a_topic_page_is_written_as_a_topic(hive: Path) -> None:
     verbs.edit(hive, "trip/", "Two weeks in Japan")
     assert load(hive, topics.page_address("trip")).frontmatter()["type"] == "Topic"
-    assert topics.standing(hive, "trip") == "Two weeks in Japan" and topics.all_topics(iter_nodes(hive)) == ["trip"]
+    assert topics.summary(hive, "trip") == "Two weeks in Japan" and topics.all_topics(iter_nodes(hive)) == ["trip"]
 
 
 def test_states_are_set_by_commands_only(hive: Path) -> None:
@@ -94,46 +94,46 @@ def test_states_are_set_by_commands_only(hive: Path) -> None:
 
 
 def test_a_text_reason_becomes_a_note(hive: Path) -> None:
-    made = verbs.add(hive, "Book a ryokan", topic="trip/", reasons=["Sam wants a ryokan"])
+    made = verbs.add(hive, "Book a ryokan", topic="trip/", based_on=["Sam wants a ryokan"])
     reason = node(hive, "Sam wants a ryokan")
-    assert items.reasons(made.node) == [reason.address]
+    assert items.based_on(made.node) == [reason.address]
     assert any("(a new note" in line for line in made.lines)
 
 
 def test_an_open_todo_is_refused_as_a_reason(hive: Path) -> None:
     verbs.add(hive, "Skip Hiroshima to save a day?", topic="trip/", tags=["@todo"])
     with pytest.raises(HiveError, match="still open"):
-        verbs.add(hive, "Itinerary", topic="trip/", reasons=["skip hiroshima"])
+        verbs.add(hive, "Itinerary", topic="trip/", based_on=["skip hiroshima"])
 
 
 def test_a_question_closed_with_a_reason_is_decided(hive: Path) -> None:
     verbs.add(hive, "Rail pass or single tickets?", topic="trip/", tags=["@todo", "@rail"])
     verbs.add(hive, "Single tickets cost ¥51,000 each", topic="trip/", tags=["@rail"], sources=["smartex fares"])
-    made = verbs.done(hive, "rail pass", "Single tickets", reasons=["@rail"])
+    made = verbs.done(hive, "rail pass", "Single tickets", based_on=["@rail"])
     assert made.lines[0].startswith("Decided")
     assert items.kind(made.node) == items.DECIDED
-    assert [load(hive, a).title for a in items.reasons(made.node)] == ["Single tickets cost ¥51,000 each"]
+    assert [load(hive, a).title for a in items.based_on(made.node)] == ["Single tickets cost ¥51,000 each"]
 
 
 def test_a_tag_reason_is_expanded_once(hive: Path) -> None:
     verbs.add(hive, "Grant pays £7,500", topic="house/", tags=["@boiler"], sources=["gov.uk"])
-    decision = verbs.add(hive, "Heat pump", topic="house/", reasons=["@boiler"]).node
+    decision = verbs.add(hive, "Heat pump", topic="house/", based_on=["@boiler"]).node
     verbs.add(hive, "Survey says 7.2 kW", topic="house/", tags=["@boiler"], sources=["survey"])
-    assert len(items.reasons(load(hive, decision.address))) == 1
+    assert len(items.based_on(load(hive, decision.address))) == 1
 
 
 def test_a_changed_reason_flags_what_rests_on_it(hive: Path) -> None:
     fact = verbs.add(hive, "We land at 18:40", topic="trip/", sources=["booking"]).node
-    plan = verbs.add(hive, "Train to Shinjuku", topic="trip/", reasons=[fact.address]).node
+    plan = verbs.add(hive, "Train to Shinjuku", topic="trip/", based_on=[fact.address]).node
     verbs.edit(hive, fact.address, "We land at 22:50")
-    assert [d.state for d in deps.check(hive, load(hive, plan.address))] == [deps.STALE]
+    assert [d.state for d in deps.check(hive, load(hive, plan.address))] == [deps.CHANGED]
 
 
 def test_a_note_as_source_is_tracked(hive: Path) -> None:
     mika = verbs.add(hive, "Last bus 23:30", topic="tokyo/").node
     finding = verbs.add(hive, "We can take the bus", topic="trip/", sources=[mika.address]).node
     verbs.edit(hive, mika.address, "Last bus 22:45")
-    assert [d.state for d in deps.check(hive, load(hive, finding.address))] == [deps.STALE]
+    assert [d.state for d in deps.check(hive, load(hive, finding.address))] == [deps.CHANGED]
 
 
 def test_a_short_repeat_is_refused_only_with_the_same_words(hive: Path) -> None:
@@ -145,10 +145,10 @@ def test_a_short_repeat_is_refused_only_with_the_same_words(hive: Path) -> None:
 
 def test_replacing_needs_the_same_kind(hive: Path) -> None:
     fact = verbs.add(hive, "Fares rose in October", topic="trip/", sources=["jr"]).node
-    old = verbs.add(hive, "No rail pass", topic="trip/", reasons=[fact.address]).node
+    old = verbs.add(hive, "No rail pass", topic="trip/", based_on=[fact.address]).node
     with pytest.raises(HiveError, match="give its links"):
         verbs.add(hive, "Rail pass after all", topic="trip/", replaces=[old.address], new=True)
-    new = verbs.add(hive, "Rail pass after all", topic="trip/", reasons=[fact.address], replaces=[old.address],
+    new = verbs.add(hive, "Rail pass after all", topic="trip/", based_on=[fact.address], replaces=[old.address],
                     new=True).node
     assert load(hive, old.address).metadata["superseded_by"] == new.address
 
@@ -170,44 +170,44 @@ def test_reading_a_source_does_not_flag_what_was_found_in_it(hive: Path) -> None
     assert items.is_done(read) and read.metadata["result"] == "found: A 7-day pass costs ¥50,000"  # a finding came from it
 
 
-def test_for_writes_stale_after(hive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_remind_says_when_it_asks_again(hive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HIVE_NOW", "2026-01-01T00:00:00Z")
-    made = verbs.add(hive, "Sam prefers a ryokan", topic="trip/", sources=["Sam"], duration="3m").node
-    assert made.metadata["x-hive-for"] == "3m"
-    assert not items.stale(made)
-    assert items.stale(made, "2026-04-02T00:00:00Z")
+    made = verbs.add(hive, "Sam prefers a ryokan", topic="trip/", sources=["Sam"], remind="3m").node
+    assert made.metadata["x-hive-remind"] == "3m"
+    assert not items.is_old(made)
+    assert items.is_old(made, "2026-04-02T00:00:00Z")
 
 
 def test_edit_for_sets_how_long_it_holds_from_now_and_nothing_resting_on_it_flags(hive: Path,
                                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HIVE_NOW", "2026-01-01T00:00:00Z")
-    sam = verbs.add(hive, "Sam prefers a ryokan", topic="trip/", sources=["Sam"], duration="1w").node
-    plan = verbs.add(hive, "Book a ryokan in Kyoto", topic="trip/", reasons=[sam.address]).node
+    sam = verbs.add(hive, "Sam prefers a ryokan", topic="trip/", sources=["Sam"], remind="1w").node
+    plan = verbs.add(hive, "Book a ryokan in Kyoto", topic="trip/", based_on=[sam.address]).node
     monkeypatch.setenv("HIVE_NOW", "2026-02-01T00:00:00Z")
-    assert items.stale(load(hive, sam.address))
-    verbs.edit(hive, sam.address, duration="3m")
+    assert items.is_old(load(hive, sam.address))
+    verbs.edit(hive, sam.address, remind="3m")
     held = load(hive, sam.address)
-    assert held.metadata["x-hive-for"] == "3m" and not items.stale(held) and items.stale(held, "2026-05-02T00:00:00Z")
-    assert {dep.state for dep in deps.check(hive, load(hive, plan.address))} == {deps.FRESH}
-    verbs.edit(hive, sam.address, duration="ever")
-    assert "stale_after" not in load(hive, sam.address).metadata
+    assert held.metadata["x-hive-remind"] == "3m" and not items.is_old(held) and items.is_old(held, "2026-05-02T00:00:00Z")
+    assert {dep.state for dep in deps.check(hive, load(hive, plan.address))} == {deps.SAME}
+    verbs.edit(hive, sam.address, remind="ever")
+    assert "x-hive-remind-at" not in load(hive, sam.address).metadata
 
 
 def test_editing_a_topic_writes_its_page(hive: Path) -> None:
     verbs.edit(hive, "trip/", "Two weeks in Japan")
-    assert topics.standing(hive, "trip") == "Two weeks in Japan"
+    assert topics.summary(hive, "trip") == "Two weeks in Japan"
     assert (hive / "trip" / "README.md").exists()
 
 
 def test_a_reason_on_a_topic_is_its_page(hive: Path) -> None:
     verbs.edit(hive, "trip/kyoto/", "Ryokan booked")
-    plan = verbs.add(hive, "Day trip to Nara", topic="trip/", reasons=["trip/kyoto/"]).node
-    assert items.reasons(plan) == ["trip/kyoto/README"]
+    plan = verbs.add(hive, "Day trip to Nara", topic="trip/", based_on=["trip/kyoto/"]).node
+    assert items.based_on(plan) == ["trip/kyoto/README"]
 
 
 def test_moving_an_item_keeps_its_id_and_links(hive: Path) -> None:
     fact = verbs.add(hive, "Tell the bank", tags=["@todo"]).node
-    plan = verbs.add(hive, "Pack", topic="trip/", reasons=["Bank told"]).node
+    plan = verbs.add(hive, "Pack", topic="trip/", based_on=["Bank told"]).node
     handle = fact.metadata["handle"]
     moved = verbs.move(hive, fact.address, "trip/").moved[0]
     assert moved.address.startswith("trip/") and moved.metadata["handle"] == handle
@@ -220,20 +220,20 @@ def test_moving_a_topic_takes_everything_and_merging_keeps_the_target_page(hive:
     verbs.add(hive, "Dotonbori at night", topic="trip/osaka/")
     verbs.edit(hive, "trip/kansai/", "Kyoto and Osaka")
     verbs.move(hive, "trip/osaka/", "trip/kansai/")
-    assert topics.standing(hive, "trip/kansai") == "Kyoto and Osaka"
+    assert topics.summary(hive, "trip/kansai") == "Kyoto and Osaka"
     titles = {n.title for n in iter_nodes(hive) if topics.inside(n.address, "trip/kansai")}
     assert "Dotonbori at night" in titles
-    assert any(t.startswith("Where things stood in trip/osaka/") for t in titles)
+    assert any(t.startswith("The summary of trip/osaka/") for t in titles)
     assert "trip/osaka" not in topics.all_topics(iter_nodes(hive))
 
 
 def test_renaming_a_topic_keeps_what_rests_on_its_items_fresh(hive: Path) -> None:
     note = verbs.add(hive, "Last bus 23:30", topic="research/tokyo/").node
-    verbs.add(hive, "Take the bus", topic="plans/", reasons=[note.address])
+    verbs.add(hive, "Take the bus", topic="plans/", based_on=[note.address])
     verbs.add(hive, "Buses are cheap", topic="plans/", sources=[note.address])
     verbs.move(hive, "research/", "findings/")
     found = [d.state for n in iter_nodes(hive) if n.address.startswith("plans/") for d in deps.check(hive, n)]
-    assert found == ["fresh", "fresh"]
+    assert found == ["same", "same"]
 
 
 def test_tag_only_changes_tags(hive: Path) -> None:
@@ -250,8 +250,8 @@ def test_tag_only_changes_tags(hive: Path) -> None:
 def test_dropping_a_topic_with_items_needs_force(hive: Path) -> None:
     verbs.add(hive, "Dotonbori", topic="trip/osaka/")
     with pytest.raises(HiveError, match="holds 1 item"):
-        verbs.drop(hive, "trip/osaka/")
-    verbs.drop(hive, "trip/osaka/", force=True)
+        verbs.delete(hive, "trip/osaka/")
+    verbs.delete(hive, "trip/osaka/", force=True)
     assert not (hive / "trip").exists()
 
 
@@ -280,9 +280,9 @@ def test_a_file_outside_a_repository_is_kept_home_relative(hive: Path, tmp_path:
     monkeypatch.setenv("HIVE_CACHE", str(tmp_path / "cache"))
     made = verbs.add(hive, "The roofer quoted £6,400", topic="house/", sources=[str(home / "Docs" / "quote.txt")]).node
     assert items.said_sources(made) == ["~/Docs/quote.txt"]
-    assert [d.state for d in deps.check(hive, made)] == [deps.FRESH]
+    assert [d.state for d in deps.check(hive, made)] == [deps.SAME]
     (home / "Docs" / "quote.txt").write_text("Roof: £7,100\n")
-    assert [d.state for d in deps.check(hive, made)] == [deps.STALE]
+    assert [d.state for d in deps.check(hive, made)] == [deps.CHANGED]
     (home / "Docs" / "quote.txt").unlink()
     (home / "Docs").rmdir()
     assert deps.check(hive, made) == []
@@ -299,26 +299,26 @@ def test_what_the_trip_walkthrough_found(hive: Path) -> None:
     dates = verbs.add(hive, "Out Sat 3 April", topic="trip/", title="Dates and flights", sources=["booking"]).node
     verbs.edit(hive, dates.address, "Out Sun 4 April")
     assert load(hive, dates.address).title == "Dates and flights"
-    plan = verbs.add(hive, "Itinerary (draft): Tokyo first", topic="trip/", title="Itinerary", reasons=["dates"]).node
+    plan = verbs.add(hive, "Itinerary (draft): Tokyo first", topic="trip/", title="Itinerary", based_on=["dates"]).node
     verbs.edit(hive, plan.address, "Itinerary (draft): Kyoto first")
     assert load(hive, plan.address).title == "Itinerary"
     note = verbs.add(hive, "Budget 6k", topic="trip/").node
     assert verbs.edit(hive, note.address, "Budget 7k").node.title == "Budget 7k"
 
 
-def test_a_person_s_review_verifies_what_an_agent_wrote(hive: Path) -> None:
+def test_a_person_keeping_it_verifies_what_an_agent_wrote(hive: Path) -> None:
     from hive.views import item
 
     verbs.add(hive, "The ferry runs every 20 min", topic="trip/", sources=["timetable"], trigger="claude-code/2.1")
-    verbs.add(hive, "Take the 9:20 boat", topic="trip/", reasons=["ferry runs"], trigger="claude-code/2.1")
-    assert "not checked" in item.item_text(hive, "ferry runs")
-    verbs.reviewed(hive, "ferry runs", "checked the timetable", trigger="human:you")
-    assert "not checked" not in item.item_text(hive, "ferry runs")
+    verbs.add(hive, "Take the 9:20 boat", topic="trip/", based_on=["ferry runs"], trigger="claude-code/2.1")
+    assert "New from" in item.item_text(hive, "ferry runs")
+    verbs.keep(hive, "ferry runs", "checked the timetable", trigger="human:you")
+    assert "New from" not in item.item_text(hive, "ferry runs")
     verbs.edit(hive, "ferry runs", "The ferry runs every 30 min", trigger="human:you")
-    verbs.reviewed(hive, "9:20 boat", "30 min still fits", trigger="claude-code/2.1")
-    assert "not checked" in item.item_text(hive, "9:20 boat")
-    verbs.reviewed(hive, "9:20 boat", "read it", trigger="human:you")
-    assert "not checked" not in item.item_text(hive, "9:20 boat")
+    verbs.keep(hive, "9:20 boat", "30 min still fits", trigger="claude-code/2.1")
+    assert "New from" in item.item_text(hive, "9:20 boat")
+    verbs.keep(hive, "9:20 boat", "read it", trigger="human:you")
+    assert "New from" not in item.item_text(hive, "9:20 boat")
 
 
 def test_a_tag_written_without_at_is_a_tag(hive: Path) -> None:
@@ -328,18 +328,18 @@ def test_a_tag_written_without_at_is_a_tag(hive: Path) -> None:
     assert items.tags(node) == ["roof", "sam"] and node.links == []
 
 
-def test_a_topic_rests_on_reasons_and_is_reviewed(hive: Path) -> None:
-    from hive.views import check
+def test_a_topic_is_based_on_notes_and_is_kept(hive: Path) -> None:
+    from hive.views import review
 
     verbs.add(hive, "Errors are JSON envelopes", topic="tally/contract/", name="errors", sources=["spec"])
     verbs.add(hive, "Old notes", topic="tally/api-notes/", sources=["x"])
     verbs.edit(hive, "tally/api/", "FastAPI service")
     assert topics.page(hive, "tally/api") is not None
-    verbs.link(hive, "tally/api/", "reason", ["errors"])
+    verbs.link(hive, "tally/api/", "based-on", ["errors"])
     verbs.edit(hive, "errors", "Errors are problem+json")
-    assert "! tally/api/ " in check.check(hive).text
-    verbs.reviewed(hive, "tally/api/", "moved to problem+json")
-    assert "tally/api/" not in check.check(hive).text
+    assert "! tally/api/ " in review.listing(hive).text
+    verbs.keep(hive, "tally/api/", "moved to problem+json")
+    assert "tally/api/" not in review.listing(hive).text
 
 
 def test_closing_a_to_do_to_read_writes_the_finding(hive: Path) -> None:
@@ -351,13 +351,13 @@ def test_closing_a_to_do_to_read_writes_the_finding(hive: Path) -> None:
 
 
 def test_what_is_closed_does_not_need_you(hive: Path) -> None:
-    from hive.views import check
+    from hive.views import review
 
     verbs.add(hive, "Limits are 100/min", topic="api/", name="limits", sources=["spec"])
-    verbs.add(hive, "Show the limit", topic="api/", tags=["@todo"], reasons=["limits"])
+    verbs.add(hive, "Show the limit", topic="api/", tags=["@todo"], based_on=["limits"])
     verbs.done(hive, "show the limit", "shipped")
     verbs.edit(hive, "limits", "Limits are 50/min")
-    assert "Show the limit" not in check.check(hive).text
+    assert "Show the limit" not in review.listing(hive).text
 
 
 def test_replaces_never_matches_the_item_being_added(hive: Path) -> None:
@@ -369,6 +369,21 @@ def test_replaces_never_matches_the_item_being_added(hive: Path) -> None:
 
 def test_what_it_replaces_is_never_where_it_comes_from(hive: Path) -> None:
     old = verbs.add(hive, "Sam prefers a ryokan.", topic="trip/", sources=["Sam"]).node.address
-    made = verbs.add(hive, "Sam prefers a ryokan.", topic="trip/", sources=["Sam"], replaces=[old], duration="3m")
+    made = verbs.add(hive, "Sam prefers a ryokan.", topic="trip/", sources=["Sam"], replaces=[old], remind="3m")
     assert made.sources == ["Sam"] and items.said_sources(made.node) == ["Sam"]
     assert not made.node.links
+
+
+def test_keep_takes_an_optional_note_and_an_edit_of_one_to_review_keeps_it(hive: Path) -> None:
+    from hive.tracking.review import CHANGED, review
+
+    fact = verbs.add(hive, "The ferry runs every 20 min", topic="trip/", sources=["timetable"]).node.address
+    plan = verbs.add(hive, "Take the 9:20 boat", topic="trip/", based_on=[fact]).node.address
+    other = verbs.add(hive, "Sit on the left", topic="trip/", based_on=[fact]).node.address
+    verbs.edit(hive, fact, "The ferry runs every 30 min")
+    assert review(hive).flagged(plan) == CHANGED
+    assert verbs.keep(hive, other).lines == ['Kept "Sit on the left"']
+    said = verbs.edit(hive, plan, "Take the 9:30 boat")
+    assert said.lines[0].startswith('Updated "Take the 9:30 boat" [') and said.lines[0].endswith(" · kept")
+    assert not review(hive).flagged(plan)
+    assert verbs.edit(hive, plan, "Take the 9:40 boat").lines[0].startswith('Edited "Take the 9:40 boat"')

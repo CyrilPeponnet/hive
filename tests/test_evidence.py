@@ -8,7 +8,8 @@ import pytest
 from hive.core.store import HiveError, init_hive, load, node_path
 from hive.model import verbs
 from hive.tracking import deps, evidence, review
-from hive.views import check, item, page
+from hive.views import item, page
+from hive.views.review import listing
 
 PRICING = "FREE_SHIPPING_OVER = 50\nVAT = 0.2\n\ndef total(goods):\n    return goods\n"
 
@@ -86,37 +87,37 @@ def test_a_note_pins_the_files_its_evidence_names(root: Path, shop: Path) -> Non
         ["git", "hash-object", "src/pricing.py"], cwd=shop, capture_output=True, text=True, check=True
     ).stdout.strip()
     assert "x-hive-evidence-files" in node_path(root, address).read_text()  # kept in the note's frontmatter
-    assert _states(root, address) == {"file:src/pricing.py": deps.FRESH}
-    assert address not in review.review(root).needs
-    assert "From         src/pricing.py:1, the ticket, and nothing.txt" in item.item_text(root, address)
+    assert _states(root, address) == {"file:src/pricing.py": deps.SAME}
+    assert address not in review.review(root).changed
+    assert "Source       src/pricing.py:1, the ticket, and nothing.txt" in item.item_text(root, address)
 
 
 def test_a_changed_file_makes_the_note_need_review_and_reading_it_shows_the_diff(root: Path, shop: Path) -> None:
     address = _note(root)
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
 
-    assert _states(root, address) == {"file:src/pricing.py": deps.STALE}
-    assert address in review.review(root).needs
-    assert "! to check" in item.item_text(root, address)
-    found = check.check(root, diff=True)
-    assert found.needs == 1 and "src/pricing.py changed" in found.text
+    assert _states(root, address) == {"file:src/pricing.py": deps.CHANGED}
+    assert address in review.review(root).changed
+    assert "! source changed: src/pricing.py" in item.item_text(root, address)
+    found = listing(root, diff=True)
+    assert found.count == 1 and "source changed: src/pricing.py" in found.text
     assert "-FREE_SHIPPING_OVER = 50" in found.text and "+FREE_SHIPPING_OVER = 75" in found.text
-    assert "Needs you    ! Free shipping starts at $50." in page.topic_text(root, "shop/")
+    assert "To review    ! Free shipping starts at $50." in page.topic_text(root, "shop/")
 
 
 def test_confirming_pins_the_file_again(root: Path, shop: Path) -> None:
     address = _note(root)
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
     assert deps.confirm(root, address, "src/pricing.py", "agent", "checked the new minimum") == ["file:src/pricing.py"]
-    assert _states(root, address) == {"file:src/pricing.py": deps.FRESH}
+    assert _states(root, address) == {"file:src/pricing.py": deps.SAME}
     assert load(root, address).metadata["verified"]  # a record that someone looked
 
 
 def test_a_deleted_file_needs_review_and_confirming_lets_the_pin_go(root: Path, shop: Path) -> None:
     address = _note(root)
     (shop / "src" / "pricing.py").unlink()
-    assert _states(root, address) == {"file:src/pricing.py": deps.MISSING}
-    assert "src/pricing.py" in check.check(root).text
+    assert _states(root, address) == {"file:src/pricing.py": deps.DELETED}
+    assert "src/pricing.py" in listing(root).text
     assert deps.confirm(root, address) == ["file:src/pricing.py"]
     assert evidence.pins_of(load(root, address)) == []
 
@@ -126,15 +127,15 @@ def test_a_file_git_moved_is_followed(root: Path, shop: Path) -> None:
     (shop / "lib").mkdir()
     _git(shop, "mv", "src/pricing.py", "lib/prices.py")
     _git(shop, "commit", "-m", "move pricing")
-    assert _states(root, address) == {"file:src/pricing.py:1-2": deps.FRESH}  # the same lines: nothing to do
+    assert _states(root, address) == {"file:src/pricing.py:1-2": deps.SAME}  # the same lines: nothing to do
 
     (shop / "lib" / "prices.py").write_text(PRICING.replace("= 50", "= 75"))
-    found = check.check(root, diff=True).text
+    found = listing(root, diff=True).text
     assert "src/pricing.py:1-2 moved to lib/prices.py and changed" in found and "+FREE_SHIPPING_OVER = 75" in found
-    verbs.reviewed(root, address, "the minimum is 75 now")
+    verbs.keep(root, address, "the minimum is 75 now")
     pin = evidence.pins_of(load(root, address))[0]
     assert (pin["path"], pin["moved"]) == ("src/pricing.py", "lib/prices.py")  # cited as before, read where it is
-    assert _states(root, address) == {"file:src/pricing.py:1-2": deps.FRESH}
+    assert _states(root, address) == {"file:src/pricing.py:1-2": deps.SAME}
     verbs.edit(root, address, sources=["src/pricing.py:1-2"])
     assert evidence.pins_of(load(root, address))  # its source still names it
 
@@ -144,7 +145,7 @@ def test_a_file_git_deleted_says_in_which_commit(root: Path, shop: Path) -> None
     _git(shop, "rm", "-q", "src/pricing.py")
     _git(shop, "commit", "-m", "drop the old pricing")
     sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=shop, capture_output=True, text=True).stdout.strip()
-    assert f"src/pricing.py deleted in {sha}: drop the old pricing" in check.check(root).text
+    assert f"src/pricing.py deleted in {sha}: drop the old pricing" in listing(root).text
 
 
 def test_a_file_not_committed_keeps_its_diff_in_the_cache_not_in_the_repository(root: Path, shop: Path) -> None:
@@ -152,7 +153,7 @@ def test_a_file_not_committed_keeps_its_diff_in_the_cache_not_in_the_repository(
     draft.write_text("LIMIT = 10\n")
     address = _note(root, "The limit is 10.", "src/draft.py")
     draft.write_text("LIMIT = 20\n")
-    assert _states(root, address) == {"file:src/draft.py": deps.STALE}
+    assert _states(root, address) == {"file:src/draft.py": deps.CHANGED}
     diff = deps.check(root, load(root, address))[0].diff
     assert "-LIMIT = 10" in diff and "+LIMIT = 20" in diff
     blob = evidence.pins_of(load(root, address))[0]["blob"]
@@ -169,7 +170,7 @@ def test_without_any_copy_of_the_pinned_version_it_still_says_it_changed(
     address = _note(root, "The limit is 10.", "src/draft.py")
     shutil.rmtree(tmp_path / "cache" / "evidence")  # the cache was cleared
     draft.write_text("LIMIT = 20\n")
-    assert _states(root, address) == {"file:src/draft.py": deps.STALE}
+    assert _states(root, address) == {"file:src/draft.py": deps.CHANGED}
     assert "not in the repository, so there is no diff" in deps.check(root, load(root, address))[0].diff
 
 
@@ -179,11 +180,11 @@ def test_the_repository_is_found_from_elsewhere_and_unchecked_when_not_on_this_m
     address = _note(root)
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
     monkeypatch.chdir(tmp_path)  # not in the repository: found where it was last seen
-    assert _states(root, address) == {"file:src/pricing.py": deps.STALE}
+    assert _states(root, address) == {"file:src/pricing.py": deps.CHANGED}
 
     monkeypatch.setenv("HIVE_CACHE", str(tmp_path / "another-machine"))
     assert _states(root, address) == {}  # cannot be checked here: not counted as a change
-    assert address not in review.review(root).needs
+    assert address not in review.review(root).changed
     assert "src/pricing.py:1 (can't check here)" in item.item_text(root, address)
 
 
@@ -230,7 +231,7 @@ def test_an_agent_note_is_marked_until_a_person_reviews_it(root: Path, shop: Pat
     from hive.core.store import save
 
     address = verbs.add(root, "Totals are computed in checkout.", topic="shop/", trigger="claude-code/2.1").node.address
-    assert "by claude-code/2.1, not checked by you yet" in item.item_text(root, address)
+    assert "· New from claude-code/2.1" in item.item_text(root, address)
     node = load(root, address)
     node.metadata["verified"] = [{"by": "human:cyril", "at": "2026-11-25T00:00:00Z"}]
     save(root, node)
@@ -250,11 +251,11 @@ def test_a_record_is_pinned_at_the_version_it_says_it_read(root: Path, shop: Pat
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))  # changed before it is recorded
     write.upsert(root, "shop/free-shipping", "Free shipping", "Free shipping starts at $50.",
                   "Free shipping starts at $50.", evidence=f"src/pricing.py:1 @ {read_at[:9]}", start=shop)
-    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py": deps.STALE}  # read at that version
+    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py": deps.CHANGED}  # read at that version
 
     write.upsert(root, "shop/free-shipping", "Free shipping", "Free shipping starts at $75.",
                   "Free shipping starts at $75.", evidence="src/pricing.py:1", start=shop)
-    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py": deps.FRESH}  # refined: read again now
+    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py": deps.SAME}  # refined: read again now
 
 
 def test_flush_pins_the_files_of_what_it_writes(root: Path, shop: Path, tmp_path: Path,
@@ -280,7 +281,7 @@ def test_a_note_is_written_as_said_whatever_values_it_quotes(root: Path, shop: P
         == ["FREE_SHIPPING_OVER", "50", "0.2"]
     # 75 and 0.25 are not in the file: a derived or measured number often is not, so nothing marks it
     derived = _note(root, "Free shipping starts at $75 with tax at 0.25, by our sums.")
-    assert "not in its evidence" not in item.item_text(root, derived) + check.check(root).text
+    assert "not in its evidence" not in item.item_text(root, derived) + listing(root).text
     assert _gone(root, derived) == {"file:src/pricing.py": None}  # the file never held them: nothing to look for
     path = node_path(root, derived)  # a mark the old check wrote is let go on the next save
     path.write_text(path.read_text().replace("---\n", "---\nx-hive-not-in-evidence:\n- '75'\n", 1))
@@ -357,21 +358,21 @@ def test_a_heading_pin_needs_review_only_when_its_part_changes(root: Path, shop:
     path = _design(shop)
     address = _note(root, "Reads cost 0.05.", "docs/design.md#costs")
     target = "file:docs/design.md#costs"
-    assert _states(root, address) == {target: deps.FRESH}
+    assert _states(root, address) == {target: deps.SAME}
     path.write_text("# Moved down\n\n" + DESIGN.replace("Reset past B*.", "Reset past 20k.") + "\n## Later\n\nMore.\n")
-    assert _states(root, address) == {target: deps.FRESH}  # changes elsewhere, and the part moved: not this note
+    assert _states(root, address) == {target: deps.SAME}  # changes elsewhere, and the part moved: not this note
 
     path.write_text(path.read_text().replace("Writes cost 1.25.", "Writes cost 2.50."))  # in its subsection
     dep = deps.check(root, load(root, address))[0]
-    assert dep.state == deps.STALE and "-Writes cost 1.25." in dep.diff and "Reset past" not in dep.diff
-    text = check.check(root, diff=True).text
-    assert "docs/design.md#costs changed" in text and "+Writes cost 2.50." in text
+    assert dep.state == deps.CHANGED and "-Writes cost 1.25." in dep.diff and "Reset past" not in dep.diff
+    text = listing(root, diff=True).text
+    assert "source changed: docs/design.md#costs" in text and "+Writes cost 2.50." in text
 
     assert deps.confirm(root, address) == [target]
-    assert _states(root, address) == {target: deps.FRESH}
+    assert _states(root, address) == {target: deps.SAME}
     path.write_text(path.read_text().replace("## Costs", "## Prices"))  # the heading is gone
-    assert _states(root, address) == {target: deps.MISSING}
-    assert "docs/design.md#costs" in check.check(root).text
+    assert _states(root, address) == {target: deps.DELETED}
+    assert "docs/design.md#costs" in listing(root).text
     assert deps.confirm(root, address) == [target] and evidence.pins_of(load(root, address)) == []
 
 
@@ -381,59 +382,59 @@ def test_a_range_of_lines_is_unchanged_wherever_it_moves(root: Path, shop: Path)
     pricing = shop / "src" / "pricing.py"
     filler = "".join(f"# note {n}\n" for n in range(8))
     pricing.write_text("# Prices\n\n" + PRICING + filler + "\ndef tax(goods):\n    return goods\n")
-    assert _states(root, address) == {target: deps.FRESH}
+    assert _states(root, address) == {target: deps.SAME}
     pricing.write_text(pricing.read_text().replace("= 50", "= 75"))
     dep = deps.check(root, load(root, address))[0]
-    assert dep.state == deps.STALE and "+FREE_SHIPPING_OVER = 75" in dep.diff and "def tax" not in dep.diff
+    assert dep.state == deps.CHANGED and "+FREE_SHIPPING_OVER = 75" in dep.diff and "def tax" not in dep.diff
     assert _gone(root, address) == {target: ["50"]}
 
 
 def test_a_part_the_file_does_not_have_pins_the_whole_file(root: Path, shop: Path) -> None:
     _design(shop)
     address = _note(root, "Reads cost 0.05.", "docs/design.md#no-such-heading and docs/design.md:400-410")
-    assert _states(root, address) == {"file:docs/design.md": deps.FRESH}
+    assert _states(root, address) == {"file:docs/design.md": deps.SAME}
 
 
-def test_a_change_two_items_rest_on_is_one_entry_checked_at_once(root: Path, shop: Path) -> None:
+def test_a_change_two_notes_are_based_on_is_one_entry_kept_at_once(root: Path, shop: Path) -> None:
     first = _note(root)
     second = _note(root, "VAT is 20%.", "src/pricing.py:2")
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
-    found = check.check(root, diff=True)
-    assert found.needs == 1
-    assert "! src/pricing.py changed · 2 items rest on it" in found.text
+    found = listing(root, diff=True)
+    assert found.count == 1
+    assert "! src/pricing.py changed · 2 notes based on it" in found.text
     assert "    Free shipping starts at $50." in found.text and "    VAT is 20%." in found.text
     assert found.text.count("+FREE_SHIPPING_OVER = 75") == 1  # the change, once
 
-    assert verbs.reviewed(root, "pricing.py", "the minimum is 75, VAT unchanged").lines == [
-        "Checked 2 items resting on src/pricing.py: the minimum is 75, VAT unchanged"]
-    assert not review.review(root).needs
-    assert _states(root, first) == _states(root, second) == {"file:src/pricing.py": deps.FRESH}
+    assert verbs.keep(root, "pricing.py", "the minimum is 75, VAT unchanged").lines == [
+        "Kept 2 notes based on src/pricing.py: the minimum is 75, VAT unchanged"]
+    assert not review.review(root).changed
+    assert _states(root, first) == _states(root, second) == {"file:src/pricing.py": deps.SAME}
     log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
-    assert log.startswith("check: what rests on src/pricing.py")  # one commit
+    assert log.startswith("keep: what is based on src/pricing.py")  # one commit
 
 
 def test_an_item_that_changed_checks_what_rests_on_it(root: Path, shop: Path) -> None:
     fact = _note(root)
-    plans = [verbs.add(root, text, topic="shop/", reasons=[fact], new=True).node.address
+    plans = [verbs.add(root, text, topic="shop/", based_on=[fact], new=True).node.address
              for text in ("Advertise free shipping", "Bundle two items")]
     verbs.edit(root, fact, "Free shipping starts at $75.")
-    found = check.check(root)
-    assert found.needs == 1 and "! Free shipping starts at $75. changed · 2 items rest on it" in found.text
-    verbs.reviewed(root, fact, "both still make sense at $75")
-    assert not {*plans} & review.review(root).needs
+    found = listing(root)
+    assert found.count == 1 and "! Free shipping starts at $75. changed · 2 notes based on it" in found.text
+    verbs.keep(root, fact, "both still make sense at $75")
+    assert not {*plans} & review.review(root).changed
 
 
-def test_a_record_keeps_what_it_came_from_and_stops_flagging(root: Path, shop: Path) -> None:
+def test_a_snapshot_keeps_what_it_is_based_on_and_stops_flagging(root: Path, shop: Path) -> None:
     address = _note(root, "Run of 2026-11-30: free shipping at $50 converted 4% better.")
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
-    found = check.check(root).text
-    assert '? 1 is dated, maybe a record of what was' in found and "--record" in found
+    found = listing(root).text
+    assert "? 1 says a date, maybe true then (" in found and "--snapshot" in found
 
-    verbs.reviewed(root, address, "the results of that run", record=True)
-    assert address not in review.review(root).needs
-    assert check.check(root).text == "Nothing needs you."
+    verbs.keep(root, address, "the results of that run", snapshot=True)
+    assert address not in review.review(root).changed
+    assert listing(root).text == "All up to date"
     shown = item.item_text(root, address)
-    assert "A record by you" in shown and "what it came from is not checked any more" in shown
+    assert "A snapshot by you" in shown and ": the results of that run · true then" in shown
     assert evidence.pins_of(load(root, address))  # its sources stay
 
 
@@ -466,11 +467,11 @@ def test_a_change_elsewhere_in_a_whole_file_does_not_need_you(root: Path, shop: 
                         new=True).node.address
     _edit(shop, "return 3\n", "return 33\n")
     state = review.review(root)
-    assert address not in state.needs and state.elsewhere[address] == "nothing it names changed: pin_of"
-    shown = check.check(root)
-    assert shown.needs == 0 and "Nothing needs you; 1 changed elsewhere in the file they cite" in shown.text
-    assert "pin_of" in check.check(root, elsewhere=True).text
-    verbs.reviewed(root, "steps.py", "only step_3 changed")
+    assert address not in state.changed and state.elsewhere[address] == "nothing it names changed: pin_of"
+    shown = listing(root)
+    assert shown.count == 0 and "All up to date; 1 changed elsewhere in the file they cite" in shown.text
+    assert "pin_of" in listing(root, elsewhere=True).text
+    verbs.keep(root, "steps.py", "only step_3 changed")
     assert address not in review.review(root).elsewhere
 
 
@@ -482,6 +483,6 @@ def test_a_change_to_what_an_item_names_still_needs_you(root: Path, shop: Path) 
     numbers = verbs.add(root, "There are 60 steps", topic="shop/", sources=["src/steps.py"], new=True).node.address
     _edit(shop, "return 3\n", "return 33\n")
     state = review.review(root)
-    assert {vague, numbers} <= state.needs  # it names nothing the file holds, or numbers only: Hive cannot tell
+    assert {vague, numbers} <= state.changed  # it names nothing the file holds, or numbers only: Hive cannot tell
     _edit(shop, "    return x\n", "    return [x]\n")
-    assert named in review.review(root).needs
+    assert named in review.review(root).changed

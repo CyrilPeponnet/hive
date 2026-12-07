@@ -88,8 +88,8 @@ def test_check_exits_1_while_something_needs_you(hive: Path, capsys: pytest.Capt
 def test_link_move_tag_and_drop(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "Mika says last bus 23:30", "tokyo/")
     run(capsys, "add", "Take the bus", "trip/")
-    _, out = run(capsys, "link", "Take the bus", "reason", "last bus")
-    assert "· reason: Mika says last bus 23:30" in out
+    _, out = run(capsys, "link", "Take the bus", "based-on", "last bus")
+    assert "· based on: Mika says last bus 23:30" in out
     _, out = run(capsys, "move", "last bus", "trip/")
     assert 'Moved "Mika says last bus 23:30" to trip/' in out
     assert "matches 2" in run(capsys, "tag", "bus", "@pinned")[1]
@@ -121,7 +121,7 @@ def test_a_batch_is_one_commit_or_none(hive: Path, capsys: pytest.CaptureFixture
     code, out = batch(capsys, monkeypatch, "add 'Bursts of 20.' limits/ --name burst\n"
                                            "add 'A token bucket' plans/ --name bucket --reason limits/burst\n")
     assert code == 0 and "in one commit: together" in out
-    assert [d.state for d in deps.check(hive, load(hive, "plans/bucket"))] == [deps.FRESH]
+    assert [d.state for d in deps.check(hive, load(hive, "plans/bucket"))] == [deps.SAME]
     code, out = batch(capsys, monkeypatch, "add 'Osaka.' trip/\n\ndone 'no such thing'\n")
     assert code == 2 and "line 3 (done)" in out and "nothing was changed" in out
     assert not any("osaka" in n.address for n in iter_nodes(hive))
@@ -132,7 +132,7 @@ def test_read_and_context(hive: Path, capsys: pytest.CaptureFixture[str]) -> Non
     run(capsys, "add", "Metric units", "trip/", "@pinned")
     run(capsys, "add", "Gion is busiest 5-7pm", "trip/", "--source", "japan-guide.com")
     _, out = run(capsys, "read", "gion")
-    assert "Finding in trip/" in out and "From         japan-guide.com" in out
+    assert "Finding in trip/" in out and "Source       japan-guide.com" in out
     _, out = run(capsys, "context", "trip/")
     assert "Pinned\n- Metric units" in out and "Findings" in out
 

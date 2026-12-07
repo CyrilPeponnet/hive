@@ -28,7 +28,7 @@ from hive.core.store import (
 )
 from hive.model import folder, items, links, topics, verbs
 from hive.model.words import read_words
-from hive.views import check, context, home, item, page
+from hive.views import context, home, item, page, review
 
 COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Write", [
@@ -103,7 +103,7 @@ def show_home(text: str) -> int:
         line = Text(row + "\n")
         if row and not row.startswith(" "):
             left, gap, right = re.match(r"(.*?)(\s{2,}|$)(.*)", row).groups()  # type: ignore[union-attr]
-            quiet = re.match(r"(\d+ quiet topics?|\+\d+ more topics|Nothing needs you)", row)
+            quiet = re.match(rf"(\d+ quiet topics?|\+\d+ more topics|{home.UP_TO_DATE})", row)
             line = Text.assemble((left, "dim" if quiet else "bold"), gap, (right, "dim"), "\n")
         elif re.match(r"\s+\+\d+ more", row):
             line.stylize("dim")
@@ -157,8 +157,8 @@ def cmd_add(args: argparse.Namespace, root: Path) -> int:
     default = "" if typed.topic else _used(root)
     try:
         result = verbs.add(
-            root, typed.text, typed.url, typed.topic, typed.tags, sources=args.source, reasons=args.reason,
-            replaces=args.replaces, duration=args.duration, title=args.title, name=args.name, new=args.new,
+            root, typed.text, typed.url, typed.topic, typed.tags, sources=args.source, based_on=args.reason,
+            replaces=args.replaces, remind=args.duration, title=args.title, name=args.name, new=args.new,
             also=args.corroborate, default_topic=default, trigger=args.trigger,
         )
     except verbs.RepeatError as error:
@@ -176,7 +176,7 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     text = args.content if args.content is not None else _rest(args)
     text = sys.stdin.read() if text == "-" else text
     return said(verbs.edit(root, args.item, text, sources=args.source, append=args.append or "", title=args.title or "",
-                           description=args.description or "", duration=args.duration, trigger=args.trigger))
+                           description=args.description or "", remind=args.duration, trigger=args.trigger))
 
 
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
@@ -197,12 +197,12 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_done(args: argparse.Namespace, root: Path) -> int:
-    return said(verbs.done(root, args.item, _rest(args), reasons=args.reason, replaces=args.replaces,
+    return said(verbs.done(root, args.item, _rest(args), based_on=args.reason, replaces=args.replaces,
                            ruled_out=args.ruled_out, trigger=args.trigger))
 
 
 def cmd_drop(args: argparse.Namespace, root: Path) -> int:
-    return said(verbs.drop(root, args.item, args.force, args.trigger))
+    return said(verbs.delete(root, args.item, args.force, args.trigger))
 
 
 def _listed(root: Path, args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
@@ -257,10 +257,10 @@ def cmd_context(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_check(args: argparse.Namespace, root: Path) -> int:
     if args.item:
-        return said(verbs.reviewed(root, args.item, _rest(args), args.trigger, record=args.record))
-    found = check.check(root, _used(root), args.diff, context.budget_of(root), elsewhere=args.elsewhere)
+        return said(verbs.keep(root, args.item, _rest(args), args.trigger, snapshot=args.record))
+    found = review.listing(root, _used(root), args.diff, context.budget_of(root), elsewhere=args.elsewhere)
     show(found.text)
-    return 1 if found.needs else 0
+    return 1 if found.count else 0
 
 
 def cmd_use(args: argparse.Namespace, root: Path) -> int:

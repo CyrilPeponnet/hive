@@ -10,7 +10,7 @@ a reader (a note, a finding, a decision, a to-do) is inferred in `hive.model.ite
   the file when Hive creates it, so it stays the same when the file moves.
   A node with none (one written by hand, say) gets one derived from its address.
 - A link may carry `seen`: the commit at which the linking node was last
-  reviewed against its target. That pin is what `hive.deps` checks.
+  reviewed against its target. That pin is what `hive.tracking.deps` checks.
 - `superseded_by` says a node was **replaced**: the old one stays, readable
   and in history, but is no longer current (`replacements`).
 - Its `tags` group it with others (`labels`, without the `@`); `@pinned` pins it.
@@ -40,9 +40,9 @@ from hive.core.frontmatter import load_node, parse_node, save_node
 from hive.model.keywords import extract_keywords, folded
 from hive.tracking import textlinks
 
-DEPENDS_ON = "depends-on"
+BASED_ON = "based-on"
 SOURCE = "source"
-TRACKED = (DEPENDS_ON, SOURCE)  # pinned links: a change to the target flags the item
+TRACKED = (BASED_ON, SOURCE)  # pinned links: a change to the target flags the item
 SUPERSEDES = "supersedes"
 # Labels Hive acts on; any other `@word` is a person's own
 PINNED, DONE = "pinned", "done"
@@ -117,7 +117,7 @@ def require_hive(root: Path) -> Path:
 _ABOUT = """A notebook shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive) as an
 [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) bundle.
 
-- Each folder is a topic; its README.md says where things stand. Each other Markdown file is an
+- Each folder is a topic; its README.md is the topic's summary. Each other Markdown file is an
   item: a note, a finding, a decision, a to-do or a source.
 - Every change is a commit saying who made it and why: `git log` is the history of why.
 
@@ -190,11 +190,11 @@ class Link:
     """A typed link to another node.
 
     Core rel vocabulary (open): related, part-of, uses, caused-by, contradicts,
-    depends-on. `depends-on` is the edge along which a change makes the linking
-    node need review; `part-of` is where it sits. (`evidence` and `supersedes`
+    based-on. `based-on` and `source` are the edges along which a change puts the
+    linking node to review; `part-of` is where it sits. (`evidence` and `supersedes`
     are not links: they are written as a source and as `superseded_by`.)
 
-    A `depends-on` link also says when it was last reviewed: `seen` is the
+    A `based-on` link also says when it was last reviewed: `seen` is the
     version of the target it was reviewed against, and `reviewed`, `by` and
     `evidence` say when, by whom, and on what grounds. Reviewed means someone
     looked at that version — not that the dependent is still true.
@@ -571,7 +571,7 @@ def format_commit(
     items changed is the commit's own list of files.
 
     Args:
-        commit_type: note, save, todo, done, edit, move, drop, depend, confirm, batch, ...
+        commit_type: add, note, todo, done, edit, move, delete, depend, keep, undo, batch, ...
         summary: One line; truncated to 50 characters.
         trigger: Who or what caused this, written as an OKF actor (`human:you`,
             `claude-code/2.1`; see `okf.actor`). Defaults to $HIVE_TRIGGER, then the person here.
@@ -648,7 +648,7 @@ def batch(
     the error goes on.
 
     A batch inside a batch is part of the outer one. A dependency recorded
-    inside a batch relies on what the batch leaves, so it is pinned to the
+    inside a batch rests on what the batch leaves, so it is pinned to the
     batch's commit: a pin cannot name the commit it is part of, so a second
     commit, right after, writes that commit into each one (`pinned` says how
     many). Should that step fail, they read as not reviewed until confirmed.
@@ -693,10 +693,10 @@ def _pin_to_batch(root: Path, made: str, summary: str, trigger: str) -> int:
         for link in node.links:
             if link.seen == PENDING:
                 link.seen = made
-                pairs.append(f"{node.title} relies on {link.to}")
+                pairs.append(f"{node.title} is based on {link.to}")
         save(root, node)
     if pairs:
-        git.commit(format_commit("pin", f"what relies on what, as of {summary}", trigger, details=pairs), cwd=root)
+        git.commit(format_commit("pin", f"what is based on what, as of {summary}", trigger, details=pairs), cwd=root)
     return len(pairs)
 
 
@@ -719,10 +719,17 @@ def save(root: Path, node: Node, message: str | None = None) -> str:
         return commit(root, message) if message else ""
 
 
+def prune_folders(root: Path, folder: Path) -> None:
+    """Remove `folder` and the folders above it that are left empty, up to the hive's root."""
+    while folder != root and folder.exists() and not any(folder.iterdir()):
+        folder.rmdir()
+        folder = folder.parent
+
+
 def _text_links(root: Path, node: Node) -> None:
     """Before a write: rewrite the text's `[[ref]]` short links into Markdown links, take the links
-    the text now has, and pin each `depends-on` among them to the version of its target now, as
-    `hive link --type depends-on` does. A text link to nothing stays as written; `hive review` lists it as a dead link."""
+    the text now has, and pin each `based-on` among them to the version of its target now, as
+    `hive link ITEM based-on` does. A text link to nothing stays as written."""
     if "[[" in node.content or "[[" in node.title or "[[" in node.description:
         nodes = iter_nodes(root)
         titles = {n.address: n.title for n in nodes}
@@ -748,7 +755,7 @@ def _text_links(root: Path, node: Node) -> None:
     node.links = kept
     head = ""
     for link in node.links:
-        if link.rel != DEPENDS_ON or link.seen or link.via != textlinks.TEXT or not node_path(root, link.to).exists():
+        if link.rel != BASED_ON or link.seen or link.via != textlinks.TEXT or not node_path(root, link.to).exists():
             continue
         head = head or pin_now(root)  # inside a batch: the batch's own commit, once it is made
         if head:

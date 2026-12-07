@@ -132,9 +132,14 @@ def read(name: str, cwd: str | Path) -> bytes | None:
         return data
 
 
+def blob(rev: str, relpath: str, cwd: str | Path) -> bytes | None:
+    """A file of this folder as of `rev`, or None if the commit or the file is not there."""
+    return read(f"{rev}:{_reader(cwd)[1]}{relpath}", cwd)
+
+
 def show(rev: str, relpath: str, cwd: str | Path) -> str | None:
     """A file's text as of `rev`, or None if the commit or the file is not there."""
-    data = read(f"{rev}:{_reader(cwd)[1]}{relpath}", cwd)
+    data = blob(rev, relpath, cwd)
     return data.decode("utf-8", errors="replace") if data is not None else None
 
 

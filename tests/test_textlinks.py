@@ -42,12 +42,12 @@ def _dead(root: Path) -> list[tuple[str, str]]:
 
 def test_a_relative_markdown_link_is_a_link_and_its_title_is_its_type() -> None:
     body = (
-        "See [the rule](../context/reset.md) and [the test](trust.md \"depends-on\").\n"
+        "See [the rule](../context/reset.md) and [the test](trust.md \"based-on\").\n"
         "Also [odd](x.md 'a tooltip'), [twice](../context/reset.md)."
     )
     assert textlinks.links_in(body, "tools/batching") == [
         ("context/reset", "related"),
-        ("tools/trust", "depends-on"),
+        ("tools/trust", "based-on"),
         ("tools/x", "related"),
     ]
 
@@ -63,15 +63,15 @@ def test_urls_anchors_images_code_and_paths_outside_the_hive_are_not_links() -> 
 
 def test_a_short_link_is_rewritten_into_markdown_and_unknown_ones_are_left() -> None:
     known = {"2293": ("context/trust-test", "The trust test"), "context/reset": ("context/reset", "Reset")}
-    body = "Like [[2293]], [[context/reset|the rule|depends-on]], [[nope]] and `[[2293]]`."
+    body = "Like [[2293]], [[context/reset|the rule|based-on]], [[nope]] and `[[2293]]`."
     out, unresolved = textlinks.expand(body, "tools/batching", known.get)
     assert out == (
-        "Like [The trust test](../context/trust-test.md), [the rule](../context/reset.md \"depends-on\"), "
+        "Like [The trust test](../context/trust-test.md), [the rule](../context/reset.md \"based-on\"), "
         "[[nope]] and `[[2293]]`."
     )
     assert unresolved == ["nope"]
     assert textlinks.links_in(out, "tools/batching") == [
-        ("context/trust-test", "related"), ("context/reset", "depends-on"),
+        ("context/trust-test", "related"), ("context/reset", "based-on"),
     ]
 
 
@@ -110,23 +110,23 @@ def test_a_short_link_written_through_hive_becomes_a_relative_link(root: Path) -
     assert "Mentioned in" in item.item_text(root, target)
 
 
-def test_a_depends_on_link_in_the_text_is_pinned_and_goes_stale(root: Path) -> None:
+def test_a_based_on_link_in_the_text_is_pinned_and_changes(root: Path) -> None:
     target, other = _two(root)
-    verbs.edit(root, other, append=f"It relies on [the rule]({textlinks.href(other, target)} \"depends-on\").")
+    verbs.edit(root, other, append=f"It is based on [the rule]({textlinks.href(other, target)} \"based-on\").")
     states = {dep.target: dep.state for dep in deps.check(root, load(root, other))}
-    assert states[target] == deps.FRESH
+    assert states[target] == deps.SAME
     verbs.edit(root, target, "Reset only past the threshold B*, now 20k tokens.")
     states = {dep.target: dep.state for dep in deps.check(root, load(root, other))}
-    assert states[target] == deps.STALE
+    assert states[target] == deps.CHANGED
 
 
 def test_a_dependency_written_by_hand_is_unpinned_until_hive_saves_it(root: Path) -> None:
     target, other = _two(root)
     path = node_path(root, other)
-    path.write_text(path.read_text().rstrip() + f"\n\n[the rule]({textlinks.href(other, target)} \"depends-on\")\n")
-    assert {d.target: d.state for d in deps.check(root, load(root, other))}[target] == deps.UNPINNED
+    path.write_text(path.read_text().rstrip() + f"\n\n[the rule]({textlinks.href(other, target)} \"based-on\")\n")
+    assert {d.target: d.state for d in deps.check(root, load(root, other))}[target] == deps.NOT_TRACKED
     save(root, load(root, other), "save")
-    assert {d.target: d.state for d in deps.check(root, load(root, other))}[target] == deps.FRESH
+    assert {d.target: d.state for d in deps.check(root, load(root, other))}[target] == deps.SAME
 
 
 def test_saving_an_item_read_from_the_index_does_not_copy_its_text_links(root: Path) -> None:
@@ -167,11 +167,11 @@ def test_moving_what_a_note_links_to_does_not_make_its_dependents_stale(root: Pa
     target, other = _two(root)
     plan = verbs.add(root, "Plan: compact at the threshold.", topic="plans/").node.address
     verbs.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}).")
-    verbs.link(root, plan, "reason", [other])  # the plan rests on `other`, which links to `target`
+    verbs.link(root, plan, "based-on", [other])  # the plan rests on `other`, which links to `target`
     verbs.move(root, target, "archive/")  # rewrites the path in `other`'s text
-    assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.FRESH
+    assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.SAME
     verbs.edit(root, other, append="A real change.")
-    assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.STALE
+    assert {d.target: d.state for d in deps.check(root, load(root, plan))}[other] == deps.CHANGED
 
 
 def test_a_title_that_writes_about_the_syntax_keeps_it(root: Path) -> None:

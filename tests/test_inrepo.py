@@ -82,20 +82,20 @@ def test_the_rest_of_the_repository_is_not_part_of_the_hive(repo: Path, hive: Pa
 
 def test_dependencies_between_items_go_stale_in_a_folder(hive: Path) -> None:
     fact = verbs.add(hive, "Fact: the limit is 50.", topic="lab/").node.address
-    plan = verbs.add(hive, "Plan: allow up to 50.", topic="lab/", reasons=[fact]).node.address
-    assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.FRESH
+    plan = verbs.add(hive, "Plan: allow up to 50.", topic="lab/", based_on=[fact]).node.address
+    assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.SAME
     verbs.edit(hive, fact, "Fact: the limit is 75.")
-    assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.STALE
+    assert {d.target: d.state for d in deps.check(hive, load(hive, plan))}[fact] == deps.CHANGED
 
 
 def test_a_note_pins_code_in_the_same_repository(repo: Path, hive: Path) -> None:
     _git(repo, "commit", "-m", "wip", "--", "src/app.py", "src/other.py")
     note = verbs.add(hive, "The limit is 50.", topic="lab/", sources=["src/app.py:1"]).node.address
     assert "src/app.py" in node_path(hive, note).read_text()
-    assert not [d for d in deps.check(hive, load(hive, note)) if d.state != deps.FRESH]
+    assert not [d for d in deps.check(hive, load(hive, note)) if d.state != deps.SAME]
     (repo / "src" / "app.py").write_text(APP.replace("50", "75"))
     _git(repo, "commit", "-am", "raise the limit")
-    assert [d.state for d in deps.check(hive, load(hive, note))] == [deps.STALE]
+    assert [d.state for d in deps.check(hive, load(hive, note))] == [deps.CHANGED]
 
 
 def test_init_in_a_repository_refuses_what_would_mix(tmp_path: Path, repo: Path) -> None:

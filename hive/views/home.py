@@ -31,22 +31,26 @@ def look(root: Path, visit: bool = False, nodes: list[Node] | None = None, state
     return where.build(root, nodes, state, me, seen)
 
 
-def needs_rows(found: where.Where) -> list[str]:
-    if not found.needs:
-        return ["Nothing needs you"]
-    rows = [f"Needs you · {len(found.needs)}"]
-    rows += [f"  {n.mark} {_pair(n.what, short(n.why, WIDE - 38))}" for n in found.needs[:where.SHOWN]]
-    return rows + ([f"  +{len(found.needs) - where.SHOWN} more: hive check"] if len(found.needs) > where.SHOWN else [])
+UP_TO_DATE = "All up to date"
+
+
+def review_rows(found: where.Where) -> list[str]:
+    if not found.review:
+        return [UP_TO_DATE]
+    rows = [f"To review · {len(found.review)}"]
+    rows += [f"  {n.mark} {_pair(n.what, short(n.why, WIDE - 38))}" for n in found.review[:where.SHOWN]]
+    more = len(found.review) - where.SHOWN
+    return rows + ([f"  +{more} more: hive review"] if more > 0 else [])
 
 
 def changes_rows(found: where.Where) -> list[str]:
     rows = [found.since, *(f"  {c.mark} {short(c.text, WIDE - 4)}" for c in found.changes[:where.SHOWN])]
     more = len(found.changes) - where.SHOWN
-    return rows + ([f"  +{more} more: hive list --since {found.after[:10]}"] if more > 0 else [])
+    return rows + ([f"  +{more} more: hive list --since {found.cutoff[:10]}"] if more > 0 else [])
 
 
 def topic_rows(topic: where.Status, path: bool = False) -> list[str]:
-    """A topic in three lines: its name and age, the sentence about where it stands, what it holds."""
+    """A topic in three lines: its name and age, the first line of its summary, what it holds."""
     name = f"{topic.name} · {topic.path}/" if path else topic.name
     return [_ends(name, age(topic.last)), *([f"  {short(topic.sentence, WIDE - 2)}"] if topic.sentence else []),
             f"  {topic.line(WIDE - 2)}"]
@@ -61,7 +65,7 @@ def quiet_row(found: where.Where) -> str:
 
 
 def text(found: where.Where) -> str:
-    out = [_ends("Where we are", found.date), *([""] if found.needs else []), *needs_rows(found)]
+    out = [_ends("Where we are", found.date), *([""] if found.review else []), *review_rows(found)]
     if found.changes:
         out += ["", *changes_rows(found)]
     if found.topics:

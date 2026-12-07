@@ -1,7 +1,8 @@
-"""What needs you: what is to check after a change, what waits on it, what is to refresh, what has no source.
+"""To review: what changed under an item (source changed), what comes after one to review, what is getting old,
+and what has no source (source unknown).
 
-None of this says whether anything is true: "unchanged since checked" means someone looked at that
-version, and nothing recorded has moved since.
+None of this says whether anything is true: "the same" means someone looked at that version, and nothing recorded
+has moved since.
 """
 
 from dataclasses import dataclass, field
@@ -13,12 +14,19 @@ from hive.core.store import Node, iter_nodes, replacements
 from hive.model import items
 from hive.tracking import deps, evidence, remote
 
-TO_CHECK, WAITS, TO_REFRESH = "to check", "waits on", "to refresh"
-ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE, deps.REPLACED)
+#: Why an item is to review: what it is based on changed, it comes after one that did, or it is getting old
+CHANGED, AFTER, OLD = "changed", "after", "old"
+WORDS = {CHANGED: "source changed", AFTER: "after", OLD: "getting old"}
+ATTENTION = (deps.CHANGED, deps.DELETED, deps.NOT_TRACKED, deps.UNREACHABLE, deps.REPLACED)
+
+
+def based_on_it(count: int) -> str:
+    """How many notes are based on something: "2 notes based on it"."""
+    return f"{count} note{'s' * (count != 1)} based on it"
 
 
 def sourced(node: Node) -> bool:
-    return items.has_source(node) or bool(items.reasons(node))
+    return items.has_source(node) or bool(items.based_on(node))
 
 
 def is_claim(node: Node) -> bool:
@@ -28,16 +36,16 @@ def is_claim(node: Node) -> bool:
 @dataclass
 class Review:
     found: list[deps.Dependency] = field(default_factory=list)
-    needs: set[str] = field(default_factory=set)
+    changed: set[str] = field(default_factory=set)
     elsewhere: dict[str, str] = field(default_factory=dict)  # changed only elsewhere in a whole file: why it is quiet
-    upstream: set[str] = field(default_factory=set)
-    stale: set[str] = field(default_factory=set)
-    unsourced: dict[str, str] = field(default_factory=dict)
-    relied_on: dict[str, int] = field(default_factory=dict)
+    after: set[str] = field(default_factory=set)
+    old: set[str] = field(default_factory=set)
+    unknown_source: dict[str, str] = field(default_factory=dict)
+    used_by: dict[str, int] = field(default_factory=dict)
 
     def state(self, dep: deps.Dependency) -> str:
-        if dep.state == deps.FRESH and dep.target in self.needs | self.upstream:
-            return deps.UPSTREAM
+        if dep.state == deps.SAME and dep.target in self.changed | self.after:
+            return deps.AFTER
         return dep.state
 
     def attention(self) -> list[deps.Dependency]:
@@ -61,20 +69,20 @@ class Review:
         return seen
 
     def roots(self, address: str) -> set[str]:
-        """What a waiting item waits on: the items under it whose own change is to check."""
-        return self.basis(address) & self.needs
+        """What an item after one to review comes after: the items under it whose own source changed."""
+        return self.basis(address) & self.changed
 
-    def waiting(self, address: str) -> list[str]:
-        """The items that wait on this one: they clear once it is checked."""
-        return sorted(other for other in self.upstream if address in self.roots(other))
+    def behind(self, address: str) -> list[str]:
+        """The items after this one: they clear once it is kept."""
+        return sorted(other for other in self.after if address in self.roots(other))
 
     def causes(self, addresses: list[str]) -> list[str]:
-        """The flagged ones to show: an item that waits folds under what it waits on, when that is shown."""
+        """The ones to review to show: an item after another folds under it, when that one is shown."""
         shown = set(addresses)
-        return [a for a in addresses if self.flagged(a) and not (a in self.upstream and self.roots(a) & shown)]
+        return [a for a in addresses if self.flagged(a) and not (a in self.after and self.roots(a) & shown)]
 
-    def changed(self, address: str) -> list[deps.Dependency]:
-        """What changed under an item to check: the dependencies that make it so (only the quiet ones for an item
+    def what_changed(self, address: str) -> list[deps.Dependency]:
+        """What changed under an item to review: the dependencies that make it so (only the quiet ones for an item
         changed elsewhere in the files it cites)."""
         quiet = address in self.elsewhere
         return [dep for dep in self.for_item(address) if dep.state in ATTENTION and bool(dep.quiet) == quiet]
@@ -85,12 +93,12 @@ class Review:
         return evidence.whole(dep.target) if evidence.is_target(dep.target) else dep.target
 
     def groups(self, addresses: list[str]) -> dict[str, list[str]]:
-        """The causes two items or more are to check for, among these, each with its items in order. An item
+        """The causes two items or more are to review for, among these, each with its items in order. An item
         goes under one only: the cause most items share."""
         found: dict[str, list[str]] = {}
         for address in addresses:
-            if address in self.needs:
-                for cause in dict.fromkeys(self.cause_of(dep) for dep in self.changed(address)):
+            if address in self.changed:
+                for cause in dict.fromkeys(self.cause_of(dep) for dep in self.what_changed(address)):
                     found.setdefault(cause, []).append(address)
         taken: set[str] = set()
         out: dict[str, list[str]] = {}
@@ -102,44 +110,45 @@ class Review:
         return out
 
     def flagged(self, address: str) -> str:
-        if address in self.needs:
-            return TO_CHECK
-        if address in self.upstream:
-            return WAITS
-        return TO_REFRESH if address in self.stale else ""
+        """Why it is to review: CHANGED, AFTER or OLD; '' when it is not."""
+        if address in self.changed:
+            return CHANGED
+        if address in self.after:
+            return AFTER
+        return OLD if address in self.old else ""
 
 
 def review(root: Path, nodes: list[Node] | None = None) -> Review:
     nodes = iter_nodes(root) if nodes is None else nodes
-    closed = {n.address for n in nodes if (items.is_done(n) and items.kind(n) != items.DECIDED) or items.is_record(n)}
+    closed = {n.address for n in nodes if (items.is_done(n) and items.kind(n) != items.DECIDED) or items.is_snapshot(n)}
     result = Review(found=[dep for dep in deps.check_all(root) if dep.dependent not in closed])
-    result.needs = {dep.dependent for dep in result.found if dep.state in ATTENTION and not dep.quiet}
+    result.changed = {dep.dependent for dep in result.found if dep.state in ATTENTION and not dep.quiet}
     result.elsewhere = {dep.dependent: dep.quiet for dep in result.found
-                        if dep.state in ATTENTION and dep.quiet and dep.dependent not in result.needs}
-    changed = True
-    while changed:
-        changed = False
+                        if dep.state in ATTENTION and dep.quiet and dep.dependent not in result.changed}
+    grew = True
+    while grew:
+        grew = False
         for dep in result.found:
-            if (dep.state == deps.FRESH and dep.target in result.needs | result.upstream
-                    and dep.dependent not in result.needs | result.upstream):
-                result.upstream.add(dep.dependent)
-                changed = True
+            if (dep.state == deps.SAME and dep.target in result.changed | result.after
+                    and dep.dependent not in result.changed | result.after):
+                result.after.add(dep.dependent)
+                grew = True
     for dep in result.found:
         if not remote.is_external(dep.target):
-            result.relied_on[dep.target] = result.relied_on.get(dep.target, 0) + 1
+            result.used_by[dep.target] = result.used_by.get(dep.target, 0) + 1
     replaced = replacements(nodes)
     for node in nodes:
         if node.address in replaced:
             continue
-        if items.stale(node):
-            result.stale.add(node.address)
+        if items.is_old(node):
+            result.old.add(node.address)
         if not is_claim(node) or sourced(node):
             continue
-        count = result.relied_on.get(node.address, 0)
+        count = result.used_by.get(node.address, 0)
         if count:
-            result.unsourced[node.address] = f"{count} item{'s' * (count != 1)} rest{'s' * (count == 1)} on it"
+            result.unknown_source[node.address] = based_on_it(count)
         elif node.metadata.get("by") and not okf.is_human(str(node.metadata["by"])):
-            result.unsourced[node.address] = "written by an agent"
+            result.unknown_source[node.address] = "written by an agent"
     return result
 
 

@@ -4,11 +4,11 @@ A hive is an OKF bundle (github.com/open-knowledge-format, SPEC.md v0.3): a
 directory of Markdown files, each a concept with YAML frontmatter, and a
 bundle-root `index.md` declaring `okf_version`. Every item says what it is
 (`type`), who wrote it and when (`generated`), what backs it (`sources`), who
-reviewed it (`verified`), and what replaced it (`status: deprecated`,
+kept it (`verified`), and what replaced it (`status: deprecated`,
 `superseded_by`). Its `tags` group it: `@pinned`, the states `hive done` sets
 (`@done`, `@decided`, `@ruled-out`) and a person's own (a tag written without
 the `@` reads the same). What only Hive needs — short ids, who closed a to-do,
-source and reason pins, pinned files — is under `x-hive-` keys, which the spec
+the pins of its sources and of what it is based on, pinned files — is under `x-hive-` keys, which the spec
 leaves to producers; keys Hive does not know are kept as they are, at every level.
 
 The rest of Hive works with the same fields it always had; this module is
@@ -19,16 +19,16 @@ the one place that turns them into OKF and back:
     resource                a link's URL
     generated {by, at}      `by` (an actor) and `created` (the last meaningful change)
     sources [{resource}]    its sources as text, then each item it rests on: as a
-                            source (`x-hive-source`) or a reason (`x-hive-relies`), with its pin
+                            source (`x-hive-source`) or what it is based on (`x-hive-based-on`), with its pin
     status                  open or done for a to-do; deprecated for a replaced item
     superseded_by           what replaced it
-    stale_after, x-hive-for when it is to refresh, and the duration given (`--for 3m`)
-    verified [{by, at}]     checks by a person, recorded with `hive check ITEM 'why'`
+    verified [{by, at}]     who kept it (`hive keep ITEM`)
     x-hive-handle           the short id, kept across moves
     x-hive-closed {by, at}  who closed a to-do, and when (the result
                             is written under its text)
     x-hive-evidence-files   the files it cites as sources, each pinned to the version read
-    x-hive-record {by, at, why}  it says what was: its sources stay, and are no longer checked
+    x-hive-remind           how long until it asks again (`--remind 3m`); `x-hive-remind-at` says when
+    x-hive-snapshot {by, at, why}  true then: what it is based on stays, and is no longer checked
 
 """
 
@@ -170,7 +170,7 @@ def address(value: str, here: str = "") -> str:
 
 # --- reading and writing ----------------------------------------------------
 
-_DEPENDS, _SOURCE, _PART_OF = "depends-on", "source", "part-of"
+_BASED_ON, _SOURCE, _PART_OF = "based-on", "source", "part-of"
 LABEL = "@"
 PINNED, DONE = "pinned", "done"  # the labels Hive acts on
 _PIN_KEYS = ("seen", "reviewed", "by", "evidence")  # what a pinned link records, with `seen-path`
@@ -213,9 +213,9 @@ def read(raw: dict[str, Any], here: str = "", body: str = "") -> dict[str, Any]:
         if not isinstance(entry, dict) or not entry.get("resource"):
             continue
         resource = _text(entry["resource"])
-        relies, source = entry.get(f"{X}relies"), entry.get(f"{X}source")
-        if isinstance(relies, dict):
-            links.append({"to": address(resource, here), "rel": _DEPENDS, **_pins(relies, here)})
+        based_on, source = entry.get(f"{X}based-on"), entry.get(f"{X}source")
+        if isinstance(based_on, dict):
+            links.append({"to": address(resource, here), "rel": _BASED_ON, **_pins(based_on, here)})
         elif isinstance(source, dict):
             links.append({"to": address(resource, here), "rel": _SOURCE, **_pins(source, here)})
         elif "evidence" not in meta:
@@ -362,8 +362,8 @@ def write(node: Any, kind: str) -> dict[str, Any]:
         if getattr(link, "via", "") == "text" and not link.seen:
             continue  # it is in the text (hive.textlinks); a pinned dependency is kept here for its pin
         pins = _pinned(link)
-        if link.rel in (_DEPENDS, _SOURCE):
-            key = f"{X}relies" if link.rel == _DEPENDS else f"{X}source"
+        if link.rel in (_BASED_ON, _SOURCE):
+            key = f"{X}based-on" if link.rel == _BASED_ON else f"{X}source"
             sources.append({**kept.get(path(link.to), {}), "resource": path(link.to), key: pins})
         elif link.rel == _PART_OF and not pins:
             under.append(path(link.to))

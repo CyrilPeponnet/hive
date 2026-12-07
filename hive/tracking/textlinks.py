@@ -4,7 +4,7 @@ An item's body links to another item the way any Markdown file links to another,
 path relative to this one:
 
     The trust test ([2293](trust-test.md)) quotes the note instead.
-    It relies on [the threshold rule](../context/reset-only-past-b.md "depends-on").
+    It is based on [the threshold rule](../context/reset-only-past-b.md "based-on").
 
 The link is a relation as soon as it is in the text, whoever wrote it: Hive reads it when it
 reads the item, so a link added or removed by hand (in an editor, in Obsidian) counts at once.
@@ -25,8 +25,8 @@ from collections.abc import Callable, Iterator
 from urllib.parse import unquote
 
 #: The link types a text link may carry in its title (`evidence` and `supersedes` change
-#: other items, so they stay commands: `hive link --rel`, `--replaces`)
-RELS = ("related", "part-of", "uses", "caused-by", "contradicts", "depends-on")
+#: other items, so they stay commands: `hive link`, `--replaces`)
+RELS = ("related", "part-of", "uses", "caused-by", "contradicts", "based-on")
 RELATED = "related"
 #: `Link.via` for a link that lives in the text, not in the frontmatter
 TEXT = "text"

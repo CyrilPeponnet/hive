@@ -1,9 +1,10 @@
-"""Where we are: what needs you, what changed since you were here, and each topic as it stands.
+"""Where we are: what is to review, what changed since you were here, and each topic as it stands.
 
 Built from the items only, nothing invented: a topic's line is its latest decision, what is open, what is
-to check or to refresh and what is new. The terminal, the browser and an agent read the same.
+to review or getting old and what is new. The terminal, the browser and an agent read the same.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,11 +13,11 @@ from hive.core import git, okf
 from hive.core.store import Node, now
 from hive.core.visits import Visit
 from hive.model import items, topics
-from hive.tracking import evidence, remote
-from hive.tracking.review import TO_REFRESH, WAITS, Review
+from hive.tracking import deps, evidence, remote
+from hive.tracking.review import AFTER, CHANGED, OLD, WORDS, Review, based_on_it
 from hive.views.lines import Names, age, short
 
-SHOWN = 5  # needs and changes: then "+N more"
+SHOWN = 5  # to review and changes: then "+N more"
 TOPICS = 8  # active topics on the home: then "+N more topics"
 WEEKS = 4
 KINDS = {items.FINDING: "finding", items.NOTE: "note", items.DECISION: "decision", items.DECIDED: "decision",
@@ -73,8 +74,8 @@ class Status:
     written: str = ""  # when the sentence was written
     decided: list[Node] = field(default_factory=list)
     open: list[Node] = field(default_factory=list)
-    check: list[str] = field(default_factory=list)
-    refresh: list[str] = field(default_factory=list)
+    review: list[str] = field(default_factory=list)
+    old: list[str] = field(default_factory=list)
     new: list[Node] = field(default_factory=list)
     last: str = ""
     weeks: list[int] = field(default_factory=list)
@@ -82,12 +83,12 @@ class Status:
 
     @property
     def quiet(self) -> bool:
-        return not (self.open or self.check or self.refresh or self.new)
+        return not (self.open or self.review or self.old or self.new)
 
     def marks(self, width: int = 78) -> list[tuple[str, str]]:
         """The built line: (mark, words); the latest decision takes the room the counts leave."""
         counts = [(mark, f"{len(many)} {word}") for mark, many, word in (
-            ("○", self.open, "open"), ("!", self.check, "to check"), ("⏱", self.refresh, "to refresh"),
+            ("○", self.open, "open"), ("!", self.review, "to review"), ("⏱", self.old, WORDS[OLD]),
             ("+", self.new, "new")) if many]
         room = width - sum(len(words) + 5 for _, words in counts) - 2
         return ([("✓", decision_text(self.decided[0], max(20, room)))] if self.decided else []) + counts
@@ -112,8 +113,8 @@ def status(root: Path, topic: str, nodes: list[Node], state: Review, since: str,
         topic, name_of(topic, page), said.split("\n")[0].strip(), written,
         decided=[n for n in newest if items.kind(n) in (items.DECISION, items.DECIDED) and not items.is_ruled_out(n)],
         open=[n for n in newest if items.is_open(n)],
-        check=[a for a in flagged if state.flagged(a) != TO_REFRESH],
-        refresh=[a for a in flagged if state.flagged(a) == TO_REFRESH],
+        review=[a for a in flagged if state.flagged(a) != OLD],
+        old=[a for a in flagged if state.flagged(a) == OLD],
         new=[n for n in newest if str(n.metadata.get("created") or "") > since and n.metadata.get("by") != me],
         last=max([written, *(stamp(n) for n in current)]),
         weeks=[sum(1 for n in current if week(n, back)) for back in reversed(range(WEEKS))],
@@ -121,36 +122,51 @@ def status(root: Path, topic: str, nodes: list[Node], state: Review, since: str,
 
 
 @dataclass
-class Need:
+class Entry:
+    """One line of To review: a change, or an item, and why."""
     mark: str
     what: str
     why: str
     address: str
 
 
-def needs(selected: list[Node], names: Names, state: Review) -> list[Need]:
-    """What needs you, one line each: a change several items rest on is one."""
+def said(name: str, dep: deps.Dependency) -> str:
+    """What happened to what it is based on: "fares.md", "hive/cli.py moved to hive/cli/main.py and changed"."""
+    label = dep.label()
+    return name if label == deps.LABEL[deps.CHANGED] else f"{name} {label}"
+
+
+def getting_old(node: Node | None) -> str:
+    made = age(str(node.metadata.get("created") or "")) if node else ""
+    return f"{WORDS[OLD]}: written {made}" if made else WORDS[OLD]
+
+
+def why(names: Names, state: Review, address: str, name: Callable[[Names, str], str] | None = None) -> str:
+    """Why it is to review: "source changed: fares.md", "after Itinerary", "getting old: written 3 months ago"."""
+    flag = state.flagged(address)
+    if flag == AFTER:
+        return "after " + ", ".join(short(names.title(a), 40) for a in sorted(state.roots(address)))
+    if flag == OLD:
+        return getting_old(names.by_address.get(address))
+    name = name or named
+    changes = "; ".join(sorted({said(name(names, dep.target), dep) for dep in state.what_changed(address)}))
+    return f"{WORDS[CHANGED]}: {short(changes, 80)}" if changes else WORDS.get(flag, flag)
+
+
+def to_review(selected: list[Node], names: Names, state: Review) -> list[Entry]:
+    """What is to review, one line each: a change several items are based on is one."""
     shown = state.causes([n.address for n in selected])
     groups = state.groups(shown)
-    out: list[Need] = []
+    out: list[Entry] = []
     for cause, roots in groups.items():
-        found = [dep for a in roots for dep in state.changed(a) if state.cause_of(dep) == cause]
-        said = found[0].label() if found else "changed"
-        out.append(Need("!", named(names, cause), f"{said} · {len(roots)} items rest on it", cause))
+        found = [dep for a in roots for dep in state.what_changed(a) if state.cause_of(dep) == cause]
+        label = found[0].label() if found else deps.LABEL[deps.CHANGED]
+        out.append(Entry("!", named(names, cause), f"{label} · {based_on_it(len(roots))}", cause))
     grouped = {a for roots in groups.values() for a in roots}
     for address in shown:
-        if address in grouped:
-            continue
-        node = names.by_address.get(address)
-        flag = state.flagged(address)
-        if flag == TO_REFRESH:
-            made = age(str(node.metadata.get("created") or "")) if node else ""
-            why = f"to refresh, {made.replace(' ago', ' old')}" if made else "to refresh"
-        elif flag == WAITS:
-            why = "waits on " + ", ".join(short(names.title(a), 40) for a in sorted(state.roots(address)))
-        else:
-            why = "; ".join(sorted({f"{named(names, dep.target)} {dep.label()}" for dep in state.changed(address)})) or flag
-        out.append(Need("⏱" if flag == TO_REFRESH else "!", names.title(address), why, address))
+        if address not in grouped:
+            mark = "⏱" if state.flagged(address) == OLD else "!"
+            out.append(Entry(mark, names.title(address), why(names, state, address), address))
     return out
 
 
@@ -176,18 +192,18 @@ class Change:
     when: str = ""
 
 
-_DONE = {"added": "+", "decided": "✓", "closed": "✓", "ruled out": "✗", "checked": "✓", "changed": "·"}
+_DONE = {"added": "+", "decided": "✓", "closed": "✓", "ruled out": "✗", "kept": "✓", "changed": "·"}
 
 
-def _action(subject: str, node: Node | None, after: str) -> str:
+def _action(subject: str, node: Node | None, cutoff: str) -> str:
     verb = subject.partition(":")[0]
     if node is None:  # gone since: nothing to show of it
         return ""
-    if verb == "check":
-        return "checked"
-    if str(node.metadata.get("done") or "") > after and verb not in ("add", "note", "todo"):
+    if verb == "keep":
+        return "kept"
+    if str(node.metadata.get("done") or "") > cutoff and verb not in ("add", "note", "todo"):
         return "ruled out" if items.is_ruled_out(node) else "decided" if items.kind(node) == items.DECIDED else "closed"
-    return "added" if str(node.metadata.get("created") or "") > after else "changed"
+    return "added" if str(node.metadata.get("created") or "") > cutoff else "changed"
 
 
 def _kinds(nodes: list[Node]) -> str:
@@ -206,13 +222,13 @@ def actor(who: str) -> str:
     return okf.shown(who).split("/")[0] if who else "someone"
 
 
-def changes(root: Path, nodes: list[Node], names: Names, state: Review, after: str, me: str,
+def changes(root: Path, nodes: list[Node], names: Names, state: Review, cutoff: str, me: str,
             visit: Visit | None) -> list[Change]:
     """What changed after a moment, newest first: what others did (grouped by who, what and where), your own
     decisions, and what changed in other hives since the visit."""
     by_address = {n.address: n for n in nodes}
     seen: dict[tuple[str, str], tuple[str, str]] = {}  # (who, address) → (action, when)
-    for when, subject, who, files in git.since(root, after):
+    for when, subject, who, files in git.since(root, cutoff):
         when = _at(when).astimezone(UTC).isoformat().replace("+00:00", "Z")
         if subject.startswith("pin:"):
             continue
@@ -221,7 +237,7 @@ def changes(root: Path, nodes: list[Node], names: Names, state: Review, after: s
             if not file.endswith(".md") or address in ("index", "log"):
                 continue
             node = by_address.get(address)
-            action = _action(subject, node, after)
+            action = _action(subject, node, cutoff)
             by = str(node.metadata.get("by") or who) if node and action == "added" else who  # who wrote it
             if action and (by != me or action == "decided"):
                 seen.setdefault((by, address), (action, when))  # the newest commit says what came of it
@@ -249,17 +265,16 @@ def changes(root: Path, nodes: list[Node], names: Names, state: Review, after: s
     before = set(visit.causes) if visit else set()
     for cause, roots in _elsewhere(state, nodes).items():
         if cause not in before:
-            out.append(Change("!", f"Another hive changed {short(named(names, cause), 50)} · "
-                                   f"{len(roots)} item{'s' * (len(roots) != 1)} rest{'s' * (len(roots) == 1)} on it",
+            out.append(Change("!", f"Another hive changed {short(named(names, cause), 50)} · {based_on_it(len(roots))}",
                               "", cause))
     return out
 
 
 def _elsewhere(state: Review, nodes: list[Node]) -> dict[str, list[str]]:
-    """What changed in other hives, each with the items here to check because of it."""
+    """What changed in other hives, each with the items here to review because of it."""
     found: dict[str, list[str]] = {}
     for node in nodes:
-        for dep in state.changed(node.address) if node.address in state.needs else []:
+        for dep in state.what_changed(node.address) if node.address in state.changed else []:
             if remote.is_external(dep.target):
                 found.setdefault(state.cause_of(dep), []).append(node.address)
     return found
@@ -272,9 +287,9 @@ def elsewhere(state: Review, nodes: list[Node]) -> list[str]:
 @dataclass
 class Where:
     date: str
-    needs: list[Need]
+    review: list[Entry]
     since: str  # "Since you were here · Thursday", or "This week"
-    after: str
+    cutoff: str  # the moment it is since
     changes: list[Change]
     topics: list[Status]
     quiet: list[Status]
@@ -284,7 +299,7 @@ class Where:
     visit: Visit | None = None
 
 
-def after_of(visit: Visit | None) -> str:
+def cutoff_of(visit: Visit | None) -> str:
     """What is new is what came after this: the visit before this one, else a week ago."""
     return visit.at if visit else (_at(now()) - timedelta(weeks=1)).isoformat().replace("+00:00", "Z")
 
@@ -293,17 +308,17 @@ def build(root: Path, nodes: list[Node], state: Review, me: str, visit: Visit | 
     names = Names(nodes)
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     pages = [n for n in nodes if topics.is_page(n)]
-    after = after_of(visit)
+    cutoff = cutoff_of(visit)
     label = f"Since you were here · {day_of(visit.at)}" if visit else "This week"
     work = [w for w in topics.lines_of_work(nodes) if w != topics.INBOX]
     newest = lambda found: sorted(found, key=lambda s: (s.last, s.path), reverse=True)  # noqa: E731
-    statuses = newest(status(root, w, nodes, state, after, me) for w in work)
+    statuses = newest(status(root, w, nodes, state, cutoff, me) for w in work)
     if len(work) < 3:  # few lines of work: each with its parts, which are what to see
         statuses = [s for line in statuses for s in
-                    [line, *newest(status(root, p, nodes, state, after, me) for p in topics.parts_of(line.path, nodes))]]
+                    [line, *newest(status(root, p, nodes, state, cutoff, me) for p in topics.parts_of(line.path, nodes))]]
     return Where(
-        date=today(), needs=needs(pages + current, names, state), since=label, after=after,
-        changes=changes(root, nodes, names, state, after, me, visit),
+        date=today(), review=to_review(pages + current, names, state), since=label, cutoff=cutoff,
+        changes=changes(root, nodes, names, state, cutoff, me, visit),
         topics=[s for s in statuses if not s.quiet], quiet=[s for s in statuses if s.quiet],
         inbox=sum(1 for n in current if topics.inside(n.address, topics.INBOX)),
         todo=sum(1 for n in current if items.is_open(n) and not items.to_read(n)),
@@ -313,7 +328,7 @@ def build(root: Path, nodes: list[Node], state: Review, me: str, visit: Visit | 
 
 @dataclass
 class Row:
-    """One line of a topic's "where things stand" block: the newest of its kind, and how many more."""
+    """One line of the block under a topic's summary: the newest of its kind, and how many more."""
     mark: str
     label: str
     text: str
@@ -322,21 +337,21 @@ class Row:
 
 
 def block(found: Status, names: Names, state: Review, visit: Visit | None) -> list[Row]:
-    """A topic's own block, under its sentence: decided, open, changed, to refresh, new; one line each."""
+    """A topic's own block, under its summary: decided, open, to review, getting old, new; one line each."""
     rows: list[Row] = []
     if found.decided:
         rows.append(Row("✓", "Decided", decision_text(found.decided[0], 90), found.decided[0].address,
                         len(found.decided) - 1))
     if found.open:
         rows.append(Row("○", "Open", short(found.open[0].title, 90), found.open[0].address, len(found.open) - 1))
-    if found.check:
-        first = found.check[0]
-        said = "; ".join(sorted({f"{named(names, d.target)} {d.label()}" for d in state.changed(first)}))
-        rows.append(Row("!", "Changed", short(f"{names.title(first)}: {said or state.flagged(first)}", 90), first,
-                        len(found.check) - 1))
-    if found.refresh:
-        rows.append(Row("⏱", "To refresh", short(names.title(found.refresh[0]), 90), found.refresh[0],
-                        len(found.refresh) - 1))
+    if found.review:
+        first = found.review[0]
+        changes = "; ".join(sorted({said(named(names, d.target), d) for d in state.what_changed(first)}))
+        label = "Source changed" if state.flagged(first) == CHANGED else "To review"
+        rows.append(Row("!", label, short(f"{names.title(first)}: {changes or why(names, state, first)}", 90), first,
+                        len(found.review) - 1))
+    if found.old:
+        rows.append(Row("⏱", "Getting old", short(names.title(found.old[0]), 90), found.old[0], len(found.old) - 1))
     if found.new:
         when = f"since you were here ({day_of(visit.at)})" if visit else "this week"
         one = found.new[0]
