@@ -47,6 +47,7 @@ class Result:
     reasons: list[str] = field(default_factory=list)
     replaced: list[str] = field(default_factory=list)
     hints: list[str] = field(default_factory=list)  # said once, after: "agent.py is 900 lines: name what you read…"
+    topic: str = ""  # where a topic moved to
 
     def tail(self) -> str:
         said = [f"source{'s' * (len(self.sources) > 1)}: {', '.join(self.sources)}" if self.sources else "",
@@ -590,6 +591,7 @@ def _move_topic(root: Path, source: str, to: str, trigger: str) -> Result:
                 destination = topics.free_address(root, topics.topic_of(destination), rest.rsplit("/", 1)[-1])
             topics.relocate(root, current, destination)
         topics.prune_folders(root, root / source)
+    result.topic = target
     return result
 
 

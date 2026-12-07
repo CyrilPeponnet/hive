@@ -694,7 +694,7 @@ const PANELS = {
   said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
   holds: {label: 'Still holds…', icon: 'check', when: reviewable},
   record: {label: "It's a record…", when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
-  move: {label: 'Move…', when: () => true},
+  move: {label: 'Move…', when: () => true, topicLabel: 'Rename or move…'},
   tag: {label: 'Tags…', when: n => !isTopic(n)},
   link: {label: 'Link…', when: n => !isTopic(n) || n.page},
   source: {label: 'Add a source…', when: n => !isTopic(n)},
@@ -716,7 +716,8 @@ function actionBar(n) {
   if (first && PANELS[first]) bar.append(el('button', {class: 'btn primary sm', type: 'button', on: {click: () => openPanel(n, first)}}, ic(PANELS[first].icon || 'plus'), PANELS[first].label));
   bar.append(el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}));
   const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].when(n));
-  const entries = rest.map(k => [k === 'holds' ? 'Check: still holds…' : PANELS[k].label, () => openPanel(n, k)]);
+  const entries = rest.map(k => [k === 'holds' ? 'Check: still holds…' : isTopic(n) && PANELS[k].topicLabel || PANELS[k].label,
+    () => openPanel(n, k)]);
   if (PANELS.link.when(n)) entries.push(['Link from here: pick the other end', () => linkFrom(n.id)]);
   entries.push(['Delete…', () => dropItem(n)]);
   if (entries.length) bar.append(menuButton(entries));
@@ -784,7 +785,7 @@ function pickList(placeholder, filter = n => !isTopic(n)) {
 function topicField(value) {
   const input = el('input', {class: 'field', type: 'text', placeholder: 'a topic: trip/kyoto/', autocomplete: 'off', spellcheck: 'false', value: value || ''});
   const wrap = el('div', {class: 'fieldwrap'}, input);
-  suggest(input, text => { const q = text.trim().toLowerCase(); return q ? topicNodes.map(p => p.path + '/').filter(p => p.includes(q)).slice(0, 8) : []; },
+  suggest(input, text => { const q = text.trim().toLowerCase(); return q ? topicNodes.map(p => p.path + '/').filter(p => p.includes(q) && p !== q).slice(0, 8) : []; },
     p => { input.value = p; }, wordOption('/'));
   wrap.read = () => input.value.trim();
   wrap.focus = () => input.focus();
@@ -874,8 +875,14 @@ async function buildPanel(n, key) {
       f => send(f, 'check', {item: ref, why: why.read(), record: true}), 'Record');
   }
   if (key === 'move') {
+    if (isTopic(n)) {  // a new path renames it; an existing topic takes everything in it
+      const to = topicField(n.path + '/');
+      return panel('Rename or move it, and everything in it', [labelled('New path', to), el('div', {class: 'hint',
+        text: 'A new name renames it; an existing topic takes everything in it. What rests on its items stays as it was.'})],
+        f => send(f, 'move', {item: ref, to: to.read()}), 'Rename or move');
+    }
     const to = topicField('');
-    return panel(isTopic(n) ? 'Move it, and everything in it' : 'Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
+    return panel('Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
   }
   if (key === 'tag') {
     const tags = tagsField(n.tags);

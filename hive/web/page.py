@@ -354,4 +354,5 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         else:
             raise HiveError(f"no action {action!r}: add, done, edit, move, link, drop, tag, check")
     node = made.node or (made.moved[0] if made.moved else None)
-    return {"done": made.lines[0] if made.lines else "done", "id": node.address if node else "", "hints": made.hints}
+    shown = topics.page_address(made.topic) if made.topic else node.address if node else ""
+    return {"done": made.lines[0] if made.lines else "done", "id": shown, "hints": made.hints}

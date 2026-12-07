@@ -365,6 +365,15 @@ def test_a_link_comes_off_and_an_item_is_deleted_from_the_page(app: Any, root: P
     assert items.reasons(load(root, plan)) == []  # type: ignore[arg-type]
 
 
+def test_a_topic_is_renamed_from_the_page_and_what_rests_on_its_items_stays_fresh(app: Any, root: Path) -> None:
+    fact = _act(app, "add", text="The pass costs 80,000 yen.", topic="trip/rail/", source=["jrpass.com"])[1]["id"]
+    plan = _act(app, "add", text="No rail pass", topic="trip/", reason=[fact])[1]["id"]
+    status, said = _act(app, "move", item="trip/rail/README", to="trip/getting-around/")
+    assert status == 200 and said["id"] == "trip/getting-around/README"
+    assert said["done"] == "Moved trip/rail/ into trip/getting-around/"
+    assert [d.state for d in deps.check(root, load(root, plan))] == [deps.FRESH]  # type: ignore[arg-type]
+
+
 def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
     text = "Rate limits: 100 requests a minute per key, with bursts of 20."
     assert _act(app, "add", text=text, topic="limits/", source=["design"])[0] == 200
