@@ -33,10 +33,13 @@ months. Every answer below is real output from the example that ships with Hive
 ## Before you start
 
 ```bash
-uv tool install --editable ".[mcp]"          # from the hive repository; installs `hive`
-hive init                                     # your notebook, in ~/.hive
-claude mcp add --scope user hive -- hive mcp  # give Claude Code its tools (any MCP client works)
+uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # installs `hive` (or pipx, or pip)
+hive init                                      # your notebook, in ~/.hive
+claude mcp add --scope user hive -- hive mcp   # give Claude Code its tools (any MCP client works)
 ```
+
+`hive serve --install` keeps the browser running, at login and whenever it stops, and `eval "$(hive
+completion zsh)"` in `~/.zshrc` completes commands and topics with Tab.
 
 To look at the finished example instead of typing along:
 

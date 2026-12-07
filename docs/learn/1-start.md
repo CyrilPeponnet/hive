@@ -11,16 +11,17 @@ idea, in the same notebook.
 ## Set it up
 
 ```bash
-uv tool install --editable ".[mcp]"          # from the hive repository; installs `hive`
-hive init                                     # creates your notebook in ~/.hive
-claude mcp add --scope user hive -- hive mcp  # lets Claude Code use it (any MCP client works)
+uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # installs `hive`
+hive init                                      # creates your notebook in ~/.hive
+claude mcp add --scope user hive -- hive mcp   # lets Claude Code use it (any MCP client works)
 ```
 
 Your notebook is a folder of plain text files at `~/.hive`, kept in git. Your assistant uses the
 same one.
 
 You can also start in the browser: `hive serve` opens it, and an empty notebook asks what you
-are working on, then takes your first line.
+are working on, then takes your first line. `hive serve --install` keeps it running, at login and
+whenever it stops; `hive open` then opens it.
 
 ---
 

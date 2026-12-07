@@ -29,10 +29,12 @@ about agents and code.
 ## Before you start
 
 ```bash
-uv tool install --editable ".[mcp]"           # from the hive repository: installs `hive`
-claude mcp add --scope user hive -- hive mcp   # the agent's tools (any MCP client works)
+uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # installs `hive` (or pipx, or pip)
 hive init                                      # the notebook, in ~/.hive
+claude mcp add --scope user hive -- hive mcp   # the agent's tools (any MCP client works)
 ```
+
+`hive serve --install` keeps the browser running, at login and whenever it stops.
 
 <details>
 <summary><b>Typing along?</b> Make the two repositories first.</summary>

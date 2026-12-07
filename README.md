@@ -75,6 +75,7 @@ Then install it:
 uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # or pipx, or pip
 hive init                                  # creates ~/.hive (or $HIVE_HOME, or --hive PATH)
 claude mcp add --scope user hive -- hive mcp   # give your agents the tools (any MCP client works)
+eval "$(hive completion zsh)"              # optional, in ~/.zshrc: Tab completes commands and topics
 ```
 
 Then, from a terminal:
