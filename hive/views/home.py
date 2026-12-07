@@ -51,4 +51,12 @@ def home(root: Path) -> str:
     for label, rows in (("Needs you", needs), ("Continue", cont), ("Recent", recent(root))):
         if rows:
             out += [*([""] if out else []), label, *[f"  {row}" for row in rows]]
-    return "\n".join(out) if out else 'An empty hive. Start with: hive add "what you know" topic/'
+    return "\n".join(out) if out else FIRST
+
+
+# What an empty hive says: the same three steps as the browser's first visit
+_STEPS = (('hive add "what you know, or need to do" my-project/', "the topic is made for you"),
+          ("hive serve", "the same, in the browser"),
+          ("claude mcp add --scope user hive -- hive mcp", "gives your agents the tools (any MCP client works)"))
+FIRST = "\n".join(["An empty hive. Write anything; you can sort it out later.",
+                    *(f"  {command:<52} {what}" for command, what in _STEPS)])

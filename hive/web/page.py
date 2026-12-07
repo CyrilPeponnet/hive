@@ -320,8 +320,13 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
     if action == "add" and text("line"):  # as `hive add` takes it, in the topic the person is if none is typed
         typed = _typed(text("line"))
         default = text("default").strip("/")
+        # the first visit's answer to "what are you working on?" makes the topic, and says where it stands
+        start = topics.slug(text("start"))
+        default = default if default in topics.all_topics(iter_nodes(root)) else start
         made = verbs.add(root, typed.text, typed.url, typed.topic, typed.tags, new=bool(data.get("new")),
-                         default_topic=default if default in topics.all_topics(iter_nodes(root)) else "", trigger=PERSON)
+                         default_topic=default, trigger=PERSON)
+        if start and not typed.topic and any(line == f"New topic {start}/" for line in made.lines):
+            verbs.edit(root, start + "/", text("start"), trigger=PERSON)
     elif action == "add":
         made = verbs.add(root, text("text"), text("url"), topic("topic"), many("tags"), sources=many("source"),
                          reasons=many("reason"), title=text("title"), new=bool(data.get("new")), trigger=PERSON)

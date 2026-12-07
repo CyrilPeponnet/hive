@@ -55,6 +55,8 @@ def test_a_folder_fills_in_a_missing_topic(hive: Path, tmp_path: Path, capsys: p
 
 
 def test_list_shows_a_topic_and_nothing_shows_the_home(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _, out = run(capsys)
+    assert out.startswith("An empty hive") and "hive serve" in out and "hive mcp" in out
     run(capsys, "add", "Nara or Uji?", "trip/", "@todo")
     _, out = run(capsys, "list", "trip/")
     assert out.startswith("trip/") and "To do        ○ Nara or Uji? [" in out

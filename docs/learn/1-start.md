@@ -19,6 +19,9 @@ claude mcp add --scope user hive -- hive mcp  # lets Claude Code use it (any MCP
 Your notebook is a folder of plain text files at `~/.hive`, kept in git. Your assistant uses the
 same one.
 
+You can also start in the browser: `hive serve` opens it, and an empty notebook asks what you
+are working on, then takes your first line.
+
 ---
 
 ## Write things down
@@ -39,8 +42,8 @@ hive add "Moving day: Saturday 14 March." move/ --name moving-day --source "the 
 
 `--name` gives it a short name to use later: `moving-day`.
 
-With `@todo`, an item is a **to-do**, something left to do. A web address saves a **link** to
-read later:
+With `@todo`, an item is a **to-do**, something left to do. A web address alone is a **page to
+read** later:
 
 ```bash
 hive add "Get quotes from removal companies" @todo move/

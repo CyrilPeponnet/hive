@@ -19,7 +19,7 @@ pytest.importorskip("uvicorn")
 from hive.cli.main import batch_commands  # noqa: E402
 from hive.core import hives, okf  # noqa: E402
 from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
-from hive.model import items, verbs  # noqa: E402
+from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
 from hive.web import page, server  # noqa: E402
 
@@ -303,6 +303,17 @@ def _act(app: Any, action: str, **fields: Any) -> tuple[int, dict[str, Any]]:
                                cookie=f"hive_token_{PORT}={TOKEN}", origin=f"http://127.0.0.1:{PORT}",
                                content_type="application/json")
     return status, json.loads(body or b"{}")
+
+
+def test_a_first_visit_makes_its_topic_from_what_they_are_working_on(root: Path) -> None:
+    app = server.application(root, TOKEN, PORT)
+    status, said = _act(app, "add", line="Flights land Sunday 4 April at 22:50", start="Japan trip")
+    assert status == 200 and said["done"] == "New topic japan-trip/" and said["id"].startswith("japan-trip/")
+    assert topics.standing(root, "japan-trip") == "Japan trip"
+    status, said = _act(app, "add", line="Book the ryokan @todo", start="Japan trip")
+    assert said["id"].startswith("japan-trip/") and topics.standing(root, "japan-trip") == "Japan trip"
+    _, said = _act(app, "add", line="Call the bank")  # skipped: the inbox
+    assert said["id"].startswith("inbox/")
 
 
 def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -> None:

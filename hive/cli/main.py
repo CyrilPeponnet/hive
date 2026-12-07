@@ -277,7 +277,7 @@ def cmd_hives(args: argparse.Namespace, root: Path) -> int:
 def cmd_init(args: argparse.Namespace, root: Path) -> int:
     init_hive(root, in_repo=args.in_repo)
     ok(f"Created a hive at {root}")
-    hint('Next: hive add "something worth keeping" topic/')
+    hint('Next: hive add "what you know, or need to do" my-project/, or hive serve to start in the browser')
     return 0
 
 

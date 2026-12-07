@@ -49,6 +49,7 @@ const ICONS = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   legend: '<circle cx="7" cy="7" r="3"/><rect x="14" y="4" width="6" height="6" rx="1"/><path d="M7 14l3 6H4z"/><path d="M14 17h6"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   map: '<rect x="8.5" y="3" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><rect x="14" y="16" width="7" height="5" rx="1"/><path d="M12 8v4M6.5 16v-2h11v2"/>',
   hive: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.4 6.5l7.2 1.2M6.8 8.4l1.5 7.2M16.4 10l-5.6 6.2"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
@@ -308,7 +309,8 @@ function renderCounts() {
   $('counts').replaceChildren(...[
     count(needsCount(), 'need you', 'needs', true), count(inGroup('To do').length, 'to do', 'open'),
     count(LISTS.read.of().length, 'to read', 'read'),
-    el('span', {class: 'muted', text: `${plural(known[0], 'decision')} · ${plural(known[1], 'finding')} · ${plural(known[2], 'note')} · ${plural(topicNodes.length, 'topic')}`}),
+    el('span', {class: 'muted', text: [[known[0], 'decision'], [known[1], 'finding'], [known[2], 'note'], [topicNodes.length, 'topic']]
+      .filter(([n]) => n).map(([n, word]) => plural(n, word)).join(' · ')}),
   ].filter(Boolean));
 }
 function renderNav() {
@@ -938,6 +940,67 @@ async function sendAdd(anyway = false) {
   if (byId.has(said.id)) select(said.id);
   toast(said.done);
 }
+
+// ── the first visit ──────────────────────────────────────────────────────────
+// An empty hive shows one question, one box and how to give agents the tools; the first item ends it.
+const MCP_LINE = 'claude mcp add --scope user hive -- hive mcp';
+const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+let startWith = null;  // what they are working on: null until asked, '' when skipped
+function renderWelcome() {
+  const on = !DATA.nodes.some(n => !n.external);
+  $('app').classList.toggle('first', on);
+  $('welcome').classList.toggle('hide', !on);
+  if (on) drawWelcome();
+}
+function copyButton(text) {
+  const b = el('button', {class: 'btn sm', type: 'button', title: 'Copy it'}, ic('copy'), el('span', {text: 'Copy'}));
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      const range = document.createRange(); range.selectNodeContents(b.previousElementSibling);
+      getSelection().removeAllRanges(); getSelection().addRange(range); return;
+    }
+    b.lastChild.textContent = 'Copied'; setTimeout(() => { b.lastChild.textContent = 'Copy'; }, 1600);
+  });
+  return b;
+}
+function welcomeRow(placeholder, button, send) {
+  const input = el('input', {class: 'field', placeholder, autocomplete: 'off', spellcheck: 'false', 'aria-label': placeholder});
+  const form = el('form', {class: 'wrow', on: {submit: ev => { ev.preventDefault(); send(input.value.trim(), input); }}},
+    input, el('button', {class: 'btn primary', type: 'submit', text: button}));
+  setTimeout(() => input.focus(), 0);
+  return form;
+}
+function drawWelcome() {
+  const msg = el('div', {class: 'wmsg', role: 'status'});
+  const asking = startWith === null;
+  const step = asking
+    ? [el('h1', {text: 'What are you working on?'}),
+       el('p', {class: 'wsub', text: 'A trip, a project, a house move: it becomes a topic, a folder of its own.'}),
+       welcomeRow('Japan trip', 'Next', text => { if (text && !slug(text)) return; startWith = text; drawWelcome(); }),
+       el('button', {class: 'wskip', type: 'button', text: 'Skip: start in the inbox', on: {click: () => { startWith = ''; drawWelcome(); }}})]
+    : [el('div', {class: 'wtopic'}, ic('check'), el('span', {class: 'mono', text: startWith ? slug(startWith) + '/' : 'inbox/'}),
+         startWith ? el('span', {class: 'muted', text: startWith}) : null,
+         el('button', {class: 'wskip', type: 'button', text: 'Change', on: {click: () => { startWith = null; drawWelcome(); }}})),
+       el('h1', {text: 'Write anything'}),
+       el('p', {class: 'wsub', text: 'Something you know, a web address to read later, or a to-do with @todo. You can sort it out later.'}),
+       welcomeRow('Flights land Sunday 4 April at 22:50', 'Add', async (line, input) => {
+         if (!line) return;
+         input.disabled = true;
+         const {ok, status, said} = await post('add', {line, start: startWith || ''});
+         input.disabled = false;
+         if (!ok) { msg.replaceChildren(el('div', {class: 'ferr', text: said.error || 'It did not work: HTTP ' + status})); return; }
+         try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
+         const topic = topicNodes.find(t => t.path === slug(startWith || ''));
+         if (topic || byId.has(said.id)) select(topic ? topic.id : said.id);
+         toast(said.done);
+       }), msg];
+  $('welcome').replaceChildren(el('div', {class: 'wbox'}, ...step,
+    el('div', {class: 'wagent'},
+      el('div', {class: 'wlabel', text: 'Give your agents the tools'}),
+      el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: MCP_LINE}), copyButton(MCP_LINE)),
+      el('div', {class: 'muted', text: 'Any MCP client works: the server is hive mcp. They read and write the same hive.'}))));
+}
+
 cmd.input.addEventListener('input', () => { cmd.msg.replaceChildren(); previewAdd(); });
 suggest(cmd.input, text => {
   const word = (text.match(/\S*$/) || [''])[0].toLowerCase();
@@ -1840,7 +1903,7 @@ addEventListener('keydown', ev => {
 // Markdown's soft line breaks read as spaces; blank lines, lists and quotes keep theirs
 const soft = text => text.replace(/([^\n])\n(?![\n\s>#|]|[-*+] |\d+\. )/g, '$1 ');
 
-function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegend(); }
+function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegend(); renderWelcome(); }
 
 // ── start ────────────────────────────────────────────────────────────────────
 // The address can say what to open on: #/p/<topic>[!map|!history], #node=<address>, #view=hive,
