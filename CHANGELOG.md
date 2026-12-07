@@ -10,6 +10,10 @@
   the most active first and quiet ones folded. In the browser, a dashboard: tiles, the Needs you
   cards beside a timeline, a card per topic; the graph is one click away. A topic now starts with
   where it stands, one line a kind: decided, open, changed, to refresh, new.
+- **`hive context` is built like the home, and ranked.** What needs you, the pins, the topic, then
+  the other topics in three lines each, by what needs checking, what is open, what rests on them and
+  what moved lately, the agent's own line of work first; under a small budget the least of them
+  goes first, not whatever came last, and the cut topics are named on one line.
 - **Hive always on.** `hive serve --install` keeps the browser running at login and whenever it
   stops (launchd on macOS, systemd on Linux), on 127.0.0.1:8800; `--uninstall` takes it away.
   `hive open [topic]` opens the one that runs. Every `hive serve` uses one token, kept in

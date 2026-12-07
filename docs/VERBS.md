@@ -780,21 +780,23 @@ Hive knows a source changed in only two ways: it compares the content exactly, o
 
 ### Context and pins
 
-**`hive context [place/]`** is what an agent gets at the start of a session, for the place
-given, else the folder's, else the home. In order: how to use Hive (a few lines), the pins, what
-is about `--about "words"`, the place as `hive list` shows it, and *Elsewhere*.
+**`hive context [topic/]`** is what an agent gets at the start of a session, built like the home
+("Where we are"), for the topic given, else the folder's, else the whole hive. In order: how to use
+Hive (a few lines), what needs you, the pins, what is about `--about "words"`, the topic as `hive
+list` shows it, the other topics, what changed this week, and the quiet topics.
 
 - **Budget**: 16,000 characters by default (about 4k tokens), set per call with `--budget` and
-  per hive with `context_budget` in its config. **Cut from the bottom**, never what is never cut
-  (the pins, where things stand, what needs you, ruled out); every cut part is named with the
-  command that shows it.
-- **`--about "words"`** (today's `--goal`) adds the items most about those words, from any place:
-  the answer to "the note was filed somewhere else". Words, not meaning, ranked by matches and
-  reads. Words that are exactly a place's name are pointed at it ("trip is a place: hive context
-  trip/").
-- **Elsewhere** is one line for the other lines of work ("trip/: 1 needs you · house/: 2 open →
-  hive context trip/"): what needs the person reaches them through whichever agent they talk to.
-  It is cut first.
+  per hive with `context_budget` in its config. **Ranked, not cut from the bottom**: what never
+  goes (how to use Hive, what needs you, the pins, where things stand, ruled out), then the
+  topic's own groups, then the other topics by weight, then this week and the quiet ones. A
+  topic weighs by what needs checking, what is open, what other topics rest on it and what moved
+  in the last four weeks, the agent's own line of work first. Every cut part is named with the
+  command that shows it; the cut topics are one line.
+- **`--about "words"`** adds the items most about those words, from any topic: the answer to "the
+  note was filed somewhere else". Words that are exactly a topic's name are pointed at it ("trip
+  is a topic: hive context trip/").
+- **Other topics** are three lines each, as on the home: the sentence about where each stands and
+  its counts, so what needs the person reaches them through whichever agent they talk to.
 - **Recently done** is the place's *Done* group; "where things stand" shows its age ("3 weeks
   ago, 6 changes since"), so an agent can offer to update it.
 
