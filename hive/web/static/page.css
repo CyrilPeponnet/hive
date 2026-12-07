@@ -395,9 +395,8 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .qbar .qtitle{display:inline-flex;align-items:center;gap:6px;font-weight:600}
 .qbar .qtitle .ic{color:var(--accent)}
 .qbar>*{white-space:nowrap;flex:none}
-.qbar .qpos{color:var(--muted)}
 .qbar~.ihead .x{display:none}
-.qbar .qleft{color:var(--ink-2);font-size:12px;font-weight:500;margin-right:4px}
+.qbar .qpos{color:var(--ink-2);font-size:12px;font-weight:500;margin-right:4px}
 .qbar .spacer{flex:1 1 0}
 .qbar~.ihead{top:45px}
 .qhint{position:sticky;bottom:0;background:var(--panel);display:flex;gap:14px;flex-wrap:wrap;padding:10px 16px 12px;color:var(--muted);font-size:12px;border-top:1px solid var(--hairline)}
@@ -551,6 +550,7 @@ ol.tl li.go{cursor:pointer}ol.tl li.go:hover span{color:var(--link)}
 .lhead h1{display:flex;align-items:center;gap:10px;margin:0;font-size:22px;font-weight:650;letter-spacing:-.01em}
 .lhead h1 .ic,.lhead h1 .ic svg{width:20px;height:20px;color:var(--muted)}
 .lhead .chips{display:flex;gap:4px}.lhead .spacer{flex:1}.lhead .actbar{margin:0}
+.lview .intro{margin:2px 0 0;color:var(--ink-2);max-width:68ch}
 .lview .isec{margin-top:16px;padding:12px 16px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
 .lview .isec>h4{margin-bottom:8px}
 .lview .irow{margin:0 -8px;padding:6px 8px}

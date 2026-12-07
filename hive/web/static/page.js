@@ -184,6 +184,7 @@ function entries() {
           ...mine(n => n.refresh && !n.stale && !n.upstream)];
 }
 const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
+const UP_TO_DATE = 'Nothing your notes are based on changed, and none is getting old.';
 const needsCount = () => entries().length;
 const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not checked', missing: 'missing', unreachable: 'unreachable',
                      upstream: 'to check', replaced: 'replaced'};
@@ -386,7 +387,7 @@ $('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
 $('find').prepend(ic('search'));
 
 const LISTS = {
-  needs: {title: 'Needs you', icon: 'alert', of: needsYou},
+  needs: {title: 'To review', icon: 'alert', of: needsYou},
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do')},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread)},
   tidy: {title: 'Tidy up', icon: 'tidy', of: () => tidyRows().map(tidyNode).filter(Boolean)},
@@ -405,7 +406,7 @@ function renderCounts() {
     el('b', {text: String(n)}), ' ' + word) : null;
   const known = ['Decisions', 'Findings', 'Notes'].map(g => inGroup(g).length);
   $('counts').replaceChildren(...[
-    count(needsCount(), 'need you', 'needs', true), count(inGroup('To do').length, 'to do', 'open'),
+    count(needsCount(), 'to review', 'needs', true), count(inGroup('To do').length, 'to do', 'open'),
     count(LISTS.read.of().length, 'to read', 'read'),
     el('span', {class: 'muted', text: [[known[0], 'decision'], [known[1], 'finding'], [known[2], 'note'], [topicNodes.length, 'topic']]
       .filter(([n]) => n).map(([n, word]) => plural(n, word)).join(' · ')}),
@@ -415,7 +416,7 @@ function renderNav() {
   const row = (key, label, icon, n, alert) => el('button', {type: 'button', 'data-key': key, on: {click: () => (key === 'home' ? goHome() : showList(key))}},
     ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
   const pinned = LISTS.pinned.of().length;
-  $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'Needs you', 'alert', needsCount(), true),
+  $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'To review', 'alert', needsCount(), true),
     row('open', 'To do', 'circle', inGroup('To do').length), row('read', 'To read', 'read', LISTS.read.of().length),
     tidyRows().length ? row('tidy', 'Tidy up', 'tidy', tidyRows().length) : '', pinned ? row('pinned', 'Pinned', 'pin', pinned) : '');
 }
@@ -734,12 +735,12 @@ function listHead(key) {
   const count = listCount(key);
   if (key === 'tidy') return [chip(count ? 'warn' : 'fresh', count ? count + ' to tidy' : 'All tidy')];
   if (key !== 'needs') return [chip('kind', plural(count, 'item'))];
-  return [chip(count ? 'stale' : 'fresh', count ? count + ' to look at' : 'All clear')];
+  return [chip(count ? 'warn' : 'fresh', count ? count + ' to review' : 'All up to date')];
 }
 function listActions(key) {
   if (key !== 'needs' || !needsCount()) return null;
-  return el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (r)',
-    on: {click: () => reviewAt(0)}}, ic('check'), 'Check one by one'));
+  return el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (R)',
+    on: {click: () => reviewAt(0)}}, ic('check'), 'Go through them'));
 }
 function listPage(key) {
   return [head(null, listOf(key).title, listHead(key)), el('div', {class: 'ibody'},
@@ -784,7 +785,8 @@ function listBody(key) {
   if (key === 'needs') {
     const part = (title, f, trail) => { const l = list.filter(f); return l.length ? section(title + ' · ' + l.length, rowsOf(l, trail)) : null; };
     const waiting = DATA.nodes.filter(n => n.upstream && !n.stale);
-    return [...(DATA.causes || []).map(causeCard),
+    return [el('p', {class: 'intro', text: 'Hive watches what your notes are based on. When something changes, or a note gets old, it shows up here.'}),
+      ...(DATA.causes || []).map(causeCard),
       part('To check', n => n.stale && !causeOf.has(n.id), n => n.waits.length ? [el('span', {class: 'sub', text: waitsOn(n.waits)})] : []),
       part('To refresh', n => n.refresh && !n.stale && !n.upstream, n => [el('span', {class: 'sub', text: refreshWhy(n)})]),
       waiting.length ? section('Waiting · ' + waiting.length, el('div', {class: 'hint', text: 'They clear once what they wait on is checked.'}),
@@ -792,7 +794,7 @@ function listBody(key) {
       quietOnes.length ? el('details', {class: 'quiet'}, el('summary', {text: 'Changed elsewhere in the file · ' + quietOnes.length}),
         el('div', {class: 'hint', text: 'A file they cite changed, but nothing they name in it. Not counted above.'}),
         rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 90)})])) : null,
-      !needsCount() ? empty('Nothing needs you', 'Nothing you rely on changed since it was checked.') : null,
+      !needsCount() ? empty('All up to date', UP_TO_DATE) : null,
       !needsCount() && tidyRows().length ? el('div', {class: 'actbar'}, doIt(tidyRows().length + ' to tidy up', () => showList('tidy'))) : null];
   }
   const byTopic = new Map();
@@ -838,7 +840,7 @@ function causeCard(c, open = false) {
 }
 function sayTitle() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
-  document.title = (n && n.id !== '' ? (isTopic(n) ? n.path + '/' : n.title) + ' · ' : shown.kind === 'list' ? listOf(shown.key).title + ' · ' : shown.kind === 'review' ? 'Check · ' : '') + 'Hive';
+  document.title = (n && n.id !== '' ? (isTopic(n) ? n.path + '/' : n.title) + ' · ' : shown.kind === 'list' ? listOf(shown.key).title + ' · ' : shown.kind === 'review' ? 'Review · ' : '') + 'Hive';
 }
 function closeInspector() {
   if (listing && shown.kind !== 'list') inspect({kind: 'list', key: listing});
@@ -1430,7 +1432,7 @@ function topicCard(t) {
 function drawDash() {
   const w = DATA.where;
   if (!w) return;
-  const needs = w.needs.length, topicsShown = w.topics.length + w.quiet.length;
+  const needs = needsCount(), topicsShown = w.topics.length + w.quiet.length;
   const inbox = topicNodes.find(t => t.path === 'inbox');
   const card = (title, count, body, more) => el('section', {class: 'dcard'},
     el('h3', {}, el('span', {text: title}), count !== null ? el('span', {class: 'n', text: String(count)}) : null, more || null), body);
@@ -1444,17 +1446,17 @@ function drawDash() {
   $('dash').replaceChildren(el('div', {class: 'dbox'},
     el('header', {class: 'dhead'},
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
-        needs ? null : el('span', {class: 'calm', text: 'Nothing needs you'}))),
+        needs ? null : el('span', {class: 'calm', text: 'All up to date'}))),
       el('button', {class: 'btn sm', type: 'button', title: 'Every item at once', on: {click: () => setMode('hive')}}, ic('hive'), el('span', {text: 'Everything'}))),
     el('div', {class: 'tiles'},
-      tile('Needs you', needsCount(), needs ? 'to check or refresh' : 'all clear', () => showList('needs'), 'alert'),
+      tile('To review', needs, needs ? 'a source changed, or getting old' : 'all up to date', () => showList('needs'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
       tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
       tile('Topics', topicsShown, w.quiet.length ? w.quiet.length + ' quiet' : 'all active', () => $('dtopics').scrollIntoView({behavior: 'smooth', block: 'start'})),
       tidyRows().length ? tile('Tidy up', tidyRows().length, 'no source, out of date', () => showList('tidy')) : null,
       w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
     needs || w.changes.length ? el('div', {class: 'dpair' + (needs && w.changes.length ? '' : ' one')},
-      needs ? card('Needs you', needs, el('div', {class: 'drows'}, rows), more(needs - 6, 'All ' + needs, () => showList('needs'))) : null,
+      needs ? card('To review', needs, el('div', {class: 'drows'}, rows), more(needs - 6, 'All ' + needs, () => showList('needs'))) : null,
       w.changes.length ? card(w.since, null, el('ol', {class: 'tl'}, changes),
         w.changes.length > 6 ? el('span', {class: 'dmore static', text: '+' + (w.changes.length - 6) + ' more'}) : null) : null) : null,
     el('div', {class: 'dsec', id: 'dtopics'}, el('h3', {}, el('span', {text: 'Topics'}), el('span', {class: 'n', text: String(w.topics.length)})),
@@ -1539,8 +1541,7 @@ function reviewTo(id) {
 function reviewPage() {
   const list = steps();
   if (!list.length || shown.key === null) {
-    return [head(null, 'Check', [chip('fresh', 'All clear')]), el('div', {class: 'ibody'}, empty('Nothing left to check',
-      'Nothing you rely on changed since it was checked, and nothing is due a look.'),
+    return [head(null, 'Review', [chip('fresh', 'All up to date')]), el('div', {class: 'ibody'}, empty('All up to date', UP_TO_DATE),
       el('div', {class: 'arow center'}, el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: goHome}})))];
   }
   let i = list.findIndex(s => s.key === shown.key);
@@ -1551,10 +1552,9 @@ function reviewPage() {
   const step = d => el('button', {class: 'btn ghost icon sm', type: 'button', title: d < 0 ? 'Previous (k)' : 'Next (j)', 'aria-label': d < 0 ? 'Previous' : 'Next',
     disabled: d < 0 ? i === 0 : i === list.length - 1, on: {click: () => reviewAt(i + d)}}, ic(d < 0 ? 'up' : 'down'));
   const bar = el('div', {class: 'qbar'},
-    el('span', {class: 'qtitle'}, ic('check'), 'Check'), why ? chip(tone, why) : null,
-    el('span', {class: 'qpos mono', title: 'Where you are in what needs you', text: (i + 1) + '/' + list.length}), el('span', {class: 'spacer'}),
-    el('span', {class: 'qleft', text: (list.length - i) + ' left'}), step(-1), step(1),
-    el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop checking (Esc)', 'aria-label': 'Stop checking', on: {click: () => showList('needs')}}, ic('x')));
+    el('span', {class: 'qtitle'}, ic('check'), 'Review'), why ? chip(tone, why) : null, el('span', {class: 'spacer'}),
+    el('span', {class: 'qpos', text: (i + 1) + ' of ' + list.length}), step(-1), step(1),
+    el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: () => showList('needs')}}, ic('x')));
   const hint = el('div', {class: 'qhint'}, el('span', {}, el('span', {class: 'kbd', text: 'J'}), el('span', {class: 'kbd', text: 'K'}), ' move'),
     el('span', {}, el('span', {class: 'kbd', text: '↵'}), ' ' + (first === 'up' ? 'go to what changed' : first ? PANELS[first].label.replace('…', '').toLowerCase() : 'nothing to do')),
     el('span', {}, el('span', {class: 'kbd', text: 'Esc'}), ' back to the list'));
@@ -1627,7 +1627,7 @@ function topicTip(at, ev) {
   const inside = items().filter(n => within(n.topic, at)), open = inside.filter(n => n.open).length;
   const needs = needsYou().filter(n => within(isTopic(n) ? n.path : n.topic, at)).length;
   tipEl.replaceChildren(...[el('div', {class: 't', text: at + '/'}),
-    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', needs ? needs + ' need' + (needs === 1 ? 's' : '') + ' you' : ''].filter(Boolean).join(' · ')}),
+    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', needs ? needs + ' to review' : ''].filter(Boolean).join(' · ')}),
     p.description && p.description !== p.title ? el('div', {class: 'd', text: cut(p.description, 140)}) : null].filter(Boolean));
   tipEl.style.display = 'block';
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
@@ -1742,7 +1742,7 @@ function banner(text, hint) {
 // a add · d close it · e edit · m move · t tags · l link · r check · / go to · Esc back · ? all of them
 const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Add, from anywhere'], ['/', 'Go to an item or a topic'],
   ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
-  ['R', 'Check what needs you, one by one'], ['J K', 'Next and previous, while checking (or ↓ ↑)'], ['↵', 'The first thing to do, while checking'],
+  ['R', 'Review what changed, one by one'], ['J K', 'Next and previous, while reviewing (or ↓ ↑)'], ['↵', 'The first thing to do, while reviewing'],
   ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the map'], ['?', 'This list']];
 const GESTURES = [['Drag an item onto a topic', 'Move it there (everything)'], ['Shift-drag from one item to another', 'Link them (everything)'],
   ['Double-click an item', 'Open it, with what is around it'], ['Double-click the background', 'Fit everything in view']];
@@ -1802,7 +1802,7 @@ function fillCard(c, n, role, rel) {
     if (meta.length) parts.push(metaLine(meta));
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [
-      needsCount() ? chip('stale', needsCount() + ' need you') : null, open ? chip('', open + ' to do') : null,
+      needsCount() ? chip('warn', needsCount() + ' to review') : null, open ? chip('', open + ' to do') : null,
       read ? chip('warn', read + ' to read') : null, tidyRows().length ? chip('warn', tidyRows().length + ' to tidy up') : null,
     ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
     if (chips.length) parts.push(el('div', {class: 'chips'}, chips));

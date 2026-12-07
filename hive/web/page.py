@@ -123,6 +123,8 @@ def person(who: str, me: str) -> str:
 PERSON = "operator"  # every write from the page is the person's
 TEMPLATE = Path(__file__).with_name("page.html")
 RELS = {DEPENDS_ON: "reason", SOURCE: "source"}
+# The page's own words for what the terminal calls to check and to refresh
+_PAGE_WORDS = {"to check": "to review", "to refresh": "getting old", "Changed": "Source changed", "To refresh": "Getting old"}
 
 
 def _home_path(root: Path) -> str:
@@ -137,14 +139,20 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
     found = home.look(root, visit, nodes, state, okf.actor(PERSON))
     names = Names(nodes)
 
+    def counted(said: str) -> str:
+        count, _, word = said.partition(" ")
+        return f"{count} {_PAGE_WORDS[word]}" if word in _PAGE_WORDS else said
+
     def topic(s: where.Status) -> dict[str, object]:
         return {"path": s.path, "id": topics.page_address(s.path), "name": s.name, "sentence": s.sentence,
-                "marks": s.marks(200), "last": age(s.last), "weeks": s.weeks, "size": s.size}
+                "marks": [(mark, counted(said)) for mark, said in s.marks(200)], "last": age(s.last), "weeks": s.weeks,
+                "size": s.size}
 
     blocks = {}
     for path in topics.all_topics(nodes):
         status = where.status(root, path, nodes, state, found.after, okf.actor(PERSON))
-        blocks[path] = [vars(row) for row in where.block(status, names, state, found.visit)]
+        blocks[path] = [{**vars(row), "label": _PAGE_WORDS.get(row.label, row.label)}
+                        for row in where.block(status, names, state, found.visit)]
     return {"date": found.date, "since": found.since, "after": found.after[:10],
             "needs": [vars(n) for n in found.needs], "changes": [vars(c) for c in found.changes],
             "topics": [topic(s) for s in found.topics], "quiet": [topic(s) for s in found.quiet],
