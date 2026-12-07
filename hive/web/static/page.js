@@ -192,7 +192,7 @@ function whyOf(n) {
     return on.length ? 'Based on ' + named(on.filter(e => e.state === state).map(e => titleOf(e.t))) + ', ' + WHICH[state]
       : 'Something it is based on changed';
   }
-  if (n.old) return ['Written ' + agoOf(n.written || n.when), n.remind ? 'to hold ' + span(n.remind) : ''].filter(Boolean).join(', ');
+  if (n.old) return ['Written ' + agoOf(n.written || n.when), n.remind ? 'reminder set for ' + span(n.remind) : ''].filter(Boolean).join(', ');
   return '';
 }
 // What is based on an item to review, and clears with it
@@ -219,12 +219,12 @@ function holds(path) {
 }
 function around(id) {
   const n = nodeOf(id);
-  if (id === '') return {n, parents: [], kids: [...topicNodes.filter(p => !p.topic), ...sortKids(loose)], relies: [], sources: [], reliedBy: []};
+  if (id === '') return {n, parents: [], kids: [...topicNodes.filter(p => !p.topic), ...sortKids(loose)], basedOn: [], sources: [], usedBy: []};
   const parents = (parentsOf.get(id) || []).map(p => byId.get(p)).filter(Boolean);
   if (!parents.length && !n.external) parents.push(home);
   const out = rel => depEdges.filter(e => e.s === id && e.rel === rel && byId.has(e.t)).map(e => ({node: byId.get(e.t), edge: e}));
   return {n, parents, kids: sortKids(kidsOf.get(id) || []), basedOn: out('based-on'), sources: out('source'),
-          reliedBy: depEdges.filter(e => e.t === id && byId.has(e.s)).map(e => ({node: byId.get(e.s), edge: e}))};
+          usedBy: depEdges.filter(e => e.t === id && byId.has(e.s)).map(e => ({node: byId.get(e.s), edge: e}))};
 }
 function ancestry(id) {
   const chain = [], seen = new Set();
@@ -1863,9 +1863,9 @@ function render(origin, animate = true) {
   const add = (n, role, rel) => { if (n && !seen.has(n.id)) { seen.add(n.id); want.push({key: n.id, n, role, rel}); } };
   add(a.n, 'center');
   a.parents.forEach(p => add(p, 'parent'));
-  a.relies.forEach(x => add(x.node, 'left', x.edge));
+  a.basedOn.forEach(x => add(x.node, 'left', x.edge));
   a.sources.forEach(x => add(x.node, 'src', x.edge));
-  a.reliedBy.forEach(x => add(x.node, 'right', x.edge));
+  a.usedBy.forEach(x => add(x.node, 'right', x.edge));
   const kids = a.kids.filter(k => !seen.has(k.id));
   const cut = !expanded && kids.length > KID_CAP;
   (cut ? kids.slice(0, KID_CAP - 1) : kids).forEach(k => add(k, 'kid'));
@@ -1913,8 +1913,8 @@ function render(origin, animate = true) {
     }
     return yy - 10 - GAP;
   };
-  const leftGroups = [['relies', 'Based on', group('left')], ['sources', 'Source', group('src')]];
-  const rightGroups = [['reliedby', 'Used by', group('right')]];
+  const leftGroups = [['basedOn', 'Based on', group('left')], ['sources', 'Source', group('src')]];
+  const rightGroups = [['usedBy', 'Used by', group('right')]];
   if (S.wide) bottom = Math.max(bottom, column(leftGroups, P, y), column(rightGroups, W - P - S.side, y));
   else if (want.some(w => ['left', 'right', 'src'].includes(w.role))) bottom = column([...leftGroups, ...rightGroups], P, bottom + GY);
   const shownKids = group('kid');
