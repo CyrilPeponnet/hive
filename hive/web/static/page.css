@@ -350,6 +350,9 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .cmdsame{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--warning);
   background:color-mix(in srgb,var(--warning) 9%,transparent)}
 .cmdsame span:not(.ic){flex:1;min-width:0}
+.cmdask{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;align-items:center;padding:0 18px 14px}
+.cmdask label{color:var(--muted);font-size:12.5px}
+.cmdask>.fieldwrap,.cmdask .picks{min-width:0}.cmdask .chip.pick{max-width:100%}.cmdask .chip.pick span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmdmsg{padding:0 18px}
 .cmdmsg:empty{display:none}
 .cmdmsg>*{padding-bottom:12px}

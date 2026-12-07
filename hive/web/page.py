@@ -327,8 +327,8 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         # the first visit's answer to "what are you working on?" makes the topic, and says where it stands
         start = topics.slug(text("start"))
         default = default if default in topics.all_topics(iter_nodes(root)) else start
-        made = verbs.add(root, typed.text, typed.url, typed.topic, typed.tags, new=bool(data.get("new")),
-                         default_topic=default, trigger=PERSON)
+        made = verbs.add(root, typed.text, typed.url, typed.topic, typed.tags, sources=many("source"),
+                         reasons=many("reason"), new=bool(data.get("new")), default_topic=default, trigger=PERSON)
         if start and not typed.topic and any(line == f"New topic {start}/" for line in made.lines):
             verbs.edit(root, start + "/", text("start"), trigger=PERSON)
     elif action == "add":

@@ -374,6 +374,17 @@ def test_a_topic_is_renamed_from_the_page_and_what_rests_on_its_items_stays_fres
     assert [d.state for d in deps.check(root, load(root, plan))] == [deps.FRESH]  # type: ignore[arg-type]
 
 
+def test_the_add_box_asks_where_it_was_learnt_and_what_it_rests_on_and_the_typed_words_still_count(
+        app: Any, root: Path) -> None:
+    fact = _act(app, "add", line="A 14-day pass costs 80,000 yen trip/ @rail", source="the JR ticket office")[1]["id"]
+    found = load(root, fact)
+    assert items.kind(found) == items.FINDING and "rail" in items.tags(found)  # type: ignore[arg-type]
+    plan = _act(app, "add", line="Buy single tickets trip/", reason=[fact, "Sam hates long trains"])[1]["id"]
+    decided = load(root, plan)
+    assert items.kind(decided) == items.DECISION and fact in items.reasons(decided)  # type: ignore[union-attr,arg-type]
+    assert len(items.reasons(decided)) == 2  # type: ignore[arg-type]
+
+
 def test_a_repeat_is_refused_and_can_be_sent_again_as_new(app: Any) -> None:
     text = "Rate limits: 100 requests a minute per key, with bursts of 20."
     assert _act(app, "add", text=text, topic="limits/", source=["design"])[0] == 200

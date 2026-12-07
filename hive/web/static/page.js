@@ -967,7 +967,23 @@ async function send(form, key, body) {
 // ── adding ───────────────────────────────────────────────────────────────────
 // `a` or ⌘K: one line, as `hive add` takes it (a topic ends with /, tags start with @, @todo makes a
 // to-do, a URL saves a link). The hive reads it the same way the command does and says what it will be.
-const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), seq: 0, timer: 0, back: null};
+const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), ask: el('div', {class: 'cmdask'}), seq: 0, timer: 0, back: null};
+cmd.msg.before(cmd.ask);
+// and two plain questions below the line: what they answer is its --source and its --reason
+function askAdd() {
+  cmd.source = el('input', {class: 'field', type: 'text', placeholder: 'a page, a file, a person (optional)', autocomplete: 'off', spellcheck: 'false'});
+  cmd.reasons = pickList('the items it rests on (optional)');
+  cmd.ask.replaceChildren(el('label', {text: 'Where did you learn this?'}), cmd.source,
+    el('label', {text: 'What does this depend on?'}), cmd.reasons);
+}
+// what they answer changes what it is: a source makes a finding, a reason a decision, as the words do
+const askedKind = p => p.todo || !p.kind ? p.kind : cmd.reasons.read().length ? 'decision' : cmd.source.value.trim() ? 'finding' : p.kind;
+for (const on of ['input', 'click', 'keyup']) cmd.ask.addEventListener(on, () => { if (cmd.last) drawPreview(cmd.last); });
+cmd.ask.addEventListener('keydown', ev => {
+  if (ev.defaultPrevented) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeAdd(); }
+  else if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); sendAdd(); }
+});
 function hereNow() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
   return !n || n.external || n.kind === 'home' ? '' : isTopic(n) ? n.path : n.topic || '';
@@ -975,7 +991,7 @@ function hereNow() {
 function openAdd(text = '') {
   cmd.back = document.activeElement;
   cmd.box.classList.remove('hide');
-  cmd.input.value = text; cmd.msg.replaceChildren();
+  cmd.input.value = text; cmd.msg.replaceChildren(); cmd.last = null; askAdd();
   cmd.input.focus();
   previewAdd();
 }
@@ -1001,11 +1017,12 @@ function previewAdd() {
   }, 110);
 }
 function drawPreview(p) {
+  cmd.last = p.kind ? p : null;
   if (p.error) { cmd.prev.replaceChildren(el('div', {class: 'ferr', text: p.error})); return; }
   if (!p.kind) { cmd.prev.replaceChildren(el('div', {class: 'muted', text: 'Nothing to add yet: write what it says.'})); return; }
-  const fake = {kind: p.kind, open: p.todo, unread: !!p.url && (p.todo || !p.text)};
+  const kind = askedKind(p), fake = {kind, open: p.todo, unread: !!p.url && (p.todo || !p.text)};
   const host = p.url ? p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : '';
-  const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: p.url && (p.todo || !p.text) ? 'To read' : p.todo ? 'To-do' : KIND_LABEL[p.kind] || p.kind}),
+  const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: p.url && (p.todo || !p.text) ? 'To read' : p.todo ? 'To-do' : KIND_LABEL[kind] || kind}),
     el('span', {class: 'muted', text: 'in'}),
     el('span', {class: 'chip'}, el('span', {class: 'dot', style: 'background:' + colourOf(p.topic)}), p.topic + '/'),
     p.new_topic ? chip('warn', 'New topic') : null,
@@ -1024,7 +1041,8 @@ async function sendAdd(anyway = false) {
   const line = cmd.input.value.trim();
   if (!line) return;
   cmd.msg.replaceChildren(el('div', {class: 'muted', text: 'Adding…'}));
-  const {ok, status, said} = await post('add', {line, default: hereNow(), new: anyway});
+  const {ok, status, said} = await post('add', {line, default: hereNow(), new: anyway,
+    source: cmd.source.value.trim(), reason: cmd.reasons.read()});
   if (!ok) {
     const again = status === 409 && said.again === 'new';
     const above = again && cmd.prev.querySelector('.cmdsame');
