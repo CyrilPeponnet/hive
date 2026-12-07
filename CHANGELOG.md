@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-06
 
 ### Added
 - **Where we are.** `hive` and the page open on one screen built from the items: what needs you,

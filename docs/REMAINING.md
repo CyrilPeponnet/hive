@@ -32,10 +32,11 @@ Next, in this order:
 8. [x] **The agent's instructions say what is worth recording** (decisions, surprises,
    constraints, dead ends, outside research) and what is not (what the code already shows).
 
-After those: "where things stand" written for you from decisions, what is open, what changed and
-what needs you, your own text kept above it; `hive context` ranked (active topic, open work, what
-rests on it, recency, pins) once real sessions show what agents miss; the whole of Tidy up in the
-browser, and buttons for `--replaces` and `--for`.
+9. [x] **Where we are**: the home built from the items, in the terminal and as the page's dashboard.
+10. [x] **`hive context` ranked** on the same builder: what needs checking, open work, what rests
+    on a topic, recency, the agent's own line of work first.
+11. [x] **The UI pass**: the audit's findings, Tidy up in the browser, *Replace this* and *Holds
+    until…* (`hive edit --for`).
 
 Later, if real use asks for them: everything a person said (`Sam`), findings that disagree shown
 side by side, a forge URL in `hive hives`, reads recorded, "used by" a folder, the quoted-values
