@@ -1,10 +1,55 @@
 # Nine verbs and tags: a simpler Hive
 
-> Status: built (December 2026), then replaced by "Next: what people see" below, which is what
-> Hive is now: topics as folders, sources and reasons instead of typed links; "Vocabulary" at the
-> end gives the words. What follows
-> up to that section is the earlier design, kept for its reasoning; the guides show what Hive
-> prints now.
+> Status: built (December 2026), then replaced by "Next: what people see" below: topics as
+> folders, sources and what an item is based on instead of typed links. **"Words", right below, is
+> the one reference for what things are called**, in the page, the commands, the agents' tools, the
+> code and the stored keys; where any later section uses another word, Words wins. The sections from
+> "Why" up to "Next" are the earlier design, kept for its reasoning, in the words of their time; the
+> guides show what Hive prints now.
+
+## Words
+
+One word per concept, the same in the page, the CLI, the MCP tools, the code and Hive's own stored
+keys. No old names are kept: no aliases, and no readers of the old keys (a hive written before is
+moved over once by `scripts/migrate_vocabulary.py`).
+
+| Concept | Word | Page | CLI | MCP | Code | Stored |
+|---|---|---|---|---|---|---|
+| Where it came from | source | Source | `--source` | `source=` | `sources` | `sources` |
+| What it follows from | based on | Based on | `--based-on` | `based_on=` | `based_on` | `x-hive-based-on`; a `based-on` link |
+| What follows from it | used by | Used by | "Used by" in `hive read` | the same, in `hive_read` | `used_by` | — |
+| The list to look at | to review | To review | `hive review` | `hive_review` | `review` | — |
+| Why: a source changed | source changed | Source changed | "source changed: X" | the same | `changed` | — |
+| Why: time ran out | getting old | Getting old | "getting old: written 3 months ago" | the same | `old` | — |
+| When to ask again | remind | Remind me in… | `--remind 3m` | `remind=` | `remind` | `x-hive-remind`, `x-hive-remind-at` |
+| Based on one to review | after | After X | "after X" | the same | `after` | — |
+| An agent's note nobody looked at | new | New from claude-code | "New from claude-code" | the same | `new` | — |
+| Still true | keep | Keep · Keep all | `hive keep ITEM ["note"]` | `hive_keep(item, note)` | `keep()` | `verified` |
+| Not true any more | update | Update | `hive edit` (on a note to review, it also keeps it) | `hive_edit` (the same) | `edit()` | — |
+| True then, not now | snapshot | It was true then | `hive keep ITEM --snapshot` | `hive_keep(…, snapshot=true)` | `snapshot` | `x-hive-snapshot` |
+| A new version | replace | Write a new version | `--replaces` | `replaces=` | `replaces` | `superseded_by` |
+| Remove | delete | Delete | `hive delete` | `hive_delete` | `delete()` | — |
+| Take a change back | undo | Undo | `hive undo [CHANGE]` | `hive_undo` | `undo()` | a new commit that reverts it |
+| No source | source unknown | Source unknown | "source unknown · 1 note based on it" | the same | `unknown_source` | — |
+| Housekeeping | clean up | Clean up | under To review in `hive review` | the same, in `hive_review` | `cleanup` | — |
+| A topic's few lines | summary | Summary | `hive edit topic/ "…"` | `hive_edit(item="topic/")` | `summary` | the topic's `README.md` |
+
+The same everywhere, as they were: topic, note, finding, decision, to-do, done, ruled out, pinned,
+tag, move, link, edit.
+
+- **Stored keys.** Hive's own `x-hive-*` keys follow the words. The file format's standard keys
+  stay as the format names them: `type`, `sources`, `resource`, `generated`, `tags`, `verified`,
+  `superseded_by`, `okf_version`.
+- **The terminal says what the page says**: "To review · 2", "All up to date", "pricing.py
+  changed · 2 notes based on it", "source changed: src/pricing.py", "getting old: written 3 months
+  ago", "after X", "Clean up", "source unknown · 1 note based on it", "summary", "Pinned: every
+  agent sees these".
+- **Agents read the same words**: `hive context` and the MCP instructions say `source=`,
+  `based_on=`, `hive_review`, `hive_keep`, to review.
+- **Undo** takes back the caller's last change to the hive, or the `CHANGE` given (a commit of the
+  hive), as a new commit, with the `pin:` commit that followed it. It is refused, naming the change
+  in the way, while a later change holds one of its files. The page's toasts undo through it: Keep,
+  Keep all, Update, Delete, the snapshot, and tag, move, link, edit and add.
 
 ## Why
 
@@ -376,11 +421,15 @@ No existing hive needs to be migrated.
 ## Next: what people see
 
 > Status: built (December 2026), on top of the sections above, which it replaces where they
-> differ; "Vocabulary" at the end renames what people read (place → topic, no link kind, review →
-> check). Little in how an item is stored changed: places are folders of their own (a place's page
-> is the folder's `README.md`), `--for` writes OKF's `stale_after` with the duration in
-> `x-hive-for`, and a folder on disk can name a place in `.hive.yaml`. The examples and guides are
-> rebuilt from it and checked; "As built" at the end of this section lists where the build differs.
+> differ. It is written in the words of its time (place, reason, `--for`, `hive review` for what is
+> now `hive keep`, `drop`); "Vocabulary" at the end renamed some of them, and [Words](#words) at
+> the top names all of them now: a place is a topic, a reason is what a note is based on
+> (`--based-on`), `--for` is `--remind` (stored as `x-hive-remind` and `x-hive-remind-at`), Needs
+> you is To review, to check is source changed, to refresh is getting old, Tidy up is Clean up,
+> "where things stand" is a topic's summary, `drop` is `delete`. Little in how an item is stored
+> changed: topics are folders of their own (a topic's page is the folder's `README.md`), and a
+> folder on disk can name a topic in `.hive.yaml`. "As built" at the end of this section lists
+> where the build differs.
 
 ### What Hive is for
 
@@ -962,18 +1011,16 @@ see the impact of a changed source without reading a graph.
 
 ## Vocabulary
 
-> Status: built (December 2026). The words people read, the same in the terminal, the browser and
-> for an agent. Where the sections above use other words (place, part, source as a kind, review,
-> may be affected), these win.
+> Status: built (December 2026), then folded into [Words](#words) at the top, which names
+> everything now. What this section added, and still holds: places are topics, and a URL is never
+> an item of its own.
 
-Three changes from the sections above:
-
-- **place → topic.** A topic is a folder; its "where things stand" is its `README.md`. The top of a
-  path is a line of work, the folders below are its sub-topics. `hive edit trip/kyoto/ "…"` says
-  "New topic trip/kyoto/". The file type is `Topic`.
+- **place → topic.** A topic is a folder; its summary is its `README.md`. The top of a path is a
+  line of work, the folders below are its sub-topics. `hive edit trip/kyoto/ "…"` says "New topic
+  trip/kyoto/". The file type is `Topic`.
 - **No link kind.** A URL is never an item of its own: it is where something came from, or
   something to read.
-- **review → check.** `hive check`, MCP `hive_check`. A check is a record that someone looked, not proof.
+- **Keep is a record that someone looked**, not proof: "kept by you, 3 Dec: what you checked".
 
 | Concept | Word | Example |
 |---|---|---|
@@ -981,19 +1028,12 @@ Three changes from the sections above:
 | A group | **tag** | `@sam` |
 | What you wrote | **note** | "Sam prefers a ryokan" |
 | A note with a source | **finding** | "Gion is busiest 5-7pm" from japan-guide.com |
-| A note with reasons, or a to-do decided | **decision** | "Ryokan Kikunoya" because ¥15k cheaper |
+| A note based on others, or a to-do decided | **decision** | "Ryokan Kikunoya", based on ¥15k cheaper |
 | Something to do | **to-do** | "Book the tea ceremony" |
 | A URL to go through | **to read**: a to-do "Read: japan-guide.com/kyoto" with the address | |
-| Where it came from | **from** (`--source`), **also from** when corroborated | |
-| Why it is thought or done | **because** (`--reason`) | |
-| What rests on an item | **used in** | |
-| Its source or reason changed | **to check**, with why | "to check: smartex.jp/fares changed" |
-| Rests on something itself to check | **waits on** that item | "waits on No rail pass" |
-| Past its `--for` | **to refresh** | |
 | Closed | **done** (with what came of it), **ruled out** (`--ruled-out`, with why) | |
-| Someone looked | **checked**: "checked by you, 3 Dec: why"; an agent's: "checked by claude-code, not by you yet" | |
 
-**A topic's page**, in this order: where things stand, then Needs you · Pinned · To do · To read ·
+**A topic's page**, in this order: its summary, then To review · Pinned · To do · To read ·
 Decisions · Findings · Notes · Done · Ruled out · Topics.
 
 **URLs:**
@@ -1010,9 +1050,10 @@ Decisions · Findings · Notes · Done · Ruled out · Topics.
 A bookmark is a finding: write what the page is for next to its URL ("JR Pass official site,
 prices and passes").
 
-**Flags fold.** A change to check is listed once with what waits on it: "· Hotels waits on it"
-for one or two, else "· 3 more wait on it". **History** lists what people and agents did;
-version bookkeeping (`pin:` commits) is not shown. Commit subjects say `check:` for a check.
+**Flags fold.** A change to review is listed once with what comes after it: "· Hotels after it"
+for one or two, else "· 3 more after it". **History** lists what people and agents did;
+version bookkeeping (`pin:` commits) is not shown. Commit subjects say `keep:` for a keep and
+`undo:` for an undo.
 
 **In the browser**: "Around it" and "Everything" for the graph; the legend says "Cited file" and
 "In another hive".
@@ -1055,39 +1096,41 @@ hives:
   in the same tab (`/h/research/`), with the same token. An item "In another hive" that is listed
   opens there.
 
-## A Needs you to trust
+## A To review to trust
 
-> Status: built (December 2026). Measured on two real hives, most of *Needs you* was noise: files
-> git had renamed, a whole file cited and edited elsewhere, and records of what happened flagged by
-> later work. Every line in *Needs you* should be worth a person's time.
+> Status: built (December 2026). Measured on two real hives, most of what was flagged was noise:
+> files git had renamed, a whole file cited and edited elsewhere, and records of what happened
+> flagged by later work. Every line in *To review* should be worth a person's time.
 
 - **A file git moved is followed.** A pinned file that is missing is looked for in the repository's
   history (its renames, one after another). The same lines (or heading) at the new path: unchanged,
-  and the pin follows, nothing to do. Moved and changed: *to check*, "hive/cli.py moved to
+  and the pin follows, nothing to do. Moved and changed: *source changed*, "hive/cli.py moved to
   hive/cli/main.py, changed", with the diff there. Deleted: "deleted in a1b2c3d: *its commit's
-  subject*". Checking it pins the new path; the source keeps the name it was cited by.
-- **One entry per cause.** When two items or more are to check because of the same change (a file,
-  an item, an item in another hive), *Needs you* says it once: "agent.py changed · 4 items rest on
-  it · 15 more wait", the items under it; `--diff` shows the change once. An item that is to check
-  for one cause only reads as before. The count of *Needs you* is the count of its entries.
-- **`hive check CAUSE "why"`** checks every item resting on it at once, in one commit: a file
-  (`agent.py`, by its path or the end of it), or an item that changed and is not itself to check.
-  `hive check ITEM "why"` on an item to check still checks that item.
-- **A record stops flagging.** `hive check ITEM --record "why"`: the item says what was, on a day
-  (a run's results, "built", what a meeting decided); later changes to what it came from do not
-  make it wrong. Its sources stay, read "as it was, 30 Nov", and never flag again. *Needs you*
-  suggests it for an item whose text is dated; it is never applied alone.
-- In the browser, the same: a card per cause with what it affects, *See change*, *Still holds* (all
-  of them) and *One by one*; *It's a record* next to *Still holds* on an item.
+  subject*". Keeping it pins the new path; the source keeps the name it was cited by.
+- **One entry per cause.** When two notes or more are to review because of the same change (a
+  file, an item, an item in another hive), *To review* says it once: "agent.py changed · 4 notes
+  based on it · 15 more after it", the notes under it; `--diff` shows the change once. A note to
+  review for one cause only reads as before. The count of *To review* is the count of its entries.
+- **`hive keep CAUSE ["note"]`** keeps every note based on it at once, in one commit: a file
+  (`agent.py`, by its path or the end of it), or an item that changed and is not itself to review.
+  `hive keep ITEM ["note"]` on a note to review keeps that note; the note says what you checked,
+  and is optional. `hive edit` on a note to review keeps it too: the edit is the answer.
+- **A snapshot stops flagging.** `hive keep ITEM --snapshot ["note"]`: the item says what was true
+  on a day (a run's results, "built", what a meeting decided); later changes to what it is based on
+  do not make it wrong. Its sources stay, read "as it was, 30 Nov", and never flag again. *To
+  review* suggests it for a note whose text says a date; it is never applied alone.
+- In the browser, the same: a card per cause with what it affects and the diff, *Keep all* and *Go
+  through them*; on a note, "Still true?" with *Keep* and *Update*, and *It was true then…* in its ⋯
+  menu. Each answer's toast has *Undo*.
 - **Narrower pins.** An item citing a whole file of more than 150 lines is told once, when written,
   to name what it read (`agent.py:120-160`, `agent.py#a-heading`), so only a change there flags it.
   Never refused.
 - **Changed elsewhere in the file.** A whole file cited that changed, where no changed line (nor
   the two around it) holds anything the item names that the file held (a name like `_counterpart`
-  or `pin_of`, a quoted value, a number, a heading, a path), is not in *Needs you*: one line under
-  it counts them, "3 changed elsewhere in the file they cite: hive check --elsewhere", each with
-  what it names ("nothing it names changed: _counterpart, 0.6"). They are not in the counts or the
-  exit code, and are checked the same way. An item that names nothing the file holds still flags:
+  or `pin_of`, a quoted value, a number, a heading, a path), is not in *To review*: one line under
+  it counts them, "3 changed elsewhere in the file they cite, nothing they name: hive review
+  --elsewhere", each with what it names ("nothing it names changed: _counterpart, 0.6"). They are
+  not in the counts or the exit code, and are kept the same way. An item that names nothing the file holds still flags:
   Hive cannot tell, so it does not hide.
 
 ## A first visit
@@ -1095,7 +1138,7 @@ hives:
 An empty hive asks one thing at a time, and nothing else shows until there is something to show.
 
 - **In the browser**, the page is one calm screen: "What are you working on?" (the answer makes
-  the first topic, `Japan trip` → `japan-trip/`, and says where it stands; *Skip* starts in the
+  the first topic, `Japan trip` → `japan-trip/`, and is its summary; *Skip* starts in the
   inbox), then "Write anything" (one line, taken as `hive add` takes it), and how to give agents
   the tools (`claude mcp add --scope user hive -- hive mcp`, with *Copy*). The first item ends it:
   the usual page opens on that topic.
@@ -1128,24 +1171,24 @@ What a person does every week, without a terminal.
   the words comes first, then titles holding them, then the rest. Results come grouped by topic,
   about thirty, and a match outside the title shows the words around it, marked.
 - **A topic is renamed or moved** from its ⋯ menu ("Rename or move…"), as `hive move topic/ to/`:
-  what rests on its items stays fresh.
+  what is based on its items stays the same.
 - **Your hives** from the menu at the top left: *Add a hive…* (a name and a folder; a folder that
   is not a hive yet can be made one, as `hive init`), and *Remove from the list*, which forgets the
   name and never touches the folder.
 - **Adding asks in plain words**, below the line: "Where did you learn this?" (a source: a page, a
-  file, a person) and "What does this depend on?" (the items it rests on, suggested as you type).
-  Both are optional; words typed in the line (`--source`, `--reason`) still work.
+  file, a person) and "What is it based on?" (the items it follows from, suggested as you type).
+  Both are optional; words typed in the line (`--source`, `--based-on`) still work.
 
 ## Where we are
 
-The home, when you type `hive` or open the page, says where things stand in one screen.
+The home, when you type `hive` or open the page, says where things are in one screen.
 
 ```
 Where we are                                                  Friday 20 November
 
-Needs you · 2
-  ! Getting to the hotel on arrival     haneda-late-arrival (trip-mika) changed
-  ⏱ Sam prefers a ryokan to a hotel…    to refresh, 2 months old
+To review · 2
+  ! Getting to the hotel on arrival     source changed: haneda-late-arrival (trip-mika)
+  ⏱ Sam prefers a ryokan to a hotel…    getting old: written 2 months ago
 
 Since you were here · 7 September
   ✓ You decided: Single tickets: about ¥51,000 each against ¥80,000…
@@ -1153,7 +1196,7 @@ Since you were here · 7 September
 
 Trip                                                                 2 weeks ago
   Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka.
-  ✓ Getting to the hotel on arrival · ○ 4 open · ! 1 to check · ⏱ 1 to refresh
+  ✓ Getting to the hotel on arrival · ○ 4 open · ! 1 to review · ⏱ 1 getting old
 Getting around                                                       1 month ago
   No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000.
   ✓ Rail pass or single tickets → Single tickets · ○ 1 open
@@ -1162,30 +1205,31 @@ Inbox · 3                                            sort them: hive list inbox
 ```
 
 - **Built from the items only, nothing invented.** A topic is two lines at most: your sentence
-  (the first line of where things stand), then its latest decision, what is open, to check, to
-  refresh and new. The most active topic first; with fewer than three lines of work, each comes
-  with its parts. A topic with nothing open, to check or new folds into "4 quiet topics".
-- **Needs you** is one line an entry, a change several items rest on once; then "+N more".
+  (the first line of its summary), then its latest decision, what is open, to review, getting old
+  and new. The most active topic first; with fewer than three lines of work, each comes with its
+  parts. A topic with nothing open, to review or new folds into "4 quiet topics".
+- **To review** is one line an entry, a change several notes are based on once; then "+N more:
+  hive review".
 - **Since you were here** compares with your last visit: what agents and other people added,
-  closed or checked (grouped by who, what and where), your own decisions, and what changed in
+  closed or kept (grouped by who, what and where), your own decisions, and what changed in
   another hive since. Up to five lines, then "+N more". Without a visit: *This week*.
 - **A visit** is kept per person and hive beside the list of hives (`visits.json` next to
   `hives.yaml`), never in the hive. `hive` and opening the page record one; a visit within the
   hour of the last keeps what it compares with, so a reload loses nothing. An agent records none.
-- **Empty sections go**; "Nothing needs you" shows under the title. The marks are Hive's:
-  ✓ decided, ○ open, ! to check, ⏱ to refresh, + new.
-- **In the browser** it is a dashboard: the title and date, tiles (Needs you, To do, To read,
-  Topics, Inbox) that open their list, the Needs you cards beside a timeline of what changed, and
+- **Empty sections go**; "All up to date" shows under the title. The marks are Hive's:
+  ✓ decided, ○ open, ! source changed, ⏱ getting old, + new.
+- **In the browser** it is a dashboard: the title and date, tiles (To review, To do, To read,
+  Topics, Inbox) that open their list, the To review cards beside a timeline of what changed, and
   a card per topic (its sentence, its line as marks, its last change and the last four weeks) that
   opens it. The graph is one click away (*Everything*).
-- **A topic says where it stands** at its top, in `hive list topic/`, the inspector and for an
-  agent: its sentence, then one line a kind, newest first, with "+N more":
+- **A topic says where it is** at its top, in `hive list topic/`, the inspector and for an
+  agent: its summary, then one line a kind, newest first, with "+N more":
 
 ```
 trip/getting-around/                                         updated 1 month ago
 No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000.
 ✓ Decided    Rail pass or single tickets → Single tickets   +1 more
 ○ Open       Book the four shinkansen legs on smartEX, each one month before
-! Changed    Getting to the hotel on arrival: haneda-late-arrival (trip-mika) changed
+! Source changed Getting to the hotel on arrival: haneda-late-arrival (trip-mika)
 + New        3 findings since you were here (7 September)
 ```

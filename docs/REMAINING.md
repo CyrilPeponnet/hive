@@ -37,10 +37,16 @@ Next, in this order:
     on a topic, recency, the agent's own line of work first.
 11. [x] **The UI pass**: the audit's findings, Tidy up in the browser, *Replace this* and *Holds
     until…* (`hive edit --for`).
+12. [x] **Plain words in the browser** (To review, Still true?, Keep / Update).
+13. [x] **One vocabulary in the page, the commands, the agents and the code**: one word per concept
+    (docs/VERBS.md, "Words"), the stored keys with it, and scripts/migrate_vocabulary.py to move a
+    hive over in one commit.
+14. [x] **Undo**: `hive undo [CHANGE]`, `hive_undo` and the page's Undo take a change back as a new
+    commit, or say which later change is in the way.
 
 Later, if real use asks for them: everything a person said (`Sam`), findings that disagree shown
 side by side, a forge URL in `hive hives`, reads recorded, "used by" a folder, the quoted-values
 check.
 
-Not to build: watching web pages for changes (brittle; `--for` makes a page to refresh), custom
+Not to build: watching web pages for changes (brittle; `--remind` makes a page to review again), custom
 kinds or link types, an item in two topics, person records, silent reorganising.
