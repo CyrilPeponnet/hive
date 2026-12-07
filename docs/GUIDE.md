@@ -527,7 +527,7 @@ hive check
 <!-- out: review -->
 ```
 Tidy up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: relied on by 1
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: 1 item rests on it
   · trip/ where things stand is 1 month ago, 17 changes since: hive edit trip/ "…"
 ```
 
@@ -628,8 +628,8 @@ Needs you
        - Booked with Sky Airways, reference KX7Q2P.
 
 Tidy up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: relied on by 1
-  · Sam wants the Peace Memorial [4ca6] has no source: relied on by 1
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: 1 item rests on it
+  · Sam wants the Peace Memorial [4ca6] has no source: 1 item rests on it
   · trip/ where things stand is 1 month ago, 20 changes since: hive edit trip/ "…"
 ```
 
@@ -648,8 +648,8 @@ hive_check()
     ! Itinerary [ed6c] to check: Dates and flights changed · Hotels waits on it
 
   Tidy up
-    · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: relied on by 1
-    · Sam wants the Peace Memorial [4ca6] has no source: relied on by 1
+    · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: 1 item rests on it
+    · Sam wants the Peace Memorial [4ca6] has no source: 1 item rests on it
     · trip/ where things stand is 1 month ago, 20 changes since: hive edit trip/ "…"
 
 hive_edit(item="itinerary", source="dates changed: we now land on Sun 4 April at 22:50",
@@ -712,8 +712,8 @@ Needs you
        - **Mon 12** Kyoto → Hiroshima; okonomiyaki.
 
 Tidy up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: relied on by 1
-  · Sam wants the Peace Memorial [4ca6] has no source: relied on by 1
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: 1 item rests on it
+  · Sam wants the Peace Memorial [4ca6] has no source: 1 item rests on it
   · trip/ where things stand is 1 month ago, 20 changes since: hive edit trip/ "…"
 ```
 
@@ -943,8 +943,8 @@ Needs you
   ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] is to refresh
 
 Tidy up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: relied on by 1
-  · Sam wants the Peace Memorial [4ca6] has no source: relied on by 1
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] has no source: 1 item rests on it
+  · Sam wants the Peace Memorial [4ca6] has no source: 1 item rests on it
   · trip/ where things stand is 2 months ago, 21 changes since: hive edit trip/ "…"
 ```
 

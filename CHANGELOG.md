@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Plainer words in the browser.** After a change, an item asks *Still right…* or *Needs a
+  change…*. The ⋯ menu is in groups (Organise, Links, Over time), each entry with a line saying
+  what it does. Tidy up says what is wrong, why it matters and what to do, with a button for it;
+  "relied on by 2" is now "2 items rest on it", in the terminal too.
+
+### Fixed
+- **An item picked opens the inspector**, even after it was closed.
+- **Back**: the inspector's ← and the browser's Back go to what it showed before.
+
 ## 0.8.0 — 2026-12-06
 
 ### Added
