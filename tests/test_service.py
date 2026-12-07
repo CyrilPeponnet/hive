@@ -110,3 +110,11 @@ def test_it_is_not_installed_on_a_port_in_use_nor_where_there_is_no_service(root
             service.install(root, sock.getsockname()[1], platform="darwin", home=tmp_path, run=Runner())
     with pytest.raises(HiveError, match="no service for win32"):
         service.install(root, platform="win32", home=tmp_path, run=Runner())
+
+
+def test_the_service_path_is_where_git_is_not_this_shells(monkeypatch) -> None:
+    from hive.web import service
+
+    monkeypatch.setenv("PATH", "/a/session/shim:/usr/bin:/bin")
+    path = service._environment()["PATH"].split(":")
+    assert "/a/session/shim" not in path and "/usr/bin" in path
