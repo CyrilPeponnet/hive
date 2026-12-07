@@ -1076,3 +1076,15 @@ hives:
   suggests it for an item whose text is dated; it is never applied alone.
 - In the browser, the same: a card per cause with what it affects, *See change*, *Still holds* (all
   of them) and *One by one*; *It's a record* next to *Still holds* on an item.
+
+## A first visit
+
+An empty hive asks one thing at a time, and nothing else shows until there is something to show.
+
+- **In the browser**, the page is one calm screen: "What are you working on?" (the answer makes
+  the first topic, `Japan trip` → `japan-trip/`, and says where it stands; *Skip* starts in the
+  inbox), then "Write anything" (one line, taken as `hive add` takes it), and how to give agents
+  the tools (`claude mcp add --scope user hive -- hive mcp`, with *Copy*). The first item ends it:
+  the usual page opens on that topic.
+- **In the terminal**, `hive` on an empty hive says the same three steps: `hive add "…"
+  my-project/`, `hive serve`, and the line for agents; `hive init` points at the first two.

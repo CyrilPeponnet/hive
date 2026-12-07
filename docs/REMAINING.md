@@ -12,7 +12,7 @@ In order. Where the build differs from the design is recorded in docs/VERBS.md, 
    rests on them pinned again in the same commit, so nothing flags); then the older names go:
    `place=`, `dead_end=`, `hive_review`, `hive review`, `--dead-end`, and the readers of `Link`,
    `Place` and `.hive.yaml`'s `place:`.
-3. [ ] **A first visit to an empty hive**, in the browser and in `hive`: "What are you working
+3. [x] **A first visit to an empty hive**, in the browser and in `hive`: "What are you working
    on?" makes the first topic, "Write anything" the first item; how to give agents the tools,
    with a copy button; nothing else until there is something to show.
 4. [ ] **Hive always on.** A stable address (the token kept in `~/.config/hive/token`, a fixed
