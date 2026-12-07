@@ -86,6 +86,7 @@ A repeat of an existing item is refused, naming it; a repeat of a done one says 
 | `--append TEXT` | add a paragraph |
 | `--source X` | why it changed (repeatable; sources add up) |
 | `--title T`, `--description D` | |
+| `--for 2h\|3d\|1w\|3m\|1y\|ever` | how long it holds, from now; its text stays, so nothing resting on it is to check |
 
 #### `hive link ITEM source|reason ITEM… [--remove]`
 
@@ -264,7 +265,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `hive` |
 | `hive_read` | `item` (required), `diff`, `hive` |
 | `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `reason` (list), `replaces` (list), `holds_for`, `title`, `name`, `corroborate`, `new` |
-| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title` |
+| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `holds_for` |
 | `hive_link` | `item`, `rel` (`source` or `reason`), `to` (list), `remove` |
 | `hive_move` | `item`, `to` |
 | `hive_tag` | `item`, `tags`, `remove` |

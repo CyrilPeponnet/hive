@@ -44,8 +44,9 @@
 - **Replace and how long it holds, from the page.** *Replace this…* writes a new version as
   `hive add … --replaces` does: its text, From, Because and tags filled in from the old one, and
   how long it holds (`--for`: a week, a month, 3 months, a year, always), with the day it is then
-  to refresh. *Doesn't hold…* leads to it. *Holds until…* writes the item again as it is for
-  another while, replacing it, and says what rests on it is then to check.
+  to refresh. *Doesn't hold…* leads to it. *Holds until…* is `hive edit ITEM --for`, new: how
+  long the item holds from now, in place, with nothing resting on it to check (`holds_for=` for
+  agents in `hive_edit`).
 
 ### Fixed
 - **What an item replaces is never where it comes from.** `hive add "Sam prefers a ryokan." --source

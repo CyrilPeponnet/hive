@@ -605,7 +605,7 @@ The shell removes quotes, so `add` reads each argument by what it contains:
 
 ```
 write   hive add   [text] [URL] [place/] [@tag…] [--source …] [--reason …] [--replaces …] [--for 3m|ever]
-        hive edit  ITEM text [--source …] | place/ "where things stand"
+        hive edit  ITEM text [--source …] [--for 3m|ever] | place/ "where things stand"
         hive link  ITEM source|reason ITEM… [--remove]
         hive move  ITEM place/ | place/ place/
         hive tag   ITEM @tag… [--remove @tag…]
