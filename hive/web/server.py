@@ -317,6 +317,8 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
             return JSONResponse(await run_in_threadpool(web.act, pick(request), request.path_params["action"], data))
         except web.ChangedError as error:
             return JSONResponse({"error": str(error), "diff": error.diff}, 409)
+        except git.GitError as error:  # said to the page, not a bare 500 it cannot read
+            return JSONResponse({"error": str(error)}, 500)
         except RepeatError as error:  # the page can send it again, marked new
             return JSONResponse({"error": str(error)[:1].upper() + str(error)[1:] + ".", "same": error.ref,
                                  "id": error.node.address, "again": "new"}, 409)

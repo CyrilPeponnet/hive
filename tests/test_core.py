@@ -544,3 +544,15 @@ def test_a_visit_is_kept_beside_the_hives_and_a_reload_keeps_the_one_before(tmp_
     kept = json.loads((tmp_path / "visits.json").read_text())
     assert kept[me][str(root.resolve())]["last"] == "2026-11-20T09:00:00Z"
     assert visits.record(root, "claude-code/2.1", []) is None and visits.previous(root, "claude-code/2.1") is None
+
+
+def test_a_commit_git_cannot_sign_leaves_nothing_behind_and_says_why(root: Path) -> None:
+    from hive.core import git
+
+    verbs.add(root, "Out on the 3rd.", topic="trip/")
+    for key, value in (("commit.gpgsign", "true"), ("gpg.program", "/no/such/gpg")):
+        subprocess.run(["git", "config", key, value], cwd=root, check=True)
+    with pytest.raises(git.GitError, match="could not sign"):
+        verbs.add(root, "Home on the 17th.", topic="trip/")
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout
+    assert status == "" and [n.title for n in iter_nodes(root) if n.kind != "topic"] == ["Out on the 3rd."]

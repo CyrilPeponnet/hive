@@ -673,7 +673,11 @@ def batch(
         _batches.pop(key, None)
         if done or git.dirty(root):
             details = done if kind == "batch" or len(done) > 1 else None
-            made = git.commit(format_commit(kind, summary, trigger, evidence, details=details), cwd=root)
+            try:
+                made = git.commit(format_commit(kind, summary, trigger, evidence, details=details), cwd=root)
+            except git.GitError:  # nothing half-made stays behind: the tree goes back, as when the batch fails
+                git.discard(root)
+                raise
             if made:
                 done.pinned = _pin_to_batch(root, made[:12], summary, trigger)
 

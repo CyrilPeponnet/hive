@@ -127,8 +127,9 @@ def _program(root: Path, port: int) -> list[str]:
 
 
 def _environment() -> dict[str, str]:
-    """What the service needs from here: where git is, and the list of hives if it is not the usual one."""
-    found = [shutil.which(tool) for tool in ("git", "hive")]
+    """What the service needs from here: where git and what signs its commits are, and the list of hives if it is
+    not the usual one."""
+    found = [shutil.which(tool) for tool in ("git", "hive", "gpg", "gpg2")]
     folders = [str(Path(tool).parent) for tool in found if tool] + ["/usr/local/bin", "/usr/bin", "/bin"]
     keep = {"PATH": ":".join(dict.fromkeys(folders))}  # where git is, not this shell's whole PATH
     if os.environ.get("HIVE_CONFIG"):

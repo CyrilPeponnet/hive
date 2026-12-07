@@ -87,6 +87,9 @@ def commit(message: str, cwd: str | Path) -> str:
         if "nothing to commit" in result.stdout:
             return ""
         said = (result.stderr or result.stdout).strip().splitlines()
+        if any("gpg" in line or "sign" in line for line in said):  # commit.gpgsign, and no signer found
+            raise GitError("git could not sign the commit: is gpg on this server's PATH? "
+                           "hive serve --install again gives the service the one this shell finds")
         raise GitError(f"git commit failed: {said[-1] if said else result.returncode}")
     return head(cwd)
 

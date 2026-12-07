@@ -120,6 +120,14 @@ def test_the_service_path_is_where_git_is_not_this_shells(monkeypatch) -> None:
     assert "/a/session/shim" not in path and "/usr/bin" in path
 
 
+def test_the_service_finds_what_signs_commits(monkeypatch) -> None:
+    from hive.web import service
+
+    found = {"git": "/usr/bin/git", "gpg": "/opt/signer/bin/gpg"}
+    monkeypatch.setattr(service.shutil, "which", found.get)
+    assert "/opt/signer/bin" in service._environment()["PATH"].split(":")
+
+
 def test_servers_starting_together_share_one_token() -> None:
     from concurrent.futures import ThreadPoolExecutor
 
