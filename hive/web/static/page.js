@@ -199,8 +199,6 @@ function whyOf(n) {
 const basedOnIt = k => plural(k, 'note') + (k === 1 ? ' is' : ' are') + ' based on it';
 const alsoOf = id => [...downstream(id)].map(x => byId.get(x)).filter(x => x && x.upstream && !x.stale);
 const needsCount = () => entries().length;
-const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not checked', missing: 'missing', unreachable: 'unreachable',
-                     upstream: 'to check', replaced: 'replaced'};
 const KIND_LABEL = {topic: 'Topic', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
                     source: 'Page', external: 'In another hive', file: 'Cited file', home: 'Hive'};
 const GROUPS = ['Pinned', 'To do', 'To read', 'Decisions', 'Findings', 'Notes', 'Done', 'Ruled out'];
@@ -298,17 +296,15 @@ function stateChips(n, brief) {
   return out;
 }
 const whenBy = e => (e.by ? ' by ' + byWho(e.by) : '') + (e.reviewed ? ', ' + dayOf(e.reviewed) : '') + (e.evidence ? ': ' + e.evidence : '');
-function depChip(e, side) {
-  const moved = {fresh: 'Moved', stale: 'Moved, changed', missing: 'Deleted'}[e.state];
-  if (e.said && moved && side !== 'right') return chip({missing: 'warn', stale: 'changed'}[e.state] || e.state, moved, e.said[0].toUpperCase() + e.said.slice(1));
-  if (side !== 'right') {
-    if (e.state === 'fresh') return chip('fresh', 'Unchanged', 'Unchanged since checked' + whenBy(e));
-    if (e.state === 'stale') return chip('changed', 'Changed', 'Changed since checked' + whenBy(e));
-  } else {
-    if (e.state === 'fresh') return chip('fresh', 'Checked', 'Checked' + whenBy(e));
-    if (e.state === 'stale') return chip('stale', 'To check');
-  }
-  return e.state ? chip('warn', STATE_WORDS[e.state] || e.state) : null;
+// What a link says of what it points at: the same as when it was checked, changed, or gone
+const STATE_WORDS = {fresh: ['fresh', '✓ Same'], stale: ['warn', 'Changed'], unpinned: ['warn', 'Not tracked'], missing: ['warn', 'Deleted'],
+                     unreachable: ['warn', "Can't reach"], replaced: ['warn', 'Replaced']};
+function depChip(e) {
+  if (!e.state) return null;
+  const [kind, word] = e.said && e.state === 'fresh' ? ['', 'Moved'] : STATE_WORDS[e.state] || ['warn', e.state];
+  const said = e.said ? e.said[0].toUpperCase() + e.said.slice(1) : e.state === 'fresh' ? 'The same as when it was checked' + whenBy(e)
+    : e.state === 'stale' ? 'Changed since it was checked' + whenBy(e) : null;
+  return chip(kind, word, said);
 }
 // What changed, in words: what it said and what it says now, the lines next to them dimmed, the version small
 const plainText = t => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/^\s*[-*+] /, '• ').replace(/^#+\s*/, '');
@@ -708,7 +704,7 @@ function itemPage(n) {
   const edgeRows = (list, side) => list.length ? el('div', {class: 'rows'}, list.map(e => {
     const other = byId.get(side === 'right' ? e.s : e.t);
     const cut = side === 'right' ? null : unlinkButton(n, e.rel, e.t);
-    return other ? irow(other, depChip(e, side), cut) : el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), depChip(e, side), cut);
+    return other ? irow(other, depChip(e), cut) : el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), depChip(e), cut);
   })) : null;
   const linked = new Set(out('source').map(e => (byId.get(e.t) || {}).title));
   const said = (n.sources || []).filter(s => !linked.has(s));
@@ -725,9 +721,9 @@ function itemPage(n) {
       ic('external'), el('span', {class: 't', text: url}))) : null,
     editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: soft(body)}))) : null,
     n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: soft(n.result)})) : null,
-    section('Because', edgeRows(out('reason'), 'left')),
-    section('From', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
-    section('Used in', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
+    section('Based on', edgeRows(out('reason'), 'left')),
+    section('Source', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
+    section('Used by', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
     n.stale ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unsourced ? section('No source', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unsourced + '), so a change there does not reach it.'}),
@@ -895,8 +891,8 @@ const PANELS = {
   move: {label: 'Move to a topic…', hint: 'file it somewhere else', group: 'Organise', when: () => true,
     topicLabel: 'Rename or move…', topicHint: 'a new path renames it, everything in it follows'},
   tag: {label: 'Tags…', hint: 'group it with others, pin it for every agent', group: 'Organise', when: n => !isTopic(n)},
-  source: {label: 'Add where it came from…', hint: 'a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
-  reason: {label: 'Add what it rests on…', hint: 'the items it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
+  source: {label: 'Add a source…', hint: 'where it came from: a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
+  reason: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
   pick: {label: 'Link to an item on the map…', hint: 'then click the other item', group: 'Links', when: n => !isTopic(n) || n.page},
   replace: {label: 'Write a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
   holdsfor: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
@@ -962,8 +958,8 @@ async function undo(key, body) {
 // A source or a reason taken off: one click, and Undo puts it back
 function unlinkButton(n, rel, target) {
   if (!canAct(n)) return null;
-  const word = rel === 'reason' ? 'reason (because)' : 'source (from)';
-  return el('button', {class: 'btn icon xs cut', type: 'button', title: `Take this ${word} off`, 'aria-label': `Take this ${word} off`,
+  const word = rel === 'reason' ? 'No longer based on this' : 'Take this source off';
+  return el('button', {class: 'btn icon xs cut', type: 'button', title: word, 'aria-label': word,
     on: {click: async ev => {
       ev.stopPropagation();
       const {ok, said} = await post('link', {item: n.id, rel, targets: [target], remove: true});
@@ -1149,15 +1145,15 @@ async function buildPanel(n, key) {
     const preset = act.preset && byId.get(act.preset);
     act.preset = null;
     let rel = key === 'reason' || (preset && preset.kind !== 'source') ? 'reason' : 'source';
-    const how = key === 'reason' ? null : seg([['source', 'From: where it came from'], ['reason', 'Because: why it is thought or done']], rel, k => { rel = k; });
+    const how = key === 'reason' ? null : seg([['source', 'Source: where it came from'], ['reason', 'Based on: what it follows from']], rel, k => { rel = k; });
     const targets = pickList('a few words of an item, its [id], a URL or a file');
     if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
-    return panel(key === 'reason' ? 'What it rests on' : 'Link', [how, targets], f => { const to = targets.read();
+    return panel(key === 'reason' ? 'What it is based on' : 'Link', [how, targets], f => { const to = targets.read();
       send(f, 'link', {item: ref, rel, targets: to}, said => ['link', {item: said.id, rel, targets: to, remove: true}]); }, 'Link');
   }
   if (key === 'source') {
     const from = pickList('an item, a URL, a file, or where it came from');
-    return panel('From: where it came from', [from], f => { const to = from.read();
+    return panel('Source: where it came from', [from], f => { const to = from.read();
       send(f, 'edit', {item: ref, source: to}, said => ['link', {item: said.id, rel: 'source', targets: to, remove: true}]); }, 'Add');
   }
   const loaded = await loadItem(n);
@@ -1203,7 +1199,7 @@ function holdsField(n) {
 async function replacePanel(n) {
   const loaded = await loadItem(n);
   if (!loaded) return null;
-  const from = pickList('an item, a URL, or where it came from'), because = pickList('what it rests on: a few words, or its [id]', restsOn);
+  const from = pickList('an item, a URL, or where it came from'), because = pickList('what it is based on: a few words, or its [id]', restsOn);
   const linked = rel => depEdges.filter(e => e.s === n.id && e.rel === rel).map(e => [e.t, byId.get(e.t)]).filter(([, x]) => x && x.kind !== 'file');
   linked('source').forEach(([id, x]) => from.add(id, x.title, x));
   const titles = new Set(linked('source').map(([, x]) => x.title));
@@ -1215,7 +1211,7 @@ async function replacePanel(n) {
   const titled = n.title && !loaded.content.startsWith(n.title.replace(/…$/, ''));
   const title = el('input', {class: 'field', type: 'text', value: n.title, placeholder: 'Its title'});
   const after = resting ? basedOnIt(resting) + ': ' + (resting === 1 ? 'it is' : 'they are') + ' then to review against the new one.' : '';
-  const fields = [text, titled ? labelled('Title', title) : null, labelled('From', from), labelled('Because', because),
+  const fields = [text, titled ? labelled('Title', title) : null, labelled('Source', from), labelled('Based on', because),
     files.length ? el('div', {class: 'hint', text: 'It cites ' + files.join(', ') + ': cite ' + (files.length === 1 ? 'it' : 'them') + ' again from the terminal, hive add … --replaces ' + n.ref + '.'}) : null,
     grouped('Remind me in', holds), after ? el('div', {class: 'hint', text: after}) : null];
   return panel('Write a new version', fields, f => send(f, 'add', {
@@ -1256,13 +1252,13 @@ async function send(form, key, body, undoing = null) {
 // to-do, a URL saves a link). The hive reads it the same way the command does and says what it will be.
 const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), ask: el('div', {class: 'cmdask'}), seq: 0, timer: 0, back: null};
 cmd.msg.before(cmd.ask);
-// and two plain questions below the line, in the verbs' words: From is its --source, Because its --reason
+// and two plain questions below the line: Source is its --source, Based on its --reason
 const restsOn = n => !isTopic(n) && !n.open && !n.unread && !n.ruled_out;
 function askAdd() {
   cmd.source = el('input', {class: 'field', type: 'text', placeholder: 'where you learnt it: a page, a person (optional)',
-    autocomplete: 'off', spellcheck: 'false', 'aria-label': 'From'});
-  cmd.reasons = pickList('what it rests on (optional)', restsOn);
-  cmd.ask.replaceChildren(el('label', {text: 'From'}), cmd.source, el('label', {text: 'Because'}), cmd.reasons);
+    autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Source'});
+  cmd.reasons = pickList('what it is based on (optional)', restsOn);
+  cmd.ask.replaceChildren(el('label', {text: 'Source'}), cmd.source, el('label', {text: 'Based on'}), cmd.reasons);
 }
 // what they answer changes what it is: a source makes a finding, a reason a decision, as the words do
 const askedKind = p => p.todo || !p.kind ? p.kind : cmd.reasons.read().length ? 'decision' : cmd.source.value.trim() ? 'finding' : p.kind;
@@ -1816,7 +1812,7 @@ function fillCard(c, n, role, rel) {
     parts.push(metaLine(meta));
     const chips = [];
     const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
-    if (dep) chips.push(depChip(rel, role));
+    if (dep) chips.push(depChip(rel));
     const said = dep && rel.state === 'stale' ? ['Changed', 'Source changed'] : [];  // the link says it already
     chips.push(...stateChips(n, true).filter(x => !said.includes(x.textContent)));
     if (chips.filter(Boolean).length) parts.push(el('div', {class: 'chips'}, chips.filter(Boolean)));
@@ -1915,8 +1911,8 @@ function render(origin, animate = true) {
     }
     return yy - 10 - GAP;
   };
-  const leftGroups = [['relies', 'Because', group('left')], ['sources', 'From', group('src')]];
-  const rightGroups = [['reliedby', 'Used in', group('right')]];
+  const leftGroups = [['relies', 'Based on', group('left')], ['sources', 'Source', group('src')]];
+  const rightGroups = [['reliedby', 'Used by', group('right')]];
   if (S.wide) bottom = Math.max(bottom, column(leftGroups, P, y), column(rightGroups, W - P - S.side, y));
   else if (want.some(w => ['left', 'right', 'src'].includes(w.role))) bottom = column([...leftGroups, ...rightGroups], P, bottom + GY);
   const shownKids = group('kid');
