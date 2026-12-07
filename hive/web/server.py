@@ -24,10 +24,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-from hive.core import git, hives
+from hive.core import code, git, hives
 from hive.core.store import HiveError, require_hive
 from hive.model.verbs import ForceError, RepeatError
 from hive.web import page as web
+from hive.web import service
 
 INTERVAL = 1.0  # seconds between two looks at the hive
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
@@ -207,8 +208,12 @@ async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, b
     await send({"type": "http.response.body", "body": body})
 
 
-def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False) -> App:
-    """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open)."""
+def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False,
+                restart: Callable[[], None] | None = None) -> App:
+    """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open).
+
+    `restart`, given when it runs as the service, stops it so the service starts it again on Hive's new code.
+    """
     from starlette.applications import Starlette
     from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
@@ -325,6 +330,15 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"x-accel-buffering": "no"})
 
+    def about(_: Request) -> Response:  # which code it runs, and whether the page can restart it
+        return JSONResponse({"outdated": code.changed(), "service": restart is not None})
+
+    async def restarting(_: Request) -> Response:
+        if restart is None:
+            return JSONResponse({"error": "this hive serve is not the service: restart it where it runs"}, 400)
+        asyncio.get_running_loop().call_later(0.2, restart)
+        return JSONResponse({"restarting": True}, 202)
+
     def library(request: Request) -> Response:  # only the files the page names, by name
         name = request.path_params["name"]
         if name not in LIBRARIES and name not in OWN:
@@ -337,6 +351,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
     routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")
               for path, endpoint, methods in hived]
     routes.append(Route("/static/{name}", library))
+    routes += [Route("/api/server", about, methods=["GET"]), Route("/api/server/restart", restarting, methods=["POST"])]
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 
@@ -353,8 +368,11 @@ def listen(port: int = 0, host: str = "127.0.0.1") -> socket.socket:
     return sock
 
 
-def server(root: Path, sock: socket.socket, token: str, interval: float = INTERVAL) -> Any:
-    """A uvicorn server for the hive at `root` on `sock`; `.run(sockets=[sock])` serves it."""
+def server(root: Path, sock: socket.socket, token: str, interval: float = INTERVAL, service_: bool = False) -> Any:
+    """A uvicorn server for the hive at `root` on `sock`; `.run(sockets=[sock])` serves it.
+
+    Run as the service (`service_`), the page can stop it, and the service starts it again.
+    """
     try:
         import uvicorn
     except ModuleNotFoundError as error:
@@ -362,12 +380,15 @@ def server(root: Path, sock: socket.socket, token: str, interval: float = INTERV
             raise
         raise HiveError("hive serve needs the web extra: pip install 'hive[web]'") from None
     where, port = sock.getsockname()[:2]
+    made: list[Any] = []
+    stop = (lambda: setattr(made[0], "should_exit", True)) if service_ else None
     config = uvicorn.Config(
-        application(root, token, port, interval, open_to_network=where != "127.0.0.1"),
+        application(root, token, port, interval, open_to_network=where != "127.0.0.1", restart=stop),
         log_level="warning", lifespan="on",
         timeout_graceful_shutdown=2,  # an open event stream must not hold the server up
     )
-    return uvicorn.Server(config)
+    made.append(uvicorn.Server(config))
+    return made[0]
 
 
 def network_address() -> str:
@@ -380,16 +401,18 @@ def network_address() -> str:
             return socket.gethostname()
 
 
-def address(sock: socket.socket, token: str, topic: str = "") -> str:
+def address(sock: socket.socket, topic: str = "") -> str:
     """The address to open: the server, its token, and the topic to open on."""
     where, port = sock.getsockname()[:2]
-    host = "127.0.0.1" if where == "127.0.0.1" else network_address()
-    return f"http://{host}:{port}/?{urlencode([('token', token)])}" + (f"#/p/{topic}" if topic else "")
+    return service.url(port, topic, host="127.0.0.1" if where == "127.0.0.1" else network_address())
 
 
 def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,
-          interval: float = INTERVAL, host: str = "127.0.0.1") -> None:
-    """Serve the hive at `root` until interrupted; `on_ready` gets the address to open."""
+          interval: float = INTERVAL, host: str = "127.0.0.1", as_service: bool = False) -> None:
+    """Serve the hive at `root` until interrupted; `on_ready` gets the address to open.
+
+    It wants the token kept for every `hive serve` (`service.token`), and says it runs while it does.
+    """
     try:
         import starlette  # noqa: F401
     except ModuleNotFoundError as error:
@@ -397,11 +420,12 @@ def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], 
             raise
         raise HiveError("hive serve needs the web extra: pip install 'hive[web]'") from None
     sock = listen(port, host)
-    token = secrets.token_urlsafe(24)
-    running = server(root, sock, token, interval)
+    running = server(root, sock, service.token(), interval, service_=as_service)
+    told = service.announce(sock.getsockname()[1], root, as_service)
     if on_ready is not None:
-        on_ready(address(sock, token, topic))
+        on_ready(address(sock, topic))
     try:
         running.run(sockets=[sock])
     finally:
+        told.unlink(missing_ok=True)
         sock.close()

@@ -448,3 +448,13 @@ def test_a_listed_hive_is_served_under_its_name_and_an_item_there_opens_in_it(ro
     status, _, body = _request(app, "/h/mika/api/act/add", method="POST", body=json.dumps({"text": "Last bus 01:00.", "topic": "tokyo/"}).encode(),
                                origin=f"http://127.0.0.1:{PORT}", content_type="application/json", **cookie)
     assert status == 200 and any(n.title == "Last bus 01:00." for n in iter_nodes(other))
+
+
+def test_the_page_is_told_when_the_server_runs_older_code_and_only_the_service_restarts(root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}", "origin": f"http://127.0.0.1:{PORT}"}
+    plain = server.application(root, TOKEN, PORT)
+    assert json.loads(_request(plain, "/api/server", **auth)[2]) == {"outdated": False, "service": False}
+    assert _request(plain, "/api/server/restart", method="POST", **auth)[0] == 400
+    run_as_service = server.application(root, TOKEN, PORT, restart=lambda: None)
+    assert json.loads(_request(run_as_service, "/api/server", **auth)[2])["service"] is True
+    assert _request(run_as_service, "/api/server/restart", method="POST", **auth)[0] == 202

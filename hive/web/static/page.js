@@ -73,11 +73,12 @@ async function post(key, body) {
     return {ok: res.ok, status: res.status, said: await res.json()};
   } catch (e) { return {ok: false, status: 0, said: {error: 'Could not reach the hive: ' + e.message}}; }
 }
-function toast(text, kind = 'ok', action = null) {
+function toast(text, kind = 'ok', action = null, stay = false) {
   const t = el('div', {class: 'toast ' + kind, role: 'status'}, ic(kind === 'ok' ? 'check' : 'alert'), el('span', {text}),
     action ? el('button', {type: 'button', text: action[0], on: {click: () => { action[1](); t.remove(); }}}) : null);
   $('toasts').append(t);
-  setTimeout(() => t.remove(), kind === 'ok' ? 4500 : 8000);
+  if (!stay) setTimeout(() => t.remove(), kind === 'ok' ? 4500 : 8000);
+  return t;
 }
 
 // ── the model ────────────────────────────────────────────────────────────────
@@ -1981,8 +1982,32 @@ function follow() {
   const soon = ids => { ids.forEach(id => waiting.add(id)); clearTimeout(timer); timer = setTimeout(pull, 250); };
   source.addEventListener('open', () => say('on', 'Live'));
   source.addEventListener('error', () => say('wait', 'Reconnecting'));
-  source.addEventListener('hello', ev => { say('on', 'Live'); const d = JSON.parse(ev.data); if (d.head && d.head !== head) soon([]); });
+  source.addEventListener('hello', ev => { say('on', 'Live'); checkCode(); const d = JSON.parse(ev.data); if (d.head && d.head !== head) soon([]); });
   source.addEventListener('commit', ev => soon(JSON.parse(ev.data).touched || []));
   source.addEventListener('reset', () => soon([]));
 }
 follow();
+
+// A server runs the code it started with: once Hive's code changed, the page says so, and the
+// service can be restarted from here (it stops; launchd or systemd starts it on the new code)
+let codeNotice = null;
+async function checkCode() {
+  if (!DATA.live || codeNotice) return;
+  let said;
+  try { said = await getJSON('/api/server'); } catch { return; }
+  if (!said.outdated) return;
+  codeNotice = said.service
+    ? toast('This hive serve runs older code than the Hive now installed.', 'warn', ['Restart', restartServer], true)
+    : toast('This hive serve runs older code than the Hive now installed: restart hive serve to use it.', 'warn', null, true);
+}
+async function restartServer() {
+  const res = await fetch('/api/server/restart', {method: 'POST', credentials: 'same-origin'}).catch(() => null);
+  if (!res || !res.ok) { toast('It could not be restarted from here: restart hive serve where it runs.', 'err'); return; }
+  $('livestate').textContent = 'Restarting';
+  for (let tries = 0; tries < 40; tries++) {
+    await new Promise(done => setTimeout(done, 1000));
+    try { if (!(await getJSON('/api/server')).outdated) { location.reload(); return; } } catch { /* not back yet */ }
+  }
+  toast('It has not come back: see ~/Library/Logs/hive.log, or journalctl --user -u hive', 'err', null, true);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkCode(); });

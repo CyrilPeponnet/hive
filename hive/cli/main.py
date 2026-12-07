@@ -44,7 +44,8 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("list", "a topic as one page, or what some @tags, words or --since pick; nothing: the home"),
         ("read", "one item in full: where it came from, why, and where it is used"),
         ("context", "what an agent gets first: the pins, the topic, what needs you"),
-        ("serve", "the hive in the browser, on this machine only"),
+        ("serve", "the hive in the browser, on this machine only; --install keeps it running"),
+        ("open", "open the browser on the hive serve that runs"),
     ]),
     ("Check", [("check", "what needs you, then what to tidy up (exit 1 if anything needs you); "
                          "check ITEM 'why': record that you checked it")]),
@@ -284,7 +285,17 @@ def cmd_init(args: argparse.Namespace, root: Path) -> int:
 def cmd_serve(args: argparse.Namespace, root: Path) -> int:
     import webbrowser
 
-    from hive.web import server
+    from hive.web import server, service
+
+    if args.uninstall:
+        gone = service.uninstall()
+        ok(f"Stopped, and took {gone} away" if gone else "No hive serve was installed")
+        return 0
+    port = service.PORT if args.port is None and (args.install or args.service) else args.port or 0
+    if args.install:
+        ok(f"Installed: hive serve runs at login and whenever it stops, at {service.install(root, port)}")
+        hint("hive open opens it; hive serve --uninstall takes it away")
+        return 0
 
     def ready(address: str) -> None:
         ok(f"Serving at {address}")
@@ -295,7 +306,19 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
 
     with contextlib.suppress(KeyboardInterrupt):
         topic = topics.resolve(iter_nodes(root), args.topic).path if args.topic else ""
-        server.serve(root, args.port, topic, on_ready=ready, host=args.host)
+        server.serve(root, port, topic, on_ready=ready, host=args.host, as_service=args.service)
+    return 0
+
+
+def cmd_open(args: argparse.Namespace, root: Path) -> int:
+    import webbrowser
+
+    from hive.web import service
+
+    topic = topics.resolve(iter_nodes(root), args.topic).path if args.topic else ""
+    address = service.opening(root, topic)
+    ok(f"Opening {address}")
+    webbrowser.open(address)
     return 0
 
 
@@ -413,7 +436,7 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
 HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "drop": cmd_drop, "list": cmd_list, "read": cmd_read, "context": cmd_context, "check": cmd_check,
-    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
+    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "drop", "check"}
@@ -545,9 +568,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")
     p = command("serve")
     p.add_argument("topic", nargs="?", default="", help="open on this topic")
-    p.add_argument("--port", type=int, default=0, help="default: any free port")
+    p.add_argument("--port", type=int, help="default: any free port; 8800 with --install")
     p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to open it to your network (with its token)")
     p.add_argument("--no-open", action="store_true", help="print the address, open no browser")
+    p.add_argument("--install", action="store_true", help="keep it running: at login, and whenever it stops")
+    p.add_argument("--uninstall", action="store_true", help="stop the one --install keeps running")
+    p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # run by the service: the page can restart it
+    completed(command("open").add_argument("topic", nargs="?", default="", help="open on this topic"))
     p = writes(command("batch"))
     p.add_argument("-m", "--message", default="changes made together", help="the commit's summary")
     p.add_argument("--evidence", default="", help="why, in the commit")

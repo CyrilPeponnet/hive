@@ -262,6 +262,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   background:var(--ink);color:var(--panel);box-shadow:var(--shadow);font-size:12.5px;animation:rise .18s ease-out}
 .toast .ic{color:var(--good)}
 .toast.err .ic{color:var(--del)}
+.toast.warn .ic{color:var(--warning)}
 .toast button{border:0;background:none;color:inherit;opacity:.75;cursor:pointer;padding:0 2px;text-decoration:underline}
 .toast button:hover{opacity:1}
 @keyframes rise{from{transform:translateY(6px);opacity:0}}

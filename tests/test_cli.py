@@ -214,3 +214,20 @@ def test_an_item_in_a_listed_hive_is_named_by_it(hive: Path, tmp_path: Path, cap
     run(capsys, "hives", "remove", "research")
     _, out = run(capsys, "read", "Cache the prompt")
     assert "research: notebook/cost/halves" in out  # not listed: by its folder, as before
+
+
+def test_open_says_how_to_start_a_server_when_none_runs(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, out = run(capsys, "open")
+    assert code != 0 and "hive serve --install" in out
+
+
+def test_the_service_takes_port_8800_and_a_one_off_serve_any(monkeypatch: pytest.MonkeyPatch, hive: Path,
+                                                             capsys: pytest.CaptureFixture[str]) -> None:
+    from hive.web import service
+
+    asked: list[int] = []
+    monkeypatch.setattr(service, "install", lambda root, port: asked.append(port) or service.url(port))
+    code, out = run(capsys, "serve", "--install")
+    assert code == 0 and asked == [8800] and "runs at login" in out
+    run(capsys, "serve", "--install", "--port", "8801")
+    assert asked == [8800, 8801]

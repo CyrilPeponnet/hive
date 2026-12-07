@@ -5,7 +5,6 @@ folder's topic (.hive.yaml) is the agent's too. Every tool answers in plain text
 a line starting with "error:" that says what to do instead.
 """
 
-import hashlib
 import inspect
 import json
 import os
@@ -16,7 +15,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from hive.core import hives, okf
+from hive.core import code, hives, okf
 from hive.core.store import HiveError, iter_nodes, require_hive
 from hive.model import folder, items, topics, verbs
 from hive.views import check, context, home, page
@@ -47,23 +46,13 @@ TOOLS = ("hive_context", "hive_list", "hive_read", "hive_add", "hive_edit", "hiv
 _CALLER: ContextVar[str] = ContextVar("hive_caller", default="agent")
 
 
-def code_stamp() -> str:
-    """Hive's code as it is now: when each of its files last changed (a reinstall or an edit changes it)."""
-    here = Path(__file__).parent.parent
-    seen = "|".join(f"{path}:{path.stat().st_mtime_ns}" for path in sorted(here.rglob("*.py")))
-    return hashlib.sha1(seen.encode()).hexdigest()  # noqa: S324 - a fingerprint, not a secret
-
-
-STARTED = code_stamp()  # what this server is running: the code as it was when it started
-
-
 def outdated() -> str:
     """A line to add to every answer once Hive's code changed under this server ('' while it has not).
 
     A server runs the code it started with, for as long as its client keeps it: days, at times.
     Measured: one reported "nothing to check" while the code installed flagged two notes.
     """
-    if code_stamp() == STARTED:
+    if not code.changed():
         return ""
     return ("\n(This hive server runs older code than the Hive now installed: its answers may be out of date "
             "or missing checks. Reconnect it, in Claude Code with /mcp.)")
