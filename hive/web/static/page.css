@@ -326,6 +326,10 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 
 /* acting */
 .actbar{display:flex;gap:6px;align-items:center;margin-top:12px}
+/* Still true? the question in bold, its answers under it, a note to say what you checked */
+.ask{display:grid;gap:6px;justify-items:start;margin-top:12px}.ask>b{font-weight:600}.ask .actbar{margin:0;flex-wrap:wrap}
+.ask>.field{width:100%;max-width:420px;padding:5px 8px;font-size:12.5px}
+.qitem>.ask{margin:2px 0 0;flex:none}
 .menuwrap{position:relative}
 .menu{position:absolute;left:0;top:calc(100% + 4px);z-index:30;min-width:190px;padding:4px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow)}
 .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-radius:5px;cursor:pointer}
@@ -564,6 +568,7 @@ ol.tl li.go{cursor:pointer}ol.tl li.go:hover span{color:var(--link)}
 .also{flex:1 1 100%;margin:2px 0 0 23px}.also>summary{cursor:pointer;margin-bottom:2px;width:max-content}
 .also .irow{min-height:24px;padding:2px 8px;font-size:12.5px;color:var(--ink-2)}
 .lview .apanel{margin:10px -16px -12px;border-radius:0 0 10px 10px;border-bottom:0}
+.lview .cause .diffs{max-height:240px;margin:6px 0 10px}
 .lview details.quiet{margin-top:16px;padding:8px 16px}
 .lview .empty{margin-top:24px}
 @media (max-width:760px){.lview{padding:18px 12px 84px}.lhead h1{font-size:19px}.lview .irow .sub{display:none}}
