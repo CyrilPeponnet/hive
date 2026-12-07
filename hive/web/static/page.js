@@ -2118,9 +2118,11 @@ function drawAreas() {
   for (const hub of hubs) {
     const at = byId.get(hub.id()).path, colour = hub.data('topic');
     const mine = cy.nodes().filter(x => { const n = byId.get(x.id()); return !!n && !n.external && within(isTopic(n) ? n.path : n.topic, at); });
+    const top = !at.includes('/');  // a line of work: a wider halo around its sub-topics, so it shows as their whole
     const area = bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {...AREA,
-      style: at.includes('/') ? {fill: tint(colour, 0.08), stroke: tint(colour, 0.55), strokeWidth: '1', strokeDasharray: '3 3'}
-                              : {fill: tint(colour, 0.1), stroke: tint(colour, 0.5), strokeWidth: '1.2'}});
+      ...(top ? {nodeR0: 34, nodeR1: 80, edgeR0: 24, edgeR1: 40, morphBuffer: 16} : {}),
+      style: top ? {fill: tint(colour, 0.05), stroke: tint(colour, 0.7), strokeWidth: '2'}
+                 : {fill: tint(colour, 0.08), stroke: tint(colour, 0.55), strokeWidth: '1', strokeDasharray: '3 3'}});
     area.node.style.color = colour;
     areaOf.set(at, area.node);
   }
