@@ -571,13 +571,9 @@ function renderInspector() {
   sayTitle();
 }
 function homePage() {
-  const needs = needsYou(), tops = topicNodes.filter(p => !p.topic);
+  // the dashboard in the middle says where things stand; beside it, what was done, newest first
   const recent = DATA.nodes.filter(n => !isTopic(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
   return [head(null, 'Your hive', [chip('kind', plural(items().length, 'item')), chip('kind', plural(topicNodes.length, 'topic'))]), el('div', {class: 'ibody'},
-    needs.length ? section('Needs you · ' + needs.length, rowsOf(needs.slice(0, 8), n => stateChips(n, true).slice(0, 1)),
-      needs.length > 8 ? el('button', {class: 'btn sm ghost', type: 'button', text: 'All ' + needs.length, on: {click: () => showList('needs')}}) : null)
-      : el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was checked.'),
-    section('Topics', el('div', {class: 'rows'}, tops.map(p => irow(p, el('span', {class: 'sub', text: holds(p.path)}))))),
     section('Latest', rowsOf(recent, n => [el('span', {class: 'sub', text: n.when})])),
     historyBlock('', BASE + '/api/history?limit=12'))];
 }
@@ -586,7 +582,7 @@ function topicPage(n) {
   const subs = topicNodes.filter(p => p.topic === n.path);
   const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
-    section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'}))),
+    section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'})), standsBlock(n)),
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
     !mine.length && !subs.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing here yet'})) : null,
@@ -1119,6 +1115,80 @@ function drawWelcome() {
       el('div', {class: 'muted', text: 'Any MCP client works with hive mcp. Your agents then read and write this same hive, as you do here.'}))));
 }
 
+// ── where we are ─────────────────────────────────────────────────────────────
+// Home is a dashboard of DATA.where, which the server builds as the terminal's `hive` does: what needs
+// you, what changed since you were here, each topic as it stands. The graph is one click away.
+const MARK_CLASS = {'✓': 'decided', '○': 'open', '!': 'check', '⏱': 'refresh', '+': 'new', '✗': 'out', '·': 'quiet'};
+const markChip = (mark, text, title) => el('span', {class: 'mk ' + (MARK_CLASS[mark] || ''), title},
+  el('b', {text: mark, 'aria-hidden': 'true'}), el('span', {text}));
+const goTo = id => () => { if (nodeOf(id) !== undefined) select(id); };
+function tile(label, n, hint, on, tone) {
+  return el('button', {class: 'tile' + (n && tone ? ' ' + tone : '') + (n ? '' : ' zero'), type: 'button', on: {click: on}},
+    el('span', {class: 'tl', text: label}), el('span', {class: 'tn', text: String(n)}), el('span', {class: 'th', text: hint}));
+}
+function weeksBar(weeks) {
+  if (!weeks || !weeks.some(Boolean)) return null;
+  const top = Math.max(...weeks), bars = el('span', {class: 'weeks', title: 'Items changed each week, the last four: ' + weeks.join(', '),
+                                                     'aria-label': 'Items changed each week, the last four: ' + weeks.join(', ')});
+  weeks.forEach(k => bars.append(el('i', {style: `height:${k ? Math.max(4, Math.round(18 * k / top)) : 1}px`, class: k ? '' : 'none'})));
+  return bars;
+}
+function topicCard(t) {
+  return el('button', {class: 'tcard', type: 'button', on: {click: goTo(t.id)}},
+    el('div', {class: 'tct'}, el('span', {class: 'tname', text: t.name}), el('span', {class: 'tpath mono', text: t.path + '/'})),
+    t.sentence ? el('div', {class: 'tsay', text: t.sentence}) : el('div', {class: 'tsay dim', text: 'Nothing written about where it stands yet.'}),
+    el('div', {class: 'tmarks'}, t.marks.map(([m, w]) => markChip(m, w))),
+    el('div', {class: 'tfoot'}, el('span', {text: t.last ? 'Last change ' + t.last : ''}), weeksBar(t.weeks)));
+}
+function drawDash() {
+  const w = DATA.where;
+  if (!w) return;
+  const needs = w.needs.length, topicsShown = w.topics.length + w.quiet.length;
+  const inbox = topicNodes.find(t => t.path === 'inbox');
+  const card = (title, count, body, more) => el('section', {class: 'dcard'},
+    el('h3', {}, el('span', {text: title}), count !== null ? el('span', {class: 'n', text: String(count)}) : null, more || null), body);
+  const rows = w.needs.slice(0, 6).map(n => el('button', {class: 'drow', type: 'button', on: {click: goTo(n.address)}},
+    el('b', {class: 'mk ' + MARK_CLASS[n.mark], text: n.mark}), el('span', {class: 'dw'}, el('span', {class: 'dt', text: n.what}),
+      el('span', {class: 'ds', text: n.why}))));
+  const changes = w.changes.slice(0, 6).map(c => el('li', {class: nodeOf(c.address) !== undefined && c.address ? 'go' : '',
+    on: {click: goTo(c.address || (c.topic ? c.topic + '/README' : ''))}},
+    el('b', {class: 'mk ' + (MARK_CLASS[c.mark] || ''), text: c.mark}), el('span', {text: c.text})));
+  const more = (n, text, on) => n > 0 ? el('button', {class: 'dmore', type: 'button', text, on: {click: on}}) : null;
+  $('dash').replaceChildren(el('div', {class: 'dbox'},
+    el('header', {class: 'dhead'},
+      el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
+        needs ? null : el('span', {class: 'calm', text: 'Nothing needs you'}))),
+      el('button', {class: 'btn sm', type: 'button', title: 'Every item at once', on: {click: () => setMode('hive')}}, ic('hive'), el('span', {text: 'Everything'}))),
+    el('div', {class: 'tiles'},
+      tile('Needs you', needsCount(), needs ? 'to check or refresh' : 'all clear', () => showList('needs'), 'alert'),
+      tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
+      tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
+      tile('Topics', topicsShown, w.quiet.length ? w.quiet.length + ' quiet' : 'all active', () => $('dtopics').scrollIntoView({behavior: 'smooth', block: 'start'})),
+      w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
+    needs || w.changes.length ? el('div', {class: 'dpair' + (needs && w.changes.length ? '' : ' one')},
+      needs ? card('Needs you', needs, el('div', {class: 'drows'}, rows), more(needs - 6, 'All ' + needs, () => showList('needs'))) : null,
+      w.changes.length ? card(w.since, null, el('ol', {class: 'tl'}, changes),
+        w.changes.length > 6 ? el('span', {class: 'dmore static', text: '+' + (w.changes.length - 6) + ' more'}) : null) : null) : null,
+    el('div', {class: 'dsec', id: 'dtopics'}, el('h3', {}, el('span', {text: 'Topics'}), el('span', {class: 'n', text: String(w.topics.length)})),
+      el('div', {class: 'tgrid'}, w.topics.map(topicCard)),
+      w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': nothing open, nothing changed'}),
+        el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
+          el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null)));
+}
+function showDash(on) {
+  $('dash').classList.toggle('hide', !on);
+  $('brainwrap').classList.toggle('hide', on || mode !== 'brain');
+  $('maptool').classList.toggle('hide', on || mode !== 'brain');
+  if (on) drawDash();
+}
+// A topic's own block, under its sentence: the newest decision, to-do, change and what is new, one line each
+function standsBlock(n) {
+  const rows = (DATA.where && DATA.where.blocks[n.path]) || [];
+  return rows.length ? el('div', {class: 'stands'}, rows.map(r => el('button', {class: 'srow', type: 'button', on: {click: goTo(r.address)}, disabled: r.address && nodeOf(r.address) !== undefined ? null : 'disabled'},
+    el('b', {class: 'mk ' + MARK_CLASS[r.mark], text: r.mark}), el('span', {class: 'sl', text: r.label}), el('span', {class: 'st', text: r.text}),
+    r.more ? el('span', {class: 'sm', text: '+' + r.more + ' more'}) : null))) : null;
+}
+
 cmd.input.addEventListener('input', () => { cmd.msg.replaceChildren(); previewAdd(); });
 suggest(cmd.input, text => {
   const word = (text.match(/\S*$/) || [''])[0].toLowerCase();
@@ -1477,6 +1547,8 @@ function sizes(W) {
   return {wide: true, center, side, parent: 250, kid: W >= 960 ? 200 : 180};
 }
 function render(origin, animate = true) {
+  showDash(current === '' && mode === 'brain');
+  if (current === '') return;
   const a = around(current), W = brain.clientWidth || 800, S = sizes(W), P = 14, GY = 46, HEAD = 22, GAP = 10;
   const want = [], seen = new Set();
   const add = (n, role, rel) => { if (n && !seen.has(n.id)) { seen.add(n.id); want.push({key: n.id, n, role, rel}); } };
@@ -1958,6 +2030,7 @@ function setMode(m, refresh = true) {
   $('hive').classList.toggle('hide', m !== 'hive');
   $('hivetool').classList.toggle('hide', m !== 'hive');
   if (m === 'hive') {
+    showDash(false);
     const at = shown.kind === 'node' && shown.id ? shown.id : null;
     if (at && byId.has(at)) state.hiveSel = at;
     showLayout();

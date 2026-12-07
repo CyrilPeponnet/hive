@@ -250,6 +250,21 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     assert _request(app, "/api/view", query="at=p/nowhere", **auth)[0] == 404
 
 
+def test_home_is_where_we_are_and_opening_the_page_is_a_visit(app: Any, root: Path, tmp_path: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    verbs.add(root, "Use a token bucket?", topic="limits/", tags=["@todo"])
+    _, _, body = _request(app, "/api/graph", **auth)
+    found = json.loads(body)["where"]
+    assert not (tmp_path / "visits.json").exists()  # the data alone is no visit
+    [limits] = found["topics"]
+    assert (limits["name"], limits["id"], limits["marks"]) == ("Limits", "limits/README", [["○", "1 open"]])
+    assert found["since"] == "This week" and found["todo"] == 1 and found["needs"] == []
+    assert found["blocks"]["limits"][0] == {"mark": "○", "label": "Open", "text": "Use a token bucket?",
+                                            "address": "limits/use-a-token-bucket", "more": 0}
+    _request(app, **auth)
+    assert str(root.resolve()) in (tmp_path / "visits.json").read_text()
+
+
 def test_the_graph_says_what_rests_on_what_and_what_may_be_affected(root: Path) -> None:
     fact = verbs.add(root, "Bursts of 20.", topic="limits/", sources=["design"]).node.address
     plan = verbs.add(root, "A token bucket, bursts of 20.", topic="limits/plans/", reasons=[fact]).node.address

@@ -37,8 +37,8 @@ from hive.core.store import (
 )
 from hive.model import items, links, topics, verbs, words
 from hive.tracking import evidence, remote
-from hive.tracking.review import day, review
-from hive.views import home
+from hive.tracking.review import Review, day, review
+from hive.views import home, where
 from hive.views import page as topic_page
 from hive.views.item import item_text
 from hive.views.lines import WIDTH, Names, age
@@ -125,7 +125,26 @@ def _home_path(root: Path) -> str:
         return str(root)
 
 
-def graph_data(root: Path) -> dict[str, object]:
+def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False) -> dict[str, object]:
+    """Where we are, as the page draws it; every topic's own block too. `visit`: the page opening counts as one."""
+    found = home.look(root, visit, nodes, state, okf.actor(PERSON))
+    names = Names(nodes)
+
+    def topic(s: where.Status) -> dict[str, object]:
+        return {"path": s.path, "id": topics.page_address(s.path), "name": s.name, "sentence": s.sentence,
+                "marks": s.marks(200), "last": age(s.last), "weeks": s.weeks, "size": s.size}
+
+    blocks = {}
+    for path in topics.all_topics(nodes):
+        status = where.status(root, path, nodes, state, found.after, okf.actor(PERSON))
+        blocks[path] = [vars(row) for row in where.block(status, names, state, found.visit)]
+    return {"date": found.date, "since": found.since, "after": found.after[:10],
+            "needs": [vars(n) for n in found.needs], "changes": [vars(c) for c in found.changes],
+            "topics": [topic(s) for s in found.topics], "quiet": [topic(s) for s in found.quiet],
+            "inbox": found.inbox, "todo": found.todo, "read": found.read, "blocks": blocks}
+
+
+def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     """Topics, items, and what rests on what with where it stands, as plain data."""
     nodes = iter_nodes(root)
     state = review(root, nodes)
@@ -215,13 +234,14 @@ def graph_data(root: Path) -> dict[str, object]:
     causes = [topic_page.cause_of(cause, roots, names, state) for cause, roots in state.groups(needing).items()]
     here = hives.name_of(root)
     return {"path": _home_path(root), "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
-            "edges": edges, "causes": causes, "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
+            "edges": edges, "causes": causes, "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 
 
-def render(root: Path, extra: dict[str, object] | None = None) -> str:
-    """The page, with the data embedded; `extra` joins it (`live`, `head`: the page follows the hive)."""
-    payload = json.dumps({**graph_data(root), **(extra or {})}, ensure_ascii=False).replace("</", "<\\/")
+def render(root: Path, extra: dict[str, object] | None = None, visit: bool = False) -> str:
+    """The page, with the data embedded; `extra` joins it (`live`, `head`: the page follows the hive). `visit`: the
+    person opened it."""
+    payload = json.dumps({**graph_data(root, visit), **(extra or {})}, ensure_ascii=False).replace("</", "<\\/")
     return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/", payload)
 
 

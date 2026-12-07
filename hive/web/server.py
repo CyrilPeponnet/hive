@@ -262,7 +262,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except HiveError as error:
             return Response(str(error), 404, media_type="text/plain")
         name = request.path_params.get("hive")
-        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else ""}))
+        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else ""}, visit=True))
 
     def view(request: Request) -> Response:
         return answer(lambda: web.view(pick(request), request.query_params.get("at", "")))
