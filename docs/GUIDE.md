@@ -1012,7 +1012,7 @@ topic's page, as `hive list` shows it:
 
 ![A topic in the browser](img/notebook.png)
 
-The home, with what needs you first:
+What needs you, as a list; Tidy up, beside it, lists what has no source:
 
 ![What needs you](img/needs-review.png)
 
