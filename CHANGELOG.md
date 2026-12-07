@@ -40,6 +40,16 @@
   stand is behind what changed in it (*Say where it stands…*), a group longer than a screen, and pins
   that no longer fit (*Unpin*, with Undo). An item that says a date and needs you offers *It's a
   record…*. `#tab=tidy` opens on it, as `#tab=open`, `read`, `pinned` and `files` open theirs.
+- **Replace and how long it holds, from the page.** *Replace this…* writes a new version as
+  `hive add … --replaces` does: its text, From, Because and tags filled in from the old one, and
+  how long it holds (`--for`: a week, a month, 3 months, a year, always), with the day it is then
+  to refresh. *Doesn't hold…* leads to it. *Holds until…* writes the item again as it is for
+  another while, replacing it, and says what rests on it is then to check.
+
+### Fixed
+- **What an item replaces is never where it comes from.** `hive add "Sam prefers a ryokan." --source
+  Sam --replaces "Sam prefers"` took the old item as its source, since "Sam" names it; a source or
+  a reason now never resolves to what the item replaces.
 
 ### Removed
 - **The older names**: `hive review` (use `hive check`), `--dead-end` (use `--ruled-out`), and for

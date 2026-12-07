@@ -542,3 +542,4 @@ ol.tl li.go{cursor:pointer}ol.tl li.go:hover span{color:var(--link)}
 .lview details.quiet{margin-top:16px;padding:8px 16px}
 .lview .empty{margin-top:24px}
 @media (max-width:760px){.lview{padding:18px 12px 84px}.lhead h1{font-size:19px}.lview .irow .sub{display:none}}
+.holds{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.holds .seg{flex-wrap:wrap}

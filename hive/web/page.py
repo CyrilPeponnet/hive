@@ -365,7 +365,8 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
             verbs.edit(root, start + "/", text("start"), trigger=PERSON)
     elif action == "add":
         made = verbs.add(root, text("text"), text("url"), topic("topic"), many("tags"), sources=many("source"),
-                         reasons=many("reason"), title=text("title"), new=bool(data.get("new")), trigger=PERSON)
+                         reasons=many("reason"), replaces=many("replaces"), duration=text("for"), title=text("title"),
+                         new=bool(data.get("new")), trigger=PERSON)
     else:
         ref = _ref(text("item"))
         if not ref:

@@ -482,6 +482,19 @@ def test_the_page_lists_what_hive_check_says_to_tidy_up_and_a_pin_comes_off(
     assert not load(root, pinned).pinned
 
 
+def test_an_item_is_replaced_and_said_how_long_it_holds_from_the_page(app: Any, root: Path) -> None:
+    old = _act(app, "add", text="No rail pass: single tickets.", topic="trip/", reason=["fares"])[1]["id"]
+    status, said = _act(app, "add", text="Rail pass after all.", topic="trip/", reason=["new fares"], replaces=[old],
+                        **{"for": "3m"})
+    assert status == 200 and "replaces" in said["done"]
+    assert load(root, old).metadata["superseded_by"] == said["id"]  # type: ignore[union-attr]
+    new = load(root, said["id"])
+    assert new.metadata["x-hive-for"] == "3m" and new.metadata["stale_after"]  # type: ignore[union-attr]
+    drawn = {n["id"]: n for n in page.graph_data(root)["nodes"]}
+    assert drawn[said["id"]]["holds_for"] == "3m" and drawn[said["id"]]["replaces"] == ["No rail pass: single tickets."]
+    assert _act(app, "add", text="Rail pass, again.", topic="trip/", replaces=[said["id"]])[0] == 400  # its links, again
+
+
 def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:
     note = json.dumps({"text": "Forged.", "topic": "x/"}).encode()
     cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}

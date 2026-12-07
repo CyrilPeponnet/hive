@@ -28,6 +28,15 @@ function dayOf(stamp) {
 const whenOf = stamp => stamp ? new Date(stamp).toLocaleString() : '';
 const UNITS = {h: 'hour', d: 'day', w: 'week', m: 'month', y: 'year'};
 const span = d => { const m = /^(\d+)([hdwmy])$/.exec(d || ''); return m ? plural(+m[1], UNITS[m[2]]) : d; };
+// When an item said to hold for `d` from now is to refresh, as `stale_after` will say it
+function dueAfter(d) {
+  const m = /^(\d+)([hdwmy])$/.exec(d || ''), at = new Date();
+  if (!m) return '';
+  const k = +m[1], step = {h: () => at.setHours(at.getHours() + k), d: () => at.setDate(at.getDate() + k),
+    w: () => at.setDate(at.getDate() + 7 * k), m: () => at.setMonth(at.getMonth() + k), y: () => at.setFullYear(at.getFullYear() + k)};
+  step[m[2]]();
+  return at.toISOString();
+}
 function agoOf(stamp) {
   const days = Math.floor((Date.now() - new Date(stamp)) / 864e5);
   if (isNaN(days)) return '';
@@ -856,12 +865,17 @@ const canAct = n => DATA.live && n && n.id !== '' && !n.external;
 const reviewable = n => n && !n.external && (n.stale || n.refresh || n.unreviewed ||
   depEdges.some(e => e.s === n.id && e.state && !['fresh', 'missing'].includes(e.state)));
 // The words are the verbs' own (docs/VERBS.md): done, check, move, tag, link, drop
+// A new version replaces an item of the same kind (`add --replaces`); a to-do is edited or closed instead
+const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
+const citesFiles = n => depEdges.some(e => e.s === n.id && e.rel === 'source' && (byId.get(e.t) || {}).kind === 'file');
 const PANELS = {
   done: {label: 'Done…', icon: 'check', when: n => n.open},
   said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
   holds: {label: 'Still holds…', icon: 'check', when: reviewable},
   nothold: {label: "Doesn't hold…", when: n => !isTopic(n) && (n.stale || n.refresh)},
   record: {label: "It's a record…", when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
+  replace: {label: 'Replace this…', when: n => replaceable(n)},
+  holdsfor: {label: 'Holds until…', when: n => replaceable(n) && !citesFiles(n)},
   move: {label: 'Move…', when: () => true, topicLabel: 'Rename or move…'},
   tag: {label: 'Tag…', when: n => !isTopic(n)},
   link: {label: 'Link: from, because…', when: n => !isTopic(n) || n.page},
@@ -982,12 +996,12 @@ function seg(options, value, change) {
 }
 
 // A panel: its fields, its button, what went wrong said under it
-function panel(title, fields, submit, label, extra) {
+function panel(title, fields, submit, label, extra, also) {
   const err = el('div', {class: 'ferr hide', role: 'alert'});
   const go = el('button', {class: 'btn primary sm', type: 'submit', text: label});
   const form = el('form', {class: 'apanel'}, title ? el('div', {class: 'atitle', text: title}) : null, extra || null,
     ...fields.filter(Boolean), err,
-    el('div', {class: 'arow'}, go, el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: closePanel}}),
+    el('div', {class: 'arow'}, go, also || null, el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: closePanel}}),
       el('span', {class: 'hint', text: (navigator.platform.includes('Mac') ? '⌘' : 'Ctrl') + '↵'})));
   form.say = (text, ...more) => { err.replaceChildren(el('div', {text}), ...more.filter(Boolean)); err.classList.remove('hide'); };
   form.busy = on => { go.disabled = on; go.textContent = on ? 'Saving…' : label; };
@@ -999,6 +1013,8 @@ function panel(title, fields, submit, label, extra) {
   return form;
 }
 const labelled = (text, field) => el('label', {class: 'alabel'}, el('span', {text}), field);
+// a set of buttons is named, not labelled: a click in a label goes to its first button
+const grouped = (text, field) => el('div', {class: 'alabel', role: 'group', 'aria-label': text}, el('span', {text}), field);
 async function openPanel(n, key) {
   if (!canAct(n)) return;
   if (!['node', 'review'].includes(shown.kind) || shown.id !== n.id) select(n.id);
@@ -1038,9 +1054,13 @@ async function buildPanel(n, key) {
       f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
   }
   if (key === 'nothold') {
-    return panel("It doesn't hold any more", [el('div', {class: 'hint', text: 'Only its details moved? Edit it, then say it still holds.'})],
-      () => openPanel(n, 'edit'), 'Edit it');
+    return panel("It doesn't hold any more", [el('div', {class: 'hint', text: replaceable(n)
+      ? 'Write what holds now: a new version replaces it, and what rests on it is to check against the new one. Only its details moved? Edit it, then say it still holds.'
+      : 'Edit it, then say it still holds.'})],
+      () => openPanel(n, replaceable(n) ? 'replace' : 'edit'), replaceable(n) ? 'Write what holds now…' : 'Edit it',
+      null, replaceable(n) ? doIt('Edit it', () => openPanel(n, 'edit')) : null);
   }
+  if (key === 'replace' || key === 'holdsfor') return replacePanel(n, key === 'holdsfor');
   if (key === 'drop') {
     const what = isTopic(n) ? n.path + '/ and everything in it' : '“' + cut(n.title, 60) + '”';
     return panel('Drop ' + what + '?', [el('div', {class: 'hint', text: 'It is one commit: git can bring it back.'})], async f => {
@@ -1102,6 +1122,45 @@ async function buildPanel(n, key) {
   return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version},
     said => loaded.content ? ['edit', {item: said.id, text: loaded.content}] : null), 'Save');
 }
+// How long it holds (`--for`), and when it is then to refresh
+const HOLDS = [['1w', 'A week'], ['1m', 'A month'], ['3m', '3 months'], ['1y', 'A year'], ['ever', 'Always']];
+function holdsField(n) {
+  const now = n.holds_for || 'ever', choices = HOLDS.some(([k]) => k === now) ? HOLDS : [[now, span(now)], ...HOLDS];
+  const said = el('div', {class: 'hint'});
+  const tell = k => { said.textContent = k === 'ever' ? 'Until something it rests on changes.' : 'To refresh on ' + dayOf(dueAfter(k)) + '.'; };
+  const box = seg(choices, now, tell);
+  tell(now);
+  const wrap = el('div', {class: 'holds'}, box, said);
+  wrap.read = () => box.value;
+  return wrap;
+}
+// A new version of an item, written as `hive add … --replaces` it: its text, where it came from, why, how long
+// it holds; `again`: the same text, only for another while, since no verb sets that on an item as it is
+async function replacePanel(n, again) {
+  let loaded;
+  try { loaded = await getJSON(BASE + '/api/item?id=' + encodeURIComponent(n.id)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
+  const from = pickList('an item, a URL, or where it came from'), because = pickList('what it rests on: a few words, or its [id]', restsOn);
+  const linked = rel => depEdges.filter(e => e.s === n.id && e.rel === rel).map(e => [e.t, byId.get(e.t)]).filter(([, x]) => x && x.kind !== 'file');
+  linked('source').forEach(([id, x]) => from.add(id, x.title, x));
+  const titles = new Set(linked('source').map(([, x]) => x.title));
+  (n.sources || []).filter(s => !titles.has(s)).forEach(s => from.add(s, s));
+  linked('reason').forEach(([id, x]) => because.add(id, x.title, x));
+  const files = depEdges.filter(e => e.s === n.id && e.rel === 'source' && (byId.get(e.t) || {}).kind === 'file').map(e => byId.get(e.t).title);
+  const holds = holdsField(n), resting = depEdges.filter(e => e.t === n.id).length;
+  const text = grown(textArea(loaded.content, 'What holds now', 6));
+  const titled = n.title && !loaded.content.startsWith(n.title.replace(/…$/, ''));
+  const title = el('input', {class: 'field', type: 'text', value: n.title, placeholder: 'Its title'});
+  const after = resting ? plural(resting, 'item') + ' resting on it ' + (resting === 1 ? 'is' : 'are') + ' then to check against the new one.' : '';
+  const fields = again
+    ? [grouped('Holds for', holds), el('div', {class: 'hint', text: 'Written again as it is, replacing this one: the new version holds for that long. ' + after})]
+    : [text, titled ? labelled('Title', title) : null, labelled('From', from), labelled('Because', because),
+       files.length ? el('div', {class: 'hint', text: 'It cites ' + files.join(', ') + ': cite ' + (files.length === 1 ? 'it' : 'them') + ' again from the terminal, hive add … --replaces ' + n.ref + '.'}) : null,
+       grouped('Holds for', holds), after ? el('div', {class: 'hint', text: after}) : null];
+  return panel(again ? 'How long it holds' : 'Replace it with what holds now', fields, f => send(f, 'add', {
+    text: again ? loaded.content || n.title : text.read(), title: again || titled ? title.value.trim() : '', topic: n.topic ? n.topic + '/' : '',
+    tags: [...n.tags, ...(n.pinned ? ['pinned'] : [])], source: from.read(), reason: because.read(), replaces: [n.id], for: holds.read()}),
+    again ? 'Write it again' : 'Replace');
+}
 // A text box as tall as what it holds, up to most of the screen
 function grown(t) {
   const fit = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * 0.6) + 'px'; };
@@ -1125,7 +1184,7 @@ async function send(form, key, body, undoing = null) {
   try { await fetchGraph([said.id]); } catch (e) { renderInspector(); }
   if (shown.kind === 'review') { reviewAt(shown.i); told(said); return; }
   const made = byId.get(said.id), back = undoing && undoing(said);
-  if (made && key === 'move') select(made.id); else renderInspector();
+  if (made && (key === 'move' || body.replaces)) select(made.id); else renderInspector();
   told(said, 'ok', [made && shown.id !== made.id ? ['Open', () => select(made.id)] : null, back ? ['Undo', () => undo(...back)] : null]);
 }
 
