@@ -225,7 +225,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         """Close a to-do with what came of it; a to-do to read a URL becomes a finding from it. reason=: what it
         was decided on (a decision). replaces=: the decision it supersedes. ruled_out=true: say why in result."""
         return guarded(lambda: answer(verbs.done(root, item, result, reasons=_many(reason), replaces=_many(replaces),
-                                                 dead_end=bool(ruled_out), trigger=caller())))
+                                                 ruled_out=bool(ruled_out), trigger=caller())))
 
     @tool(DROPS)
     def hive_drop(item: str, force: bool = False) -> str:

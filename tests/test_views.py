@@ -16,7 +16,7 @@ def trip(tmp_path: Path) -> Path:
     verbs.add(root, "Ryokan Kikunoya, not the Hilton", topic="trip/kyoto/", reasons=[cheaper.address])
     verbs.add(root, "Nara or Uji on day 3?", topic="trip/kyoto/", tags=["@todo"])
     osaka = verbs.add(root, "Stay in Osaka?", topic="trip/kyoto/", tags=["@todo"]).node
-    verbs.done(root, osaka.address, "45 min each way", dead_end=True)
+    verbs.done(root, osaka.address, "45 min each way", ruled_out=True)
     verbs.add(root, url="https://example.com/nara.html", topic="trip/kyoto/")
     verbs.add(root, "Kaiseki on the 10th", topic="trip/kyoto/food/")
     verbs.edit(root, cheaper.address, "Kikunoya is 12k cheaper")

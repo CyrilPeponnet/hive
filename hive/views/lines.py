@@ -68,7 +68,7 @@ def mark(node: Node, flag: str = "") -> str:
         return "!"
     if flag == TO_REFRESH:
         return "⏱"
-    if items.is_dead_end(node):
+    if items.is_ruled_out(node):
         return "✗"
     if items.is_done(node) and items.kind(node) != items.DECIDED:
         return "✓"

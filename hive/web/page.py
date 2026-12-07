@@ -162,7 +162,7 @@ def graph_data(root: Path) -> dict[str, object]:
         here = topics.topic_of(n.address)
         shown.append({**facts(n), "id": n.address, "title": n.title, "topic": here,
                       "kind": items.kind(n), "open": items.is_open(n), "done": items.is_done(n),
-                      "dead_end": items.is_dead_end(n), "unread": items.to_read(n),
+                      "ruled_out": items.is_ruled_out(n), "unread": items.to_read(n),
                       "group": topic_page.group_of(n, nodes) or "Notes"})
 
     drawn = {str(x["id"]) for x in shown}
@@ -331,7 +331,7 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
             raise HiveError("act on what? Select an item first")
         _unchanged_since(root, ref, text("version"))
         if action == "done":
-            made = verbs.done(root, ref, text("result"), reasons=many("reason"), dead_end=bool(data.get("dead_end")),
+            made = verbs.done(root, ref, text("result"), reasons=many("reason"), ruled_out=bool(data.get("ruled_out")),
                               trigger=PERSON)
         elif action == "edit":
             made = verbs.edit(root, ref, text("text"), sources=many("source"), append=text("append"), trigger=PERSON)

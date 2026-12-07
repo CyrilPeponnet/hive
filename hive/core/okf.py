@@ -6,7 +6,7 @@ bundle-root `index.md` declaring `okf_version`. Every item says what it is
 (`type`), who wrote it and when (`generated`), what backs it (`sources`), who
 reviewed it (`verified`), and what replaced it (`status: deprecated`,
 `superseded_by`). Its `tags` group it: `@pinned`, the states `hive done` sets
-(`@done`, `@decided`, `@dead-end`) and a person's own (a tag written without
+(`@done`, `@decided`, `@ruled-out`) and a person's own (a tag written without
 the `@` reads the same). What only Hive needs — short ids, who closed a to-do,
 source and reason pins, pinned files — is under `x-hive-` keys, which the spec
 leaves to producers; keys Hive does not know are kept as they are, at every level.

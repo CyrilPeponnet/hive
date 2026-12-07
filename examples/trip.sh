@@ -153,7 +153,7 @@ show review check
 (cd "$HERE/files" && do_ source link dates source booking-confirmation.pdf)
 do_ append edit budget --append "Trains: about £600 for two in single tickets (October)." --source "smartEX fares"
 do_ settle done "maybe skip hiroshima" "Keep Hiroshima: one night on Mon 12 April" --reason "Sam wants the Peace Memorial"
-do_ dead-end done nara "No free day: Kyoto's four days are full, and the ryokan night is fixed." --ruled-out
+do_ ruled-out done nara "No free day: Kyoto's four days are full, and the ryokan night is fixed." --ruled-out
 do_ asked tag @ask-sam --remove @ask-sam
 show todo list @todo
 

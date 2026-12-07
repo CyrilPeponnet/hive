@@ -9,6 +9,9 @@
   A hive written by 0.6 must be migrated first: saved URLs become findings from them or pages to
   read, topic pages become `type: Topic`, and `.hive.yaml` says `topic:`.
 
+### Changed
+- A ruled-out item is written `@ruled-out` (was `@dead-end`), and `hive list @ruled-out` lists them.
+
 ## 0.7.0 — 2026-12-06
 
 A new model, simpler to write to and to read. Hives written with 0.6 keep reading as they are.

@@ -197,7 +197,7 @@ const SHAPE_OF = {topic: circle, note: square, decision: diamond, todo: circle, 
 function looks(n) {
   if (isTopic(n)) return 'topic';
   if (n.external) return n.kind;
-  if (n.dead_end) return 'dead';
+  if (n.ruled_out) return 'dead';
   if (n.unread) return 'unread';
   if (n.kind === 'to-do') return n.open ? 'todo' : 'done';
   return n.kind === 'decision' || n.kind === 'decided' ? 'decision' : 'note';
@@ -239,7 +239,7 @@ function stateChips(n, brief) {
   if (n.unreviewed) out.push(chip('', 'Not checked by you yet'));
   if (n.pinned) out.push(chip('', '★ Pinned'));
   if (n.open) out.push(chip('', 'To do'));
-  else if (n.dead_end) out.push(chip('', 'Ruled out'));
+  else if (n.ruled_out) out.push(chip('', 'Ruled out'));
   else if (n.done) out.push(chip('fresh', n.kind === 'decided' ? 'Decided' : 'Done'));
   return out;
 }
@@ -525,7 +525,7 @@ function itemPage(n) {
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: url}))) : null,
     editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: soft(body)}))) : null,
-    n.result ? section(n.dead_end ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: soft(n.result)})) : null,
+    n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: soft(n.result)})) : null,
     section('Because', edgeRows(out('reason'), 'left')),
     section('From', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
     section('Used in', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
@@ -799,7 +799,7 @@ async function buildPanel(n, key) {
       result.placeholder = k === 'dead' ? 'Why it went nowhere' : k === 'decided' ? 'What was decided' : 'What came of it';
     }) : null;
     return panel(key === 'said' ? 'Close it with what it said' : 'Close it', [how, result, reasonsRow], f => send(f, 'done', {item: ref, result: result.read(),
-      reason: how && how.value === 'decided' ? reasons.read() : [], dead_end: !!how && how.value === 'dead'}), 'Close it');
+      reason: how && how.value === 'decided' ? reasons.read() : [], ruled_out: !!how && how.value === 'dead'}), 'Close it');
   }
   if (key === 'holds') {
     const why = textArea('', 'What you checked, and why it still holds', 2);

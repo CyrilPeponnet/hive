@@ -7,8 +7,8 @@ from hive.core.store import DEPENDS_ON, SOURCE, Node, now, replacements
 from hive.model.keywords import likeness, terms
 
 OPEN, DONE = "open", "done"
-TODO, PINNED, DEAD_END, UNREAD, DECIDED_STATE = "todo", "pinned", "dead-end", "unread", "decided"
-STATES = (DONE, DEAD_END, UNREAD, DECIDED_STATE)
+TODO, PINNED, RULED_OUT, UNREAD, DECIDED_STATE = "todo", "pinned", "ruled-out", "unread", "decided"
+STATES = (DONE, RULED_OUT, UNREAD, DECIDED_STATE)
 SAME = 0.4
 
 NOTE, FINDING, DECISION, TODO_KIND, DECIDED, TOPIC = "note", "finding", "decision", "to-do", "decided", "topic"
@@ -45,8 +45,8 @@ def is_done(node: Node) -> bool:
     return node.metadata.get("status") == DONE
 
 
-def is_dead_end(node: Node) -> bool:
-    return DEAD_END in node.labels
+def is_ruled_out(node: Node) -> bool:
+    return RULED_OUT in node.labels
 
 
 def is_decision(node: Node) -> bool:

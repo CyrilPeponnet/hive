@@ -543,7 +543,7 @@ hive done "maybe skip hiroshima" "Keep Hiroshima: one night on Mon 12 April" --r
 hive done nara "No free day: Kyoto's four days are full, and the ryokan night is fixed." --ruled-out
 hive tag @ask-sam --remove @ask-sam
 ```
-<!-- out: append settle dead-end asked -->
+<!-- out: append settle ruled-out asked -->
 ```
 ✓ Edited "Budget" [2543] · source: smartEX fares
 ✓ Decided "Maybe skip Hiroshima to save a day?" [ebdc] → Keep Hiroshima: one night on Mon 12 April · reason: Sam wants the Peace Memorial [4ca6] (a new note)

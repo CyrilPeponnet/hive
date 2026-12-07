@@ -240,12 +240,12 @@ def test_dropping_a_topic_with_items_needs_force(hive: Path) -> None:
     assert not (hive / "trip").exists()
 
 
-def test_a_dead_end_needs_why(hive: Path) -> None:
+def test_a_ruled_out_needs_why(hive: Path) -> None:
     verbs.add(hive, "A day trip to Nara?", topic="trip/", tags=["@todo"])
     with pytest.raises(HiveError, match="say why it is ruled out"):
-        verbs.done(hive, "nara", dead_end=True)
-    made = verbs.done(hive, "nara", "No free day", dead_end=True)
-    assert made.lines[0].startswith("Ruled out") and items.is_dead_end(made.node)
+        verbs.done(hive, "nara", ruled_out=True)
+    made = verbs.done(hive, "nara", "No free day", ruled_out=True)
+    assert made.lines[0].startswith("Ruled out") and items.is_ruled_out(made.node)
 
 
 def test_edit_source_adds_up(hive: Path) -> None:

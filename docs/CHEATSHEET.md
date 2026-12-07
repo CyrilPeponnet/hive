@@ -47,7 +47,7 @@ hive drop 4c1e                                      # a commit: git can undo it;
 ```bash
 hive                       # home: what needs you, what to continue, what changed lately
 hive list trip/            # a topic as one page
-hive list @todo            # every open to-do; @done, @dead-end, @pinned, @unread, or your tags
+hive list @todo            # every open to-do; @done, @ruled-out, @pinned, @unread, or your tags
 hive list trip/ ryokan --since 7d
 hive read itinerary --diff # one item: from, because, whether they changed, where it is used
 hive read "git+file:///Users/you/hive-mika#tokyo/haneda.md"   # an item in another hive

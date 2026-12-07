@@ -32,7 +32,7 @@ _UNITS = {"h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=
           "m": timedelta(days=30), "y": timedelta(days=365)}
 _STATE_HELP = {
     items.DONE: "@done is set by hive done, with what came of it",
-    items.DEAD_END: "@dead-end is set by hive done --ruled-out, with why",
+    items.RULED_OUT: "@ruled-out is set by hive done --ruled-out, with why",
     items.UNREAD: "a URL alone is a to-do to read it: hive add https://…",
     items.DECIDED_STATE: "@decided is set by hive done --reason, with what was decided",
 }
@@ -397,18 +397,18 @@ def closable(nodes: list[Node], ref: str) -> Node:
 
 def done(
     root: Path, ref: str, outcome: str = "", *, reasons: list[str] | None = None,
-    replaces: list[str] | None = None, dead_end: bool = False, trigger: str = "",
+    replaces: list[str] | None = None, ruled_out: bool = False, trigger: str = "",
 ) -> Result:
     nodes = iter_nodes(root)
     node = closable(nodes, ref)
-    if dead_end and not outcome.strip():
+    if ruled_out and not outcome.strip():
         raise HiveError("say why it is ruled out, so nobody tries it again")
     result = Result()
     url = str(node.metadata.get("resource") or "")
-    with batch(root, node.title, trigger, outcome, kind="ruled-out" if dead_end else "done"):
+    with batch(root, node.title, trigger, outcome, kind="ruled-out" if ruled_out else "done"):
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
-        if dead_end:
-            node.labels.add(items.DEAD_END)
+        if ruled_out:
+            node.labels.add(items.RULED_OUT)
         elif reasons:
             node.labels.add(items.DECIDED_STATE)
         if outcome.strip():
@@ -420,7 +420,7 @@ def done(
         node = load(root, node.address) or node
         if replaces:
             _replace(root, node, replaces, result)
-        if url and outcome.strip() and not dead_end and not reasons and not _cited(nodes, node):
+        if url and outcome.strip() and not ruled_out and not reasons and not _cited(nodes, node):
             was = node.title
             _as_finding(node, url, outcome, trigger)
             save(root, node)
@@ -428,7 +428,7 @@ def done(
             return Result(node=result.node, lines=[f"Finding \"{_short(node.title, 80)}\" {_ref(iter_nodes(root), node.address)}"
                                                    f" from {shown_url(url)} (was: {_short(was, 60)})"])
         result.node = load(root, node.address)
-    word = "Ruled out" if dead_end else "Decided" if items.is_decision(result.node) else "Done"
+    word = "Ruled out" if ruled_out else "Decided" if items.is_decision(result.node) else "Done"
     result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}"
                         + (f" → {_short(outcome, 80)}" if outcome.strip() else "") + result.tail())
     return result

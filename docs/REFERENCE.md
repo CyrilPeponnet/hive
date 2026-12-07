@@ -46,7 +46,7 @@ A topic's page lists, in order: Needs you, Pinned, To do, To read, Decisions, Fi
 Done, Ruled out, Topics. A long group is cut (`--all` shows every line); Needs you and Ruled out
 never are.
 
-States are set by commands and filtered by, never typed: `@done`, `@dead-end` and `@decided` by
+States are set by commands and filtered by, never typed: `@done`, `@ruled-out` and `@decided` by
 `hive done`; `@unread` picks what is to read. `@todo` and `@pinned` are typed.
 
 ## Commands
@@ -129,7 +129,7 @@ A topic as one page; with tags or words, what they pick across topics; with noth
 | `--all` | every line, where a group is cut |
 | `--json` | one object per item: `id`, `address`, `title`, `kind`, `topic`, `group`, `tags` |
 
-`@todo` picks open to-dos; `@done`, `@dead-end` (ruled out), `@pinned`, `@unread` (to read) pick those states.
+`@todo` picks open to-dos; `@done`, `@ruled-out` (ruled out), `@pinned`, `@unread` (to read) pick those states.
 
 #### `hive read ITEM… [--diff] [--json]`
 
@@ -293,7 +293,7 @@ bundle. Every change is a commit whose message says what changed, with `Trigger:
 type: Note                     # Note, To-do or Topic
 title: Dates and flights
 description: Dates and flights
-tags: ['@pinned']              # @pinned, @done, @dead-end, @decided, and your own
+tags: ['@pinned']              # @pinned, @done, @ruled-out, @decided, and your own
 generated: {by: human:you, at: '2026-09-06T09:00:00Z'}
 sources:
 - resource: Sky Airways booking, 6 September      # a text source

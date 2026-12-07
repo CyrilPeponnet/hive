@@ -174,7 +174,7 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_done(args: argparse.Namespace, root: Path) -> int:
     return said(verbs.done(root, args.item, _rest(args), reasons=args.reason, replaces=args.replaces,
-                           dead_end=args.ruled_out, trigger=args.trigger))
+                           ruled_out=args.ruled_out, trigger=args.trigger))
 
 
 def cmd_drop(args: argparse.Namespace, root: Path) -> int:
