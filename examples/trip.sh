@@ -71,14 +71,14 @@ do_ skip add "Maybe skip Hiroshima to save a day?" @todo trip/
 do_ inbox add "Tell the bank we are travelling" @todo
 show topic-getting-around list getting-around/
 
-# ── 2. The next day: you tidy up ─────────────────────────────────────────────
+# ── 2. The next day: you clean up ────────────────────────────────────────────
 at 2026-09-07 human:you
 do_ move move bank trip/
 do_ dedupe add https://www.ghibli-museum.jp/en/ tokyo/
 do_ ask-skip tag "maybe skip hiroshima" @ask-sam
 do_ ask-rail tag "rail pass or single" @ask-sam
 do_ ask-ryokan tag "ryokan with an onsen" @ask-sam
-do_ sam-ryokan add "Sam prefers a ryokan to a hotel for the Kyoto nights" kyoto/ --source "Sam, at dinner" --for 2m
+do_ sam-ryokan add "Sam prefers a ryokan to a hotel for the Kyoto nights" kyoto/ --source "Sam, at dinner" --remind 2m
 show ask list @ask-sam
 show home
 show search list onsen
@@ -104,21 +104,21 @@ Single tickets for our route cost about ¥51,000 each; the pass we would need co
 - Single tickets save about ¥29,000 each (about £300 for two).
 MD
 )"
-agent a-decide hive_done item="rail pass or single" reason=@rail \
+agent a-decide hive_done item="rail pass or single" based_on=@rail \
   result="Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our dates would need."
-agent a-book hive_add topic=getting-around/ tags=@todo reason="rail pass or single" \
+agent a-book hive_add topic=getting-around/ tags=@todo based_on="rail pass or single" \
   text="Book the four shinkansen legs on smartEX, each one month before"
 
 # Then: "Draft our itinerary from my notes."
 agent a-tokyo hive_list topic=tokyo/
 agent a-tuesdays hive_add topic=tokyo/ source="ghibli museum" \
   text="The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it."
-agent a-tickets hive_add topic=tokyo/ tags=@todo reason="ghibli tickets go on sale" \
+agent a-tickets hive_add topic=tokyo/ tags=@todo based_on="ghibli tickets go on sale" \
   text="Buy Ghibli Museum tickets on 10 March, when April sales open"
 agent a-blossom hive_add topic=kyoto/ source="kyoto official travel guide" \
   text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama Park and the Philosopher's Path are the classic spots."
 agent a-itinerary hive_add topic=trip/ title=Itinerary name=itinerary \
-  reason=dates reason="closed on tuesdays" reason="sam prefers a ryokan" reason="must eat" text="$(cat <<'MD'
+  based_on=dates based_on="closed on tuesdays" based_on="sam prefers a ryokan" based_on="must eat" text="$(cat <<'MD'
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 
 - **Sat 3** Land at Haneda 18:40; train to the hotel in Shinjuku.
@@ -131,16 +131,16 @@ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 - **Sat 17** Fly home at 11:20.
 MD
 )"
-agent a-ryokan hive_add topic=kyoto/ tags=@todo reason="sam prefers a ryokan" \
+agent a-ryokan hive_add topic=kyoto/ tags=@todo based_on="sam prefers a ryokan" \
   text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two"
 at 2026-10-04 human:you
 do_ standing edit getting-around/ "No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000. Book each leg a month ahead."
 show topic-after list getting-around/
 
-# ── 4. A week later: you check and decide ───────────────────────────────────
+# ── 4. A week later: you review and decide ──────────────────────────────────
 at 2026-10-11 human:you
 show read-itinerary read itinerary
-do_ hotels add - trip/ --name hotels --title Hotels --reason itinerary <<'MD'
+do_ hotels add - trip/ --name hotels --title Hotels --based-on itinerary <<'MD'
 Fourteen nights, to book by 31 January (free cancellation until then).
 
 - **Shinjuku**, Sat 3 – Thu 8: 5 nights.
@@ -149,10 +149,12 @@ Fourteen nights, to book by 31 January (free cancellation until then).
 - **Osaka**, Tue 13 – Fri 16: 3 nights.
 - **Shinjuku**, Fri 16: 1 night.
 MD
-show review check
+do_ oops delete hotels
+do_ undo undo
+show review review
 (cd "$HERE/files" && do_ source link dates source booking-confirmation.pdf)
 do_ append edit budget --append "Trains: about £600 for two in single tickets (October)." --source "smartEX fares"
-do_ settle done "maybe skip hiroshima" "Keep Hiroshima: one night on Mon 12 April" --reason "Sam wants the Peace Memorial"
+do_ settle done "maybe skip hiroshima" "Keep Hiroshima: one night on Mon 12 April" --based-on "Sam wants the Peace Memorial"
 do_ ruled-out done nara "No free day: Kyoto's four days are full, and the ryokan night is fixed." --ruled-out
 do_ asked tag @ask-sam --remove @ask-sam
 show todo list @todo
@@ -165,11 +167,11 @@ do_ edit-dates edit dates --source "Sky Airways email, 2 November: flight retime
 - Booked with Sky Airways, reference KX7Q2P.
 MD
 show read-dates read dates
-show review-chain check --diff
+show review-chain review --diff
 
 # You ask: "The airline moved our flight. Update the itinerary."
 at 2026-11-02 claude-code/2.1
-agent b-review hive_check
+agent b-review hive_review
 agent b-edit hive_edit item=itinerary source="dates changed: we now land on Sun 4 April at 22:50" text="$(cat <<'MD'
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 
@@ -185,11 +187,10 @@ Updated 2 November: the flight now lands on Sunday night.
 - **Sat 17** Fly home at 11:20.
 MD
 )"
-agent b-confirm hive_check item=itinerary why="Moved the start to Sunday night; Ghibli on Monday 5 still fits"
 
-# The hotels are yours: you check them
+# The hotels are yours: you update them, and keep the itinerary
 at 2026-11-02 human:you
-show review-hotels check --diff
+show review-hotels review --diff
 do_ edit-hotels edit hotels --content - <<'MD'
 Thirteen nights, to book by 31 January (free cancellation until then).
 
@@ -199,14 +200,13 @@ Thirteen nights, to book by 31 January (free cancellation until then).
 - **Osaka**, Tue 13 – Fri 16: 3 nights.
 - **Shinjuku**, Fri 16: 1 night.
 MD
-do_ confirm-hotels check hotels "Cancelled the night of Sat 3 in Shinjuku, free before 31 January"
-do_ verify check itinerary "Read it through: the Sunday start works for us"
+do_ verify keep itinerary "Read it through: the Sunday start works for us"
 show read-hotels read hotels
 
 # ── 6. A friend's notes ──────────────────────────────────────────────────────
 at 2026-11-05 human:you
 show read-url read "$MIKA_URL"
-do_ arrival add - trip/ --name arrival --title "Getting to the hotel on arrival" --reason dates --reason "$MIKA_URL" <<'MD'
+do_ arrival add - trip/ --name arrival --title "Getting to the hotel on arrival" --based-on dates --based-on "$MIKA_URL" <<'MD'
 We land at 22:50 on Sunday 4 April. Out of the airport by about 23:20.
 
 Take the limousine bus to Shinjuku (last one 23:30): no change of train with the luggage, and it
@@ -228,7 +228,7 @@ at 2026-11-20 human:you
 show home-today
 show since-today list trip/ --since 2026-10-12
 show topic-today list trip/
-show review-today check --diff
+show review-today review --diff
 seen context-today context trip/
 
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER

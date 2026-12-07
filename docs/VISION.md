@@ -49,19 +49,19 @@ Five properties do the heavy lifting, and all five already exist:
    on; it is the medium. A managed cloud memory hands you a blob store; Hive hands you a history
    you own.
 3. **A graph, not a bag of chunks.** Vector retrieval gives Agent C "similar things." Hive gives it
-   "B's finding **depends-on** A's benchmark, which was **replaced-by** this; here is the
+   "B's finding is **based on** A's benchmark, which was **replaced-by** this; here is the
    **evidence**." That is the difference between a transcript archive and a *citation network*, and
    it is what makes findings **composable** across agents.
 4. **Dependency tracking is an error-propagation system.** When A's benchmark later turns out to
-   have been wrong, everything C built on it is flagged stale — automatically, across agents,
-   weeks later. The existing `depends-on` / `status` / needs-review machinery does this today. No
+   have been wrong, everything C built on it is *to review* — automatically, across agents,
+   weeks later. The existing `based-on` / `status` / to-review machinery does this today. No
    shared-memory system we know of gives it for free, and it is the reason Hive is a knowledge
    graph rather than a store. The same pins extend to the code a finding was read from: when the
    code changes, the finding says so (the context-manager design (hive-research, `docs/CONTEXT-MANAGER.md`), Staleness).
 5. **Provenance and review are trust.** Every item says who wrote it (a person, or an agent by
-   name) and who reviewed it. Memory shared between agents is an injection surface; knowing which
-   findings an agent extracted from a tool's output, and which someone checked, is how recall can
-   rank them, show them as data rather than instructions, and keep unreviewed ones out of the brief.
+   name) and who kept it. Memory shared between agents is an injection surface; knowing which
+   findings an agent extracted from a tool's output, and which someone kept, is how recall can
+   rank them, show them as data rather than instructions, and keep new ones nobody kept out of the brief.
 
 ## The capabilities, and how much is new
 
@@ -73,9 +73,9 @@ Most of this is an extension of primitives that already exist. The honest map:
 | **Task checkpoints** | Let another agent resume an investigation | **Built** — the most important; see below |
 | **The record protocol** | Make recording happen, constrained and checked | **Built** (capture, `verify`, `hive flush`, `hive interpret`); key and trust fixes pending |
 | **Transcript archive** | Keep what compaction discards, searchable, out of the notebook | **New**: its own store, redacted, local, expiring |
-| **Staleness on code** | A finding says when the code it was read from changed | **New**, on the existing pins; measured (hive-research, `docs/CONTEXT-MANAGER.md`) |
+| **Source changed, in code** | A finding says when the code it was read from changed | **New**, on the existing pins; measured (hive-research, `docs/CONTEXT-MANAGER.md`) |
 | **Recall on touch** | Bring the findings about a file when the agent opens it | **New**, deterministic |
-| **Trust in recall** | Rank and render by who wrote it and who reviewed it | **New**, on the existing `generated.by` / `verified`; measured (hive-research, `docs/CONTEXT-MANAGER.md`) |
+| **Trust in recall** | Rank and render by who wrote it and who kept it | **New**, on the existing `generated.by` / `verified`; measured (hive-research, `docs/CONTEXT-MANAGER.md`) |
 | **Task claiming** | Stop agents repeating concurrent work | **New, and the hardest** — see below |
 
 `hive_list` (a topic, a state, or words) and `hive_read` stay the primary retrieval interface. No complicated
@@ -166,7 +166,7 @@ broke the prompt cache, lost what it evicted, and reached into the harness
 1. **The transcript archive**, with redaction, scopes and retention: what compaction discards, kept
    searchable and out of the notebook.
 2. **Archive at compaction + a `recall` tool**: the harness keeps its window; Hive keeps what leaves it.
-3. **Staleness on code**: findings pinned to the version of the code they were read from, flagged with
+3. **Source changed, in code**: findings pinned to the version of the code they were read from, flagged with
    the diff when it changes.
 4. **Recall on touch, and trust in recall**: findings offered when the agent opens their evidence;
    ranked and shown by who wrote them and who reviewed them.

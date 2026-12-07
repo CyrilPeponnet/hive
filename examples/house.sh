@@ -5,7 +5,7 @@
 # Two people, Jo and Sam, and a research agent share the notebook. The people
 # save links, write down quotes and decisions, and tick things off; the agent
 # reads what they saved and writes what it finds from it. A few things, the
-# budget, the heat loss survey, the electricity tariff, are what plans rest on,
+# budget, the heat loss survey, the electricity tariff, are what plans are based on,
 # so when one changes, the plans built on it may be affected.
 #
 # Prices, grants, figures and links are illustrative, not advice.
@@ -77,11 +77,11 @@ agent a-radiators hive_add topic=heating/ tags=@boiler source="energy saving tru
   text="Heat pumps heat the water less than a boiler, so the rooms that lose heat fastest may need bigger radiators. A room-by-room heat loss survey says which."
 agent a-running hive_add topic=heating/ tags=@boiler source="our 2024 gas bills" \
   text="Running cost: about 12,000 kWh of gas last year. At a seasonal efficiency of 3, a heat pump needs about 4,000 kWh of electricity: about the same cost, less on a heat-pump tariff."
-agent a-survey hive_add topic=heating/ tags="@todo @boiler" reason="rooms that lose heat" \
+agent a-survey hive_add topic=heating/ tags="@todo @boiler" based_on="rooms that lose heat" \
   text="Get a room-by-room heat loss survey: it decides the heat pump size and the radiators to change"
-agent a-quotes hive_add topic=heating/ tags="@todo @boiler" reason="pays £7,500" \
+agent a-quotes hive_add topic=heating/ tags="@todo @boiler" based_on="pays £7,500" \
   text="Get three installer quotes, each with the grant already taken off"
-agent a-loft hive_add topic=elm-road/insulation/ tags=@todo reason="loft or cavity wall recommendation" \
+agent a-loft hive_add topic=elm-road/insulation/ tags=@todo based_on="loft or cavity wall recommendation" \
   text="Top up the loft insulation to 270mm before the grant application"
 show boiler list @boiler
 
@@ -110,23 +110,23 @@ do_ comfort add "Comfort Energy: £12,100 before the grant. 6 kW unit, two radia
 do_ ashby add "Ashby Plumbing and Heat: £15,800 before the grant. 8 kW unit, moves the cylinder to the garage, which we did not ask for." \
   heating/ @quotes --source "Ashby quote, 2 June"
 at 2025-06-04 research-agent/1.0
-agent a-compare hive_add topic=heating/ tags=@boiler reason=@quotes reason=heat-loss text="$(cat <<'MD'
+agent a-compare hive_add topic=heating/ tags=@boiler based_on=@quotes based_on=heat-loss text="$(cat <<'MD'
 GreenHeat is the only quote that matches the survey: £6,400 after the grant.
 
 - Comfort Energy is cheapest after the grant (£4,600), but its 6 kW unit is below the 7.2 kW the survey needs.
 - Ashby (£8,300 after the grant) moves the cylinder to the garage.
 MD
 )"
-agent a-mcs hive_add topic=heating/ tags=@todo reason="greenheat is the only quote" \
+agent a-mcs hive_add topic=heating/ tags=@todo based_on="greenheat is the only quote" \
   text="Check GreenHeat is MCS certified and get the design flow temperature in writing"
 at 2025-06-09 human:jo
 do_ mcs done "greenheat is mcs" "Certified (number on their website). Design flow temperature 45°C, written into the quote."
 do_ quoted done "three installer quotes" "Going with GreenHeat: £6,400 after the grant, installing 22 September." \
-  --reason "greenheat is the only quote"
+  --based-on "greenheat is the only quote"
 do_ decide done "heat pump or a new gas boiler" \
-  "Heat pump: running cost about the same, the grant covers more than half, and the boiler needed replacing anyway." --reason @boiler
+  "Heat pump: running cost about the same, the grant covers more than half, and the boiler needed replacing anyway." --based-on @boiler
 do_ plan add - heating/ --name heating-plan --title "Heating plan" \
-  --reason heat-loss --reason budget --reason "heat pump or a new gas boiler" <<'MD'
+  --based-on heat-loss --based-on budget --based-on "heat pump or a new gas boiler" <<'MD'
 - 8 kW air source heat pump, sized from the May 2025 heat loss survey (7.2 kW).
 - Four radiators changed: living room, back bedroom, kitchen, hall.
 - New hot water cylinder in the airing cupboard.
@@ -160,9 +160,9 @@ do_ wall add "Can the wall between the kitchen and the dining room come out?" @t
 at 2025-10-28 human:sam
 do_ engineer add "The wall can come out with a steel beam: £450 for the engineer, about £3,200 for the beam and fitting. Needs building control sign-off." \
   kitchen/ --source "structural engineer's visit, 28 October"
-do_ wall-done done "wall between the kitchen" "Yes, with a steel beam." --reason "steel beam"
+do_ wall-done done "wall between the kitchen" "Yes, with a steel beam." --based-on "steel beam"
 do_ kitchen-plan add - kitchen/ --name kitchen-plan --title "Kitchen plan" \
-  --reason budget --reason survey --reason "wall between the kitchen" <<'MD'
+  --based-on budget --based-on survey --based-on "wall between the kitchen" <<'MD'
 - Remove the kitchen/dining wall; steel beam with the engineer: £3,650.
 - Mid-range units and worktops: £9,000.
 - New appliances: £3,000.
@@ -180,15 +180,15 @@ agent b-render hive_add topic=damp/ source=spab \
   text="In solid brick walls, cement render and gypsum plaster hold moisture in; lime plaster and breathable paint let it dry out. The cement render on our back wall is a likely cause."
 agent b-patio hive_add topic=damp/ source="Jo's photos of the back wall, 18 November" source=survey \
   text="The patio is higher than the inside floor, so rain splashes onto the wall above the damp-proof course."
-agent b-lower hive_add topic=damp/ tags=@todo reason="patio is higher" text="Lower the patio along the back wall (get a quote first)"
-agent b-lime hive_add topic=damp/ tags=@todo reason="cement render" text="Ask the builder to use lime plaster on the back wall, not gypsum"
+agent b-lower hive_add topic=damp/ tags=@todo based_on="patio is higher" text="Lower the patio along the back wall (get a quote first)"
+agent b-lime hive_add topic=damp/ tags=@todo based_on="cement render" text="Ask the builder to use lime plaster on the back wall, not gypsum"
 
 # The repair has to come out of somewhere: the budget changes, and the plans
-# that rest on it may be affected.
+# based on it may be affected.
 at 2025-12-02 human:sam
 do_ caused done "what caused the damp" \
   "Raised patio plus cement render. Fix: new joist ends, lower the patio, lime plaster. Joists and patio quoted at £6,200." \
-  --reason "cement render" --reason "patio is higher"
+  --based-on "cement render" --based-on "patio is higher"
 do_ edit-budget edit budget --source "joist repair and patio quote, 2 December 2025" --content - <<'MD'
 Savings set aside for the work, agreed March 2025, revised December 2025 after the damp.
 
@@ -201,9 +201,9 @@ Savings set aside for the work, agreed March 2025, revised December 2025 after t
 | Contingency | £5,800 | was £7,000 |
 | **Total** | **£45,000** | |
 MD
-show review-budget check --diff
+show review-budget review --diff
 at 2025-12-03 human:jo
-do_ heating-holds check "heating plan" "Heating is installed and paid; the new budget does not change it"
+do_ heating-holds keep "heating plan" "Heating is installed and paid; the new budget does not change it"
 
 # ── January–April 2026: the kitchen, replanned and built ─────────────────────
 at 2026-01-15 human:jo
@@ -214,9 +214,8 @@ do_ replan edit kitchen-plan --source "revised budget, December 2025" --content 
 - Floor, lime plaster on the back wall, electrics: £2,750.
 - Builder starts February 2026. **Total £13,000.**
 MD
-do_ kitchen-holds check kitchen-plan "Replanned to £13,000: same layout, cheaper units, keeping two appliances"
 at 2026-02-09 human:sam
-do_ inspect add "Book building control to inspect the beam" @todo kitchen/ --reason kitchen-plan
+do_ inspect add "Book building control to inspect the beam" @todo kitchen/ --based-on kitchen-plan
 at 2026-02-20 human:sam
 do_ inspected done "building control" "Inspected 20 February: beam signed off."
 at 2026-03-10 human:jo
@@ -247,7 +246,7 @@ at 2026-10-02 research-agent/1.0
 agent c-generation hive_add topic=solar/ source="energy saving trust: solar" \
   text="A 4 kWp system on a south-facing roof in the Midlands generates about 3,400 kWh a year."
 agent c-payback hive_add topic=solar/ title="Solar payback estimate" name=solar-payback \
-  reason=tariff reason="generates about 3,400" text="$(cat <<'MD'
+  based_on=tariff based_on="generates about 3,400" text="$(cat <<'MD'
 About 9 years to pay back 4 kWp for about £6,000, at our current tariff.
 
 - Used at home, mostly by day: about 45%, 1,530 kWh at 27p = £413 a year.
@@ -255,7 +254,7 @@ About 9 years to pay back 4 kWp for about £6,000, at our current tariff.
 - Saving £637 a year. Not counted: a battery, which would move more of it to self-use.
 MD
 )"
-agent c-ask hive_add topic=solar/ tags=@todo reason=solar-payback \
+agent c-ask hive_add topic=solar/ tags=@todo based_on=solar-payback \
   text="Ask two MCS-certified installers for solar quotes, with and without a battery"
 
 # The supplier changes its prices. The payback was worked out from the old
@@ -273,7 +272,7 @@ at 2026-11-20 human:jo
 show home
 show topic list elm-road/
 show solar list solar/
-show review check --diff
+show review review --diff
 seen context context solar/
 
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER

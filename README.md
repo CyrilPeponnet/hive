@@ -4,7 +4,7 @@
 
 **A notebook you share with your AI agents.**<br>
 Notes, findings, decisions and to-dos in plain markdown, kept in git, outside any one conversation,
-and told when what they rest on changes.
+and told when what they are based on changes.
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -25,8 +25,8 @@ Agents forget everything between sessions, and so do we, more slowly. The same t
 researched twice, a lead that went nowhere gets tried again, and a decision outlives the fact it
 was built on.
 
-Hive is one place where you and your agents write it down, and it keeps track of what rests on
-what. An agent with an empty context, or you three weeks later, sees where things stand, what is
+Hive is one place where you and your agents write it down, and it keeps track of what is based on
+what. An agent with an empty context, or you three weeks later, sees each topic's summary, what is
 left to do and what was already tried, with why.
 
 <table>
@@ -39,8 +39,8 @@ What you wrote decides what it is: a note, a finding, a decision, a to-do, a pag
 </td>
 <td width="50%" valign="top">
 
-**It knows what rests on what.** A finding names its source, a decision its reasons, a
-note about code the file it read. When one of them changes, whatever rests on it is *to check*,
+**It knows what is based on what.** A finding names its source, a decision what it is based on, a
+note about code the file it read. When one of them changes, whatever is based on it is *to review*,
 with the diff.
 
 </td>
@@ -49,7 +49,7 @@ with the diff.
 <td valign="top">
 
 **Built for agents.** Your agents get the same verbs over MCP. Every write is signed with
-who made it, and stays "not checked by you yet" until you look.
+who made it, and shows "New from" the agent until you keep it.
 
 </td>
 <td valign="top">
@@ -84,11 +84,13 @@ Then, from a terminal:
 hive add https://smart-ex.jp/en/ trip/getting-around/            # a page to read
 hive add "Rail pass or single tickets?" @todo getting-around/      # a to-do; topics take shortcuts
 hive add "Single tickets cost ¥51,000 each" getting-around/ --source smart-ex
-hive done "rail pass" "Single tickets" --reason "single tickets cost"   # decided, with why
+hive done "rail pass" "Single tickets" --based-on "single tickets cost"   # decided, with why
 
-hive                               # where we are: what needs you, since you were here, each topic
-hive list trip/getting-around/     # the topic: what needs you, to do, to read, decisions, findings
-hive check                         # what is to check after a change, then what to tidy up
+hive                               # where we are: what is to review, since you were here, each topic
+hive list trip/getting-around/     # the topic: to review, to do, to read, decisions, findings
+hive review                        # what is to review after a change, then what to clean up
+hive keep a176 "still the bus"     # it is still true: kept, with what you checked
+hive undo                          # take back your last change, as a new commit
 hive serve                         # the same, in the browser, live
 ```
 
@@ -113,15 +115,15 @@ Done         ✓ Read: japan-guide.com [2a3e] → found: A 14-day Japan Rail Pas
              ✓ Read: smartEX: shinkansen tickets online [8bd6] → found: smartEX sells Tokaido and S…
 ```
 
-And weeks later, when a friend's note the arrival plan rests on changes in her own hive:
+And weeks later, when a friend's note the arrival plan is based on changes in her own hive:
 
 ```
-$ hive check --diff
-Needs you
-  ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
+$ hive review --diff
+To review · 2
+  ! Getting to the hotel on arrival [a176] source changed: hive-trip-mika: tokyo/haneda-late-arrival
       -- The limousine bus to Shinjuku runs until 23:30 and drops you at the big hotels.
       +- Since November the last limousine bus to Shinjuku leaves at **22:45**.
-  ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] is to refresh
+  ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] getting old: written 3 months ago
 ```
 
 [Learn Hive](docs/learn/1-start.md) starts from an empty notebook, in four short pages.
@@ -134,10 +136,10 @@ lists each note whose source changed or that is getting old, with why under it, 
 true?*: **Keep** it in one click, or **Update** it, with the change in view. Each topic has its
 summary and its history; *Focus* shows one item with its source, what it is based on and what uses
 it; the *Map*, the whole hive, one bubble per topic. Add, close, link and delete from the page, and
-undo most of it from the note it leaves; with `hive hives`, switch between your hives from its top
+undo any of it from the note it leaves; with `hive hives`, switch between your hives from its top
 left.
 
-<img src="docs/img/needs-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each asking Still true?">
+<img src="docs/img/to-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each asking Still true?">
 
 ## How it works
 
@@ -151,18 +153,18 @@ left.
 │ THE HIVE: a git repository of markdown files, one folder per topic        │
 │ notes · findings · decisions · to-dos · who wrote what, and why           │
 └──────────────────────────────────────┬────────────────────────────────────┘
-                                       │ something an item rests on changes
+                                       │ something an item is based on changes
                                        ▼
-                     hive check: what needs you, with the diff,  
-                     until someone checks it and records why it holds
+                     hive review: what is to review, with the diff,
+                     until someone keeps it (hive keep, with what they checked) or updates it
 ```
 
 | You write | It is | Closed by |
 | --------- | ----- | --------- |
 | Text | A **note** | Edited or replaced, never closed |
 | Text and `--source` | A **finding** | Edited or replaced |
-| Text and `--reason` | A **decision** | Replaced by a new decision, with its own reasons |
-| `@todo` | A **to-do** | `hive done`, with what came of it; `--reason` makes it a decision; `--ruled-out` rules it out |
+| Text and `--based-on` | A **decision** | Replaced by a new decision, based on what it is based on |
+| `@todo` | A **to-do** | `hive done`, with what came of it; `--based-on` makes it a decision; `--ruled-out` rules it out |
 | A URL alone | A **to-do to read it** | `hive done` with what it said: it becomes a finding from that URL |
 | A URL and text | A **finding** from that URL | Edited or replaced |
 
@@ -170,21 +172,22 @@ left.
 
 | Feature | What it gives you |
 | ------- | ----------------- |
-| Topics | Folders with "where things stand"; shortcuts (`t/k/`), near misses refused, the inbox for the rest |
+| Topics | Folders with a summary; shortcuts (`t/k/`), near misses refused, the inbox for the rest |
 | Inferred kinds | Note, finding, decision, to-do: from what you wrote, never declared |
-| From and because | Pinned to the version read; a change flags what rests on it, and what waits on that is folded under it |
-| Files as sources | A note citing `src/pricing.py:14` is to check when that file changes |
-| Check | `hive check`: *Needs you*, then *Tidy up*; `hive check ITEM "why"` records that you checked; exit 1 while something needs you |
-| Agents over MCP | Twelve tools, the same verbs; every write signed with the agent's name, "not checked by you yet" until a person checks it |
-| Session context | `hive context`: what is pinned, what needs you and the topic, within a budget, cut from the bottom |
+| Source and based on | Pinned to the version read; a change puts what is based on it to review, and what comes after that is folded under it |
+| Files as sources | A note citing `src/pricing.py:14` is to review when that file changes |
+| Review | `hive review`: *To review*, then *Clean up*; `hive keep ITEM "note"` keeps it, `--snapshot` makes it true then; exit 1 while something is to review |
+| Undo | `hive undo` takes back your last change, or the one named, as a new commit; refused while a later change holds its files |
+| Agents over MCP | Fourteen tools, the same verbs; every write signed with the agent's name, "New from" it until a person keeps it |
+| Session context | `hive context`: what is pinned, what is to review and the topic, within a budget, cut from the bottom |
 | `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for agents there |
 | The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as agents commit; To review asks Still true?, Keep or Update |
-| Other hives | Rest on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
+| Other hives | Base a note on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 
 ## Project status
 
-Hive is **alpha** (0.8, see the [changelog](CHANGELOG.md)). Topics, inferred kinds, change tracking, checks, the MCP server and the
+Hive is **alpha** (0.8, see the [changelog](CHANGELOG.md)). Topics, inferred kinds, change tracking, review, undo, the MCP server and the
 browser view are built and tested. The file format is OKF and stable; the commands may still
 change before 1.0.
 

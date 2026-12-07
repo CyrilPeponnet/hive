@@ -116,8 +116,8 @@ Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swif
 Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
-`hive read ITEM` shows one item in full, with who wrote it: what your assistant wrote says "by
-claude-code, not checked by you yet" until you look at it, so you always know who wrote what. You decide,
+`hive read ITEM` shows one item in full, with who wrote it: what your assistant wrote says "New
+from claude-code" until you keep it (`hive keep ITEM`), so you always know who wrote what. You decide,
 and write the next step:
 
 ```bash
@@ -130,4 +130,4 @@ hive add "Book Swift Movers for moving day" @todo move/
 
 ## Next
 
-[3. Plans that rest on facts](3-relies.md): the moving day changes. What else has to change?
+[3. Plans based on facts](3-based-on.md): the moving day changes. What else has to change?

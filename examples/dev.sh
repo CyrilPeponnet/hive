@@ -79,7 +79,7 @@ refused a-again hive_add topic=rate-limits/ source="scaling your api" text="$AGA
 agent a-corroborate hive_add source="scaling your api" corroborate=true text="$AGAIN"
 agent a-search hive_list words=redis
 agent a-decision hive_add topic=rate-limits/ name=rate-limits title="Rate limits" \
-  reason="token bucket allows" reason="every response should carry" reason=redis text="$(cat <<'MD'
+  based_on="token bucket allows" based_on="every response should carry" based_on=redis text="$(cat <<'MD'
 Rate limits for the public API
 
 - A token bucket per API key: 100 requests a minute, bursts of up to 20.
@@ -87,10 +87,10 @@ Rate limits for the public API
 - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
 MD
 )"
-agent a-done hive_done item="rate-limit the public api" reason="rate limits" \
+agent a-done hive_done item="rate-limit the public api" based_on="rate limits" \
   result="A token bucket per API key, kept in Redis; the numbers are in Rate limits."
-agent a-todo-api hive_add tags=@todo reason="rate limits" text="Build it into the api middleware, with the headers"
-agent a-todo-web hive_add topic=web/ tags=@todo reason="rate limits" text="Show requests left on the dashboard's API page"
+agent a-todo-api hive_add tags=@todo based_on="rate limits" text="Build it into the api middleware, with the headers"
+agent a-todo-web hive_add topic=web/ tags=@todo based_on="rate limits" text="Show requests left on the dashboard's API page"
 
 # ── 2. The feature, in two repositories ──────────────────────────────────────
 # In the api repository: "Build the rate limiting."
@@ -111,7 +111,7 @@ k6 run loadtest/ratelimit.js — staging, 10 minutes
   status 429 ........... 0
 TXT
 git add . && commit "Rate limiting middleware (#214)"
-agent b-config hive_add reason="rate limits" source=config/ratelimit.yaml \
+agent b-config hive_add based_on="rate limits" source=config/ratelimit.yaml \
   text="The middleware reads its limits from config/ratelimit.yaml: 100 a minute per API key, bursts of 20, buckets in Redis."
 agent b-load hive_add source=loadtest/ratelimit.txt \
   text="Load test: 2,000 keys at 100 requests a minute each, no 429s, p99 up 1.8 ms."
@@ -126,7 +126,7 @@ cat > src/ApiPage.tsx <<'TSX'
 export const ApiPage = ({ headers }) => <Quota left={headers.ratelimit} burst={20} />;
 TSX
 commit "API page: requests left (#88)"
-agent c-page hive_add reason="rate limits" source=src/ApiPage.tsx \
+agent c-page hive_add based_on="rate limits" source=src/ApiPage.tsx \
   text="The API page shows requests left from the RateLimit header, and says bursts of up to 20."
 agent c-done hive_done item="show requests left" \
   result="PR #88: the API page shows requests left and when the bucket refills."
@@ -152,10 +152,9 @@ MD
 )"
 sed -i.bak 's/^burst: 20/burst: 60/' config/ratelimit.yaml && rm config/ratelimit.yaml.bak
 commit "Burst 60 for batch clients (#231)"
-agent d-status hive_check
+agent d-status hive_review
 agent d-fix hive_edit item="middleware reads its limits" \
   text="The middleware reads its limits from config/ratelimit.yaml: 100 a minute per API key, bursts of 60, buckets in Redis."
-agent d-confirm hive_check item="middleware reads its limits" why="Burst set to 60 in config/ratelimit.yaml; the RateLimit-Policy header says so; PR #231"
 agent d-done hive_done item=northwind result="Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November."
 agent d-summary hive_edit item=rate-limits/ text="Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88)."
 
@@ -168,20 +167,19 @@ at 2026-11-20 claude-code/2.1
 cd "$DEST/web"
 seen context-web context
 agent e-since hive_list topic=rate-limits/ since=2026-10-14
-agent e-status hive_check diff=true
+agent e-status hive_review diff=true
 sed -i.bak 's/burst={20}/burst={60}/; s/up to 20/up to 60/' src/ApiPage.tsx && rm src/ApiPage.tsx.bak
 commit "API page: bursts of up to 60 (#97)"
 agent e-fix hive_edit item="api page shows requests left" \
   text="The API page shows requests left from the RateLimit header, and says bursts of up to 60."
-agent e-confirm hive_check item="api page shows requests left" why="The API page now says bursts of up to 60; PR #97"
-agent e-scheme hive_check item="rate-limit the public api" why="Still a token bucket per key in Redis; only the burst moved"
+agent e-scheme hive_keep item="rate-limit the public api" note="Still a token bucket per key in Redis; only the burst moved"
 # Later in the session: "Can the API page show how many requests are left?"
 refused e-repeat hive_add tags=@todo text="Show how many requests are left on the dashboard's API page"
 
 at 2026-11-20 human:you
 cd "$DEST"
 show about list rate-limits/
-show status check
+show status review
 
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER
 echo "Example hive created at $DEST/hive, with the repositories $DEST/api and $DEST/web"

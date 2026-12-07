@@ -50,25 +50,22 @@ at 2026-02-04 human:you
 show m-look list move/
 do_ m-book add "Book Swift Movers for moving day" @todo move/
 
-# ── 3. Plans that rely on facts ──────────────────────────────────────────────
+# ── 3. Plans based on facts ────────────────────────────────────────────────
 at 2026-02-05 human:you
-do_ r-booking add "Swift Movers booked for Saturday 14 March, 8am." move/ --name booking --reason moving-day
-do_ r-permit add "Parking permit for the van on Saturday 14 March." move/ --name permit --reason moving-day
+do_ r-booking add "Swift Movers booked for Saturday 14 March, 8am." move/ --name booking --based-on moving-day
+do_ r-permit add "Parking permit for the van on moving day." move/ --name permit --based-on moving-day
 do_ r-booked done "book swift movers" "Booked for the 14th, 8am"
 at 2026-02-20 human:you
 do_ r-change edit moving-day "Moving day: Saturday 21 March." --source "the buyers asked for one more week"
-show r-status check
+show r-status review
 do_ r-fix edit booking "Swift Movers booked for Saturday 21 March, 8am."
-do_ r-confirm check booking "Swift moved the booking to the 21st"
 at 2026-02-20 claude-code/2.1
-agent r-a-status hive_check
-agent r-a-edit hive_edit item=permit text="Parking permit for the van on Saturday 21 March." \
-  source="the council's website: permit moved online"
-agent r-a-confirm hive_check item=permit why="moved the permit to the 21st"
+agent r-a-status hive_review
+agent r-a-confirm hive_keep item=permit note="moved the permit to the 21st on the council's website"
 at 2026-02-20 human:you
-show r-status-2 check
+show r-status-2 review
 
-# ── 4. Keep it tidy ──────────────────────────────────────────────────────────
+# ── 4. Clean up ─────────────────────────────────────────────────────────────────
 at 2026-03-09 human:you
 do_ t-pin tag moving-day @pinned
 do_ t-kitchen add "Pack the kitchen" @todo @this-week move/

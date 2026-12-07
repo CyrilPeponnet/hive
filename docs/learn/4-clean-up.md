@@ -1,4 +1,4 @@
-# 4. Keep it tidy
+# 4. Clean up
 
 Two weeks before the move, `move/` is full. Four small habits keep it easy to read, for you and
 your assistant.
@@ -18,7 +18,7 @@ hive tag moving-day @pinned
 ✓ Tagged 1 item: +@pinned
 ```
 
-Keep pins few: `hive check` says when they no longer fit. `hive tag moving-day --remove @pinned`
+Keep pins few: `hive review` says under Clean up when they no longer fit. `hive tag moving-day --remove @pinned`
 unpins it.
 
 ---
@@ -77,9 +77,9 @@ and what replaced them.
 
 ---
 
-## Write where things stand
+## Write a summary
 
-A topic has a few lines of its own, on where things stand. They come first wherever the topic
+A topic has a few lines of its own: its **summary**. It comes first wherever the topic
 shows up, for you and your assistant:
 
 ```bash
@@ -88,7 +88,7 @@ hive list move/
 ```
 <!-- out: t-summary t-about -->
 ```
-✓ Where things stand in move/
+✓ Summary of move/
 
 move/                                                           updated just now
 Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet.
@@ -99,7 +99,7 @@ To do        ○ Cancel the internet [f04b]
              ○ Pack the kitchen [f66c]
 To read      ↗ Read: A checklist to go through [8ecb]
 Decisions    Swift Movers booked for Saturday 21 March, 8am. [d292] ← Moving day: Saturday 21 March. [8703]
-             Parking permit for the van on Saturday 21 March. [4660] ← Moving day: Saturday 21 March. [8703]
+             Parking permit for the van on moving day. [4660] ← Moving day: Saturday 21 March. [8703]
 Findings     Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swi… [b8e5] ← swiftmovers.example.com, price calculat…, boxandco.example.com, quote form +1
 Done         ✓ Book Swift Movers for moving day [9e76] → Booked for the 14th, 8am
              ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
@@ -108,7 +108,7 @@ Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough
 ```
 
 What is pinned comes first, then what is open, what is done (✓) or ruled out (✗) with what came of
-it, the decisions with what they rest on, and the findings with where they came from.
+it, the decisions with what they are based on, and the findings with where they came from.
 
 ---
 
@@ -118,11 +118,11 @@ You know Hive. Five commands do most of it:
 
 | Command | What it does |
 |---|---|
-| `hive add "…" topic/` | Write something down: `--source` where it came from, `--reason` what it rests on, `@todo` to do |
-| `hive list topic/` | See a topic; `hive list @tag` a tag across topics; `hive` what needs you |
-| `hive done "…" "what came of it"` | Close a to-do; `--ruled-out` if it went nowhere, `--reason` to decide |
+| `hive add "…" topic/` | Write something down: `--source` where it came from, `--based-on` what it follows from, `@todo` to do |
+| `hive list topic/` | See a topic; `hive list @tag` a tag across topics; `hive` where we are |
+| `hive done "…" "what came of it"` | Close a to-do; `--ruled-out` if it went nowhere, `--based-on` to decide |
 | `hive tag "…" @tag` | Tag something later: your own tags, or `@pinned` |
-| `hive check` | What is to check because something it rests on changed |
+| `hive review` | What is to review because its source changed; `hive keep "…"` if it is still true |
 
 The rest your assistant does: ask it to look first, write down what it finds, and close what it
 finishes.

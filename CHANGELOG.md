@@ -2,17 +2,51 @@
 
 ## Unreleased
 
+### Added
+- **`hive undo [CHANGE]`.** Takes back your last change, or the one named (a commit of the hive), as a
+  new commit, with the `pin:` commit that followed it; run again, it takes back the one before. It
+  is refused, naming the change in the way, while a later change holds one of its files, and only
+  ever touches the hive's own folder, in a larger repository too. Agents get `hive_undo`; on the
+  page, the note each action leaves (Keep, Keep all, Update, Delete, It was true then, a tag, a move,
+  a link, an edit, an add) has *Undo*, through it, in place of the opposite verb.
+
 ### Changed
+- **One vocabulary, in the page, the commands, the agents, the code and the files.** The words the
+  page says are the ones everywhere, and no old name is kept:
+  - `hive check` is `hive review` (*To review · N*, then *Clean up*; *All up to date* when nothing
+    is) and `hive keep ITEM ["note"]`, the note optional; `--record` is `--snapshot` (*It was true
+    then*). `hive drop` is `hive delete`. `--reason` is `--based-on`, `--for` is `--remind`, and
+    `hive link ITEM based-on …` replaces `reason`.
+  - An edit of a note to review keeps it: `hive edit` and `hive_edit` say "Updated … · kept", one
+    commit.
+  - The terminal says what the page says: "source changed: X", "getting old: written 3 months
+    ago", "after X", "X changed · 2 notes based on it", "source unknown · 1 note based on it", a
+    topic's *summary*, "New from claude-code", "Pinned: every agent sees these".
+  - The agents' tools: `hive_check` is `hive_review` (read only) and `hive_keep(item, note,
+    snapshot)`; `hive_drop` is `hive_delete`; `reason=` is `based_on=`, `holds_for=` is `remind=`,
+    `rel="reason"` is `rel="based-on"`. `hive context` and the tools' instructions use the same words.
+  - The stored keys: `x-hive-relies` is `x-hive-based-on`, `x-hive-for` and `stale_after` are
+    `x-hive-remind` and `x-hive-remind-at`, `x-hive-record {by, at, why}` is `x-hive-snapshot {by,
+    at, note}`, a text link's `"depends-on"` is `"based-on"`, and a topic's description says
+    "Summary of" it. The standard OKF keys (`verified`, `sources`, `superseded_by`, …) stay.
+  - The code and the page's data follow: `views/check.py` is `views/review.py`, `keep()`,
+    `delete()`, the states `same`/`changed`, the flags `changed`/`after`/`old`, `unknown_source`,
+    `used_by`, `cleanup`, `summary`; the page's actions are `keep`, `delete` and `undo`.
+
+  **An existing hive is migrated once**, from a checkout, in Hive's environment:
+  `python scripts/migrate_vocabulary.py [HIVE]` (default: the hive `hive` uses). It rewrites the
+  old keys in one commit, touches only the hive's folder, and changes nothing run again; what was
+  the same before is pinned again to its commit, so nothing reads as changed.
 - **Plain words in the browser.** *To review*, not Needs you: each note whose source changed, or
   that is getting old, says why under its title and asks *Still true?*. **Keep** it in one click,
-  or **Update** it with the change in view, and it counts as checked; a change several notes are
+  or **Update** it with the change in view, and it counts as kept; a change several notes are
   based on is kept for all of them (*Keep all*) or gone through one by one; one getting old can
   *Remind me in…* a month, three, a year, or never. Under a note, *Source*, *Based on* and *Used
   by*, each link *✓ Same*, *Changed*, *Not tracked*, *Deleted*, *Can't reach* or *Moved*; *Focus*
   and *Map* for the two drawings; *Summary*, *Snapshot*, *Source unknown*, *Clean up*. One colour,
   amber, for what is to review; Y keeps and U updates while reviewing. The ⋯ menu is in groups
   (Organise, Links, Over time), each entry with a line saying what it does; Clean up says what is
-  wrong and what to do, with a button for it; "relied on by 2" is now "2 items rest on it" in the
+  wrong and what to do, with a button for it; "relied on by 2" is now "2 notes based on it" in the
   terminal.
 
 ### Fixed

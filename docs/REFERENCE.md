@@ -5,7 +5,7 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 
 - [Naming things](#naming-things)
 - [What an item is](#what-an-item-is)
-- [Commands](#commands): [Write](#write) · [Look](#look) · [Check](#check) · [Set up](#set-up)
+- [Commands](#commands): [Write](#write) · [Look](#look) · [Review](#review) · [Set up](#set-up)
 - [The agent's tools (MCP)](#the-agents-tools-mcp)
 - [Environment](#environment)
 - [Files](#files)
@@ -17,14 +17,14 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 |---|---|
 | A topic | `trip/kyoto/`: always with a trailing `/`. In full, by its last part (`kyoto/`), or by the start of each part (`t/k/`) when that names one topic. `hive use` and `hive edit topic/` take it in full or by its last part only. A near miss of an existing name is refused ("did you mean kyoto/?"). |
 | An item | Its `[id]` (`4c1e`, with or without brackets), its address (`trip/kyoto/ryokan`), its name (`ryokan`), a few words of its title, or a phrase from its text. More than one match is refused with the matches listed. |
-| A topic as an item | `trip/`: its page, for `read`, `link`, `check`. |
+| A topic as an item | `trip/`: its page, its summary, for `read`, `link`, `keep`. |
 | An item in another hive | Its URL: `git+file:///path/to/hive#tokyo/note.md`, `git+ssh://…#…`, or a GitHub/GitLab blob URL. In a hive you listed (`hive hives`), `NAME:address`: `mika:tokyo/note`, `mika:tokyo/` for a topic's page; stored as its URL, shown by its name. |
 | A tag | `@ask-sam`; written with or without `@` in a file, it is the same tag. |
 
-What follows `--source` and `--reason` is read in this order: `@tag` (its items, now), another
+What follows `--source` and `--based-on` is read in this order: `@tag` (its items, now), another
 hive's URL, a URL (`https://…`, a page: its address is kept), `topic/` (its page), a file (`config/limits.yaml`,
 `~/notes/a.md`; one outside home and outside any repository is refused), an item, else words: a
-text source, or, for `--reason`, a new note with those words.
+text source, or, for `--based-on`, a new note with those words.
 
 ## What an item is
 
@@ -34,16 +34,16 @@ Inferred from how it is written; never declared.
 |---|---|---|
 | Text | note | Notes |
 | Text, `--source` | finding | Findings |
-| Text, `--reason` (with or without a source) | decision | Decisions |
+| Text, `--based-on` (with or without a source) | decision | Decisions |
 | `@todo` | to-do | To do, then Done |
-| A to-do closed with `--reason` | decided (a decision) | Decisions |
+| A to-do closed with `--based-on` | decided (a decision) | Decisions |
 | A to-do closed with `--ruled-out` | ruled out | Ruled out |
 | A URL alone | a to-do "Read: …" with the address | To read; `hive done` with what it said makes it a finding, in place |
 | A URL and text | a finding from that URL | Findings |
 | A URL, text, `@todo` | a to-do with the address, saying why | To read, the same way |
 
-A topic's page lists, in order: Needs you, Pinned, To do, To read, Decisions, Findings, Notes,
-Done, Ruled out, Topics. A long group is cut (`--all` shows every line); Needs you and Ruled out
+A topic's page lists, in order: To review, Pinned, To do, To read, Decisions, Findings, Notes,
+Done, Ruled out, Topics. A long group is cut (`--all` shows every line); To review and Ruled out
 never are.
 
 States are set by commands and filtered by, never typed: `@done`, `@ruled-out` and `@decided` by
@@ -65,10 +65,10 @@ refused. No topic: the folder's (`.hive.yaml`), else `inbox/`. `-` reads the tex
 
 | Option | |
 |---|---|
-| `--source X` | where it came from (repeatable), shown as *from* |
-| `--reason X` | why: what it rests on (repeatable), shown as *because*; `@tag` takes its items now |
+| `--source X` | where it came from (repeatable), shown as *Source* |
+| `--based-on X` | what it follows from (repeatable), shown as *Based on*; `@tag` takes its items now |
 | `--replaces ITEM` | the item of the same kind it replaces (repeatable); a to-do is never replaced |
-| `--for 2h\|3d\|1w\|3m\|1y\|ever` | how long it holds; after that it is *to refresh* |
+| `--remind 2h\|3d\|1w\|3m\|1y\|ever` | remind me in: after that it is *getting old*, to review |
 | `--title T` | its title (else the first line of the text) |
 | `--name N` | its file name in its topic |
 | `--new` | add it even if it looks like an existing item |
@@ -78,7 +78,8 @@ A repeat of an existing item is refused, naming it; a repeat of a done one says 
 
 #### `hive edit ITEM [TEXT…] [options]`
 
-`hive edit topic/ "TEXT"` writes where things stand (a new topic is made).
+`hive edit topic/ "TEXT"` writes the topic's summary (a new topic is made). An edit of the text of a
+note to review keeps it too: it says "Updated … · kept", one commit.
 
 | Option | |
 |---|---|
@@ -86,11 +87,11 @@ A repeat of an existing item is refused, naming it; a repeat of a done one says 
 | `--append TEXT` | add a paragraph |
 | `--source X` | why it changed (repeatable; sources add up) |
 | `--title T`, `--description D` | |
-| `--for 2h\|3d\|1w\|3m\|1y\|ever` | how long it holds, from now; its text stays, so nothing resting on it is to check |
+| `--remind 2h\|3d\|1w\|3m\|1y\|ever` | remind me in, from now; its text stays, so nothing based on it is to review |
 
-#### `hive link ITEM source|reason ITEM… [--remove]`
+#### `hive link ITEM source|based-on ITEM… [--remove]`
 
-Give an item, or a topic's page, a source or a reason afterwards; `--remove` takes them off.
+Give an item, or a topic's page, a source or what it is based on afterwards; `--remove` takes them off.
 
 #### `hive move ITEM topic/`
 
@@ -108,22 +109,31 @@ finding from that URL: the same item, with the same id.
 
 | Option | |
 |---|---|
-| `--reason X` | what decides it: the to-do becomes *decided* (repeatable) |
+| `--based-on X` | what decides it: the to-do becomes *decided* (repeatable) |
 | `--replaces ITEM` | the decision it supersedes (repeatable) |
 | `--ruled-out` | it went nowhere; the result says why (required) |
 
-#### `hive drop ITEM [--force]`
+#### `hive delete ITEM [--force]`
 
-Delete an item or a topic, as a commit. Refused while something links to it; `--force` also
-drops what a topic holds and the links to it.
+Delete an item or a topic, as a commit (`delete:`). Refused while something links to it; `--force`
+also deletes what a topic holds and the links to it. `hive undo` brings it back.
+
+#### `hive undo [CHANGE]`
+
+Take a change back, as a new commit (`undo:`, its evidence `undoes <sha>`): your last change that is
+not taken back already, or the one CHANGE names (a commit of the hive). The `pin:` commit that
+followed it goes with it. Refused, naming the change in the way, while a later change holds one of
+its files ("trip/dates.md has changed since: 3f2a1c9 "edit: …" by claude-code/2.1; undo that first"),
+and for the commit that made the hive. Only the hive's own files are touched, in a larger repository
+too. Run again, it takes back the change before.
 
 ### Look
 
 #### `hive list [topic/] [@TAG…] [WORD…] [options]`
 
-A topic as one page, starting with where it stands (your sentence, then the newest decision,
+A topic as one page, starting with its summary (your sentence, then the newest decision,
 to-do, change and what is new, one line each); with tags or words, what they pick across topics;
-with nothing, the home, *Where we are*: Needs you, Since you were here (against your last visit,
+with nothing, the home, *Where we are*: To review, Since you were here (against your last visit,
 kept in `visits.json` beside `hives.yaml`), then each topic in a line or two, quiet ones folded.
 
 | Option | |
@@ -136,27 +146,30 @@ kept in `visits.json` beside `hives.yaml`), then each topic in a line or two, qu
 
 #### `hive read ITEM… [--diff] [--json]`
 
-One item in full: its text, *From* and *Because* with whether each changed since it was checked
-("checked by you, 3 Dec: why"), the files it cites, where it is *used in*, what replaced it or it
-replaces, what mentions it, its tags. `topic/` reads a topic's page; a URL reads an item in another hive. `--diff` shows what changed;
+One item in full: its text, *Source* and *Based on* with whether each changed since it was kept
+("kept by you, 3 Dec: what you checked"), the files it cites, what it is *used by*, *Remind* (when it
+asks again), what replaced it or it replaces, what mentions it, its tags. `topic/` reads a topic's page; a URL reads an item in another hive. `--diff` shows what changed;
 `--json` prints the stored fields.
 
 #### `hive context [topic/] [--about WORDS] [--budget CHARS]`
 
-What an agent gets first: the instructions, what is pinned, what needs the person, the topic as
-`list` shows it, the other lines of work. Cut from the bottom to the budget (default 16000, or
-`context_budget` in `index.md`); the header, Needs you and Ruled out are never cut. No topic: the
+What an agent gets first: the instructions, what is pinned ("Pinned: every agent sees these"),
+what is to review, the topic as `list` shows it, the other lines of work. Cut from the bottom to the
+budget (default 16000, or `context_budget` in `index.md`); the header, To review and Ruled out are
+never cut. No topic: the
 folder's.
 
 #### `hive serve [topic] [--port N] [--host H] [--no-open] [--install | --uninstall]`
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
-source changed, or that is getting old, *Still true?*: Keep it (`hive check`), or Update it (an
-edit, then a check). It writes as you, with the same verbs, and follows changes live. Listens on
+source changed, or that is getting old, *Still true?*: Keep it (`hive keep`), Keep all for a
+change several notes are based on, or Update it (an edit, which keeps it); *It was true then* makes
+it a snapshot (`--snapshot`), *Remind me in…* sets `--remind`. Each action's note has *Undo*
+(`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. Listens on
 127.0.0.1, on any free port, with a token in the address; `--host` opens it to your network
-(unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=changes` what is to review
-and `#tab=tidy` what to clean up.
+(unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=review` what is to review
+and `#tab=cleanup` what to clean up.
 
 The token is made once and kept in `~/.config/hive/token` (next to `hives.yaml`, readable by you
 only), so an address you bookmarked still opens after a restart.
@@ -173,48 +186,52 @@ away.
 Opens the browser on the `hive serve` that runs (the installed one first), on this hive, or on a
 listed hive under its name; says how to start one when none runs.
 
-### Check
+### Review
 
-#### `hive check [--diff] [--elsewhere]`
+#### `hive review [--diff] [--elsewhere]`
 
-**Needs you**: what is *to check* (something it rests on changed, was replaced or is
-unreachable) and what is *to refresh*, each once. What *waits on* one to check (it rests on
-something itself to check) is not listed again: "· Hotels waits on it" names it, one or two, else
-"· 3 more wait on it"; they clear once that one is checked, and counts on the home and the topics
-leave them out too. **One entry per cause**: when two items or more are to check because of
-the same change (a file, whatever part of it they cite; an item; an item in another hive), it is
-said once, "src/pricing.py changed · 2 items rest on it · 3 more wait", the items under it, the
-diff once with `--diff`; an item goes under the cause most items share, and its others read
-"· also …". The count and the exit code count entries. **A file git moved** is followed through the
-repository's renames: the same lines there are unchanged and nothing is said; moved and changed reads
-"hive/cli.py moved to hive/cli/main.py and changed", with the diff there; deleted reads "deleted in
-a1b2c3d: *the commit's subject*". Items whose text has a date are pointed at `--record`, once.
-**Changed elsewhere in the file**: a whole file cited that changed where no changed line, nor the
-two around it, holds anything the item names that the file held (a name like `pin_of`, a quoted
-value, a heading, a file) is not in *Needs you* and not counted: one line says how many, and
-`hive check --elsewhere` lists them with what they name ("nothing it names changed: pin_of"). An
-item naming nothing the file holds, or only numbers, still flags; so does a file git moved. A whole
-file of more than 150 lines cited when an item is written gets a hint to name the lines or the
-heading read (`agent.py:120-160`, `agent.py#a-heading`), so only a change there flags it.
-**Tidy up**: claims with no source that something relies on or that an agent wrote,
-"where things stand" with five or more changes since, groups too long to show, pins that no
-longer fit the context. What is done or ruled out never needs you; a decided to-do does. In a
-folder with `.hive.yaml`, its topic comes first.
+**To review · N**: each note whose *source changed* (something it is based on changed, was
+replaced or is unreachable), and each *getting old* (past its `--remind`), once. What comes *after*
+one to review (it is based on something itself to review) is not listed again: "· Hotels after it"
+names it, one or two, else "· 3 more after it"; they clear once that one is kept, and counts on the
+home and the topics leave them out too. **One entry per cause**: when two notes or more are to
+review because of the same change (a file, whatever part of it they cite; an item; an item in
+another hive), it is said once, "! src/pricing.py changed · 2 notes based on it · 3 more after it",
+the notes under it, the diff once with `--diff`; a note goes under the cause most notes share, and
+its others read "· also …". The count and the exit code count entries. **A file git moved** is
+followed through the repository's renames: the same lines there are unchanged and nothing is said;
+moved and changed reads "hive/cli.py moved to hive/cli/main.py and changed", with the diff there;
+deleted reads "deleted in a1b2c3d: *the commit's subject*". Notes whose text says a date are
+pointed at `--snapshot`, once. **Changed elsewhere in the file**: a whole file cited that changed
+where no changed line, nor the two around it, holds anything the note names that the file held (a
+name like `pin_of`, a quoted value, a heading, a file) is not to review and not counted: one line
+says how many, and `hive review --elsewhere` lists them with what they name ("nothing it names
+changed: pin_of"). A note naming nothing the file holds, or only numbers, still flags; so does a
+file git moved. A whole file of more than 150 lines cited when a note is written gets a hint to name
+the lines or the heading read (`agent.py:120-160`, `agent.py#a-heading`), so only a change there
+flags it. Nothing to review says **All up to date**.
 
-#### `hive check ITEM WHY…`
+**Clean up**: notes whose *source unknown* that something is based on or that an agent wrote
+("source unknown · 1 note based on it"), a topic's *summary* with five or more changes since, groups
+too long to show, pins that no longer fit the context. What is done or ruled out is never to review;
+a decided to-do is. In a folder with `.hive.yaml`, its topic comes first.
 
-Checked, recorded with why: every changed source and reason is pinned again (a file git moved, at
-its new path; the source keeps the name it was cited by), a stale item is renewed for its `--for`,
-and a person's check of an agent's item marks it checked. The commit says `check:`. Refused when
-there is nothing to check.
+#### `hive keep ITEM [NOTE…] [--snapshot]`
 
-`hive check CAUSE WHY…`, where CAUSE is a file (`pricing.py`, by its path or its end) or an item
-that changed and is not itself to check: every item to check because of it is checked, in one
-commit. A path that matches two files is refused with both.
+Still true: kept, with what you checked (the note is optional). Everything it is based on that
+changed is pinned again (a file git moved, at its new path; the source keeps the name it was cited
+by), one getting old is reminded again for its `--remind`, and a person keeping an agent's note
+(*New from* it) adds it to `verified`. The commit says `keep:`. Refused when there is nothing to
+review on it. An edit of a note to review keeps it too.
 
-`hive check ITEM --record WHY…`: the item says what was (a run's results, what was built, what a
-meeting decided), so later changes to what it came from do not make it wrong. Its sources stay, read
-"as it was, 30 Nov", and are not checked any more; `hive read` says it is a record, by whom and why.
+`hive keep CAUSE [NOTE…]`, where CAUSE is a file (`pricing.py`, by its path or its end) or an item
+that changed and is not itself to review: every note to review because of it is kept (*Keep all*),
+in one commit. A path that matches two files is refused with both.
+
+`hive keep ITEM --snapshot [NOTE…]`: it was true then (a run's results, what was built, what a
+meeting decided), so later changes to what it is based on do not make it wrong. Its sources stay,
+read "as it was, 30 Nov", and are not checked any more; `hive read` says it is a snapshot, by whom,
+when and the note. The page calls it *It was true then*.
 
 ### Set up
 
@@ -225,7 +242,7 @@ Create the hive. `--in-repo`: a folder of the git repository it is in, next to t
 #### `hive use [topic/] [--remove]`
 
 Write `.hive.yaml` in this folder: work started here goes to that topic (`add`, `context`,
-`check`, and the agent's tools). No topic: show which one this folder uses. `--remove` deletes
+`review`, and the agent's tools). No topic: show which one this folder uses. `--remove` deletes
 the nearest `.hive.yaml`.
 
 #### `hive hives [add NAME PATH | remove NAME]`
@@ -240,7 +257,7 @@ browser's list of hives (`/h/NAME/`, the same token).
 
 Write commands, one per line as typed in a shell (without `hive`), in one commit or none. A quote
 may span lines; a trailing `\` continues a line; `#` starts a comment. `--name` gives an item an
-address a later line can use. Only writes: `add edit link move tag done drop check`.
+address a later line can use. Only writes: `add edit link move tag done delete keep`.
 
 #### `hive mcp [--http [--port N] [--host H]] [--call TOOL NAME=VALUE…]`
 
@@ -258,7 +275,7 @@ that hive.
 ## The agent's tools (MCP)
 
 An agent writes as itself (its client's name, e.g. `claude-code/2.1`), never as a person: what it
-writes shows "not checked by you yet" until a person checks it. A topic is required for `hive_add` unless
+writes shows "New from" it until a person keeps it. A topic is required for `hive_add` unless
 the folder's `.hive.yaml` names one, or the call corroborates an existing item. List parameters take a list, or the same name twice with
 `--call`. An error is one line starting with `error:`, saying what to do instead.
 
@@ -267,18 +284,22 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_context` | `topic`, `about`, `budget` |
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `hive` |
 | `hive_read` | `item` (required), `diff`, `hive` |
-| `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `reason` (list), `replaces` (list), `holds_for`, `title`, `name`, `corroborate`, `new` |
-| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `holds_for` |
-| `hive_link` | `item`, `rel` (`source` or `reason`), `to` (list), `remove` |
+| `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `name`, `corroborate`, `new` |
+| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `remind`; a note to review, edited, is kept |
+| `hive_link` | `item`, `rel` (`source` or `based-on`), `to` (list), `remove` |
 | `hive_move` | `item`, `to` |
 | `hive_tag` | `item`, `tags`, `remove` |
-| `hive_done` | `item` (required), `result`, `reason` (list), `replaces` (list), `ruled_out` |
-| `hive_drop` | `item`, `force` |
-| `hive_check` | `item` (an item, or a file or an item that changed: all that rests on it), `why`, `diff`, `record`, `elsewhere` |
+| `hive_done` | `item` (required), `result`, `based_on` (list), `replaces` (list), `ruled_out` |
+| `hive_delete` | `item`, `force` |
+| `hive_undo` | `change` (default: the caller's last change) |
+| `hive_review` | `diff`, `elsewhere` |
+| `hive_keep` | `item` (required: an item, or a file or an item that changed: all that is based on it), `note`, `snapshot` |
 | `hive_batch` | `commands`, `message` |
 
-`holds_for` is the CLI's `--for` (`for` is a Python keyword). `corroborate=true` adds the caller's
-source to the item it repeats. `hive="mika"` reads one of the person's listed hives; `item="mika:tokyo/x"` too. Read tools are marked read-only, `hive_drop` destructive.
+`corroborate=true` adds the caller's source to the item it repeats. `hive="mika"` reads one of the
+person's listed hives; `item="mika:tokyo/x"` too. Read tools (`hive_review` among them) are marked
+read-only, `hive_delete` destructive. `hive_undo` takes back the agent's own last change, as
+`hive undo` does a person's.
 
 ## Environment
 
@@ -305,7 +326,7 @@ bundle. Every change is a commit whose message says what changed, with `Trigger:
   index.md                 the bundle's root: okf_version, and settings
   inbox/                   items with no topic
   trip/
-    README.md              the topic's page: where things stand (type: Topic)
+    README.md              the topic's page: its summary (type: Topic)
     dates.md               an item
     kyoto/
       README.md
@@ -325,8 +346,8 @@ tags: ['@pinned']              # @pinned, @done, @ruled-out, @decided, and your 
 generated: {by: human:you, at: '2026-09-06T09:00:00Z'}
 sources:
 - resource: Sky Airways booking, 6 September      # a text source
-- resource: /trip/itinerary.md                    # an item it rests on
-  x-hive-relies: {seen: e7763d9438ba, reviewed: '2026-11-02T09:00:00Z', by: claude-code/2.1, evidence: …}
+- resource: /trip/itinerary.md                    # an item it is based on
+  x-hive-based-on: {seen: e7763d9438ba, reviewed: '2026-11-02T09:00:00Z', by: claude-code/2.1, evidence: …}
 x-hive-handle: 2ea8
 ---
 The text, in Markdown.
@@ -336,14 +357,21 @@ The text, in Markdown.
 |---|---|
 | `type` | `Note`, `To-do` (with `resource`: the URL to read) or `Topic` |
 | `status` | `open` or `done` for a to-do; `deprecated` with `superseded_by` for a replaced item |
-| `sources` | text sources; items it came from (`x-hive-source`, pinned) and rests on (`x-hive-relies`, pinned): `seen` is the commit it was read at, `reviewed`/`by`/`evidence` the last check |
+| `sources` | text sources; items it came from (`x-hive-source`, pinned) and is based on (`x-hive-based-on`, pinned): `seen` is the commit it was read at, `reviewed`/`by`/`evidence` the last keep |
 | `x-hive-evidence-files` | files it cites: `path`, `repo`, `blob`, `at`, `by` |
-| `verified` | `[{by, at}]`: checks |
-| `stale_after`, `x-hive-for` | when it is to refresh, and the `--for` that set it |
+| `verified` | `[{by, at}]`: who kept it |
+| `x-hive-remind`, `x-hive-remind-at` | the `--remind` it was given (`3m`), and when it is getting old |
+| `x-hive-snapshot` | `{by, at, note}`: a snapshot, true then; what it is based on is not checked any more |
 | `x-hive-closed` | `{by, at}`: who closed it; the result is written under its text as **Result.** |
 | `x-hive-handle` | the short id, kept across moves |
 
-Keys Hive does not know are kept as they are.
+Keys Hive does not know are kept as they are. A link written in the text is `[label](to.md "based-on")`,
+or `[[to|label|based-on]]` before Hive expands it.
+
+A hive written before the one vocabulary (`x-hive-relies`, `x-hive-for`, `stale_after`,
+`x-hive-record`, `"depends-on"` links, "Where things stand in") is migrated once, in one commit:
+`python scripts/migrate_vocabulary.py [HIVE]`, from a checkout, in Hive's environment. Run again, it
+changes nothing.
 
 ### `.hive.yaml`
 
@@ -370,6 +398,6 @@ hives:
 | Code | |
 |---|---|
 | 0 | done |
-| 1 | `hive check`: something needs you |
+| 1 | `hive review`: something is to review |
 | 2 | refused or failed: the message says why, and what to do instead |
 | 130 | interrupted |

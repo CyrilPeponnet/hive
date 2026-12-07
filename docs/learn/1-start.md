@@ -84,7 +84,7 @@ Findings     Moving day: Saturday 14 March. [8703] ← the sale contract
 ```
 
 What is still open comes first, then what was found, then what is left to read. `hive` on its own
-shows what needs you and where you left off; `hive list @todo` shows every open to-do, in every
+shows what is to review and where you left off; `hive list @todo` shows every open to-do, in every
 topic.
 
 ---

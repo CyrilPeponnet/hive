@@ -2,11 +2,11 @@
 
 ## The model
 
-- **Topics are folders.** `trip/kyoto/` holds items; its page (`hive edit trip/ "…"`) says where
-  things stand. Shortcuts work (`kyoto/`, `t/k/`); an item with no topic goes to `inbox/`.
+- **Topics are folders.** `trip/kyoto/` holds items; its page (`hive edit trip/ "…"`) is its
+  summary. Shortcuts work (`kyoto/`, `t/k/`); an item with no topic goes to `inbox/`.
 - **What an item is follows from how you write it.** Nothing to declare.
-- **Two links:** `--source` (shown *from*: where it came from) and `--reason` (shown *because*:
-  why). Both are checked: when one changes, what is *used in* it is *to check*.
+- **Two links:** `--source` (where it came from) and `--based-on` (what it follows from). Both
+  are tracked: when one changes, what is based on it, its *used by*, is *to review*.
 - **Tags group** items across topics (`@ask-sam`, `@rail`). `@todo` makes a to-do, `@pinned` pins.
 - Name an item by `[id]`, its address, its name, or a few words of it.
 
@@ -14,9 +14,9 @@
 |---|---|
 | Text | a **note** |
 | Text `--source X` | a **finding** |
-| Text `--reason X` | a **decision** (both links: the reason wins) |
+| Text `--based-on X` | a **decision** (both links: based on wins) |
 | `@todo` | a **to-do**, whatever its text |
-| A to-do closed `--reason X` | **decided**: a decision from then on |
+| A to-do closed `--based-on X` | **decided**: a decision from then on |
 | A to-do closed `--ruled-out` | **ruled out**, with why |
 | A URL alone | a to-do **to read** it, "Read: …"; closing it with what it said makes it a finding |
 | A URL and text | a **finding** from that URL |
@@ -26,30 +26,32 @@
 
 ```bash
 hive add "Gion is busiest 5-7pm" trip/kyoto/ --source japan-guide.com
-hive add "Book the ryokan" @todo kyoto/ --reason "Sam wants a ryokan" --for 3m
+hive add "Book the ryokan" @todo kyoto/ --based-on "Sam wants a ryokan" --remind 3m
 hive add https://smart-ex.jp/en/ getting-around/ --title "smartEX"
 hive add - trip/ --name dates --title "Dates and flights" <<'MD'      # a body from stdin
-hive add "Rail pass after all" trip/ --reason new-fares --replaces "no rail pass"
+hive add "Rail pass after all" trip/ --based-on new-fares --replaces "no rail pass"
 hive add "…" --corroborate --source japan-guide     # your source for something already there
-hive edit trip/ "Two weeks in Japan, Apr 3-17"      # where things stand
+hive edit trip/ "Two weeks in Japan, Apr 3-17"      # the topic's summary
 hive edit dates --source "airline email" --content -
-hive edit budget --append "Trains: about £600"
-hive link itinerary reason dates                    # afterwards; --remove takes it off
+hive edit budget --append "Trains: about £600"     # a note to review, edited, is kept
+hive link itinerary based-on dates                  # afterwards; --remove takes it off
 hive move bank trip/                                # an item or a topic; ids and links follow
 hive tag "rail pass" @ask-sam                       # --remove @ask-sam; @pinned pins
-hive done "rail pass" "Single tickets" --reason @rail
+hive done "rail pass" "Single tickets" --based-on @rail
 hive done nara "No free day" --ruled-out
-hive drop 4c1e                                      # a commit: git can undo it; --force for a topic
+hive delete 4c1e                                    # a commit; --force for a topic
+hive undo                                           # your last change back, as a new commit
+hive undo 3f2a1c9                                   # that change back
 ```
 
 ## Look
 
 ```bash
-hive                       # where we are: needs you, since you were here, each topic
+hive                       # where we are: to review, since you were here, each topic
 hive list trip/            # a topic as one page
 hive list @todo            # every open to-do; @done, @ruled-out, @pinned, @unread, or your tags
 hive list trip/ ryokan --since 7d
-hive read itinerary --diff # one item: from, because, whether they changed, where it is used
+hive read itinerary --diff # one item: source, based on, whether they changed, used by
 hive read "git+file:///Users/you/hive-mika#tokyo/haneda.md"   # an item in another hive
 hive read mika:tokyo/haneda  # the same, once mika is in hive hives
 hive context trip/         # what an agent gets first
@@ -58,15 +60,16 @@ hive serve --install       # keep it running, at login and whenever it stops; --
 hive open trip             # open the browser on the one that runs
 ```
 
-## Check
+## Review
 
 ```bash
-hive check                           # Needs you, then Tidy up; exit 1 while something needs you
-hive check --diff                    # with what changed
-hive check --elsewhere               # a whole file changed, nothing they name: not in Needs you
-hive check itinerary "Sunday start still fits"     # checked, recorded with why
-hive check pricing.py "VAT unchanged"              # every item resting on that change, at once
-hive check 13af --record "that run's results"      # a record of what was: stops flagging
+hive review                          # To review, then Clean up; exit 1 while something is to review
+hive review --diff                   # with what changed
+hive review --elsewhere              # a whole file changed, nothing they name: not to review
+hive keep itinerary "Sunday start still fits"      # still true: kept, with what you checked
+hive keep itinerary                                # the note is optional
+hive keep pricing.py "VAT unchanged"               # every note based on that change, at once
+hive keep 13af --snapshot "that run's results"     # it was true then: never flagged again
 ```
 
 ## Set up
@@ -85,29 +88,31 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 
 | Mark | Means |
 |---|---|
-| `!` | to check: something it rests on changed; or waits on one to check |
-| `⏱` | to refresh: past what `--for` said it holds |
+| `!` | to review: its source changed; or after one to review |
+| `⏱` | to review: getting old, past what `--remind` said |
 | `○` | open to-do |
 | `✓` | done |
 | `✗` | ruled out |
 | `↗` | to read |
-| `←` | where it came from, or why · `→` what came of it |
+| `←` | its source, or what it is based on · `→` what came of it |
 
 ## The agent's tools (MCP)
 
 | Tool | Does |
 |---|---|
-| `hive_context` | call first: pins, what needs the person, the topic |
+| `hive_context` | call first: pins, what is to review, the topic |
 | `hive_list` | a topic (`topic=`), a tag, words, since |
 | `hive_read` | one item in full |
-| `hive_add` | one thing, in a topic, with `source=` or `reason=` |
-| `hive_edit` | change an item's text, or a topic's page |
-| `hive_link` | a source or a reason afterwards |
+| `hive_add` | one thing, in a topic, with `source=` or `based_on=`; `remind=` |
+| `hive_edit` | change an item's text, or a topic's summary; a note to review is kept |
+| `hive_link` | a source or what it is based on afterwards (`rel="based-on"`) |
 | `hive_move` | an item or a topic to a topic |
 | `hive_tag` | add or remove tags |
-| `hive_done` | close with what came of it; `reason=` decides, `ruled_out=true` rules out |
-| `hive_drop` | delete (a commit) |
-| `hive_check` | what needs checking; `item=` `why=` records that you checked |
+| `hive_done` | close with what came of it; `based_on=` decides, `ruled_out=true` rules out |
+| `hive_delete` | delete (a commit) |
+| `hive_undo` | take back your last change, or `change=` |
+| `hive_review` | what is to review, then what to clean up |
+| `hive_keep` | still true: `item=`, `note=` what you checked; `snapshot=true`: true then |
 | `hive_batch` | several commands, one commit |
 
 A list parameter takes the name twice: `source=a source=b`.

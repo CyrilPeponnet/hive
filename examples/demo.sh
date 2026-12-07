@@ -4,7 +4,7 @@
 #
 # The agent wrote most of it while doing ordinary tasks: a slow endpoint it
 # measured, a double receipt it traced, a one-cent bug it fixed. Each changed a
-# convention the repositories rest on. The repository the agent was in has
+# convention the repositories are based on. The repository the agent was in has
 # caught up each time; the others have not, which is what the hive is for.
 #
 #   examples/demo.sh ~/hive-demo
@@ -79,7 +79,7 @@ add tally/contract/auth-sessions "Auth sessions" @security @pinned <<'MD'
 - Mobile stores the refresh token in the platform keychain, nowhere else.
 - A 401 with `code: token_expired` means refresh and retry once. Any other 401 means sign out.
 MD
-add tally/contract/pagination "List pagination" @pagination --reason tally/contract/errors <<'MD'
+add tally/contract/pagination "List pagination" @pagination --based-on tally/contract/errors <<'MD'
 Offset pagination.
 
 - Request: `?page=3&per_page=50` (`per_page` max 100, default 25).
@@ -92,7 +92,7 @@ add tally/data/timestamps "Dates and times" <<'MD'
 - `issued_on` and `due_on` are **dates**, not instants: "due 30 June" means 30 June where the
   account is, so they are stored as `date` and never shifted by the viewer's timezone.
 MD
-add tally/data/migrations "Database migrations" --reason tally/data/postgres <<'MD'
+add tally/data/migrations "Database migrations" --based-on tally/data/postgres <<'MD'
 1. **Expand**: add the new column or table, nullable, in its own deploy.
 2. **Migrate**: backfill in batches of 5k; write to both shapes.
 3. **Contract**: drop the old shape only after a full release with nothing reading it.
@@ -101,7 +101,7 @@ add tally/data/migrations "Database migrations" --reason tally/data/postgres <<'
 MD
 
 at 2026-10-02 "$AGENT"
-add tally/contract/idempotency "Idempotency" @payments @stripe-upgrade --reason tally/payments/stripe <<'MD'
+add tally/contract/idempotency "Idempotency" @payments @stripe-upgrade --based-on tally/payments/stripe <<'MD'
 **Client requests.** Any POST that creates something accepts `Idempotency-Key`. The first
 response is stored for 24h and replayed for the same key.
 
@@ -116,21 +116,21 @@ add tally/data/money "Money" @payments @pinned @rounding \
 - Arithmetic happens on integers. Convert to a decimal string only to display.
 - Never add amounts in different currencies; that is a bug, not a conversion.
 MD
-add tally/testing/integration "Integration tests" --reason tally/data/postgres \
+add tally/testing/integration "Integration tests" --based-on tally/data/postgres \
   --source "tally-api/tests/conftest.py; a mocked-DB test had passed while the real query failed" <<'MD'
 - `pytest` starts Postgres 16 in a container once per session; each test runs in a
   transaction that is rolled back.
 - Stripe is `stripe-mock` on port 12111, never the live or test-mode API.
 - Run one file: `pytest tests/test_invoices.py -q`. The whole suite takes about 40s.
 MD
-add tally/ui/tables "List views" @pagination --reason tally/contract/pagination \
+add tally/ui/tables "List views" @pagination --based-on tally/contract/pagination \
   --source "tally-web/components/DataTable.tsx" <<'MD'
 - `DataTable` owns paging: it requests `page` and `per_page` and renders numbered pages
   with the total count in the footer ("1–50 of 1,234").
 - Sorting and filters reset to page 1.
 - Mobile uses the same hook with `per_page=25` and a "Load more" button.
 MD
-add tally/ui/money-display "Showing money" @payments @rounding --reason tally/data/money \
+add tally/ui/money-display "Showing money" @payments @rounding --based-on tally/data/money \
   --source "tally-web/lib/money.ts, tally-mobile/src/lib/money.ts" <<'MD'
 `formatMoney(minor, currency, locale)` is the only place an amount becomes text.
 
@@ -139,17 +139,17 @@ add tally/ui/money-display "Showing money" @payments @rounding --reason tally/da
 - Line totals shown in the invoice editor are computed client-side for instant feedback.
 MD
 
-# ── The four repositories, and what each rests on ────────────────────────────
+# ── The four repositories, and what each is based on ─────────────────────────────────────────────────
 # Each repository is a folder that uses its topic (hive use), here in a scratch
 # directory, since the repositories themselves are not part of the example.
 REPOS="$(mktemp -d)"
 trap 'rm -rf "$REPOS"' EXIT
-repo() {  # repo <name> <where things stand> <what it rests on…>
+repo() {  # repo <name> <its summary> <what it is based on…>
   local name="$1" standing="$2"; shift 2
   mkdir -p "$REPOS/$name"
   (cd "$REPOS/$name" && h use "tally/$name/" && h edit "tally/$name/" "$standing" \
     && h add "tally-$name follows the shared conventions" --name conventions \
-       --title "What tally-$name rests on" $(printf -- '--reason %s ' "$@"))
+       --title "What tally-$name is based on" $(printf -- '--based-on %s ' "$@"))
 }
 at 2026-10-03 "$AGENT"
 repo api "FastAPI service: the only thing that talks to Postgres" \
@@ -191,7 +191,7 @@ h done tally/contract/read-keyset "Keyset pagination needs a unique, indexed sor
 
 at 2026-11-05 human:you
 add tally/contract/cursor-pagination "Move list endpoints to cursor pagination" @pagination \
-  --reason tally/contract/invoice-list-slow <<'MD'
+  --based-on tally/contract/invoice-list-slow <<'MD'
 Decided in review of the finding.
 
 - All list endpoints move to cursors. No more `total`: nobody could say what it was for at 180k rows.
@@ -213,16 +213,16 @@ Cursor pagination.
   `code: pagination_unsupported`.
 MD
 h add "Move all six list endpoints in tally-api to cursors" @todo @pagination tally/api/ --name cursors \
-  --reason tally/contract/cursor-pagination
+  --based-on tally/contract/cursor-pagination
 h done tally/api/cursors "tally-api PR #212 merged; 14 pagination tests pass"
 h add "A cursor is base64 of (created_at, id) signed with the API key id. Do not parse it in a client: the format will change when we add sort options." \
   tally/api/ @pagination --source "tally-api/app/pagination.py"
 h add "Return an approximate total from pg_class.reltuples" @todo @pagination tally/api/ --name approx-total
 h done tally/api/approx-total "Off by up to 30% on small accounts (12 accounts on staging): there is no total." --ruled-out
-(cd "$REPOS/api" && h check tally/api/conventions "tally-api PR #212: keyset queries on all 6 list endpoints; tests/test_pagination.py 14 passed")
+(cd "$REPOS/api" && h keep tally/api/conventions "tally-api PR #212: keyset queries on all 6 list endpoints; tests/test_pagination.py 14 passed")
 h add "Move the DataTable to cursors: drop page numbers and the total" @todo @pagination tally/web/ \
-  --reason tally/contract/pagination
-h add "Move the list hook to cursors" @todo @pagination tally/mobile/ --reason tally/contract/pagination
+  --based-on tally/contract/pagination
+h add "Move the list hook to cursors" @todo @pagination tally/mobile/ --based-on tally/contract/pagination
 
 # ── 2. A double receipt ──────────────────────────────────────────────────────
 # The agent traces it to a replayed webhook, then, a few days later, upgrades
@@ -261,12 +261,12 @@ Webhook events we act on:
 Amounts arrive in minor units in `amount_paid_minor`. The event id is `event.id`.
 MD
 h done tally/api/stripe-upgrade "tally-api PR #231 merged; 31 payment tests pass on stripe-mock"
-(cd "$REPOS/api" && h check tally/api/conventions "tally-api PR #231: handlers renamed, amount field updated, 31 payment tests passed")
+(cd "$REPOS/api" && h keep tally/api/conventions "tally-api PR #231: handlers renamed, amount field updated, 31 payment tests passed")
 h add "stripe-mock does not send the renamed event unless started with the new API version flag; the worker tests pass against the old name by accident." \
   tally/worker/ @stripe-upgrade --source "tally-worker: pytest tests/test_webhooks.py with and without STRIPE_API_VERSION"
-h add "Rename the webhook handlers to invoice.paid" @todo @stripe-upgrade tally/worker/ --reason tally/payments/stripe
+h add "Rename the webhook handlers to invoice.paid" @todo @stripe-upgrade tally/worker/ --based-on tally/payments/stripe
 h add "Update the idempotency note: handlers key off invoice.paid now" @todo @stripe-upgrade tally/contract/ \
-  --reason tally/payments/stripe
+  --based-on tally/payments/stripe
 
 # ── 3. A one-cent bug ────────────────────────────────────────────────────────
 # Tax is rounded per line in one place and on the total in another. The agent
@@ -281,19 +281,19 @@ tax on the subtotal gives 192.30. Both are defensible; using both is the bug.
 The money convention said nothing about when to round, so each codebase chose for itself.
 MD
 h add "Fix tax rounding in tally-api and the worker PDF" @todo @rounding tally/api/ --name rounding \
-  --reason tally/payments/cent-drift
+  --based-on tally/payments/cent-drift
 h edit tally/data/money --source tally/payments/cent-drift --source "rule agreed with the accountant: round per line" \
   --append "**Rounding.** Tax and discounts are computed and rounded **per line**, half away from zero, and the invoice total is the sum of the rounded lines. Never compute tax on the subtotal. Any code that shows a total must sum the line amounts it was given, not recompute them."
 h done tally/api/rounding "Both round per line now; INV-20418 matches to the cent (PRs #236 and #88)"
-(cd "$REPOS/api" && h check tally/api/conventions "tally-api PR #236: totals.py rounds per line; tests/test_totals.py 22 passed")
-(cd "$REPOS/worker" && h check tally/worker/conventions "tally-worker PR #88: PDF sums API line amounts instead of recomputing")
+(cd "$REPOS/api" && h keep tally/api/conventions "tally-api PR #236: totals.py rounds per line; tests/test_totals.py 22 passed")
+(cd "$REPOS/worker" && h keep tally/worker/conventions "tally-worker PR #88: PDF sums API line amounts instead of recomputing")
 add tally/web/editor-totals "The invoice editor can disagree with the saved invoice by a cent" @rounding \
   --source "tally-web/components/InvoiceEditor.tsx, lineTotal()" <<'MD'
 The web invoice editor computes line totals client-side for instant feedback, so it can
 disagree with the saved invoice by a cent until reload.
 MD
 h add "Make the invoice editor sum line amounts from the API instead of recomputing" @todo @rounding tally/web/ \
-  --reason tally/web/editor-totals --reason tally/data/money
+  --based-on tally/web/editor-totals --based-on tally/data/money
 
 # ── 4. What is left: a person's reading list and the next feature ────────────
 at 2026-11-20 human:you
@@ -308,7 +308,7 @@ h add https://docs.stripe.com/upgrades --title "Stripe API upgrades" tally/payme
 h add "Export through the API, or a worker job that emails a link?" @todo @csv-export tally/data/
 
 show home
-show review check
+show review review
 show topic list @pagination
 show web list tally/web/
 

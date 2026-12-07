@@ -58,22 +58,22 @@ class Guide:
 
 
 GUIDES = {
-    "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "rest on it",
+    "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "based on it",
                           (("hive-by-hive", ("hive",), "!map"),)),
     # The beginner series: four short pages, one story and one notebook
     "1-start": Guide("learn/1-start.md", "learn/move.sh", "hive-move", "", 'Ruled out "Borrow a van from a friend"'),
     "2-assistant": Guide("learn/2-assistant.md", "learn/move.sh", "hive-move", "", "Swift Movers is cheapest",
                          after="1-start"),
-    "3-relies": Guide("learn/3-relies.md", "learn/move.sh", "hive-move", "",
-                      "Nothing needs you.", after="2-assistant"),
-    "4-tidy": Guide("learn/4-tidy.md", "learn/move.sh", "hive-move", "", "Pinned       Moving day: Saturday 21 March.",
-                    after="3-relies"),
-    "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "hive-trip-mika: tokyo/haneda-late-arrival changed",
+    "3-based-on": Guide("learn/3-based-on.md", "learn/move.sh", "hive-move", "",
+                        "All up to date", after="2-assistant"),
+    "4-clean-up": Guide("learn/4-clean-up.md", "learn/move.sh", "hive-move", "", "Pinned       Moving day: Saturday 21 March.",
+                        after="3-based-on"),
+    "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "source changed: hive-trip-mika: tokyo/haneda-late-arrival",
                   (("notebook", ("trip/getting-around",), ""),
-                   ("needs-review", (), "#tab=changes"),
+                   ("to-review", (), "#tab=review"),
                    ("whole-hive", ("trip",), "!map"),
                    ("hero", (), "#node=trip/arrival&view=hive"))),  # the README's picture
-    "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "Nothing needs you.",
+    "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "All up to date",
                  (("dev-map", ("rate-limits",), "!map"),)),
 }
 
