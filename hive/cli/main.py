@@ -94,6 +94,27 @@ def show(text: str) -> int:
     return 0
 
 
+def show_home(text: str) -> int:
+    """Where we are: headings bold with their end (a date, an age) dim, the marks in Hive's colours."""
+    if not console.is_terminal or not text.startswith("Where we are"):
+        return show(text)
+    styled = Text()
+    for row in text.splitlines():
+        line = Text(row + "\n")
+        if row and not row.startswith(" "):
+            left, gap, right = re.match(r"(.*?)(\s{2,}|$)(.*)", row).groups()  # type: ignore[union-attr]
+            quiet = re.match(r"(\d+ quiet topics?|\+\d+ more topics|Nothing needs you)", row)
+            line = Text.assemble((left, "dim" if quiet else "bold"), gap, (right, "dim"), "\n")
+        elif re.match(r"\s+\+\d+ more", row):
+            line.stylize("dim")
+        line.highlight_regex(r" · ", "dim")
+        for mark, style in {**MARKS, "+": "green"}.items():
+            line.highlight_regex(rf"(?:^\s+|(?<= · )){re.escape(mark)}(?= )", style)
+        styled.append_text(line)
+    console.print(styled, end="", highlight=False, soft_wrap=True)
+    return 0
+
+
 def ok(text: str, mark: str = "✓", style: str = "green", out: Console = console) -> None:
     out.print(Text.assemble((mark, style), " ", text))
 
@@ -202,7 +223,7 @@ def cmd_list(args: argparse.Namespace, root: Path) -> int:
     if args.json:
         return _json_list(root, topic, tags, words, args.since)
     if not (topic or tags or words or args.since):
-        return show(home.home(root))
+        return show_home(home.home(root, visit=True))
     return show(page.build(root, topic, tags, words, args.since, args.whole).text())
 
 
@@ -629,7 +650,7 @@ def run(args: argparse.Namespace) -> int:
     root = hive_root(args.hive)
     if not args.command:
         require_hive(root)
-        return show(home.home(root))
+        return show_home(home.home(root, visit=True))
     if args.command not in NO_HIVE:
         require_hive(root)
     return HANDLERS[args.command](args, root)

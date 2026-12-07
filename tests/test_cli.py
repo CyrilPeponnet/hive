@@ -61,7 +61,8 @@ def test_list_shows_a_topic_and_nothing_shows_the_home(hive: Path, capsys: pytes
     _, out = run(capsys, "list", "trip/")
     assert out.startswith("trip/") and "To do        ○ Nara or Uji? [" in out
     _, out = run(capsys)
-    assert "Continue" in out and "1 to do" in out
+    assert out.startswith("Where we are") and "Trip" in out and "○ 1 open" in out
+    assert str(hive.resolve()) in (hive.parent / "visits.json").read_text()  # the person's visit, beside the hives
     _, out = run(capsys, "list", "--json", "@todo")
     assert json.loads(out)[0]["kind"] == "to-do"
 

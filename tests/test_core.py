@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from hive.cli.main import main
+from hive.core import visits
 from hive.core.store import HiveError, handles, init_hive, iter_nodes, load, node_path, search
 from hive.model import verbs
 from hive.research import write
@@ -528,3 +529,18 @@ def test_pinned_versions_read_right_from_many_threads_at_once(tmp_path: Path) ->
     with ThreadPoolExecutor(16) as pool:
         got = list(pool.map(lambda i: git.show("HEAD", f"f{i}.md", tmp_path), asks))
     assert got == [f"file {i}\n" * (i + 1) for i in asks]
+
+
+def test_a_visit_is_kept_beside_the_hives_and_a_reload_keeps_the_one_before(tmp_path: Path,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    root, me = tmp_path / "h", "human:you"
+    for at, before in (("2026-11-18T09:00:00Z", None), ("2026-11-19T09:00:00Z", "2026-11-18T09:00:00Z"),
+                       ("2026-11-19T09:40:00Z", "2026-11-18T09:00:00Z"),
+                       ("2026-11-20T09:00:00Z", "2026-11-19T09:40:00Z")):
+        monkeypatch.setenv("HIVE_NOW", at)
+        seen = visits.record(root, me, ["git+file:///x#a.md"])
+        assert (seen.at if seen else None) == before
+    assert visits.previous(root, me) == visits.Visit("2026-11-19T09:40:00Z", ("git+file:///x#a.md",))
+    kept = json.loads((tmp_path / "visits.json").read_text())
+    assert kept[me][str(root.resolve())]["last"] == "2026-11-20T09:00:00Z"
+    assert visits.record(root, "claude-code/2.1", []) is None and visits.previous(root, "claude-code/2.1") is None

@@ -1,57 +1,71 @@
-"""The home: what needs you, the lines of work to continue, and what changed lately."""
+"""The home, "Where we are", as text: the same for the terminal and an agent (hive/views/where.py builds it)."""
 
 from pathlib import Path
 
-from hive.core import git, okf
-from hive.core.store import Node, iter_nodes
-from hive.model import items, topics
+from hive.core import visits
+from hive.core.store import Node, iter_nodes, who
 from hive.tracking.review import Review, review
-from hive.views.lines import Names, age, columns, short
-from hive.views.page import needs_lines
+from hive.views import where
+from hive.views.lines import age, short
 
-DONE_AS = {"add": "Added", "edit": "Edited", "done": "Done", "move": "Moved", "drop": "Dropped",
-           "tag": "Tagged", "link": "Linked", "check": "Checked", "batch": "Changed",
-           "ruled-out": "Ruled out", "corroborate": "Corroborated"}
+WIDE = 80
 
 
-def _counts(work: str, nodes: list[Node], state: Review) -> str:
-    inside = [n for n in nodes if topics.under(n.address, work)]
-    todos = sum(1 for n in inside if items.is_open(n) and not items.to_read(n))
-    unread = sum(1 for n in inside if items.to_read(n))
-    flagged = len(state.causes([n.address for n in inside]))
-    said = [f"{todos} to do" if todos else "", f"{unread} to read" if unread else "",
-            f"{flagged} need{'s' * (flagged == 1)} you" if flagged else ""]
-    return " · ".join(part for part in said if part) or f"{len(inside)} item{'s' * (len(inside) != 1)}"
+def _ends(left: str, right: str, width: int = WIDE) -> str:
+    """A line with its end on the right."""
+    gap = max(2, width - len(left) - len(right))
+    return f"{left}{' ' * gap}{right}" if right else left
 
 
-def recent(root: Path, limit: int = 8) -> list[str]:
-    rows = []
-    for stamp, subject, by in git.recent(root, limit):
-        verb, _, what = subject.partition(": ")
-        if verb not in DONE_AS:
-            continue
-        when = age(stamp).replace(" ago", "")
-        author = f" · {okf.shown(by)}" if by and not okf.is_human(by) else ""
-        rows.append(f"{when:<10} {DONE_AS[verb]} {short(what, 70)}{author}")
-    return rows
+def _pair(what: str, why: str, width: int = 32) -> str:
+    return f"{short(what, width):<{width}}  {why}" if why else short(what, width)
 
 
-def home(root: Path) -> str:
+def look(root: Path, visit: bool = False, nodes: list[Node] | None = None, state: Review | None = None,
+         me: str = "") -> where.Where:
+    """Where we are; `visit`: as the person looking now, which counts as their visit."""
+    nodes = iter_nodes(root) if nodes is None else nodes
+    state = review(root, nodes) if state is None else state
+    me = me or who()
+    seen = (visits.record(root, me, where.elsewhere(state, nodes)) if visit else visits.previous(root, me))
+    return where.build(root, nodes, state, me, seen)
+
+
+def text(found: where.Where) -> str:
+    out = [_ends("Where we are", found.date)]
+    if not found.needs:
+        out.append("Nothing needs you")
+    else:
+        out += ["", f"Needs you · {len(found.needs)}"]
+        out += [f"  {n.mark} {_pair(n.what, short(n.why, WIDE - 38))}" for n in found.needs[:where.SHOWN]]
+        if len(found.needs) > where.SHOWN:
+            out.append(f"  +{len(found.needs) - where.SHOWN} more: hive check")
+    if found.changes:
+        out += ["", found.since]
+        out += [f"  {c.mark} {short(c.text, WIDE - 4)}" for c in found.changes[:where.SHOWN]]
+        if len(found.changes) > where.SHOWN:
+            out.append(f"  +{len(found.changes) - where.SHOWN} more: hive list --since {found.after[:10]}")
+    if found.topics:
+        out.append("")
+    for topic in found.topics[:where.TOPICS]:
+        out.append(_ends(topic.name, age(topic.last)))
+        if topic.sentence:
+            out.append(f"  {short(topic.sentence, WIDE - 2)}")
+        out.append(f"  {topic.line(WIDE - 2)}")
+    hidden = found.topics[where.TOPICS:]
+    if hidden:
+        out.append(f"+{len(hidden)} more topics: " + ", ".join(t.path + "/" for t in hidden[:6]) + (" …" if len(hidden) > 6 else ""))
+    if found.quiet:
+        names = ", ".join(t.path + "/" for t in found.quiet[:6]) + (" …" if len(found.quiet) > 6 else "")
+        out += ["", f"{len(found.quiet)} quiet topic{'s' * (len(found.quiet) != 1)}: {names}"]
+    if found.inbox:
+        out += ["", _ends(f"Inbox · {found.inbox}", "sort them: hive list inbox/")]
+    return "\n".join(out)
+
+
+def home(root: Path, visit: bool = False) -> str:
     nodes = iter_nodes(root)
-    state = review(root, nodes)
-    names = Names(nodes)
-    current = [n for n in items.current(nodes) if n.kind != "topic"]
-    needs = needs_lines(current, names, state)
-    inbox = sum(1 for n in current if topics.inside(n.address, topics.INBOX))
-    if inbox:
-        needs.append(f"○ {inbox} in inbox: hive list inbox/")
-    work = [w for w in topics.lines_of_work(nodes) if w != topics.INBOX]
-    cont = [columns(w + "/", topics.standing(root, w), _counts(w, current, state), 16) for w in work]
-    out: list[str] = []
-    for label, rows in (("Needs you", needs), ("Continue", cont), ("Recent", recent(root))):
-        if rows:
-            out += [*([""] if out else []), label, *[f"  {row}" for row in rows]]
-    return "\n".join(out) if out else FIRST
+    return text(look(root, visit, nodes)) if nodes else FIRST
 
 
 # What an empty hive says: the same three steps as the browser's first visit

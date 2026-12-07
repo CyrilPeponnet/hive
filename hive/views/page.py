@@ -6,11 +6,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from hive.core.store import HiveError, Node, iter_nodes, load, now
+from hive.core import visits
+from hive.core.store import HiveError, Node, iter_nodes, load, now, who
 from hive.model import items, links, topics
 from hive.tracking import deps, evidence
 from hive.tracking.review import TO_REFRESH, WAITS, Review, review
-from hive.views.lines import Names, age, block, columns, line, short
+from hive.views import where
+from hive.views.lines import WIDTH, Names, age, block, columns, line, short
+from hive.views.where import target_name
 
 CAP = 10
 GROUPS = ("Pinned", "To do", "To read", "Decisions", "Findings", "Notes", "Done", "Ruled out")
@@ -72,19 +75,21 @@ class Page:
     standing: str = ""
     standing_age: str = ""
     changes_since: int = 0
+    stands: list[str] = field(default_factory=list)  # the block under the sentence: decided, open, changed, new
     needs: list[str] = field(default_factory=list)
     groups: dict[str, list[str]] = field(default_factory=dict)
     hidden: dict[str, int] = field(default_factory=dict)
     topics: list[str] = field(default_factory=list)
 
     def sections(self) -> list[tuple[str, list[str]]]:
-        head = f"{self.topic}/" if self.topic else ""
-        if self.standing:
+        head: list[str] = []
+        if self.topic:
             count = self.changes_since
-            since = f", {count} change{'s' * (count != 1)} since" if count else ""
-            when = f"   ({self.standing_age}{since})" if self.standing_age else ""
-            head = f"{head} — {short(self.standing, 100)}{when}" if head else self.standing
-        out = [("", [head])] if head else []
+            since = f" · {count} change{'s' * (count != 1)} since" if count else ""
+            when = f"updated {self.standing_age}{since}" if self.standing_age else ""
+            head = [f"{self.topic}/" + (f"{' ' * max(2, 80 - len(self.topic) - 1 - len(when))}{when}" if when else "")]
+        head += [row for row in self.standing.splitlines() if row.strip()] + self.stands
+        out = [("", head)] if head else []
         out.append(("Needs you", block("Needs you", self.needs)))
         more = f"hive list {self.topic}/ --all" if self.topic else "hive list --all"
         for name in GROUPS:
@@ -97,10 +102,6 @@ class Page:
 
     def text(self) -> str:
         return "\n".join(row for _, rows in self.sections() for row in rows) or "Nothing here yet."
-
-
-def target_name(names: Names, target: str) -> str:
-    return target[len(evidence.PREFIX):] if evidence.is_target(target) else names.title(target)
 
 
 def waits_on(names: Names, waiting: list[str]) -> str:
@@ -203,6 +204,11 @@ def build(
             stamp = str(node.metadata.get("created") or "")
             page.standing_age = age(stamp)
             page.changes_since = sum(1 for n in current if topics.under(n.address, topic) and _stamp(n) > stamp)
+    if topic and (page.standing or topics.parts_of(topic, nodes)):  # it says more than its groups below
+        visit = visits.previous(root, who())
+        found = where.status(root, topic, nodes, state, where.after_of(visit), who())
+        page.stands = [f"{r.mark + ' ' + r.label:<{WIDTH}} {r.text}" + (f"   +{r.more} more" if r.more else "")
+                       for r in where.block(found, names, state, visit)]
     pages = [n for n in nodes if topics.is_page(n) and (not topic or topics.under(n.address, topic))]
     page.needs = needs_lines(pages + here + below, names, state)
     suffix = (lambda n: f" · {topics.topic_of(n.address)}/") if not topic else (lambda n: "")

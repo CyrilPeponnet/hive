@@ -4,7 +4,7 @@ import pytest
 
 from hive.core.store import init_hive
 from hive.model import verbs
-from hive.views import check, context, home, item, page
+from hive.views import check, context, home, item, page, where
 
 
 @pytest.fixture
@@ -29,13 +29,26 @@ def labels(text: str) -> list[str]:
 
 def test_a_topic_reads_in_the_order_to_act(trip: Path) -> None:
     text = page.topic_text(trip, "kyoto/")
-    assert text.splitlines()[0].startswith("trip/kyoto/ — Ryokan booked; Nara undecided")
-    assert labels(text)[1:] == ["Needs", "To", "To", "Decisions", "Findings", "Ruled", "Topics"]
+    first, said, *_ = text.splitlines()
+    assert first.startswith("trip/kyoto/ ") and "updated just now · " in first and first.endswith("changes since")
+    assert said == "Ryokan booked; Nara undecided"
+    assert labels(text)[-7:] == ["Needs", "To", "To", "Decisions", "Findings", "Ruled", "Topics"]
     assert "to check: Kikunoya is 12k cheaper changed" in text
     assert "✗ Stay in Osaka? " in text and "→ 45 min each way" in text
     assert "food/" in text and "(1)" in text
     verbs.add(trip, "Metric units", topic="trip/kyoto/", tags=["@pinned"])
-    assert labels(page.topic_text(trip, "kyoto/"))[1:3] == ["Needs", "Pinned"]
+    assert labels(page.topic_text(trip, "kyoto/"))[-8:-6] == ["Needs", "Pinned"]
+
+
+def test_a_topic_says_where_it_stands_under_its_sentence_one_line_a_kind(trip: Path) -> None:
+    verbs.add(trip, "Book the tea ceremony", topic="trip/kyoto/", tags=["@todo"])
+    verbs.add(trip, "Gion is busiest 5-7pm", topic="trip/kyoto/", sources=["japan-guide"], trigger="claude-code/2.1")
+    rows = page.topic_text(trip, "kyoto/").splitlines()[2:7]
+    assert rows == ["✓ Decided    Ryokan Kikunoya, not the Hilton",
+                    "○ Open       Book the tea ceremony   +2 more",
+                    "! Changed    Ryokan Kikunoya, not the Hilton: Kikunoya is 12k cheaper changed",
+                    "+ New        Gion is busiest 5-7pm, this week",
+                    "Needs you    ! Ryokan Kikunoya, not the Hilton [" + rows[4].split("[")[1]]
 
 
 def test_a_long_group_is_cut_but_ruled_out_never(tmp_path: Path) -> None:
@@ -52,13 +65,52 @@ def test_filters_pick_items_across_topics(trip: Path) -> None:
     assert "Nara or Uji" in text and "· trip/kyoto/" in text and "Kikunoya" not in text
 
 
-def test_home_says_what_needs_you_and_what_to_continue(trip: Path) -> None:
+def test_where_we_are_says_what_needs_you_and_each_topic_from_its_items(trip: Path) -> None:
     verbs.add(trip, "Call the bank", tags=["@todo"])
     text = home.home(trip)
-    assert labels(text) == ["Needs", "Continue", "Recent"]
-    assert "○ 1 in inbox" in text
-    assert "trip/" in text and "1 to do" in text
-    assert "Added Call the bank" in text
+    first, *rows = text.splitlines()
+    assert first.startswith("Where we are ") and first.endswith(where.today())
+    assert rows[1:3] == ["Needs you · 1", "  ! Ryokan Kikunoya, not the Hilton   Kikunoya is 12k cheaper changed"]
+    assert "Kyoto  " in text and "  Ryokan booked; Nara undecided" in text
+    assert "  ✓ Ryokan Kikunoya, not the Hilton · ○ 2 open · ! 1 to check" in text
+    assert rows[-1].startswith("Inbox · 1") and rows[-1].endswith("sort them: hive list inbox/")
+    assert "This week" not in text  # all of it is the person's own: nothing to tell them
+
+
+def test_nothing_needs_you_says_so_and_quiet_topics_fold(tmp_path: Path) -> None:
+    root = tmp_path / "h"
+    init_hive(root)
+    for name in ("house/", "garden/", "car/"):
+        verbs.add(root, f"Notes on the {name.strip('/')}", topic=name)
+    verbs.add(root, "Paint the fence", topic="garden/", tags=["@todo"])
+    rows = home.home(root).splitlines()
+    assert rows[1] == "Nothing needs you"
+    assert rows[3].startswith("Garden ") and rows[4] == "  ○ 1 open"
+    assert rows[-1] == "2 quiet topics: house/, car/" or rows[-1] == "2 quiet topics: car/, house/"
+
+
+def test_since_you_were_here_tells_what_others_did_and_your_decisions(trip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def at(when: str) -> None:
+        for name in ("HIVE_NOW", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+            monkeypatch.setenv(name, when)
+
+    monkeypatch.setenv("HIVE_TRIGGER", "human:you")
+    at("2030-11-19T09:00:00Z")
+    assert "Since you were here" not in home.home(trip, visit=True)  # a first visit: nothing to compare with
+    at("2030-11-20T09:00:00Z")
+    for n in range(3):
+        verbs.add(trip, f"Gion finding {n}", topic="trip/kyoto/", sources=["japan-guide"], trigger="claude-code/2.1")
+    verbs.done(trip, "Nara or Uji", "Uji, for the tea", reasons=["Gion finding 0"])
+    verbs.add(trip, "My own note", topic="trip/")
+    text = home.home(trip, visit=True)
+    since = text.split("Since you were here · yesterday\n")[1].split("\n\n")[0].splitlines()
+    assert since == ["  ✓ You decided: Uji, for the tea",
+                     "  + claude-code added 3 findings in trip/"]
+    assert "! 1 to check · + 3 new" in text
+    at("2030-11-20T09:30:00Z")  # a reload: still compared with yesterday
+    assert "Since you were here · yesterday" in home.home(trip, visit=True)
+    monkeypatch.setenv("HIVE_TRIGGER", "claude-code/2.1")  # an agent reading the home records no visit
+    assert "This week" in home.home(trip, visit=True)
 
 
 def test_read_shows_what_it_rests_on_and_what_rests_on_it(trip: Path) -> None:

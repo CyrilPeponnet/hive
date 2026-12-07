@@ -199,6 +199,16 @@ def last_changed(base: str, cwd: str | Path) -> dict[str, str]:
     return found
 
 
+def since(cwd: str | Path, after: str, limit: int = 400) -> list[tuple[str, str, str, list[str]]]:
+    """The commits touching this folder after a moment, newest first: (date, subject, who, files under it)."""
+    out = _run(
+        "log", f"-{limit}", f"--since={after}", "--relative", "--name-only",
+        "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f", "--", ".", cwd=cwd, check=False,
+    ).stdout
+    rows = [record.split("\x1f") for record in out.split("\x1e")[1:]]
+    return [(r[0], r[1], r[2].strip(), r[3].split()) for r in rows if len(r) == 4]
+
+
 def recent(cwd: str | Path, limit: int = 10) -> list[tuple[str, str, str]]:
     """The newest commits touching this folder: (date, subject, who)."""
     out = _run(

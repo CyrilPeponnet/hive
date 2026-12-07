@@ -44,11 +44,11 @@ def test_the_topic_page_and_the_verbs(tool) -> None:
     tool("hive_add", text="Uji has the tea", topic="trip/", source="japan-guide")
     assert tool("hive_done", item="Nara or Uji", result="Uji", reason="tea").startswith('Decided "Nara or Uji?"')
     page = tool("hive_list", topic="trip/")
-    assert page.startswith("trip/ — Two weeks in Japan") and "Decisions" in page
+    assert page.startswith("trip/") and page.splitlines()[1] == "Two weeks in Japan" and "Decisions" in page
     assert "Moved" in tool("hive_move", item="tea", to="trip/kyoto/")
     assert "Finding in trip/kyoto/" in tool("hive_read", item="tea")
     assert tool("hive_drop", item="tea").startswith("error:")
-    assert "trip/ — Two weeks in Japan" in tool("hive_context", topic="trip/")
+    assert "\nTwo weeks in Japan\n" in tool("hive_context", topic="trip/")
 
 
 def test_review_and_batch(tool) -> None:
