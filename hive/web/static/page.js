@@ -27,8 +27,8 @@ function dayOf(stamp) {
 const whenOf = stamp => stamp ? new Date(stamp).toLocaleString() : '';
 const UNITS = {h: 'hour', d: 'day', w: 'week', m: 'month', y: 'year'};
 const span = d => { const m = /^(\d+)([hdwmy])$/.exec(d || ''); return m ? plural(+m[1], UNITS[m[2]]) : d; };
-// When an item said to hold for `d` from now is to refresh, as `stale_after` will say it
-function dueAfter(d) {
+// When an item to remind in `d` from now is getting old, as `x-hive-remind-at` will say it
+function remindAt(d) {
   const m = /^(\d+)([hdwmy])$/.exec(d || ''), at = new Date();
   if (!m) return '';
   const k = +m[1], step = {h: () => at.setHours(at.getHours() + k), d: () => at.setDate(at.getDate() + k),
@@ -54,7 +54,7 @@ const ICONS = {
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2h.01"/>',
   circle: '<circle cx="12" cy="12" r="8"/>',
   read: '<path d="M7 17 17 7M9 7h8v8"/>',
-  tidy: '<path d="M14.5 3.5 20.5 9.5 12 18H6v-6z"/><path d="M3 21l3-3M9.5 8.5l6 6"/>',
+  cleanup: '<path d="M14.5 3.5 20.5 9.5 12 18H6v-6z"/><path d="M3 21l3-3M9.5 8.5l6 6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
@@ -113,7 +113,7 @@ function toast(text, kind = 'ok', actions = null, stay = false) {
 
 // ── the model ────────────────────────────────────────────────────────────────
 // Everything here is worked out from DATA by derive(); served live, it runs again on each change.
-let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, dependentsOf,
+let byId, edges, depEdges, attention, changedEdges, otherProblems, causeIds, dependentsOf,
   quietOnes, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, causeOf, colours;
 const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
@@ -137,19 +137,19 @@ function derive() {
   edges = DATA.edges.filter(e => byId.has(e.s));
   depEdges = edges.filter(e => e.rel !== 'tree');
   attention = depEdges.filter(e => e.state && e.state !== 'same');
-  staleEdges = attention.filter(e => e.state === 'changed' && byId.has(e.t));
+  changedEdges = attention.filter(e => e.state === 'changed' && byId.has(e.t));
   otherProblems = attention.filter(e => !(e.state === 'changed' && byId.has(e.t)));
-  changedIds = new Set(staleEdges.map(e => e.t));
+  causeIds = new Set(changedEdges.map(e => e.t));
   DATA.nodes.forEach(n => {
-    n.changed = changedIds.has(n.id); n.stale = n.flag === 'changed';
-    n.upstream = n.flag === 'after'; n.refresh = n.flag === 'old';
+    n.cause = causeIds.has(n.id); n.changed = n.flag === 'changed';
+    n.after = n.flag === 'after'; n.old = n.flag === 'old';
   });
   causeOf = new Map();
   (DATA.causes || []).forEach(c => c.items.forEach(id => causeOf.set(id, c)));
   dependentsOf = new Map();
   depEdges.forEach(e => { if (!dependentsOf.has(e.t)) dependentsOf.set(e.t, []); dependentsOf.get(e.t).push(e); });
   quietOnes = DATA.nodes.filter(n => n.elsewhere);
-  changes = [...changedIds].map(id => {
+  changes = [...causeIds].map(id => {
     const all = dependentsOf.get(id) || [];
     const direct = new Set(all.map(e => e.s));
     return {node: byId.get(id), behind: all.filter(e => e.state === 'changed'), inLine: all.filter(e => e.state === 'same'),
@@ -172,14 +172,14 @@ derive();
 const state = {hiveSel: null};
 const inGroup = g => DATA.nodes.filter(n => n.group === g);
 const items = () => DATA.nodes.filter(n => !isTopic(n) && !n.external);
-// What needs you, as entries: a change several items rest on is one, then each item to check, then each to
-// refresh; what only waits on one of them clears with it. The count, the list and checking one by one agree.
+// What is to review, as entries: a change several notes are based on is one, then each with a source changed, then
+// each getting old; what only comes after one of them clears with it. The count, the list and the review agree.
 function entries() {
   const mine = f => sortKids(DATA.nodes.filter(n => !n.external && f(n))).map(node => ({node, key: node.id}));
-  return [...(DATA.causes || []).map(cause => ({cause, key: cause.id})), ...mine(n => n.stale && !causeOf.has(n.id)),
-          ...mine(n => n.refresh && !n.stale && !n.upstream)];
+  return [...(DATA.causes || []).map(cause => ({cause, key: cause.id})), ...mine(n => n.changed && !causeOf.has(n.id)),
+          ...mine(n => n.old && !n.changed && !n.after)];
 }
-const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
+const toReview = () => DATA.nodes.filter(n => n.changed || (n.old && !n.after));
 const UP_TO_DATE = 'Nothing your notes are based on changed, and none is getting old.';
 // Why it is to review, in one line: what it is based on that changed, or how old it is
 const WHICH = {changed: 'which changed', deleted: 'which was deleted', 'not-tracked': 'which is not tracked',
@@ -187,18 +187,18 @@ const WHICH = {changed: 'which changed', deleted: 'which was deleted', 'not-trac
 const titleOf = id => (byId.get(id) || {}).title || id.replace(/^file:/, '');
 const named = list => cut(list[0], 60) + (list.length > 1 ? (list.length === 2 ? ' and ' + cut(list[1], 40) : ' and ' + (list.length - 1) + ' more') : '');
 function whyOf(n) {
-  if (n.stale) {
+  if (n.changed) {
     const on = depEdges.filter(e => e.s === n.id && WHICH[e.state]), state = (on[0] || {}).state;
     return on.length ? 'Based on ' + named(on.filter(e => e.state === state).map(e => titleOf(e.t))) + ', ' + WHICH[state]
       : 'Something it is based on changed';
   }
-  if (n.refresh) return ['Written ' + agoOf(n.written || n.when), n.holds_for ? 'to hold ' + span(n.holds_for) : ''].filter(Boolean).join(', ');
+  if (n.old) return ['Written ' + agoOf(n.written || n.when), n.remind ? 'to hold ' + span(n.remind) : ''].filter(Boolean).join(', ');
   return '';
 }
 // What is based on an item to review, and clears with it
 const basedOnIt = k => plural(k, 'note') + (k === 1 ? ' is' : ' are') + ' based on it';
-const alsoOf = id => [...downstream(id)].map(x => byId.get(x)).filter(x => x && x.upstream && !x.stale);
-const needsCount = () => entries().length;
+const alsoOf = id => [...downstream(id)].map(x => byId.get(x)).filter(x => x && x.after && !x.changed);
+const reviewCount = () => entries().length;
 const KIND_LABEL = {topic: 'Topic', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
                     source: 'Page', external: 'In another hive', file: 'Cited file', home: 'Hive'};
 const GROUPS = ['Pinned', 'To do', 'To read', 'Decisions', 'Findings', 'Notes', 'Done', 'Ruled out'];
@@ -223,7 +223,7 @@ function around(id) {
   const parents = (parentsOf.get(id) || []).map(p => byId.get(p)).filter(Boolean);
   if (!parents.length && !n.external) parents.push(home);
   const out = rel => depEdges.filter(e => e.s === id && e.rel === rel && byId.has(e.t)).map(e => ({node: byId.get(e.t), edge: e}));
-  return {n, parents, kids: sortKids(kidsOf.get(id) || []), relies: out('reason'), sources: out('source'),
+  return {n, parents, kids: sortKids(kidsOf.get(id) || []), basedOn: out('based-on'), sources: out('source'),
           reliedBy: depEdges.filter(e => e.t === id && byId.has(e.s)).map(e => ({node: byId.get(e.s), edge: e}))};
 }
 function ancestry(id) {
@@ -255,11 +255,11 @@ function looks(n) {
   if (n.kind === 'to-do') return n.open ? 'todo' : 'done';
   return n.kind === 'decision' || n.kind === 'decided' ? 'decision' : 'note';
 }
-const STATE = n => (n.stale ? ' stale' : '') + (n.changed ? ' changed' : '') + (n.upstream ? ' upstream' : '') + (n.refresh ? ' refresh' : '');
-const badgesOf = n => [n.stale ? ['stale', '!'] : n.changed ? ['changed', 'Δ'] : n.refresh ? ['refresh', '!'] : null,
-  n.unsourced ? ['nosrc', '?'] : null, n.pinned ? ['pin', '★'] : null].filter(Boolean);
+const STATE = n => (n.changed ? ' changed' : '') + (n.cause ? ' cause' : '') + (n.after ? ' after' : '') + (n.old ? ' old' : '');
+const badgesOf = n => [n.changed ? ['changed', '!'] : n.cause ? ['cause', 'Δ'] : n.old ? ['old', '!'] : null,
+  n.unknown_source ? ['nosrc', '?'] : null, n.pinned ? ['pin', '★'] : null].filter(Boolean);
 function decorate(g, n, r) {
-  if (n.stale || n.changed || n.upstream || n.refresh) g.append(sv('path', {class: 'ring', d: circle(r * 1.35 + 2.5)}));
+  if (n.changed || n.cause || n.after || n.old) g.append(sv('path', {class: 'ring', d: circle(r * 1.35 + 2.5)}));
   badgesOf(n).forEach(([cls, txt], i) => {
     const [sx, sy] = [[1, -1], [1, 1], [-1, -1], [-1, 1]][i], cx = sx * r * 0.95, cy = sy * r * 0.95;
     g.append(sv('circle', {class: 'badge-dot ' + cls, cx, cy, r: 4.2}));
@@ -282,37 +282,37 @@ function markOf(n) {
 // What a thing says about its state: words and a mark, never colour alone
 function stateChips(n, brief) {
   const out = [];
-  if (n.stale) out.push(chip('warn', 'Source changed', whyOf(n)));
-  else if (n.refresh) out.push(chip('warn', 'Getting old', whyOf(n)));
-  if (n.changed) out.push(chip('', 'Changed', 'What is based on it is to review'));
+  if (n.changed) out.push(chip('warn', 'Source changed', whyOf(n)));
+  else if (n.old) out.push(chip('warn', 'Getting old', whyOf(n)));
+  if (n.cause) out.push(chip('', 'Changed', 'What is based on it is to review'));
   if (n.unread) out.push(chip('warn', 'To read'));
-  if (n.unsourced) out.push(chip('warn', 'Source unknown'));
+  if (n.unknown_source) out.push(chip('warn', 'Source unknown'));
   if (brief) return out;
-  if (n.unreviewed) out.push(chip('', 'New from ' + (n.by || 'an agent')));
+  if (n.new) out.push(chip('', 'New from ' + (n.by || 'an agent')));
   if (n.pinned) out.push(chip('', '★ Pinned', 'Every agent sees it'));
   if (n.open) out.push(chip('', 'To do'));
   else if (n.ruled_out) out.push(chip('', 'Ruled out'));
-  else if (n.done) out.push(chip('fresh', n.kind === 'decided' ? 'Decided' : 'Done'));
+  else if (n.done) out.push(chip('good', n.kind === 'decided' ? 'Decided' : 'Done'));
   return out;
 }
 const whenBy = e => (e.by ? ' by ' + byWho(e.by) : '') + (e.reviewed ? ', ' + dayOf(e.reviewed) : '') + (e.evidence ? ': ' + e.evidence : '');
-// What a link says of what it points at: the same as when it was checked, changed, or gone
-const STATE_WORDS = {same: ['fresh', '✓ Same'], changed: ['warn', 'Changed'], 'not-tracked': ['warn', 'Not tracked'], deleted: ['warn', 'Deleted'],
+// What a link says of what it points at: the same as when it was kept, changed, or gone
+const STATE_WORDS = {same: ['good', '✓ Same'], changed: ['warn', 'Changed'], 'not-tracked': ['warn', 'Not tracked'], deleted: ['warn', 'Deleted'],
                      unreachable: ['warn', "Can't reach"], replaced: ['warn', 'Replaced']};
 function depChip(e) {
   if (!e.state) return null;
   const [kind, word] = e.said && e.state === 'same' ? ['', 'Moved'] : STATE_WORDS[e.state] || ['warn', e.state];
-  const said = e.said ? e.said[0].toUpperCase() + e.said.slice(1) : e.state === 'same' ? 'The same as when it was checked' + whenBy(e)
-    : e.state === 'changed' ? 'Changed since it was checked' + whenBy(e) : null;
+  const said = e.said ? e.said[0].toUpperCase() + e.said.slice(1) : e.state === 'same' ? 'The same as when it was kept' + whenBy(e)
+    : e.state === 'changed' ? 'Changed since it was kept' + whenBy(e) : null;
   return chip(kind, word, said);
 }
 // What changed, in words: what it said and what it says now, the lines next to them dimmed, the version small
 const plainText = t => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/^\s*[-*+] /, '• ').replace(/^#+\s*/, '');
-function diffBlock(diff, {seen = '', when = '', title = 'What changed since it was checked', of = ''} = {}) {
+function diffBlock(diff, {seen = '', when = '', title = 'What changed since it was kept', of = ''} = {}) {
   const code = of.startsWith('file:');
   const box = el('div', {class: 'diff' + (code ? ' code' : '')}, el('div', {class: 'since'},
     el('span', {text: title + (when ? ', ' + dayOf(when) : '')}),
-    seen ? el('span', {class: 'sha mono', title: 'The version that was checked: ' + seen, text: seen.slice(0, 7)}) : null));
+    seen ? el('span', {class: 'sha mono', title: 'The version that was kept: ' + seen, text: seen.slice(0, 7)}) : null));
   const lines = diff.split('\n').filter(l => !/^(---|\+\+\+|@@)/.test(l) && l.slice(1).trim());
   let was = '';
   lines.forEach((line, i) => {
@@ -393,18 +393,18 @@ $('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
 $('find').prepend(ic('search'));
 
 const LISTS = {
-  needs: {title: 'To review', icon: 'alert', of: needsYou},
+  review: {title: 'To review', icon: 'alert', of: toReview},
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do')},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread)},
-  tidy: {title: 'Clean up', icon: 'tidy', of: () => tidyRows().map(tidyNode).filter(Boolean)},
+  cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean)},
   pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned)},
   files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file')},
 };
 // What `hive check` lists under Tidy up, from the server: an item with no source, a topic whose where
 // things stand is behind, a group longer than a screen, pins that no longer fit
-const tidyRows = () => DATA.tidy || [];
-const tidyNode = t => (t.address ? byId.get(t.address) : t.topic ? topicNodes.find(x => x.path === t.topic) : null);
-const listCount = key => (key === 'needs' ? needsCount() : key === 'tidy' ? tidyRows().length : listOf(key).of().length);
+const cleanupRows = () => DATA.cleanup || [];
+const cleanupNode = t => (t.address ? byId.get(t.address) : t.topic ? topicNodes.find(x => x.path === t.topic) : null);
+const listCount = key => (key === 'review' ? reviewCount() : key === 'cleanup' ? cleanupRows().length : listOf(key).of().length);
 const listOf = key => (key.startsWith('@') ? {title: key, icon: null, of: () => DATA.nodes.filter(n => n.tags.includes(key.slice(1)))} : LISTS[key]);
 
 function renderCounts() {
@@ -412,7 +412,7 @@ function renderCounts() {
     el('b', {text: String(n)}), ' ' + word) : null;
   const known = ['Decisions', 'Findings', 'Notes'].map(g => inGroup(g).length);
   $('counts').replaceChildren(...[
-    count(needsCount(), 'to review', 'needs', true), count(inGroup('To do').length, 'to do', 'open'),
+    count(reviewCount(), 'to review', 'review', true), count(inGroup('To do').length, 'to do', 'open'),
     count(LISTS.read.of().length, 'to read', 'read'),
     el('span', {class: 'muted', text: [[known[0], 'decision'], [known[1], 'finding'], [known[2], 'note'], [topicNodes.length, 'topic']]
       .filter(([n]) => n).map(([n, word]) => plural(n, word)).join(' · ')}),
@@ -422,9 +422,9 @@ function renderNav() {
   const row = (key, label, icon, n, alert, title) => el('button', {type: 'button', 'data-key': key, title, on: {click: () => (key === 'home' ? goHome() : showList(key))}},
     ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
   const pinned = LISTS.pinned.of().length;
-  $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'To review', 'alert', needsCount(), true),
+  $('nav').replaceChildren(row('home', 'Home', 'home'), row('review', 'To review', 'alert', reviewCount(), true),
     row('open', 'To do', 'circle', inGroup('To do').length), row('read', 'To read', 'read', LISTS.read.of().length),
-    tidyRows().length ? row('tidy', 'Clean up', 'tidy', tidyRows().length) : '', pinned ? row('pinned', 'Pinned', 'pin', pinned, false, 'Every agent sees it') : '');
+    cleanupRows().length ? row('cleanup', 'Clean up', 'cleanup', cleanupRows().length) : '', pinned ? row('pinned', 'Pinned', 'pin', pinned, false, 'Every agent sees it') : '');
 }
 function toggleButton(on, name, title, change, extra = '') {
   return el('button', {class: 'tg' + (on ? ' on' : '') + extra, type: 'button', title, 'aria-label': title,
@@ -472,7 +472,7 @@ function applyTags() {
 }
 // What the inspector shows is marked on the left
 function markSide() {
-  const key = shown.kind === 'list' ? shown.key : shown.kind === 'review' ? 'needs' : shown.kind === 'node' && shown.id === '' ? 'home' : '';
+  const key = shown.kind === 'list' ? shown.key : shown.kind === 'review' ? 'review' : shown.kind === 'node' && shown.id === '' ? 'home' : '';
   const id = shown.kind === 'node' ? shown.id : null;
   document.querySelectorAll('#nav button, #tags .row, #files .row').forEach(b => b.classList.toggle('on', b.dataset.key === key));
   document.querySelectorAll('#topics .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
@@ -688,7 +688,7 @@ function topicPage(n) {
   const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     section('Summary', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'No summary yet: click to write one.'})),
-      tidyRows().filter(t => t.topic === n.path).map(t => el('div', {class: 'hint warn', text: tidySaid(t)})), standsBlock(n)),
+      cleanupRows().filter(t => t.topic === n.path).map(t => el('div', {class: 'hint warn', text: cleanupSaid(t)})), summaryBlock(n)),
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
     !mine.length && !subs.length ? empty('Nothing here yet', 'Add a note, a to-do or a link with A: it goes in this topic.') : null,
@@ -713,7 +713,7 @@ function itemPage(n) {
   const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
   return [head(n, n.title, chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     act.id === n.id && act.panel === 'update' ? null : changedBlock(n),
-    n.dated && !n.record && canAct(n) ? el('div', {class: 'isec'}, el('div', {class: 'hint', text: 'It says a date: maybe it was true then, and what changed since does not make it wrong.'}),
+    n.dated && !n.snapshot && canAct(n) ? el('div', {class: 'isec'}, el('div', {class: 'hint', text: 'It says a date: maybe it was true then, and what changed since does not make it wrong.'}),
       el('div', {class: 'actbar'}, doIt('It was true then…', () => openPanel(n, 'record')))) : null,
     n.hive ? section('In another hive', el('a', {href: hiveHref(n.hive[0], n.hive[1]), class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
@@ -721,17 +721,17 @@ function itemPage(n) {
       ic('external'), el('span', {class: 't', text: url}))) : null,
     editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: soft(body)}))) : null,
     n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: soft(n.result)})) : null,
-    section('Based on', edgeRows(out('reason'), 'left')),
+    section('Based on', edgeRows(out('based-on'), 'left')),
     section('Source', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
     section('Used by', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
-    n.stale ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
+    n.changed ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
-    n.unsourced ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unsourced + '), so Hive cannot tell you when that changes.'}),
+    n.unknown_source ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unknown_source + '), so Hive cannot tell you when that changes.'}),
       canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source…', () => openPanel(n, 'source'))) : null) : null,
     section('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', dayOf(n.when)], ['By', n.by],
-      ['Holds', n.holds_for ? 'for ' + span(n.holds_for) + (n.due ? ', to refresh ' + (n.refresh ? 'since ' : 'on ') + dayOf(n.due) : '') : ''],
-      ['Snapshot', n.record ? 'true then: what it is based on is not checked any more' : ''],
+      ['Remind', n.remind ? 'in ' + span(n.remind) + (n.remind_at ? (n.old ? ': getting old since ' : ': it asks again on ') + dayOf(n.remind_at) : '') : ''],
+      ['Snapshot', n.snapshot ? 'true then: what it is based on is not checked any more' : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
 }
@@ -739,12 +739,12 @@ const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text
 // What a list says about itself, and what can be done with it all: in the inspector while nothing in it is picked
 function listHead(key) {
   const count = listCount(key);
-  if (key === 'tidy') return [chip(count ? 'warn' : 'fresh', count ? count + ' to clean up' : 'All clean')];
-  if (key !== 'needs') return [chip('kind', plural(count, 'item'))];
-  return [chip(count ? 'warn' : 'fresh', count ? count + ' to review' : 'All up to date')];
+  if (key === 'cleanup') return [chip(count ? 'warn' : 'good', count ? count + ' to clean up' : 'All clean')];
+  if (key !== 'review') return [chip('kind', plural(count, 'item'))];
+  return [chip(count ? 'warn' : 'good', count ? count + ' to review' : 'All up to date')];
 }
 function listActions(key) {
-  if (key !== 'needs' || !needsCount()) return null;
+  if (key !== 'review' || !reviewCount()) return null;
   return el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (R)',
     on: {click: () => reviewAt(0)}}, ic('check'), 'Go through them'));
 }
@@ -754,7 +754,7 @@ function listPage(key) {
 }
 const doIt = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: ev => { ev.stopPropagation(); run(); }}});
 const plainCount = (n, group) => n + ' ' + (n === 1 ? group.toLowerCase().replace(/s$/, '') : group.toLowerCase());
-function tidySaid(t) {
+function cleanupSaid(t) {
   if (t.kind === 'summary') return 'Its summary was written ' + dayOf(t.said) + ', ' + plural(t.count, 'change') + ' ago: update it.';
   if (t.kind === 'overflow') return plainCount(t.count, t.group) + ', too many to read in one go: split some into a sub-topic.';
   return '';
@@ -765,15 +765,15 @@ async function unpin(n) {
   await fetchGraph([n.id]);
   told(said, 'ok', ['Undo', () => undo('tag', {item: n.id, add: ['@pinned']})]);
 }
-function tidyBody() {
-  const of = kind => tidyRows().filter(t => t.kind === kind && tidyNode(t));
-  const rows = (list, trail) => el('div', {class: 'rows'}, list.map(t => irow(tidyNode(t), ...trail(t, tidyNode(t)))));
+function cleanupBody() {
+  const of = kind => cleanupRows().filter(t => t.kind === kind && cleanupNode(t));
+  const rows = (list, trail) => el('div', {class: 'rows'}, list.map(t => irow(cleanupNode(t), ...trail(t, cleanupNode(t)))));
   const part = (kind, title, hint, trail) => of(kind).length
     ? section(title + ' · ' + of(kind).length, el('div', {class: 'hint', text: hint}), rows(of(kind), trail)) : null;
   const live = (label, run) => (DATA.live ? doIt(label, run) : null);
-  const pins = tidyRows().find(t => t.kind === 'pins');
+  const pins = cleanupRows().find(t => t.kind === 'pins');
   return [
-    part('source', 'Where did these come from?', 'Nothing says where these came from, yet other items rest on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
+    part('source', 'Where did these come from?', 'Nothing says where these came from, yet other notes are based on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
     part('summary', 'Summaries out of date', "A topic's summary is the few lines at its top. These were written before the latest changes: read them again and update them.",
       (t, n) => [el('span', {class: 'sub', text: 'written ' + dayOf(t.said) + ' · ' + plural(t.count, 'change') + ' since'}),
@@ -782,23 +782,23 @@ function tidyBody() {
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
     pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned items in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
       rowsOf(LISTS.pinned.of(), n => [live('Unpin', () => unpin(n))])) : null,
-    tidyRows().length ? null : empty('All clean', 'Every item says where it came from, and every summary is up to date.')];
+    cleanupRows().length ? null : empty('All clean', 'Every item says where it came from, and every summary is up to date.')];
 }
 // The list itself, in the main pane
 function listBody(key) {
   const list = listOf(key).of();
-  if (key === 'tidy') return tidyBody();
-  if (key === 'needs') {
+  if (key === 'cleanup') return cleanupBody();
+  if (key === 'review') {
     const part = (title, f) => { const l = sortKids(list.filter(f)); return l.length ? section(title + ' · ' + l.length, l.map(askRow)) : null; };
     return [el('p', {class: 'intro', text: 'Hive watches what your notes are based on. When something changes, or a note gets old, it shows up here.'}),
       ...(DATA.causes || []).map(c => causeCard(c)),
-      part('Source changed', n => n.stale && !causeOf.has(n.id)),
-      part('Getting old', n => n.refresh && !n.stale && !n.upstream),
+      part('Source changed', n => n.changed && !causeOf.has(n.id)),
+      part('Getting old', n => n.old && !n.changed && !n.after),
       quietOnes.length ? el('details', {class: 'quiet'}, el('summary', {text: 'Changed elsewhere in the file · ' + quietOnes.length}),
         el('div', {class: 'hint', text: 'A file they cite changed, but nothing they name in it. Not counted above.'}),
         rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 90)})])) : null,
-      !needsCount() ? empty('All up to date', UP_TO_DATE) : null,
-      !needsCount() && tidyRows().length ? el('div', {class: 'actbar'}, doIt(tidyRows().length + ' to clean up', () => showList('tidy'))) : null];
+      !reviewCount() ? empty('All up to date', UP_TO_DATE) : null,
+      !reviewCount() && cleanupRows().length ? el('div', {class: 'actbar'}, doIt(cleanupRows().length + ' to clean up', () => showList('cleanup'))) : null];
   }
   const byTopic = new Map();
   sortKids(list).forEach(n => { const p = n.topic || ''; if (!byTopic.has(p)) byTopic.set(p, []); byTopic.get(p).push(n); });
@@ -816,8 +816,8 @@ function drawList() {
 // A change several notes are based on: said once, what changed in view, kept for all of them at once; `alone`
 // in the review, under its own head, with a note to say what you checked
 function causeCard(c, alone = false) {
-  const keepAll = async why => {
-    const {ok, said} = await post('check', {item: c.keep, why});
+  const keepAll = async note => {
+    const {ok, said} = await post('keep', {item: c.keep, note});
     if (!ok) return toast(said.error || 'It did not work', 'err');
     answered([], 'Kept all ' + plural(c.items.length, 'note') + ' based on ' + cut(c.name, 50));
   };
@@ -884,7 +884,7 @@ const act = {id: null, panel: null, form: null};
 const canAct = n => DATA.live && n && n.id !== '' && !n.external;
 // A new version replaces an item of the same kind (`add --replaces`); a to-do is edited or closed instead
 const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
-const asksOld = n => n.refresh && !n.stale;  // Getting old: Remind me in… is one of its answers
+const asksOld = n => n.old && !n.changed;  // Getting old: Remind me in… is one of its answers
 const PANELS = {
   done: {label: 'Done…', hint: 'close it with what came of it', group: 'Now', icon: 'check', when: n => n.open},
   said: {label: 'Write what it said', hint: 'close the page to read with what you found', group: 'Now', icon: 'check', when: n => n.unread},
@@ -892,32 +892,32 @@ const PANELS = {
     topicLabel: 'Rename or move…', topicHint: 'a new path renames it, everything in it follows'},
   tag: {label: 'Tags…', hint: 'group it with others, pin it for every agent', group: 'Organise', when: n => !isTopic(n)},
   source: {label: 'Add a source…', hint: 'where it came from: a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
-  reason: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
+  basedOn: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
   pick: {label: 'Link to another item…', hint: 'then pick it, in Focus or on the Map', group: 'Links', when: n => !isTopic(n) || n.page},
   replace: {label: 'Write a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
-  holdsfor: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
-  record: {label: 'It was true then…', hint: 'a dated snapshot, never flagged again', group: 'Over time',
-    when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
-  drop: {label: 'Delete…', hint: 'one commit: git can bring it back', group: '', danger: true, when: () => true},
+  remind: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
+  snapshot: {label: 'It was true then…', hint: 'a dated snapshot, never flagged again', group: 'Over time',
+    when: n => !isTopic(n) && !n.snapshot && (n.changed || n.after)},
+  delete: {label: 'Delete…', hint: 'one commit: Undo brings it back', group: '', danger: true, when: () => true},
   update: {label: 'Update', when: () => false},  // the answer's own button
   link: {label: 'Link…', when: () => false},  // opened with what was picked on the map
 };
 function actionBar(n) {
   if (!canAct(n) || (act.id === n.id && act.panel === 'update')) return null;
-  const first = n.stale || n.refresh ? null : n.open ? 'done' : n.unread ? 'said' : null;
+  const first = n.changed || n.old ? null : n.open ? 'done' : n.unread ? 'said' : null;
   const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].group !== undefined && PANELS[k].when(n));
   const more = menuButton(rest.map(k => {
     const p = PANELS[k], topic = isTopic(n) && p.topicLabel;
     return {label: topic ? p.topicLabel : p.label, hint: topic ? p.topicHint : p.hint, group: p.group, danger: p.danger,
       run: k === 'pick' ? () => linkFrom(n.id) : () => openPanel(n, k)};
   }));
-  if (n.stale || n.refresh) return askItem(n, [more], true);
+  if (n.changed || n.old) return askItem(n, [more], true);
   return el('div', {class: 'actbar'},
     first ? el('button', {class: 'btn primary sm', type: 'button', on: {click: () => openPanel(n, first)}}, ic('check'), PANELS[first].label) : null,
-    n.unreviewed && !first ? el('button', {class: 'btn sm', type: 'button', title: 'You looked: it is true', on: {click: () => keepIt(n)}}, ic('check'), 'Keep') : null,
+    n.new && !first ? el('button', {class: 'btn sm', type: 'button', title: 'You looked: it is true', on: {click: () => keepIt(n)}}, ic('check'), 'Keep') : null,
     el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}), more);
 }
-// Still true? Keep it in one click (a note says what you checked), or Update it: edited, it counts as checked
+// Still true? Keep it in one click (a note says what you checked), or Update it: edited, it counts as kept
 const KEPT = 'Kept: still true', UPDATED = 'Updated after the change';
 const REMIND = [['1m', '1 month'], ['3m', '3 months'], ['1y', '1 year'], ['ever', 'Never']];
 function ask({keep, update, keepLabel = 'Keep', updateLabel = 'Update', also = [], note = false}) {
@@ -929,7 +929,7 @@ function ask({keep, update, keepLabel = 'Keep', updateLabel = 'Update', also = [
       el('button', {class: 'btn sm', type: 'button', text: updateLabel, on: {click: update}}), ...also), said);
   return Object.assign(box, {keep: yes, update});
 }
-const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: why => keepIt(n, why), update: () => openPanel(n, 'update'), note,
+const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: note => keepIt(n, note), update: () => openPanel(n, 'update'), note,
   also: [asksOld(n) ? menuButton(REMIND.map(([k, label]) => ({label, run: () => remindIn(n, k)})), 'Remind me in…') : null, ...more]}) : null;
 // An answer given: everything drawn again from the hive, the next one to review in view
 async function answered(ids, said) {
@@ -939,15 +939,15 @@ async function answered(ids, said) {
   if (listing) drawList();
   toast(said);
 }
-async function keepIt(n, why = KEPT) {
-  const {ok, said} = await post('check', {item: n.id, why});
+async function keepIt(n, note = KEPT) {
+  const {ok, said} = await post('keep', {item: n.id, note});
   if (!ok) return toast(said.error || 'It did not work', 'err');
   answered([n.id], 'Kept “' + cut(n.title, 60) + '”');
 }
 async function remindIn(n, k, form = null) {
-  const {ok, status, said} = await post('edit', {item: n.id, for: k});
+  const {ok, status, said} = await post('edit', {item: n.id, remind: k});
   if (!ok) return form ? failed(form, {status, said}, {}) : toast(said.error || 'It did not work', 'err');
-  answered([n.id], k === 'ever' ? 'It will not ask about it again' : 'It asks again on ' + dayOf(dueAfter(k)));
+  answered([n.id], k === 'ever' ? 'It will not ask about it again' : 'It asks again on ' + dayOf(remindAt(k)));
 }
 // What the page did, undone by the verb that does the opposite
 async function undo(key, body) {
@@ -959,7 +959,7 @@ async function undo(key, body) {
 // A source or a reason taken off: one click, and Undo puts it back
 function unlinkButton(n, rel, target) {
   if (!canAct(n)) return null;
-  const word = rel === 'reason' ? 'No longer based on this' : 'Take this source off';
+  const word = rel === 'based-on' ? 'No longer based on this' : 'Take this source off';
   return el('button', {class: 'btn icon xs cut', type: 'button', title: word, 'aria-label': word,
     on: {click: async ev => {
       ev.stopPropagation();
@@ -1090,24 +1090,24 @@ async function buildPanel(n, key) {
   const ref = n.id;
   if (key === 'done' || key === 'said') {
     const result = textArea('', key === 'said' ? 'What it said: the part that matters here' : 'What came of it', 3);
-    const reasons = pickList('the reasons: a few words of each, or its [id]');
-    const reasonsRow = labelled('Decided, for these reasons', reasons);
-    reasonsRow.classList.add('hide');
+    const basedOn = pickList('what it is based on: a few words of each, or its [id]');
+    const basedOnRow = labelled('Decided, based on', basedOn);
+    basedOnRow.classList.add('hide');
     const how = key === 'done' ? seg([['done', 'Done'], ['decided', 'Decided'], ['dead', 'Ruled out']], 'done', k => {
-      reasonsRow.classList.toggle('hide', k !== 'decided');
+      basedOnRow.classList.toggle('hide', k !== 'decided');
       result.placeholder = k === 'dead' ? 'Why it went nowhere' : k === 'decided' ? 'What was decided' : 'What came of it';
     }) : null;
-    return panel(key === 'said' ? 'Close it with what it said' : 'Close it', [how, result, reasonsRow], f => send(f, 'done', {item: ref, result: result.read(),
-      reason: how && how.value === 'decided' ? reasons.read() : [], ruled_out: !!how && how.value === 'dead'}), 'Close it');
+    return panel(key === 'said' ? 'Close it with what it said' : 'Close it', [how, result, basedOnRow], f => send(f, 'done', {item: ref, result: result.read(),
+      based_on: how && how.value === 'decided' ? basedOn.read() : [], ruled_out: !!how && how.value === 'dead'}), 'Close it');
   }
   if (key === 'update') return updatePanel(n);
   if (key === 'replace') return replacePanel(n);
-  if (key === 'holdsfor') { const holds = holdsField(n); return panel('Remind me in…', [holds], f => remindIn(n, holds.read(), f), 'Save'); }
-  if (key === 'drop') {
+  if (key === 'remind') { const holds = remindField(n); return panel('Remind me in…', [holds], f => remindIn(n, holds.read(), f), 'Save'); }
+  if (key === 'delete') {
     const what = isTopic(n) ? n.path + '/ and everything in it' : '“' + cut(n.title, 60) + '”';
-    return panel('Delete ' + what + '?', [el('div', {class: 'hint', text: 'It is one commit: git can bring it back.'})], async f => {
+    return panel('Delete ' + what + '?', [el('div', {class: 'hint', text: 'It is one commit: Undo brings it back.'})], async f => {
       f.busy(true);
-      const {ok, said} = await post('drop', {item: isTopic(n) ? n.path + '/' : ref, force: !!f.force});
+      const {ok, said} = await post('delete', {item: isTopic(n) ? n.path + '/' : ref, force: !!f.force});
       f.busy(false);
       if (!ok) {
         f.say(said.error || 'It did not work', said.again === 'force' ? el('button', {class: 'btn sm', type: 'button',
@@ -1120,13 +1120,13 @@ async function buildPanel(n, key) {
       toast('Deleted ' + what);
     }, 'Delete');
   }
-  if (key === 'record') {
-    const why = textArea('', 'What it records (optional): a run, what was built, what was said on the day', 2);
-    return panel('It was true then', [el('div', {class: 'hint', text: 'It becomes a dated snapshot: what it is based on stays as it was, and it is never flagged again.'}), why],
+  if (key === 'snapshot') {
+    const note = textArea('', 'What it records (optional): a run, what was built, what was said on the day', 2);
+    return panel('It was true then', [el('div', {class: 'hint', text: 'It becomes a dated snapshot: what it is based on stays as it was, and it is never flagged again.'}), note],
       async f => {
-        const body = {item: ref, why: why.read().trim() || 'It was true then', record: true};
+        const body = {item: ref, note: note.read().trim() || 'It was true then', snapshot: true};
         f.busy(true);
-        const done = await post('check', body);
+        const done = await post('keep', body);
         f.busy(false);
         if (!done.ok) return failed(f, done, body);
         answered([ref], 'A snapshot now: “' + cut(n.title, 60) + '” is never flagged again');
@@ -1136,7 +1136,7 @@ async function buildPanel(n, key) {
     if (isTopic(n)) {  // a new path renames it; an existing topic takes everything in it
       const to = topicField(n.path + '/');
       return panel('Rename or move it, and everything in it', [labelled('New path', to), el('div', {class: 'hint',
-        text: 'A new name renames it; an existing topic takes everything in it. What rests on its items stays as it was.'})],
+        text: 'A new name renames it; an existing topic takes everything in it. What is based on its items stays as it was.'})],
         f => send(f, 'move', {item: ref, to: to.read()}, said => ['move', {item: said.id, to: n.path + '/'}]), 'Rename or move');
     }
     const to = topicField('');
@@ -1150,14 +1150,14 @@ async function buildPanel(n, key) {
       send(f, 'tag', {item: ref, add, remove}, said => ['tag', {item: said.id, add: remove, remove: add}]);
     }, 'Save');
   }
-  if (key === 'link' || key === 'reason') {
+  if (key === 'link' || key === 'basedOn') {
     const preset = act.preset && byId.get(act.preset);
     act.preset = null;
-    let rel = key === 'reason' || (preset && preset.kind !== 'source') ? 'reason' : 'source';
-    const how = key === 'reason' ? null : seg([['source', 'Source: where it came from'], ['reason', 'Based on: what it follows from']], rel, k => { rel = k; });
+    let rel = key === 'basedOn' || (preset && preset.kind !== 'source') ? 'based-on' : 'source';
+    const how = key === 'basedOn' ? null : seg([['source', 'Source: where it came from'], ['based-on', 'Based on: what it follows from']], rel, k => { rel = k; });
     const targets = pickList('a few words of an item, its [id], a URL or a file');
     if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
-    return panel(key === 'reason' ? 'What it is based on' : 'Link', [how, targets], f => { const to = targets.read();
+    return panel(key === 'basedOn' ? 'What it is based on' : 'Link', [how, targets], f => { const to = targets.read();
       send(f, 'link', {item: ref, rel, targets: to}, said => ['link', {item: said.id, rel, targets: to, remove: true}]); }, 'Link');
   }
   if (key === 'source') {
@@ -1174,7 +1174,7 @@ async function buildPanel(n, key) {
 async function loadItem(n) {
   try { return await getJSON(BASE + '/api/item?id=' + encodeURIComponent(n.id)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
 }
-// Update: what changed in view, its text to edit; saved, it counts as checked
+// Update: what changed in view, its text to edit; saved, it counts as kept
 async function updatePanel(n) {
   const loaded = await loadItem(n);
   if (!loaded) return null;
@@ -1183,19 +1183,17 @@ async function updatePanel(n) {
   return panel('Update it', [diffs.length ? el('div', {class: 'diffs'}, diffs) : el('div', {class: 'hint', text: whyOf(n) + '.'}), text], async f => {
     f.busy(true);
     const edited = text.read().trim() !== loaded.content.trim(), body = {item: n.id, text: text.read(), version: loaded.version};
-    const done = edited ? await post('edit', body) : {ok: true};
-    const kept = done.ok ? await post('check', {item: n.id, why: UPDATED}) : null;
+    const done = edited ? await post('edit', body) : await post('keep', {item: n.id, note: UPDATED});  // an edit keeps it too
     f.busy(false);
     if (!done.ok) return failed(f, done, body);
-    if (!kept.ok && !edited) return failed(f, kept, body);
     answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”');
   }, 'Save', null, replaceable(n) ? doIt('Write a new version instead', () => openPanel(n, 'replace')) : null);
 }
-// When to ask again if it is still true (`--for`, from today)
-function holdsField(n) {
-  const now = n.holds_for || 'ever', choices = REMIND.some(([k]) => k === now) ? REMIND : [[now, span(now)], ...REMIND];
+// When to ask again if it is still true (`--remind`, from today)
+function remindField(n) {
+  const now = n.remind || 'ever', choices = REMIND.some(([k]) => k === now) ? REMIND : [[now, span(now)], ...REMIND];
   const said = el('div', {class: 'hint'});
-  const tell = k => { said.textContent = k === 'ever' ? 'It asks only when what it is based on changes.' : 'It asks if it is still true on ' + dayOf(dueAfter(k)) + '.'; };
+  const tell = k => { said.textContent = k === 'ever' ? 'It asks only when what it is based on changes.' : 'It asks if it is still true on ' + dayOf(remindAt(k)) + '.'; };
   const box = seg(choices, now, tell);
   tell(now);
   const wrap = el('div', {class: 'holds'}, box, said);
@@ -1207,24 +1205,24 @@ function holdsField(n) {
 async function replacePanel(n) {
   const loaded = await loadItem(n);
   if (!loaded) return null;
-  const from = pickList('an item, a URL, or where it came from'), because = pickList('what it is based on: a few words, or its [id]', restsOn);
+  const from = pickList('an item, a URL, or where it came from'), because = pickList('what it is based on: a few words, or its [id]', canBaseOn);
   const linked = rel => depEdges.filter(e => e.s === n.id && e.rel === rel).map(e => [e.t, byId.get(e.t)]).filter(([, x]) => x && x.kind !== 'file');
   linked('source').forEach(([id, x]) => from.add(id, x.title, x));
   const titles = new Set(linked('source').map(([, x]) => x.title));
   (n.sources || []).filter(s => !titles.has(s)).forEach(s => from.add(s, s));
-  linked('reason').forEach(([id, x]) => because.add(id, x.title, x));
+  linked('based-on').forEach(([id, x]) => because.add(id, x.title, x));
   const files = depEdges.filter(e => e.s === n.id && e.rel === 'source' && (byId.get(e.t) || {}).kind === 'file').map(e => byId.get(e.t).title);
-  const holds = holdsField(n), resting = depEdges.filter(e => e.t === n.id).length;
+  const holds = remindField(n), usedBy = depEdges.filter(e => e.t === n.id).length;
   const text = grown(textArea(loaded.content, 'What is true now', 6));
   const titled = n.title && !loaded.content.startsWith(n.title.replace(/…$/, ''));
   const title = el('input', {class: 'field', type: 'text', value: n.title, placeholder: 'Its title'});
-  const after = resting ? basedOnIt(resting) + ': ' + (resting === 1 ? 'it is' : 'they are') + ' then to review against the new one.' : '';
+  const after = usedBy ? basedOnIt(usedBy) + ': ' + (usedBy === 1 ? 'it is' : 'they are') + ' then to review against the new one.' : '';
   const fields = [text, titled ? labelled('Title', title) : null, labelled('Source', from), labelled('Based on', because),
     files.length ? el('div', {class: 'hint', text: 'It cites ' + files.join(', ') + ': cite ' + (files.length === 1 ? 'it' : 'them') + ' again from the terminal, hive add … --replaces ' + n.ref + '.'}) : null,
     grouped('Remind me in', holds), after ? el('div', {class: 'hint', text: after}) : null];
   return panel('Write a new version', fields, f => send(f, 'add', {
     text: text.read(), title: titled ? title.value.trim() : '', topic: n.topic ? n.topic + '/' : '',
-    tags: [...n.tags, ...(n.pinned ? ['pinned'] : [])], source: from.read(), reason: because.read(), replaces: [n.id], for: holds.read()}),
+    tags: [...n.tags, ...(n.pinned ? ['pinned'] : [])], source: from.read(), based_on: because.read(), replaces: [n.id], remind: holds.read()}),
     'Save the new version');
 }
 // A text box as tall as what it holds, up to most of the screen
@@ -1261,15 +1259,15 @@ async function send(form, key, body, undoing = null) {
 const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), ask: el('div', {class: 'cmdask'}), seq: 0, timer: 0, back: null};
 cmd.msg.before(cmd.ask);
 // and two plain questions below the line: Source is its --source, Based on its --reason
-const restsOn = n => !isTopic(n) && !n.open && !n.unread && !n.ruled_out;
+const canBaseOn = n => !isTopic(n) && !n.open && !n.unread && !n.ruled_out;
 function askAdd() {
   cmd.source = el('input', {class: 'field', type: 'text', placeholder: 'where you learnt it: a page, a person (optional)',
     autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Source'});
-  cmd.reasons = pickList('what it is based on (optional)', restsOn);
-  cmd.ask.replaceChildren(el('label', {text: 'Source'}), cmd.source, el('label', {text: 'Based on'}), cmd.reasons);
+  cmd.basedOn = pickList('what it is based on (optional)', canBaseOn);
+  cmd.ask.replaceChildren(el('label', {text: 'Source'}), cmd.source, el('label', {text: 'Based on'}), cmd.basedOn);
 }
 // what they answer changes what it is: a source makes a finding, a reason a decision, as the words do
-const askedKind = p => p.todo || !p.kind ? p.kind : cmd.reasons.read().length ? 'decision' : cmd.source.value.trim() ? 'finding' : p.kind;
+const askedKind = p => p.todo || !p.kind ? p.kind : cmd.basedOn.read().length ? 'decision' : cmd.source.value.trim() ? 'finding' : p.kind;
 for (const on of ['input', 'click', 'keyup']) cmd.ask.addEventListener(on, () => { if (cmd.last) drawPreview(cmd.last); });
 cmd.ask.addEventListener('keydown', ev => {
   if (ev.defaultPrevented) return;
@@ -1349,7 +1347,7 @@ async function sendAdd(anyway = false) {
   if (cmd.error && !anyway) { cmd.prev.querySelector('.ferr button, .ferr')?.focus?.(); return; }  // said above already
   cmd.msg.replaceChildren(el('div', {class: 'muted', text: 'Adding…'}));
   const {ok, status, said} = await post('add', {line, default: hereNow(), new: anyway,
-    source: cmd.source.value.trim(), reason: cmd.reasons.read()});
+    source: cmd.source.value.trim(), based_on: cmd.basedOn.read()});
   if (!ok) {
     const again = status === 409 && said.again === 'new';
     const above = again && cmd.prev.querySelector('.cmdsame');
@@ -1368,7 +1366,7 @@ async function sendAdd(anyway = false) {
 }
 async function undoAdd(id) {
   if (shown.id === id) select('');
-  await undo('drop', {item: id});
+  await undo('delete', {item: id});
 }
 
 // ── the first visit ──────────────────────────────────────────────────────────
@@ -1434,7 +1432,7 @@ function drawWelcome() {
 // ── where we are ─────────────────────────────────────────────────────────────
 // Home is a dashboard of DATA.where, which the server builds as the terminal's `hive` does: what needs
 // you, what changed since you were here, each topic as it stands. The graph is one click away.
-const MARK_CLASS = {'✓': 'decided', '○': 'open', '!': 'check', '⏱': 'refresh', '+': 'new', '✗': 'out', '·': 'quiet'};
+const MARK_CLASS = {'✓': 'decided', '○': 'open', '!': 'changed', '⏱': 'old', '+': 'new', '✗': 'out', '·': 'quiet'};
 const markChip = (mark, text, title) => el('span', {class: 'mk ' + (MARK_CLASS[mark] || ''), title},
   el('b', {text: mark, 'aria-hidden': 'true'}), el('span', {text}));
 const goTo = id => () => { if (nodeOf(id) !== undefined) select(id); };
@@ -1459,12 +1457,12 @@ function topicCard(t) {
 function drawDash() {
   const w = DATA.where;
   if (!w) return;
-  const needs = needsCount(), topicsShown = w.topics.length + w.quiet.length;
+  const pending = reviewCount(), topicsShown = w.topics.length + w.quiet.length;
   const inbox = topicNodes.find(t => t.path === 'inbox');
   const card = (title, count, body, more) => el('section', {class: 'dcard'},
     el('h3', {}, el('span', {text: title}), count !== null ? el('span', {class: 'n', text: String(count)}) : null, more || null), body);
-  const rows = entries().slice(0, 6).map(({cause: c, node: n}) => el('button', {class: 'drow', type: 'button', on: {click: c ? () => showList('needs') : goTo(n.id)}},
-    el('b', {class: 'mk ' + (n && !n.stale ? 'refresh' : 'check'), text: n && !n.stale ? '⏱' : '!'}), el('span', {class: 'dw'},
+  const rows = entries().slice(0, 6).map(({cause: c, node: n}) => el('button', {class: 'drow', type: 'button', on: {click: c ? () => showList('review') : goTo(n.id)}},
+    el('b', {class: 'mk ' + (n && !n.changed ? 'old' : 'changed'), text: n && !n.changed ? '⏱' : '!'}), el('span', {class: 'dw'},
       el('span', {class: 'dt', text: c ? c.name + ' ' + c.said : n.title}),
       el('span', {class: 'ds', text: c ? basedOnIt(c.items.length) : whyOf(n)}))));
   const changes = w.changes.slice(0, 6).map(c => el('li', {class: nodeOf(c.address) !== undefined && c.address ? 'go' : '',
@@ -1474,17 +1472,17 @@ function drawDash() {
   $('dash').replaceChildren(el('div', {class: 'dbox'},
     el('header', {class: 'dhead'},
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
-        needs ? null : el('span', {class: 'calm', text: 'All up to date'}))),
+        pending ? null : el('span', {class: 'calm', text: 'All up to date'}))),
       el('button', {class: 'btn sm', type: 'button', title: 'Every item at once', on: {click: () => setMode('hive')}}, ic('hive'), el('span', {text: 'Map'}))),
     el('div', {class: 'tiles'},
-      tile('To review', needs, needs ? 'a source changed, or getting old' : 'all up to date', () => showList('needs'), 'alert'),
+      tile('To review', pending, pending ? 'a source changed, or getting old' : 'all up to date', () => showList('review'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
       tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
       tile('Topics', topicsShown, w.quiet.length ? w.quiet.length + ' quiet' : 'all active', () => $('dtopics').scrollIntoView({behavior: 'smooth', block: 'start'})),
-      tidyRows().length ? tile('Clean up', tidyRows().length, 'source unknown, summaries out of date', () => showList('tidy')) : null,
+      cleanupRows().length ? tile('Clean up', cleanupRows().length, 'source unknown, summaries out of date', () => showList('cleanup')) : null,
       w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
-    needs || w.changes.length ? el('div', {class: 'dpair' + (needs && w.changes.length ? '' : ' one')},
-      needs ? card('To review', needs, el('div', {class: 'drows'}, rows), more(needs - 6, 'All ' + needs, () => showList('needs'))) : null,
+    pending || w.changes.length ? el('div', {class: 'dpair' + (pending && w.changes.length ? '' : ' one')},
+      pending ? card('To review', pending, el('div', {class: 'drows'}, rows), more(pending - 6, 'All ' + pending, () => showList('review'))) : null,
       w.changes.length ? card(w.since, null, el('ol', {class: 'tl'}, changes),
         w.changes.length > 6 ? el('span', {class: 'dmore static', text: '+' + (w.changes.length - 6) + ' more'}) : null) : null) : null,
     el('div', {class: 'dsec', id: 'dtopics'}, el('h3', {}, el('span', {text: 'Topics'}), el('span', {class: 'n', text: String(w.topics.length)})),
@@ -1503,7 +1501,7 @@ function showMain() {
   if (list) drawList(); else if (dash) drawDash();
 }
 // A topic's own block, under its sentence: the newest decision, to-do, change and what is new, one line each
-function standsBlock(n) {
+function summaryBlock(n) {
   const rows = (DATA.where && DATA.where.blocks[n.path]) || [];
   return rows.length ? el('div', {class: 'stands'}, rows.map(r => el('button', {class: 'srow', type: 'button', on: {click: goTo(r.address)}, disabled: r.address && nodeOf(r.address) !== undefined ? null : 'disabled'},
     el('b', {class: 'mk ' + MARK_CLASS[r.mark], text: r.mark}), el('span', {class: 'sl', text: r.label}), el('span', {class: 'st', text: r.text}),
@@ -1532,7 +1530,7 @@ $('cmdgo').addEventListener('click', () => sendAdd());
 // What is to review, one entry at a time, as the list and the count have it: a change several notes are
 // based on is one step (or its notes one by one, when asked), then each with a source changed, then each
 // getting old. Y keeps it, U updates it, J/K move, Esc goes back to the list.
-const REASON = [['Source changed', n => n.stale], ['Getting old', n => n.refresh]];
+const REASON = [['Source changed', n => n.changed], ['Getting old', n => n.old]];
 const oneByOne = new Set();
 function steps() {
   return entries().flatMap(e => e.cause && oneByOne.has(e.key)
@@ -1540,7 +1538,7 @@ function steps() {
 }
 function reviewAt(i) {
   const list = steps();
-  if (!listing) { listing = 'needs'; showMain(); }
+  if (!listing) { listing = 'review'; showMain(); }
   if (!list.length) { inspect({kind: 'review', key: null, id: null, i: 0}); return; }
   i = Math.max(0, Math.min(i, list.length - 1));
   const at = list[i];
@@ -1558,7 +1556,7 @@ const keyHints = keys => keys.map(([k, d]) => el('span', {}, ...k.split(' ').map
 function reviewPage() {
   const list = steps();
   if (!list.length || shown.key === null) {
-    return [head(null, 'Review', [chip('fresh', 'All up to date')]), el('div', {class: 'ibody'}, empty('All up to date', UP_TO_DATE),
+    return [head(null, 'Review', [chip('good', 'All up to date')]), el('div', {class: 'ibody'}, empty('All up to date', UP_TO_DATE),
       el('div', {class: 'arow center'}, el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: goHome}})))];
   }
   let i = list.findIndex(s => s.key === shown.key);
@@ -1570,7 +1568,7 @@ function reviewPage() {
   const bar = el('div', {class: 'qbar'},
     el('span', {class: 'qtitle'}, ic('check'), 'Review'), why ? chip('warn', why) : null, el('span', {class: 'spacer'}),
     el('span', {class: 'qpos', text: (i + 1) + ' of ' + list.length}), step(-1), step(1),
-    el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: () => showList('needs')}}, ic('x')));
+    el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: () => showList('review')}}, ic('x')));
   const hint = el('div', {class: 'qhint'}, keyHints([['Y', n ? 'keep' : 'keep all'], ['U', n ? 'update' : 'go through them'],
     ['J K', 'next, previous'], ['Esc', 'back to the list']]));
   if (!n) return [bar, head(null, at.cause.name + ' ' + at.cause.said, [chip('warn', 'Source changed')]), el('div', {class: 'ibody'}, causeCard(at.cause, true)), hint];
@@ -1583,7 +1581,7 @@ addEventListener('keydown', ev => {
   if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); reviewAt(shown.i + 1); }
   else if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); reviewAt(shown.i - 1); }
   else if ((ev.key === 'y' || ev.key === 'u') && asked) { ev.preventDefault(); asked[ev.key === 'y' ? 'keep' : 'update'](); }
-  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); showList('needs'); }
+  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); showList('review'); }
 }, true);
 // ── gestures ─────────────────────────────────────────────────────────────────
 // On the whole hive: an item dropped on another topic's hub or area offers to move it there; a
@@ -1631,9 +1629,9 @@ function topicTip(at, ev) {
   const p = topicNodes.find(x => x.path === at);
   if (!p) return;
   const inside = items().filter(n => within(n.topic, at)), open = inside.filter(n => n.open).length;
-  const needs = needsYou().filter(n => within(isTopic(n) ? n.path : n.topic, at)).length;
+  const pending = toReview().filter(n => within(isTopic(n) ? n.path : n.topic, at)).length;
   tipEl.replaceChildren(...[el('div', {class: 't', text: at + '/'}),
-    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', needs ? needs + ' to review' : ''].filter(Boolean).join(' · ')}),
+    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', pending ? pending + ' to review' : ''].filter(Boolean).join(' · ')}),
     p.description && p.description !== p.title ? el('div', {class: 'd', text: cut(p.description, 140)}) : null].filter(Boolean));
   tipEl.style.display = 'block';
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
@@ -1789,11 +1787,11 @@ addEventListener('keydown', ev => {
 }, true);
 
 // ── the map ──────────────────────────────────────────────────────────────────
-// The item in the middle; its topic above; what it rests on and its sources to the left; what rests
+// The item in the middle; its topic above; what it is based on and its sources to the left; what is based
 // on it to the right; what a topic holds below. A click moves there, and the cards travel.
 function fillCard(c, n, role, rel) {
   c.dataset.role = role;
-  c.className = 'bc ' + role + (n.stale ? ' stale' : '') + (n.external ? ' external' : '');
+  c.className = 'bc ' + role + (n.changed ? ' changed' : '') + (n.external ? ' external' : '');
   const tops = topicNodes.filter(p => !p.topic).length;
   const below = n.id === '' ? tops : (kidsOf.get(n.id) || []).length;
   const parts = [el('div', {class: 't'}, markOf(n), el('span', {text: isTopic(n) ? n.path.split('/').pop() + '/' : n.title}))];
@@ -1809,8 +1807,8 @@ function fillCard(c, n, role, rel) {
     if (meta.length) parts.push(metaLine(meta));
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [
-      needsCount() ? chip('warn', needsCount() + ' to review') : null, open ? chip('', open + ' to do') : null,
-      read ? chip('warn', read + ' to read') : null, tidyRows().length ? chip('warn', tidyRows().length + ' to clean up') : null,
+      reviewCount() ? chip('warn', reviewCount() + ' to review') : null, open ? chip('', open + ' to do') : null,
+      read ? chip('warn', read + ' to read') : null, cleanupRows().length ? chip('warn', cleanupRows().length + ' to clean up') : null,
     ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
     if (chips.length) parts.push(el('div', {class: 'chips'}, chips));
   } else {
@@ -1983,8 +1981,8 @@ function drawWires() {
     else d = w.role === 'right' ? curve(B.x + B.w / 2, B.y, cx, C.y + C.h, true) : curve(cx, C.y + C.h, B.x + B.w / 2, B.y, true);
     let path = wires.get(w.key);
     if (!path) { path = sv('path', {}); wires.set(w.key, path); wireLayer.append(path); }
-    path.setAttribute('class', 'wire' + (dep ? ' dep' : '') + (dep && w.rel.rel === 'source' ? ' other' : '') + (bad ? ' stale' : ''));
-    if (dep) path.setAttribute('marker-end', bad ? 'url(#mk-stale)' : 'url(#mk)'); else path.removeAttribute('marker-end');
+    path.setAttribute('class', 'wire' + (dep ? ' dep' : '') + (dep && w.rel.rel === 'source' ? ' other' : '') + (bad ? ' changed' : ''));
+    if (dep) path.setAttribute('marker-end', bad ? 'url(#mk-changed)' : 'url(#mk)'); else path.removeAttribute('marker-end');
     path.setAttribute('d', d);
   }
   for (const [key, path] of wires) if (!drawn.has(key)) { path.remove(); wires.delete(key); }
@@ -2031,7 +2029,7 @@ function iconOf(n, look) {
   if (mark) parts.push(`<text ${font} font-size="11" font-weight="700" fill="${mark[1]}">${mark[0]}</text>`);
   if (look === 'done') parts.push(`<path d="M-8 0.5L-2.5 6L8 -6" fill="none" stroke="${cssOf('--k-done')}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`);
   if (look === 'dead') parts.push(`<path d="M-6.5 -6.5L6.5 6.5M6.5 -6.5L-6.5 6.5" fill="none" stroke="${cssOf('--k-dead')}" stroke-width="3.2" stroke-linecap="round"/>`);
-  const colour = {stale: '--warning', changed: '--changed', refresh: '--warning', nosrc: '--s-nosrc', pin: '--s-pin'};
+  const colour = {changed: '--warning', cause: '--cause', old: '--warning', nosrc: '--s-nosrc', pin: '--s-pin'};
   badgesOf(n).forEach(([cls, txt], i) => {
     const [sx, sy] = [[1, -1], [1, 1], [-1, -1], [-1, 1]][i], x = sx * 10.5, y = sy * 10.5;
     parts.push(`<circle cx="${x}" cy="${y}" r="5" fill="${cssOf(colour[cls])}" stroke="${cssOf('--surface')}" stroke-width="1.2"/>`,
@@ -2074,7 +2072,7 @@ function elementsOf() {
   });
   const lines = edges.filter(e => e.s !== e.t && ids.has(e.s) && ids.has(e.t)).map(e => ({group: 'edges',
     data: {id: e.s + '\u0000' + e.t + '\u0000' + e.rel, source: e.s, target: e.t, rel: e.rel},
-    classes: {tree: 'tree', reason: 'dep', source: 'evidence'}[e.rel] + (e.rel !== 'tree' && e.state && e.state !== 'same' ? ' stale' : '')}));
+    classes: {tree: 'tree', 'based-on': 'dep', source: 'evidence'}[e.rel] + (e.rel !== 'tree' && e.state && e.state !== 'same' ? ' changed' : '')}));
   return [...nodes, ...lines];
 }
 function cyStyle() {
@@ -2098,15 +2096,15 @@ function cyStyle() {
     {selector: 'node.decision', style: {shape: 'diamond', width: 19, height: 19, 'background-color': c('--k-project')}},
     {selector: 'node.file', style: {shape: 'round-rectangle'}},
     {selector: 'node.external', style: {'background-opacity': 0.35, 'border-width': 1.5, 'border-style': 'dashed', 'border-color': muted}},
-    {selector: 'node.upstream, node.refresh', style: ring(c('--warning'))},
-    {selector: 'node.changed', style: {...ring(c('--changed')), color: c('--changed'), 'font-weight': 600}},
-    {selector: 'node.stale', style: {...ring(c('--warning'), 3.5), color: c('--warning'), 'font-weight': 600}},
+    {selector: 'node.after, node.old', style: ring(c('--warning'))},
+    {selector: 'node.cause', style: {...ring(c('--cause')), color: c('--cause'), 'font-weight': 600}},
+    {selector: 'node.changed', style: {...ring(c('--warning'), 3.5), color: c('--warning'), 'font-weight': 600}},
     {selector: 'edge', style: {width: 1.2, 'line-color': c('--axis'), 'curve-style': 'straight', opacity: 0.9}},
     {selector: 'edge.dep', style: {'line-color': c('--dep'), opacity: 0.12, 'target-arrow-shape': 'triangle',
       'target-arrow-color': c('--dep'), 'arrow-scale': 0.8}},
     {selector: 'edge.evidence', style: {'line-color': c('--k-link'), 'line-style': 'dashed', 'line-dash-pattern': [4, 4], opacity: 0.12,
       'target-arrow-shape': 'triangle', 'target-arrow-color': c('--k-link'), 'arrow-scale': 0.7}},
-    {selector: 'edge.stale', style: {'line-color': c('--warning'), 'target-arrow-color': c('--warning'), width: 2.4, opacity: 1}},
+    {selector: 'edge.changed', style: {'line-color': c('--warning'), 'target-arrow-color': c('--warning'), width: 2.4, opacity: 1}},
     {selector: '.faded', style: {opacity: 0.14}},
     {selector: 'edge.hot', style: {'line-color': ink, 'target-arrow-color': ink, width: 2.2, opacity: 1}},
     {selector: 'node.drop', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.35, 'underlay-padding': 16, 'underlay-shape': 'ellipse'}},
@@ -2298,7 +2296,7 @@ function settleAround(x) {
   cyRun.one('layoutstop', settled); cyRun.run();
 }
 function flash(x) {
-  const colour = cssOf('--changed');
+  const colour = cssOf('--cause');
   let n = 0;
   const ring = () => {
     if (n++ >= 2) { x.removeStyle('underlay-color underlay-shape underlay-opacity underlay-padding'); return; }
@@ -2394,9 +2392,9 @@ function renderLegend() {
   const have = new Set(DATA.nodes.map(looks));
   const legend = $('legend');
   legend.replaceChildren(...LOOKS.filter(([k]) => have.has(k)).map(([k, label]) => el('span', {}, shapeSvg(k, 'k-' + k), el('span', {text: label}))));
-  const states = [[n => n.stale, {stale: true}, 'Source changed'], [n => n.upstream, {upstream: true}, 'Based on one to review'],
-    [n => n.changed, {changed: true}, 'Changed'], [n => n.refresh, {refresh: true}, 'Getting old'],
-    [n => n.unsourced, {unsourced: 'x'}, 'Source unknown'], [n => n.pinned, {pinned: true}, 'Pinned: every agent sees it']];
+  const states = [[n => n.changed, {changed: true}, 'Source changed'], [n => n.after, {after: true}, 'Based on one to review'],
+    [n => n.cause, {cause: true}, 'Changed'], [n => n.old, {old: true}, 'Getting old'],
+    [n => n.unknown_source, {unknown_source: 'x'}, 'Source unknown'], [n => n.pinned, {pinned: true}, 'Pinned: every agent sees it']];
   for (const [has, n, label] of states) if (DATA.nodes.some(has)) legend.append(el('span', {}, shapeSvg('note', 'k-note' + STATE(n), n), el('span', {text: label})));
 }
 $('legendbtn').addEventListener('click', () => {
@@ -2431,7 +2429,7 @@ function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegen
 
 // ── start ────────────────────────────────────────────────────────────────────
 // The address can say what to open on: #/p/<topic>[!map|!history], #node=<address>, #view=hive,
-// #layout=live|mindmap, #theme=dark, #tab=changes (what needs you), #tab=tidy|open|read|pinned|files (that list)
+// #layout=live|mindmap, #theme=dark, #tab=review|cleanup|open|read|pinned|files (that list)
 const atTopic = location.hash.match(/^#\/p\/([^!]+)(?:!(map|history))?$/);
 const hash = new URLSearchParams(atTopic ? '' : location.hash.slice(1));
 setTheme(THEMES.includes(hash.get('theme')) ? hash.get('theme') : store.get('hive-theme', 'auto'));
@@ -2442,7 +2440,7 @@ setMode('brain', false);
 setLayout(['live', 'mindmap'].includes(hash.get('layout')) ? hash.get('layout') : layout);
 go(startAt, null, false);
 if (hash.get('view') === 'hive' || (atTopic && atTopic[2] === 'map')) setMode('hive');
-const tab = hash.get('tab') === 'changes' ? 'needs' : hash.get('tab');
+const tab = hash.get('tab');
 if (LISTS[tab]) showList(tab);
 if (phone.matches) sheet(false);
 

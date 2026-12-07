@@ -259,7 +259,7 @@ def test_home_is_where_we_are_and_opening_the_page_is_a_visit(app: Any, root: Pa
     assert not (tmp_path / "visits.json").exists()  # the data alone is no visit
     [limits] = found["topics"]
     assert (limits["name"], limits["id"], limits["marks"]) == ("Limits", "limits/README", [["○", "1 open"]])
-    assert found["since"] == "This week" and found["todo"] == 1 and found["needs"] == []
+    assert found["since"] == "This week" and found["todo"] == 1 and found["review"] == []
     assert found["blocks"]["limits"][0] == {"mark": "○", "label": "Open", "text": "Use a token bucket?",
                                             "address": "limits/use-a-token-bucket", "more": 0}
     _request(app, **auth)
@@ -272,8 +272,8 @@ def test_the_graph_says_what_rests_on_what_and_what_may_be_affected(root: Path) 
     verbs.edit(root, fact, "Bursts of 60.")
     graph = page.graph_data(root)
     drawn = {n["id"]: n for n in graph["nodes"]}
-    [reason] = [e for e in graph["edges"] if e["rel"] == "reason"]
-    assert (reason["s"], reason["t"], reason["state"]) == (plan, fact, deps.CHANGED) and "+Bursts of 60." in reason["diff"]
+    [based] = [e for e in graph["edges"] if e["rel"] == "based-on"]
+    assert (based["s"], based["t"], based["state"]) == (plan, fact, deps.CHANGED) and "+Bursts of 60." in based["diff"]
     assert drawn[plan]["flag"] == "changed" and drawn[plan]["kind"] == "decision"
     assert {"s": "limits/plans/README", "t": "limits/README", "rel": "tree"} in graph["edges"]  # a topic in its topic
     assert drawn["limits/plans/README"]["topic"] == "limits"
@@ -337,7 +337,7 @@ def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -
     assert status == 200 and said["done"].startswith('Finding "Each key refills')
     fact = said["id"]
     assert okf.is_human(str(load(root, fact).metadata["by"]))  # type: ignore[union-attr]  # the person's, not an agent's
-    status, said = _act(app, "add", text="Build the bucket", topic="limits/", tags=["todo", "api"], reason=[fact])
+    status, said = _act(app, "add", text="Build the bucket", topic="limits/", tags=["todo", "api"], based_on=[fact])
     todo = said["id"]
     assert status == 200 and items.is_open(load(root, todo)) and items.based_on(load(root, todo)) == [fact]  # type: ignore[arg-type]
     status, said = _act(app, "add", url="https://example.com/buckets", topic="limits/")
@@ -370,20 +370,20 @@ def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: 
 
 def test_a_link_comes_off_and_an_item_is_deleted_from_the_page(app: Any, root: Path) -> None:
     fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
-    plan = _act(app, "add", text="Buckets in Redis", topic="limits/", reason=[fact], source=["the redis docs"])[1]["id"]
+    plan = _act(app, "add", text="Buckets in Redis", topic="limits/", based_on=[fact], source=["the redis docs"])[1]["id"]
     assert _act(app, "link", item=plan, rel="source", targets=["the redis docs"], remove=True)[0] == 200
-    status, said = _act(app, "link", item=plan, rel="reason", targets=[fact], remove=True)
+    status, said = _act(app, "link", item=plan, rel="based-on", targets=[fact], remove=True)
     assert status == 200 and items.based_on(load(root, plan)) == []  # type: ignore[arg-type]
-    _act(app, "link", item=plan, rel="reason", targets=[fact])
-    status, said = _act(app, "drop", item=fact)
+    _act(app, "link", item=plan, rel="based-on", targets=[fact])
+    status, said = _act(app, "delete", item=fact)
     assert status == 409 and said["again"] == "force" and "--force" not in said["error"]
-    assert _act(app, "drop", item=fact, force=True)[0] == 200 and load(root, fact) is None
+    assert _act(app, "delete", item=fact, force=True)[0] == 200 and load(root, fact) is None
     assert items.based_on(load(root, plan)) == []  # type: ignore[arg-type]
 
 
 def test_a_topic_is_renamed_from_the_page_and_what_rests_on_its_items_stays_fresh(app: Any, root: Path) -> None:
     fact = _act(app, "add", text="The pass costs 80,000 yen.", topic="trip/rail/", source=["jrpass.com"])[1]["id"]
-    plan = _act(app, "add", text="No rail pass", topic="trip/", reason=[fact])[1]["id"]
+    plan = _act(app, "add", text="No rail pass", topic="trip/", based_on=[fact])[1]["id"]
     status, said = _act(app, "move", item="trip/rail/README", to="trip/getting-around/")
     assert status == 200 and said["id"] == "trip/getting-around/README"
     assert said["done"] == "Moved trip/rail/ into trip/getting-around/"
@@ -395,7 +395,7 @@ def test_the_add_box_asks_where_it_was_learnt_and_what_it_rests_on_and_the_typed
     fact = _act(app, "add", line="A 14-day pass costs 80,000 yen trip/ @rail", source="the JR ticket office")[1]["id"]
     found = load(root, fact)
     assert items.kind(found) == items.FINDING and "rail" in items.tags(found)  # type: ignore[arg-type]
-    plan = _act(app, "add", line="Buy single tickets trip/", reason=[fact, "Sam hates long trains"])[1]["id"]
+    plan = _act(app, "add", line="Buy single tickets trip/", based_on=[fact, "Sam hates long trains"])[1]["id"]
     decided = load(root, plan)
     assert items.kind(decided) == items.DECISION and fact in items.based_on(decided)  # type: ignore[union-attr,arg-type]
     assert len(items.based_on(decided)) == 2  # type: ignore[arg-type]
@@ -441,14 +441,14 @@ def test_an_item_written_like_another_has_only_its_own_history(app: Any) -> None
     assert len(json.loads(body)) == 1
 
 
-def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> None:
+def test_keep_from_the_page_records_what_was_checked(app: Any, root: Path) -> None:
     fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
-    plan = _act(app, "add", text="Plan: a token bucket in front of the API.", topic="plans/", reason=[fact])[1]["id"]
+    plan = _act(app, "add", text="Plan: a token bucket in front of the API.", topic="plans/", based_on=[fact])[1]["id"]
     verbs.edit(root, fact, "Each key refills 120 tokens a minute.")
     assert deps.check(root, load(root, plan))[0].state == deps.CHANGED  # type: ignore[arg-type]
-    assert _act(app, "check", item=plan, why="the bucket takes 120")[0] == 200
+    assert _act(app, "keep", item=plan, note="the bucket takes 120")[0] == 200
     assert deps.check(root, load(root, plan))[0].state == deps.SAME  # type: ignore[arg-type]
-    assert _act(app, "check", item=plan, why="")[0] == 400  # a check says why
+    assert _act(app, "keep", item=plan, note="")[0] == 400  # kept already: nothing to review
 
 
 def test_the_page_says_who_did_it_in_one_name_and_when_in_full(app: Any, root: Path) -> None:
@@ -473,25 +473,25 @@ def test_the_page_lists_what_hive_review_says_to_clean_up_and_a_pin_comes_off(
         verbs.add(root, f"Day {day}.", topic="limits/", based_on=[dates])
     pinned = verbs.add(root, "Always ask first.", topic="limits/", tags=["@pinned"], sources=["the team"]).node.address
     graph = page.graph_data(root)
-    tidy = {(t["kind"], t["address"] or t["topic"]): t for t in graph["tidy"]}
-    assert tidy[("source", dates)]["said"] == "5 notes based on it"
-    behind = tidy[("summary", "limits")]
+    cleanup = {(t["kind"], t["address"] or t["topic"]): t for t in graph["cleanup"]}
+    assert cleanup[("source", dates)]["said"] == "5 notes based on it"
+    behind = cleanup[("summary", "limits")]
     assert behind["count"] >= 7 and behind["said"].startswith("2026-01-01")
-    assert f"{behind['count']} changes since" in review.listing(root).text  # as `hive check` says it
+    assert f"{behind['count']} changes since" in review.listing(root).text  # as `hive review` says it
     assert _act(app, "tag", item=pinned, remove=["@pinned"])[0] == 200
     assert not load(root, pinned).pinned
 
 
-def test_an_item_is_replaced_and_said_how_long_it_holds_from_the_page(app: Any, root: Path) -> None:
-    old = _act(app, "add", text="No rail pass: single tickets.", topic="trip/", reason=["fares"])[1]["id"]
-    status, said = _act(app, "add", text="Rail pass after all.", topic="trip/", reason=["new fares"], replaces=[old],
-                        **{"for": "3m"})
+def test_an_item_is_replaced_with_a_reminder_from_the_page(app: Any, root: Path) -> None:
+    old = _act(app, "add", text="No rail pass: single tickets.", topic="trip/", based_on=["fares"])[1]["id"]
+    status, said = _act(app, "add", text="Rail pass after all.", topic="trip/", based_on=["new fares"], replaces=[old],
+                        remind="3m")
     assert status == 200 and "replaces" in said["done"]
     assert load(root, old).metadata["superseded_by"] == said["id"]  # type: ignore[union-attr]
     new = load(root, said["id"])
     assert new.metadata["x-hive-remind"] == "3m" and new.metadata["x-hive-remind-at"]  # type: ignore[union-attr]
     drawn = {n["id"]: n for n in page.graph_data(root)["nodes"]}
-    assert drawn[said["id"]]["holds_for"] == "3m" and drawn[said["id"]]["replaces"] == ["No rail pass: single tickets."]
+    assert drawn[said["id"]]["remind"] == "3m" and drawn[said["id"]]["replaces"] == ["No rail pass: single tickets."]
     assert _act(app, "add", text="Rail pass, again.", topic="trip/", replaces=[said["id"]])[0] == 400  # its links, again
 
 
