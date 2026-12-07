@@ -1115,3 +1115,20 @@ The browser is where a person works; it should be there without a terminal kept 
 - **Older code.** Once Hive's code changed under a running server, the page says so. Run as the
   service, the page offers *Restart*: the server stops and the service starts it on the new code;
   otherwise it says to restart `hive serve`.
+
+## The browser does the rest
+
+What a person does every week, without a terminal.
+
+- **Go to finds what items say**, not only their titles: the text, what came of it, where it came
+  from and the tags, with plurals folded as `hive list WORDS` folds them. A title that starts with
+  the words comes first, then titles holding them, then the rest. Results come grouped by topic,
+  about thirty, and a match outside the title shows the words around it, marked.
+- **A topic is renamed or moved** from its ⋯ menu ("Rename or move…"), as `hive move topic/ to/`:
+  what rests on its items stays fresh.
+- **Your hives** from the menu at the top left: *Add a hive…* (a name and a folder; a folder that
+  is not a hive yet can be made one, as `hive init`), and *Remove from the list*, which forgets the
+  name and never touches the folder.
+- **Adding asks in plain words**, below the line: "Where did you learn this?" (a source: a page, a
+  file, a person) and "What does this depend on?" (the items it rests on, suggested as you type).
+  Both are optional; words typed in the line (`--source`, `--reason`) still work.
