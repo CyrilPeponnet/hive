@@ -685,6 +685,7 @@ Recent
 - **Needs you**: what may be affected, with what changed; what is to refresh; the inbox.
 - **Continue**: each line of work with its "where things stand" and counts.
 - **Recent**: every change lately, drops included, with who made it.
+- *Since replaced by [Where we are](#where-we-are).*
 - **Search** gives each match with what it is and where it lives ("Finding · house/14-maple/ ·
   source: survey.pdf").
 
@@ -1132,3 +1133,57 @@ What a person does every week, without a terminal.
 - **Adding asks in plain words**, below the line: "Where did you learn this?" (a source: a page, a
   file, a person) and "What does this depend on?" (the items it rests on, suggested as you type).
   Both are optional; words typed in the line (`--source`, `--reason`) still work.
+
+## Where we are
+
+The home, when you type `hive` or open the page, says where things stand in one screen.
+
+```
+Where we are                                                  Friday 20 November
+
+Needs you · 2
+  ! Getting to the hotel on arrival     haneda-late-arrival (trip-mika) changed
+  ⏱ Sam prefers a ryokan to a hotel…    to refresh, 2 months old
+
+Since you were here · 7 September
+  ✓ You decided: Single tickets: about ¥51,000 each against ¥80,000…
+  + claude-code added 5 findings and 3 to-dos in trip/
+
+Trip                                                                 2 weeks ago
+  Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka.
+  ✓ Getting to the hotel on arrival · ○ 4 open · ! 1 to check · ⏱ 1 to refresh
+Getting around                                                       1 month ago
+  No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000.
+  ✓ Rail pass or single tickets → Single tickets · ○ 1 open
+
+Inbox · 3                                            sort them: hive list inbox/
+```
+
+- **Built from the items only, nothing invented.** A topic is two lines at most: your sentence
+  (the first line of where things stand), then its latest decision, what is open, to check, to
+  refresh and new. The most active topic first; with fewer than three lines of work, each comes
+  with its parts. A topic with nothing open, to check or new folds into "4 quiet topics".
+- **Needs you** is one line an entry, a change several items rest on once; then "+N more".
+- **Since you were here** compares with your last visit: what agents and other people added,
+  closed or checked (grouped by who, what and where), your own decisions, and what changed in
+  another hive since. Up to five lines, then "+N more". Without a visit: *This week*.
+- **A visit** is kept per person and hive beside the list of hives (`visits.json` next to
+  `hives.yaml`), never in the hive. `hive` and opening the page record one; a visit within the
+  hour of the last keeps what it compares with, so a reload loses nothing. An agent records none.
+- **Empty sections go**; "Nothing needs you" shows under the title. The marks are Hive's:
+  ✓ decided, ○ open, ! to check, ⏱ to refresh, + new.
+- **In the browser** it is a dashboard: the title and date, tiles (Needs you, To do, To read,
+  Topics, Inbox) that open their list, the Needs you cards beside a timeline of what changed, and
+  a card per topic (its sentence, its line as marks, its last change and the last four weeks) that
+  opens it. The graph is one click away (*Everything*).
+- **A topic says where it stands** at its top, in `hive list topic/`, the inspector and for an
+  agent: its sentence, then one line a kind, newest first, with "+N more":
+
+```
+trip/getting-around/                                         updated 1 month ago
+No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000.
+✓ Decided    Rail pass or single tickets → Single tickets   +1 more
+○ Open       Book the four shinkansen legs on smartEX, each one month before
+! Changed    Getting to the hotel on arrival: haneda-late-arrival (trip-mika) changed
++ New        3 findings since you were here (7 September)
+```
