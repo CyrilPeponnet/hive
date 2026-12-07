@@ -1088,3 +1088,20 @@ An empty hive asks one thing at a time, and nothing else shows until there is so
   the usual page opens on that topic.
 - **In the terminal**, `hive` on an empty hive says the same three steps: `hive add "…"
   my-project/`, `hive serve`, and the line for agents; `hive init` points at the first two.
+
+## Always on
+
+The browser is where a person works; it should be there without a terminal kept open.
+
+- **One address that stays.** Every `hive serve` uses one token, made once and kept next to the
+  list of hives (`~/.config/hive/token`, readable by you only), so a bookmark and the page's cookie
+  outlive a restart. A one-off `hive serve` still takes any free port; the service takes 8800.
+- **`hive serve --install`** keeps it running: a launchd agent on macOS, a systemd user unit on
+  Linux, started at login and again whenever it stops, on 127.0.0.1 only. It serves the hive given
+  at install (`--hive`, `$HIVE_HOME`, else `~/.hive`) and every listed hive under `/h/NAME/`, and
+  prints its address. `hive serve --uninstall` takes it away. Nothing else is installed.
+- **`hive open [topic]`** opens the browser on a server that is running (the service first), or
+  says how to start one.
+- **Older code.** Once Hive's code changed under a running server, the page says so. Run as the
+  service, the page offers *Restart*: the server stops and the service starts it on the new code;
+  otherwise it says to restart `hive serve`.
