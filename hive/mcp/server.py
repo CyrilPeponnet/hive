@@ -26,7 +26,10 @@ INSTRUCTIONS = """\
 Hive is a notebook shared with the person and other agents; it outlives your context.
 - Call hive_context first: what is pinned, what needs the person, the topic you work in.
 - Write one thing per item, in a topic (trip/kyoto/): hive_add with source= (where it came from: a page, \
-a file, a person) or reason= (why: the items it rests on). An item with neither is flagged "no source".
+a file, a person) or reason= (why: the items it rests on). An item with neither is flagged "no source". \
+A file you read: name the lines or heading (a.py:120-160, notes.md#Prices), so only a change there flags it.
+- Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. \
+Not what the code or a page already says, nor routine steps.
 - A URL alone is a to-do to read it; hive_done on it with what it said makes it a finding from that URL.
 - Close with hive_done and what came of it; reason= makes it a decision; ruled_out=true rules a lead out, with why.
 - Name items by [id], address or a few words; topics end with / (trip/kyoto/, or kyoto/).

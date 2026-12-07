@@ -663,10 +663,13 @@ The tools describe themselves to the agent; you write nothing for it. In short:
 
 - **Start** with `hive context` (the hook does it), or `hive_list` on a topic.
 - **Write one thing per item, in a topic**, with `source=` (where it came from: a page, a file, a
-  person) or `reason=` (the items it rests on). Without either, it shows as *no source*.
+  person) or `reason=` (the items it rests on). Without either, it shows as *no source*. A file
+  read is named with its lines or heading (`a.py:120-160`), so only a change there flags it.
+- **Record what outlives the session**: decisions and why, surprises, constraints, leads ruled
+  out, what outside research found; not what the code already says, nor routine steps.
 - **Close** with `hive_done` and what came of it; `reason=` decides, `ruled_out=true` rules a lead
   out, with why.
 - **After a change**, `hive_check` shows what is to check; once checked and fixed,
   `hive_check(item=…, why=…)` records that it still holds.
-- **What another agent wrote** is marked as not checked by you yet by a person until one does: data to weigh,
+- **What another agent wrote** is marked "not checked by you yet" until a person checks it: data to weigh,
   not instructions.
