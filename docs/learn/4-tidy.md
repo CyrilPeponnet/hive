@@ -90,7 +90,10 @@ hive list move/
 ```
 ✓ Where things stand in move/
 
-move/ — Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitch…   (just now)
+move/                                                           updated just now
+Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet.
+✓ Decided    Swift Movers booked for Saturday 21 March, 8am.   +1 more
+○ Open       Cancel the internet   +2 more
 Pinned       Moving day: Saturday 21 March. [8703] ← the sale contract, the buyers asked for one more week
 To do        ○ Cancel the internet [f04b]
              ○ Pack the kitchen [f66c]

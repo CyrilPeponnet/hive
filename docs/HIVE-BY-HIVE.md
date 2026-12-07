@@ -38,7 +38,11 @@ hive list hive/
 ```
 <!-- out: b-about -->
 ```
-hive/ — Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each th…   (19 minutes ago, 14 changes since)
+hive/                                  updated 19 minutes ago · 14 changes since
+Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan rests on changes.
+✓ Decided    A choice is a to-do too: read it all, or start with the basics? → Read it all: closed wit…   +1 more
+○ Open       A tag groups items across topics: this to-do is also tagged @try-it.   +2 more
++ New        Your assistant writes here too. This finding was written by one, and…, this week
 Pinned       Pinned: your assistant sees it in every session. Like this one. [db73]
 Decisions    A choice is a to-do too: read it all, or start with the basics? [d41f] ← Fact: this page has four topics. [6b83] → Read it all: closed with --reason, a to-do is decided.
              Plan: read all four topics. It rests on the fact above. [e3af] ← Fact: this page has four topics. [6b83]

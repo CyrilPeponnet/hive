@@ -85,6 +85,7 @@ hive add "Rail pass or single tickets?" @todo getting-around/      # a to-do; to
 hive add "Single tickets cost ¥51,000 each" getting-around/ --source smart-ex
 hive done "rail pass" "Single tickets" --reason "single tickets cost"   # decided, with why
 
+hive                               # where we are: what needs you, since you were here, each topic
 hive list trip/getting-around/     # the topic: what needs you, to do, to read, decisions, findings
 hive check                         # what is to check after a change, then what to tidy up
 hive serve                         # the same, in the browser, live
@@ -126,7 +127,8 @@ Needs you
 
 ## In the browser
 
-`hive serve` shows the same hive, live as you and your agents write: each topic with where things
+`hive serve` shows the same hive, live as you and your agents write. It opens on *Where we are*: a
+dashboard of what needs you, what changed since you were here, and a card per topic. Each topic with where things
 stand, what needs you and its history; *Around it* for one item and what it rests on;
 *Everything* for the whole hive, one bubble per topic. Add, close, check, link and delete from
 the page; with `hive hives`, switch between your hives from its top left.

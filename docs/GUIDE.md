@@ -225,7 +225,9 @@ To do        ○ Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima 
 Notes        I would love one night in a ryokan with an onsen, somewhere near Kyoto. [e09e] · trip/kyoto/
 ```
 
-`hive` on its own is the **home**: what needs you, the topics to continue, and what changed lately.
+`hive` on its own is the **home**, *Where we are*: what needs you, what changed since you were last
+here, and each topic in a line or two, the most active first. A topic's line is built from its
+items: its latest decision, what is open, what is to check and what is new.
 
 ```bash
 hive
@@ -234,18 +236,18 @@ hive list kyoto/
 ```
 <!-- out: home search topic-kyoto -->
 ```
-Continue
-  trip/            Two weeks in Japan in April 2027 with S… 4 to do · 5 to read
+Where we are                                                  Monday 7 September
+Nothing needs you
 
-Recent
-  just now   Added Sam prefers a ryokan to a hotel for the Kyoto…
-  just now   Tagged I would love one night in a ryokan with an…
-  just now   Tagged Rail pass or single tickets, for Tokyo → Kyoto →…
-  just now   Tagged Maybe skip Hiroshima to save a day?
-  just now   Moved Tell the bank we are travelling to trip/
-  1 day      Added Tell the bank we are travelling
-  1 day      Added Maybe skip Hiroshima to save a day?
-  1 day      Added Must eat: okonomiyaki in Hiroshima, one proper…
+Trip                                                                    just now
+  Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Ch…
+  ○ 9 open
+Kyoto                                                                   just now
+  ○ 2 open
+Tokyo                                                                  1 day ago
+  ○ 1 open
+Getting around                                                         1 day ago
+  ○ 4 open
 
 Notes        I would love one night in a ryokan with an onsen, somewhere near Kyoto. [e09e] · trip/kyoto/
 
@@ -280,22 +282,22 @@ Pinned
   - Home: Saturday 17 April 2027 from Haneda at 11:20.
   - Booked with Sky Airways, reference KX7Q2P.
 
-Continue
-  trip/            Two weeks in Japan in April 2027 with S… 4 to do · 5 to read
+Where we are                                                    Sunday 4 October
+Nothing needs you
 
-Recent
-  3 weeks    Added Sam prefers a ryokan to a hotel for the Kyoto…
-  3 weeks    Tagged I would love one night in a ryokan with an…
-  3 weeks    Tagged Rail pass or single tickets, for Tokyo → Kyoto →…
-  3 weeks    Tagged Maybe skip Hiroshima to save a day?
-  3 weeks    Moved Tell the bank we are travelling to trip/
-  4 weeks    Added Tell the bank we are travelling
-  4 weeks    Added Maybe skip Hiroshima to save a day?
-  4 weeks    Added Must eat: okonomiyaki in Hiroshima, one proper…
+Trip                                                                 3 weeks ago
+  Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Ch…
+  ○ 9 open
+Kyoto                                                                3 weeks ago
+  ○ 2 open
+Tokyo                                                                4 weeks ago
+  ○ 1 open
+Getting around                                                       4 weeks ago
+  ○ 4 open
 ```
 
-A few lines on how to write, then what is pinned, what needs you (nothing yet), the topics to
-continue and what changed lately. Then it works with its tools: the same verbs, as calls.
+A few lines on how to write, then what is pinned and where we are: nothing needs you yet, and
+each topic as it stands. Then it works with its tools: the same verbs, as calls.
 
 <!-- agent: a-topic a-jrp a-smartex a-jguide -->
 ```
@@ -445,7 +447,11 @@ hive list getting-around/
 ```
 ✓ Where things stand in trip/getting-around/
 
-trip/getting-around/ — No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000. Book each leg a month…   (just now)
+trip/getting-around/                                            updated just now
+No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000. Book each leg a month ahead.
+✓ Decided    Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? → Single tick…
+○ Open       Book the four shinkansen legs on smartEX, each one month before
++ New        3 findings and a to-do this week
 To do        ○ Book the four shinkansen legs on smartEX, each one month before [7a79] ← Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089]
 Decisions    Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089] ← Single tickets for our route cost about ¥51,000 each; the pass we would need co… [b804] → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pas…
 Findings     A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [404f] ← japanrailpass.net/en, japan-guide.com
@@ -837,26 +843,37 @@ hive
 ```
 <!-- out: home-today -->
 ```
-Needs you
-  ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
-  ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] is to refresh
+Where we are                                                  Friday 20 November
 
-Continue
-  trip/            Two weeks in Japan in April 2027 with S… 4 to do · 2 need you
+Needs you · 2
+  ! Getting to the hotel on arrival   haneda-late-arrival (hive-trip-mika) chan…
+  ⏱ Sam prefers a ryokan to a hotel…  to refresh, 2 months old
 
-Recent
-  2 weeks    Added Getting to the hotel on arrival
-  2 weeks    Checked Itinerary
-  2 weeks    Checked Hotels: checked against what changed
-  2 weeks    Edited Hotels
-  2 weeks    Checked Itinerary: checked against what changed · claude-code/2.1
-  2 weeks    Edited Itinerary · claude-code/2.1
-  2 weeks    Edited Dates and flights
+Since you were here · 7 September
+  ✓ claude-code checked “Itinerary” in trip/
+  ✓ You decided: Single tickets: about ¥51,000 each against ¥80,000 for the…
+  ✓ You decided: Keep Hiroshima: one night on Mon 12 April
+  + claude-code added 5 findings and 3 to-dos in trip/
+  · claude-code changed 4 to-dos in trip/
+  +3 more: hive list --since 2026-09-07
+
+Trip                                                                 2 weeks ago
+  Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Ch…
+  ✓ Getting to the hotel o… · ○ 4 open · ! 1 to check · ⏱ 1 to refresh · + 9 new
+Kyoto                                                                1 month ago
+  ○ 1 open · ⏱ 1 to refresh · + 2 new
+Tokyo                                                                1 month ago
+  ○ 1 open · + 2 new
+Getting around                                                       1 month ago
+  No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000.…
+  ✓ Rail pass or single tickets, for Tokyo → Kyoto → Hiros… · ○ 1 open · + 4 new
 ```
 
 Two things need you. Mika's bus now leaves at 22:45, before you are out of the airport. And
-Sam's preference, written for two months, is due to refresh. What changed on the trip since you
-last looked, then the whole topic:
+Sam's preference, written for two months, is due to refresh. *Since you were here* says what
+happened since you last opened the home, in September: your decisions, and what your assistant
+added, closed and checked. Then each topic, its latest decision first. What changed on the trip
+since 12 October, then the whole topic, which starts with where it stands:
 
 ```bash
 hive list trip/ --since 2026-10-12
@@ -864,7 +881,13 @@ hive list trip/
 ```
 <!-- out: since-today topic-today -->
 ```
-trip/ — Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are…   (2 months ago, 21 changes since)
+trip/                                    updated 2 months ago · 21 changes since
+Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
+✓ Decided    Getting to the hotel on arrival   +4 more
+○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
+! Changed    Getting to the hotel on arrival: haneda-late-arrival (hive-trip-mika) changed
+⏱ To refresh Sam prefers a ryokan to a hotel for the Kyoto nights
++ New        9 items since you were here (7 September)
 Needs you    ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
              ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] is to refresh
 Decisions    ! Getting to the hotel on arrival [a176] ← Dates and flights [2ea8], hive-trip-mika: tokyo/haneda-late-arrival
@@ -872,7 +895,13 @@ Topics       getting-around/ No rail pass: single tickets on smartEX, about ¥5�
              kyoto/       (6, 1 needs you)
              tokyo/       (4)
 
-trip/ — Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are…   (2 months ago, 21 changes since)
+trip/                                    updated 2 months ago · 21 changes since
+Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
+✓ Decided    Getting to the hotel on arrival   +4 more
+○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
+! Changed    Getting to the hotel on arrival: haneda-late-arrival (hive-trip-mika) changed
+⏱ To refresh Sam prefers a ryokan to a hotel for the Kyoto nights
++ New        9 items since you were here (7 September)
 Needs you    ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
              ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] is to refresh
 Pinned       Dates and flights [2ea8] ← Sky Airways booking, 6 September, booking-confirmation.pdf +1
@@ -938,7 +967,13 @@ Pinned
   - Home: Saturday 17 April 2027 from Haneda at 11:20.
   - Booked with Sky Airways, reference KX7Q2P.
 
-trip/ — Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are…   (2 months ago, 21 changes since)
+trip/                                    updated 2 months ago · 21 changes since
+Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
+✓ Decided    Getting to the hotel on arrival   +4 more
+○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
+! Changed    Getting to the hotel on arrival: haneda-late-arrival (hive-trip-mika) changed
+⏱ To refresh Sam prefers a ryokan to a hotel for the Kyoto nights
++ New        9 items since you were here (7 September)
 Needs you    ! Getting to the hotel on arrival [a176] to check: hive-trip-mika: tokyo/haneda-late-arrival changed
              ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] is to refresh
 Pinned       Dates and flights [2ea8] ← Sky Airways booking, 6 September, booking-confirmation.pdf +1

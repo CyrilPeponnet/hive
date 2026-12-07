@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- **Where we are.** `hive` and the page open on one screen built from the items: what needs you,
+  *Since you were here* (what agents and others added, closed and checked, your decisions, what
+  changed in another hive, against your last visit, kept in `visits.json` beside `hives.yaml`), then
+  each topic in two lines at most, your sentence and its latest decision, open, to check and new,
+  the most active first and quiet ones folded. In the browser, a dashboard: tiles, the Needs you
+  cards beside a timeline, a card per topic; the graph is one click away. A topic now starts with
+  where it stands, one line a kind: decided, open, changed, to refresh, new.
 - **Hive always on.** `hive serve --install` keeps the browser running at login and whenever it
   stops (launchd on macOS, systemd on Linux), on 127.0.0.1:8800; `--uninstall` takes it away.
   `hive open [topic]` opens the one that runs. Every `hive serve` uses one token, kept in

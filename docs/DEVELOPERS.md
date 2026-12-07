@@ -538,7 +538,10 @@ diff:
 <!-- agent: e-since e-status -->
 ```
 hive_list(topic="rate-limits/", since="2026-10-14")
-→ rate-limits/ — Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60…   (2 weeks ago)
+→ rate-limits/                                                 updated 2 weeks ago
+  Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88).
+  ✓ Decided    Rate-limit the public API: which scheme, how much? → A token bucket per API key, kept in…   +1 more
+  ! Changed    Rate-limit the public API: which scheme, how much?: Rate limits changed
   Findings     The Northwind import sends 60 requests in its first second: a burst of 20 empti… [65c6] ← gateway logs, 3 November, 02:00 to 02:03
   Done         ✓ Bug: Northwind's nightly import fails with 429 after 20 requests [43b6] → Burst raised to 60 (PR #231); Northwind's import ran clean on 4 Novem…
 
@@ -635,7 +638,9 @@ hive check
 ```
 <!-- out: about status -->
 ```
-rate-limits/ — Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60…   (2 weeks ago)
+rate-limits/                                                 updated 2 weeks ago
+Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88).
+✓ Decided    Rate-limit the public API: which scheme, how much? → A token bucket per API key, kept in…   +1 more
 Decisions    Rate-limit the public API: which scheme, how much? [4394] ← Rate limits [300e] → A token bucket per API key, kept in Redis; the numbers are in Rate li…
              Rate limits [300e] ← A token bucket allows a burst up to its size, then a steady rate; a fixed windo… [d94d], Every response should carry RateLimit-Policy (the quota and its window) and Rat… [37d8] +1
 Findings     The Northwind import sends 60 requests in its first second: a burst of 20 empti… [65c6] ← gateway logs, 3 November, 02:00 to 02:03

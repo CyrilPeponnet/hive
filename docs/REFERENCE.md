@@ -120,8 +120,10 @@ drops what a topic holds and the links to it.
 
 #### `hive list [topic/] [@TAG…] [WORD…] [options]`
 
-A topic as one page; with tags or words, what they pick across topics; with nothing, the home
-(Needs you, Continue, Recent).
+A topic as one page, starting with where it stands (your sentence, then the newest decision,
+to-do, change and what is new, one line each); with tags or words, what they pick across topics;
+with nothing, the home, *Where we are*: Needs you, Since you were here (against your last visit,
+kept in `visits.json` beside `hives.yaml`), then each topic in a line or two, quiet ones folded.
 
 | Option | |
 |---|---|

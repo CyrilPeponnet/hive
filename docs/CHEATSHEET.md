@@ -45,7 +45,7 @@ hive drop 4c1e                                      # a commit: git can undo it;
 ## Look
 
 ```bash
-hive                       # home: what needs you, what to continue, what changed lately
+hive                       # where we are: needs you, since you were here, each topic
 hive list trip/            # a topic as one page
 hive list @todo            # every open to-do; @done, @ruled-out, @pinned, @unread, or your tags
 hive list trip/ ryokan --since 7d
