@@ -2129,7 +2129,8 @@ function drawAreas() {
   if (!cy) return;
   if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
   clearAreas();
-  const hubs = cy.nodes('.topic').sort((a, b) => byId.get(a.id()).path.length - byId.get(b.id()).path.length);
+  const pathOf = hub => (byId.get(hub.id()) || {}).path;  // a topic page from an older hive may have none
+  const hubs = cy.nodes('.topic').filter(pathOf).sort((a, b) => pathOf(a).length - pathOf(b).length);
   for (const hub of hubs) {
     const at = byId.get(hub.id()).path, colour = hub.data('topic');
     const mine = cy.nodes().filter(x => { const n = byId.get(x.id()); return !!n && !n.external && within(isTopic(n) ? n.path : n.topic, at); });
