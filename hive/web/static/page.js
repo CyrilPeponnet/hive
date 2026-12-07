@@ -18,7 +18,6 @@ function el(tag, attrs, ...kids) {
 function sv(tag, attrs) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; }
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
 const cut = (t, k) => (t.length > k ? t.slice(0, k - 1).trimEnd() + '…' : t);
-const waitsOn = names => names.length > 2 ? names.length + ' more wait on it' : names.map(t => cut(t, 40)).join(' and ') + (names.length === 1 ? ' waits' : ' wait') + ' on it';
 // Every date in the reader's own time: "5 Nov", with the year when it is not this one
 function dayOf(stamp) {
   const d = stamp ? new Date(stamp.length === 10 ? stamp + 'T12:00:00' : stamp) : null;
@@ -43,9 +42,6 @@ function agoOf(stamp) {
   return days < 1 ? 'today' : days < 14 ? plural(days, 'day') + ' ago' : days < 60 ? plural(Math.floor(days / 7), 'week') + ' ago'
     : days < 730 ? plural(Math.floor(days / 30), 'month') + ' ago' : plural(Math.floor(days / 365), 'year') + ' ago';
 }
-// Why an item is to refresh: when it was written, for how long it was said to hold
-const refreshWhy = n => [n.written ? 'written ' + agoOf(n.written) : '', n.holds_for ? 'to hold for ' + span(n.holds_for) : '',
-  n.due ? 'due ' + dayOf(n.due) : ''].filter(Boolean).join(', ');
 const byWho = who => (who === 'You' ? 'you' : who);
 const $ = id => document.getElementById(id);
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
@@ -185,6 +181,23 @@ function entries() {
 }
 const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
 const UP_TO_DATE = 'Nothing your notes are based on changed, and none is getting old.';
+// Why it is to review, in one line: what it is based on that changed, or how old it is
+const WHICH = {stale: 'which changed', missing: 'which was deleted', unpinned: 'which is not tracked',
+               unreachable: "which Hive can't reach", replaced: 'which was replaced'};
+const titleOf = id => (byId.get(id) || {}).title || id.replace(/^file:/, '');
+const named = list => cut(list[0], 60) + (list.length > 1 ? (list.length === 2 ? ' and ' + cut(list[1], 40) : ' and ' + (list.length - 1) + ' more') : '');
+function whyOf(n) {
+  if (n.stale) {
+    const on = depEdges.filter(e => e.s === n.id && WHICH[e.state]), state = (on[0] || {}).state;
+    return on.length ? 'Based on ' + named(on.filter(e => e.state === state).map(e => titleOf(e.t))) + ', ' + WHICH[state]
+      : 'Something it is based on changed';
+  }
+  if (n.refresh) return ['Written ' + agoOf(n.written || n.when), n.holds_for ? 'to hold ' + span(n.holds_for) : ''].filter(Boolean).join(', ');
+  return '';
+}
+// What is based on an item to review, and clears with it
+const basedOnIt = k => plural(k, 'note') + (k === 1 ? ' is' : ' are') + ' based on it';
+const alsoOf = id => [...downstream(id)].map(x => byId.get(x)).filter(x => x && x.upstream && !x.stale);
 const needsCount = () => entries().length;
 const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not checked', missing: 'missing', unreachable: 'unreachable',
                      upstream: 'to check', replaced: 'replaced'};
@@ -271,17 +284,14 @@ function markOf(n) {
 // What a thing says about its state: words and a mark, never colour alone
 function stateChips(n, brief) {
   const out = [];
-  if (n.stale) out.push(chip('stale', 'To check'));
-  else if (n.upstream) out.push(brief ? chip('warn', 'Waits', 'Waits on ' + (n.waits_on || []).join(', '))
-    : chip('warn', 'Waits on ' + cut((n.waits_on || []).join(', '), 40)));
-  if (n.refresh) out.push(chip('warn', 'To refresh', refreshWhy(n)));
-  if (n.changed) out.push(chip('changed', 'Changed'));
+  if (n.stale) out.push(chip('warn', 'Source changed', whyOf(n)));
+  else if (n.refresh) out.push(chip('warn', 'Getting old', whyOf(n)));
+  if (n.changed) out.push(chip('', 'Changed', 'What is based on it is to review'));
   if (n.unread) out.push(chip('warn', 'To read'));
-  if (n.unsourced) out.push(chip('warn', 'No source'));
-  if (n.elsewhere) out.push(chip('', 'Changed elsewhere in the file'));
+  if (n.unsourced) out.push(chip('warn', 'Source unknown'));
   if (brief) return out;
-  if (n.unreviewed) out.push(chip('', 'Not checked by you yet'));
-  if (n.pinned) out.push(chip('', '★ Pinned'));
+  if (n.unreviewed) out.push(chip('', 'New from ' + (n.by || 'an agent')));
+  if (n.pinned) out.push(chip('', '★ Pinned', 'Every agent sees it'));
   if (n.open) out.push(chip('', 'To do'));
   else if (n.ruled_out) out.push(chip('', 'Ruled out'));
   else if (n.done) out.push(chip('fresh', n.kind === 'decided' ? 'Decided' : 'Done'));
@@ -643,7 +653,7 @@ function head(n, title, chips, extra) {
   const back = seen.length ? el('button', {class: 'btn ghost icon xs iback', type: 'button', title: 'Back to what you saw before',
     'aria-label': 'Back', on: {click: () => history.back()}}, ic('back')) : null;
   return el('div', {class: 'ihead'}, el('div', {class: 'itop'}, back, n ? where(n) : null),
-    el('h2', {}, n ? markOf(n) : null, el('span', {text: title})),
+    el('h2', {}, n ? markOf(n) : null, el('span', {text: title})), n && whyOf(n) ? el('div', {class: 'why', text: whyOf(n)}) : null,
     chips && chips.length ? el('div', {class: 'chips'}, chips) : null, extra || null,
     el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
 }
@@ -719,6 +729,7 @@ function itemPage(n) {
     section('Because', edgeRows(out('reason'), 'left')),
     section('From', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
     section('Used in', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
+    n.stale ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unsourced ? section('No source', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unsourced + '), so a change there does not reach it.'}),
       canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source…', () => openPanel(n, 'source'))) : null) : null,
@@ -783,14 +794,11 @@ function listBody(key) {
   const list = listOf(key).of();
   if (key === 'tidy') return tidyBody();
   if (key === 'needs') {
-    const part = (title, f, trail) => { const l = list.filter(f); return l.length ? section(title + ' · ' + l.length, rowsOf(l, trail)) : null; };
-    const waiting = DATA.nodes.filter(n => n.upstream && !n.stale);
+    const part = (title, f) => { const l = sortKids(list.filter(f)); return l.length ? section(title + ' · ' + l.length, l.map(askRow)) : null; };
     return [el('p', {class: 'intro', text: 'Hive watches what your notes are based on. When something changes, or a note gets old, it shows up here.'}),
-      ...(DATA.causes || []).map(causeCard),
-      part('To check', n => n.stale && !causeOf.has(n.id), n => n.waits.length ? [el('span', {class: 'sub', text: waitsOn(n.waits)})] : []),
-      part('To refresh', n => n.refresh && !n.stale && !n.upstream, n => [el('span', {class: 'sub', text: refreshWhy(n)})]),
-      waiting.length ? section('Waiting · ' + waiting.length, el('div', {class: 'hint', text: 'They clear once what they wait on is checked.'}),
-        rowsOf(waiting, n => [el('span', {class: 'sub', text: 'waits on ' + cut(n.waits_on.join(', '), 70)})])) : null,
+      ...(DATA.causes || []).map(c => causeCard(c)),
+      part('Source changed', n => n.stale && !causeOf.has(n.id)),
+      part('Getting old', n => n.refresh && !n.stale && !n.upstream),
       quietOnes.length ? el('details', {class: 'quiet'}, el('summary', {text: 'Changed elsewhere in the file · ' + quietOnes.length}),
         el('div', {class: 'hint', text: 'A file they cite changed, but nothing they name in it. Not counted above.'}),
         rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 90)})])) : null,
@@ -831,13 +839,20 @@ function causeCard(c, open = false) {
     el('button', {class: 'btn primary sm', type: 'button', on: {click: holds}}, ic('check'), 'Still right…'),
     change && !open ? el('button', {class: 'btn sm', type: 'button', text: 'See change', on: {click: () => change.classList.toggle('hide')}}) : null,
     first ? el('button', {class: 'btn sm', type: 'button', text: 'One by one', on: {click: () => reviewTo(c.id)}}) : null) : null;
-  const waits = c.waits.length ? ' · ' + c.waits.length + ' more wait' : '';
+  const also = c.waits.map(id => byId.get(id)).filter(Boolean);
   const card = el('div', {class: 'isec cause', 'data-id': c.id}, el('h4', {text: c.name + ' ' + c.said}),
-    el('div', {class: 'hint', text: c.items.length + ' items rest on it' + waits}),
-    rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)), bar, change, form);
+    el('div', {class: 'hint', text: basedOnIt(c.items.length)}),
+    rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)), bar, change, form, alsoBlock(also));
   card.holds = holds;
   return card;
 }
+// One to review, in the list: what it is, and why it is there
+function askRow(n) {
+  return el('div', {class: 'qitem'}, el('div', {class: 'qmain'}, irow(n), el('div', {class: 'why', text: whyOf(n)})), alsoBlock(alsoOf(n.id)));
+}
+// what clears with it, folded when it is long
+const alsoBlock = list => list.length ? el('details', {class: 'also', open: list.length <= 3 ? '' : null},
+  el('summary', {class: 'hint', text: 'Also based on this · ' + list.length}), rowsOf(list)) : null;
 function sayTitle() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
   document.title = (n && n.id !== '' ? (isTopic(n) ? n.path + '/' : n.title) + ' · ' : shown.kind === 'list' ? listOf(shown.key).title + ' · ' : shown.kind === 'review' ? 'Review · ' : '') + 'Hive';
@@ -1089,7 +1104,7 @@ async function buildPanel(n, key) {
     const why = textArea('', 'What you checked: why it is still right', 2);
     const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e =>
       el('div', {}, el('div', {class: 'hint', text: 'Changed: ' + ((byId.get(e.t) || {}).title || e.t)}), diffBlock(e.diff, {seen: e.seen, when: e.reviewed, of: e.t})));
-    const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: 'To refresh: ' + refreshWhy(n) + '. Is it still so?'})
+    const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: whyOf(n) + '. Is it still so?'})
       : n.upstream && !n.stale ? el('div', {class: 'hint', text: 'Something it rests on rests on what changed.'}) : null;
     return panel('Still right?', [note, diffs.length ? el('div', {class: 'diffs'}, diffs) : null, why],
       f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
@@ -1436,9 +1451,10 @@ function drawDash() {
   const inbox = topicNodes.find(t => t.path === 'inbox');
   const card = (title, count, body, more) => el('section', {class: 'dcard'},
     el('h3', {}, el('span', {text: title}), count !== null ? el('span', {class: 'n', text: String(count)}) : null, more || null), body);
-  const rows = w.needs.slice(0, 6).map(n => el('button', {class: 'drow', type: 'button', on: {click: goTo(n.address)}},
-    el('b', {class: 'mk ' + MARK_CLASS[n.mark], text: n.mark}), el('span', {class: 'dw'}, el('span', {class: 'dt', text: n.what}),
-      el('span', {class: 'ds', text: n.why}))));
+  const rows = entries().slice(0, 6).map(({cause: c, node: n}) => el('button', {class: 'drow', type: 'button', on: {click: c ? () => showList('needs') : goTo(n.id)}},
+    el('b', {class: 'mk ' + (n && !n.stale ? 'refresh' : 'check'), text: n && !n.stale ? '⏱' : '!'}), el('span', {class: 'dw'},
+      el('span', {class: 'dt', text: c ? c.name + ' ' + c.said : n.title}),
+      el('span', {class: 'ds', text: c ? basedOnIt(c.items.length) : whyOf(n)}))));
   const changes = w.changes.slice(0, 6).map(c => el('li', {class: nodeOf(c.address) !== undefined && c.address ? 'go' : '',
     on: {click: goTo(c.address || (c.topic ? c.topic + '/README' : ''))}},
     el('b', {class: 'mk ' + (MARK_CLASS[c.mark] || ''), text: c.mark}), el('span', {text: c.text})));
@@ -1504,8 +1520,7 @@ $('cmdgo').addEventListener('click', () => sendAdd());
 // What needs you, one entry at a time, as the list and the count have it: a change several items rest
 // on is one step (or its items one by one, when asked), then each item to check, then each to refresh.
 // j/k move, Enter does the first thing, Esc goes back to the list.
-const REASON = [['To check', n => n.stale, 'stale'], ['Waits on what changed', n => n.upstream, 'warn'],
-                ['To refresh', n => n.refresh, 'warn'], ['No source', n => n.unsourced, 'warn']];
+const REASON = [['Source changed', n => n.stale, 'warn'], ['Getting old', n => n.refresh, 'warn'], ['Source unknown', n => n.unsourced, 'warn']];
 const reasonOf = n => REASON.find(([, f]) => f(n));
 const oneByOne = new Set();
 function steps() {
@@ -1547,7 +1562,7 @@ function reviewPage() {
   let i = list.findIndex(s => s.key === shown.key);
   if (i < 0) { i = Math.min(shown.i || 0, list.length - 1); shown.key = list[i].key; shown.id = list[i].node ? list[i].node.id : null; }
   shown.i = i;
-  const at = list[i], n = at.node, [why, , tone] = n ? reasonOf(n) || ['', , ''] : ['To check', , 'stale'];
+  const at = list[i], n = at.node, [why, , tone] = n ? reasonOf(n) || ['', , ''] : ['Source changed', , 'warn'];
   const first = n ? reviewFirst(n) : 'holds';
   const step = d => el('button', {class: 'btn ghost icon sm', type: 'button', title: d < 0 ? 'Previous (k)' : 'Next (j)', 'aria-label': d < 0 ? 'Previous' : 'Next',
     disabled: d < 0 ? i === 0 : i === list.length - 1, on: {click: () => reviewAt(i + d)}}, ic(d < 0 ? 'up' : 'down'));
@@ -1814,8 +1829,8 @@ function fillCard(c, n, role, rel) {
     const chips = [];
     const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
     if (dep) chips.push(depChip(rel, role));
-    const said = dep && rel.state === 'stale' ? (role === 'right' ? 'To check' : 'Changed') : '';
-    chips.push(...stateChips(n, true).filter(x => x.textContent !== said));
+    const said = dep && rel.state === 'stale' ? ['Changed', 'Source changed'] : [];  // the link says it already
+    chips.push(...stateChips(n, true).filter(x => !said.includes(x.textContent)));
     if (chips.filter(Boolean).length) parts.push(el('div', {class: 'chips'}, chips.filter(Boolean)));
   }
   c.replaceChildren(...parts);
@@ -2386,9 +2401,9 @@ function renderLegend() {
   const have = new Set(DATA.nodes.map(looks));
   const legend = $('legend');
   legend.replaceChildren(...LOOKS.filter(([k]) => have.has(k)).map(([k, label]) => el('span', {}, shapeSvg(k, 'k-' + k), el('span', {text: label}))));
-  const states = [[n => n.stale, {stale: true}, 'To check'], [n => n.upstream, {upstream: true}, 'Waits on one to check'],
-    [n => n.changed, {changed: true}, 'Changed'], [n => n.refresh, {refresh: true}, 'To refresh'],
-    [n => n.unsourced, {unsourced: 'x'}, 'No source'], [n => n.pinned, {pinned: true}, 'Pinned']];
+  const states = [[n => n.stale, {stale: true}, 'Source changed'], [n => n.upstream, {upstream: true}, 'Based on one to review'],
+    [n => n.changed, {changed: true}, 'Changed'], [n => n.refresh, {refresh: true}, 'Getting old'],
+    [n => n.unsourced, {unsourced: 'x'}, 'Source unknown'], [n => n.pinned, {pinned: true}, 'Pinned: every agent sees it']];
   for (const [has, n, label] of states) if (DATA.nodes.some(has)) legend.append(el('span', {}, shapeSvg('note', 'k-note' + STATE(n), n), el('span', {text: label})));
 }
 $('legendbtn').addEventListener('click', () => {
