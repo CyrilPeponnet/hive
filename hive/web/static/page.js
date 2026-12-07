@@ -969,13 +969,14 @@ function unlinkButton(n, rel, target) {
       told(said, 'ok', ['Undo', () => undo('link', {item: n.id, rel, targets: [target]})]);
     }}}, ic('x'));
 }
-// A menu opens toward the side it fits on, inside the pane it is in
+// A menu opens under its button, moved over as far as it takes to stay inside the pane it is in
 function place(list) {
   list.style.left = list.style.right = '';
   if (list.classList.contains('hide')) return;
   const room = (list.closest('.insp, #listview, header') || document.body).getBoundingClientRect(), box = list.getBoundingClientRect();
-  if (box.left < room.left + 8) { list.style.left = '0'; list.style.right = 'auto'; }
-  else if (box.right > room.right - 8) { list.style.left = 'auto'; list.style.right = '0'; }
+  if (box.left >= room.left + 8 && box.right <= room.right - 8) return;
+  const left = Math.max(room.left + 8, Math.min(box.left, room.right - 8 - box.width));
+  Object.assign(list.style, {left: left - list.parentElement.getBoundingClientRect().left + 'px', right: 'auto'});
 }
 // Entries in groups, each with a line saying what it does; on a ⋯, or on a button that says it (`face`)
 function menuButton(entries, face = '') {
