@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 — 2026-12-07
 
 ### Added
 - **`hive undo [CHANGE]`.** Takes back your last change, or the one named (a commit of the hive), as a
