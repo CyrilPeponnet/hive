@@ -150,10 +150,13 @@ folder's.
 
 #### `hive serve [topic] [--port N] [--host H] [--no-open] [--install | --uninstall]`
 
-The same pages in the browser, with links, a History for each topic, and the graph: *Around it*
-(one item and what is around it) and *Everything*. It writes as you, with the same verbs, and
-follows changes live. Listens on 127.0.0.1, on any free port, with a token in the address; `--host`
-opens it to your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=changes` what needs you and `#tab=tidy` what to tidy up.
+The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
+(one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
+source changed, or that is getting old, *Still true?*: Keep it (`hive check`), or Update it (an
+edit, then a check). It writes as you, with the same verbs, and follows changes live. Listens on
+127.0.0.1, on any free port, with a token in the address; `--host` opens it to your network
+(unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=changes` what is to review
+and `#tab=tidy` what to clean up.
 
 The token is made once and kept in `~/.config/hive/token` (next to `hives.yaml`, readable by you
 only), so an address you bookmarked still opens after a restart.

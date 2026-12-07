@@ -668,9 +668,9 @@ Nothing needs you.
 ## In the browser
 
 `hive serve rate-limits` opens the same pages in a browser, with links, a History of each topic
-and the graph of what rests on what (*Everything*):
+and the graph of what rests on what (the *Map*):
 
-![Everything, around rate-limits/: the decision in the middle, the findings it rests on, the findings in each repository that rest on it](img/dev-map.png)
+![The Map, around rate-limits/: the decision in the middle, the findings it rests on, the findings in each repository that rest on it](img/dev-map.png)
 
 ## What the agent was told
 

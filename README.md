@@ -15,7 +15,7 @@ and told when what they rest on changes.
 
 <br>
 
-<img src="docs/img/hero.png" alt="Hive in the browser: every topic as a bubble, and a decision to check because a friend's note it rests on changed">
+<img src="docs/img/hero.png" alt="Hive in the browser: every topic as a bubble, and a decision to review because a friend's note it is based on changed">
 
 </div>
 
@@ -129,13 +129,15 @@ Needs you
 ## In the browser
 
 `hive serve` shows the same hive, live as you and your agents write. It opens on *Where we are*: a
-dashboard of what needs you, what changed since you were here, and a card per topic. Each topic with where things
-stand, what needs you and its history; *Around it* for one item and what it rests on;
-*Everything* for the whole hive, one bubble per topic. Add, close, check, link and delete from
-the page, and undo most of it from the note it leaves; with `hive hives`, switch between your
-hives from its top left.
+dashboard of what is to review, what changed since you were here, and a card per topic. *To review*
+lists each note whose source changed or that is getting old, with why under it, and asks *Still
+true?*: **Keep** it in one click, or **Update** it, with the change in view. Each topic has its
+summary and its history; *Focus* shows one item with its source, what it is based on and what uses
+it; the *Map*, the whole hive, one bubble per topic. Add, close, link and delete from the page, and
+undo most of it from the note it leaves; with `hive hives`, switch between your hives from its top
+left.
 
-<img src="docs/img/needs-review.png" alt="What needs you in the browser: one decision to check, one finding to refresh">
+<img src="docs/img/needs-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each asking Still true?">
 
 ## How it works
 
@@ -176,7 +178,7 @@ hives from its top left.
 | Agents over MCP | Twelve tools, the same verbs; every write signed with the agent's name, "not checked by you yet" until a person checks it |
 | Session context | `hive context`: what is pinned, what needs you and the topic, within a budget, cut from the bottom |
 | `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for agents there |
-| The browser | `hive serve`: the same pages, linked, with each topic's History, Around it and Everything, live as agents commit |
+| The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as agents commit; To review asks Still true?, Keep or Update |
 | Other hives | Rest on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 

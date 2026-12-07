@@ -96,8 +96,8 @@ rests on it, so when nothing needs fixing, one `hive check` on the fact checks b
 
 ## The same hive, as a picture
 
-`hive serve hive` opens it in the browser, the same pages with links. *Everything* draws a topic:
-each item a dot, decisions as diamonds, to-dos in blue, what is to check in red; a reason is a
+`hive serve hive` opens it in the browser, the same pages with links. The *Map* draws a topic:
+each item a dot, decisions as diamonds, to-dos in blue, what is to review in amber; a reason is a
 line, a source a dashed one.
 
 ![The hive about Hive, on the map](img/hive-by-hive.png)

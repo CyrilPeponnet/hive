@@ -53,7 +53,7 @@ hive read itinerary --diff # one item: from, because, whether they changed, wher
 hive read "git+file:///Users/you/hive-mika#tokyo/haneda.md"   # an item in another hive
 hive read mika:tokyo/haneda  # the same, once mika is in hive hives
 hive context trip/         # what an agent gets first
-hive serve trip            # the same pages in the browser, with History, Around it and Everything
+hive serve trip            # the same pages in the browser, with History, Focus and the Map
 hive serve --install       # keep it running, at login and whenever it stops; --uninstall
 hive open trip             # open the browser on the one that runs
 ```

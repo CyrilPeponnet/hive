@@ -533,8 +533,8 @@ Tidy up
 
 Nothing needs you. To tidy up: the food note has no source, and a decision relies on it (fine for
 a wish list; it is said so you know what nothing backs), and the trip's "where things stand" is
-a month old, with many changes since. In the browser, *Tidy up* lists the same, each with what to do
-about it: add a source, say where it stands.
+a month old, with many changes since. In the browser, *Clean up* lists the same, each with what to do
+about it: add a source, update the summary.
 
 The booking confirmation is a file. A file is a source too, pinned to its content:
 
@@ -1015,13 +1015,17 @@ topic's page, as `hive list` shows it:
 
 ![A topic in the browser](img/notebook.png)
 
-What needs you, as a list; Tidy up, beside it, lists what has no source:
+*To review* lists each note whose source changed, or that is getting old, with why under it, and
+asks *Still true?*: **Keep** it in one click (a note says what you checked), or **Update** it, with
+the change in view, and it counts as checked. One that is getting old can also *Remind me in…* a
+month, three months, a year, or never. *Clean up*, beside it, lists what has no source:
 
-![What needs you](img/needs-review.png)
+![To review](img/needs-review.png)
 
-Each topic also has a **History** (every change, who made it, when), and **Everything** draws its items and
-how they connect, reasons as lines and sources dashed. What needs you is red; click an item to
-read it.
+Each topic also has a **History** (every change, who made it, when), *Focus* shows one item with
+its source, what it is based on and what uses it, and the **Map** draws every item and how they
+connect, reasons as lines and sources dashed. What is to review is amber; click an item to read
+it.
 
 ![The map of the trip](img/whole-hive.png)
 

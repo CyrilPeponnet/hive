@@ -3,10 +3,17 @@
 ## Unreleased
 
 ### Changed
-- **Plainer words in the browser.** After a change, an item asks *Still right…* or *Needs a
-  change…*. The ⋯ menu is in groups (Organise, Links, Over time), each entry with a line saying
-  what it does. Tidy up says what is wrong, why it matters and what to do, with a button for it;
-  "relied on by 2" is now "2 items rest on it", in the terminal too.
+- **Plain words in the browser.** *To review*, not Needs you: each note whose source changed, or
+  that is getting old, says why under its title and asks *Still true?*. **Keep** it in one click,
+  or **Update** it with the change in view, and it counts as checked; a change several notes are
+  based on is kept for all of them (*Keep all*) or gone through one by one; one getting old can
+  *Remind me in…* a month, three, a year, or never. Under a note, *Source*, *Based on* and *Used
+  by*, each link *✓ Same*, *Changed*, *Not tracked*, *Deleted*, *Can't reach* or *Moved*; *Focus*
+  and *Map* for the two drawings; *Summary*, *Snapshot*, *Source unknown*, *Clean up*. One colour,
+  amber, for what is to review; Y keeps and U updates while reviewing. The ⋯ menu is in groups
+  (Organise, Links, Over time), each entry with a line saying what it does; Clean up says what is
+  wrong and what to do, with a button for it; "relied on by 2" is now "2 items rest on it" in the
+  terminal.
 
 ### Fixed
 - **An item picked opens the inspector**, even after it was closed.
