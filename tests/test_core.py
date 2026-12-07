@@ -512,3 +512,19 @@ def test_flush_supersedes_by_key(root: Path, tmp_path: Path, monkeypatch: pytest
     text = api.read_text(root, key)
     assert "cache-03.payments.internal:6381" in text and "cache-02." not in text
     assert api.load(root, "captures/payments/0") is None
+
+
+def test_pinned_versions_read_right_from_many_threads_at_once(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from hive.core import git
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for i in range(20):
+        (tmp_path / f"f{i}.md").write_text(f"file {i}\n" * (i + 1))
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], cwd=tmp_path, check=True)
+    asks = [i % 20 for i in range(400)]
+    with ThreadPoolExecutor(16) as pool:
+        got = list(pool.map(lambda i: git.show("HEAD", f"f{i}.md", tmp_path), asks))
+    assert got == [f"file {i}\n" * (i + 1) for i in asks]

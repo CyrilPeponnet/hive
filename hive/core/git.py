@@ -11,6 +11,7 @@ whole repository, `.` is everything, as before.
 
 import atexit
 import subprocess
+import threading
 from pathlib import Path
 
 
@@ -91,17 +92,19 @@ def commit(message: str, cwd: str | Path) -> str:
 
 
 _READERS: dict[str, tuple[subprocess.Popen[bytes], str]] = {}
+_READING = threading.RLock()  # one question at a time: the server answers several requests at once
 
 
 def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str]:
     """One `git cat-file --batch` per repository for the whole process, and the hive's folder in it."""
     key = str(Path(cwd).resolve())
-    if key not in _READERS or _READERS[key][0].poll() is not None:
-        prefix = _run("rev-parse", "--show-prefix", cwd=cwd, check=False).stdout.strip()
-        process = subprocess.Popen(["git", "cat-file", "--batch"], cwd=cwd, stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        _READERS[key] = (process, prefix)
-    return _READERS[key]
+    with _READING:
+        if key not in _READERS or _READERS[key][0].poll() is not None:
+            prefix = _run("rev-parse", "--show-prefix", cwd=cwd, check=False).stdout.strip()
+            process = subprocess.Popen(["git", "cat-file", "--batch"], cwd=cwd, stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            _READERS[key] = (process, prefix)
+        return _READERS[key]
 
 
 @atexit.register
@@ -113,16 +116,17 @@ def _close_readers() -> None:
 
 def read(name: str, cwd: str | Path) -> bytes | None:
     """An object by any name git takes (`<rev>:<path>`, `<sha>^{commit}`), or None when there is none."""
-    process, _ = _reader(cwd)
-    assert process.stdin is not None and process.stdout is not None
-    process.stdin.write(name.encode() + b"\n")
-    process.stdin.flush()
-    header = process.stdout.readline().split()
-    if len(header) != 3 or header[1] in (b"missing", b"ambiguous"):
-        return None
-    data = process.stdout.read(int(header[2]))
-    process.stdout.read(1)
-    return data
+    with _READING:
+        process, _ = _reader(cwd)
+        assert process.stdin is not None and process.stdout is not None
+        process.stdin.write(name.encode() + b"\n")
+        process.stdin.flush()
+        header = process.stdout.readline().split()
+        if len(header) != 3 or header[1] in (b"missing", b"ambiguous"):
+            return None
+        data = process.stdout.read(int(header[2]))
+        process.stdout.read(1)
+        return data
 
 
 def show(rev: str, relpath: str, cwd: str | Path) -> str | None:
