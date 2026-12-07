@@ -38,7 +38,7 @@ from hive.core.store import (
 from hive.model import items, links, topics, verbs, words
 from hive.tracking import evidence, remote
 from hive.tracking.review import Review, review
-from hive.views import home, where
+from hive.views import check, context, home, where
 from hive.views import page as topic_page
 from hive.views.item import item_text
 from hive.views.lines import WIDTH, Names, age
@@ -162,6 +162,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     known = set(hubs)
     claims = [n for n in items.current(nodes)
               if n.kind != "topic" and (topics.topic_of(n.address) in known or "/" not in n.address)]
+    dated = set(check.dated_ones(items.current(nodes), state))
 
     def facts(n: Node | None) -> dict[str, object]:
         meta = n.metadata if n else {}
@@ -178,6 +179,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
             "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.upstream else [],
             "unsourced": state.unsourced.get(n.address, "") if n else "",
             "elsewhere": state.elsewhere.get(n.address, "") if n else "", "record": bool(n and items.is_record(n)),
+            "dated": bool(n and n.address in dated),
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),
             "tags": items.tags(n) if n else [], "external": False,
@@ -243,7 +245,8 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     causes = [topic_page.cause_of(cause, roots, names, state) for cause, roots in state.groups(needing).items()]
     here = hives.name_of(root)
     return {"path": _home_path(root), "name": here or root.resolve().name, "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
-            "edges": edges, "causes": causes, "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
+            "edges": edges, "causes": causes,
+            "tidy": [vars(t) for t in check.tidy_up(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 
 

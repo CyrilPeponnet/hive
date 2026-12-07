@@ -530,7 +530,8 @@ Tidy up
 
 Nothing needs you. To tidy up: the food note has no source, and a decision relies on it (fine for
 a wish list; it is said so you know what nothing backs), and the trip's "where things stand" is
-a month old, with many changes since.
+a month old, with many changes since. In the browser, *Tidy up* lists the same, each with what to do
+about it: add a source, say where it stands.
 
 The booking confirmation is a file. A file is a source too, pinned to its content:
 

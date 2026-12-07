@@ -152,7 +152,7 @@ folder's.
 The same pages in the browser, with links, a History for each topic, and the graph: *Around it*
 (one item and what is around it) and *Everything*. It writes as you, with the same verbs, and
 follows changes live. Listens on 127.0.0.1, on any free port, with a token in the address; `--host`
-opens it to your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab.
+opens it to your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=changes` what needs you and `#tab=tidy` what to tidy up.
 
 The token is made once and kept in `~/.config/hive/token` (next to `hives.yaml`, readable by you
 only), so an address you bookmarked still opens after a restart.

@@ -21,6 +21,7 @@ from hive.core import hives, okf  # noqa: E402
 from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
+from hive.views import check  # noqa: E402
 from hive.web import page, server  # noqa: E402
 
 PORT = 8765
@@ -460,6 +461,25 @@ def test_the_page_says_who_did_it_in_one_name_and_when_in_full(app: Any, root: P
     drawn = {n["id"]: n for n in graph["nodes"]}
     assert drawn[plan]["by"] == "You" and "T" in drawn[plan]["when"]  # the page says it in the reader's time
     assert graph["name"] == root.name  # a hive not on your list goes by its folder's name, never its path
+
+
+def test_the_page_lists_what_hive_check_says_to_tidy_up_and_a_pin_comes_off(
+        app: Any, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HIVE_NOW", "2026-01-01T00:00:00Z")
+    verbs.edit(root, "limits/", "Rate limits: nothing decided yet.")
+    monkeypatch.setenv("HIVE_NOW", "2026-02-01T00:00:00Z")
+    dates = verbs.add(root, "Out on the 3rd.", topic="limits/").node.address
+    for day in range(5):
+        verbs.add(root, f"Day {day}.", topic="limits/", reasons=[dates])
+    pinned = verbs.add(root, "Always ask first.", topic="limits/", tags=["@pinned"], sources=["the team"]).node.address
+    graph = page.graph_data(root)
+    tidy = {(t["kind"], t["address"] or t["topic"]): t for t in graph["tidy"]}
+    assert tidy[("source", dates)]["said"] == "relied on by 5"
+    behind = tidy[("stands", "limits")]
+    assert behind["count"] >= 7 and behind["said"].startswith("2026-01-01")
+    assert f"{behind['count']} changes since" in check.check(root).text  # as `hive check` says it
+    assert _act(app, "tag", item=pinned, remove=["@pinned"])[0] == 200
+    assert not load(root, pinned).pinned
 
 
 def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:

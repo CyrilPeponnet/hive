@@ -35,6 +35,11 @@
   local, and who did it is *You* or one name. In *Everything*, each topic and its sub-topics share a
   colour, and the labels grow as you zoom out. Clearer contrast, a visible focus, a phone layout in
   one column.
+- **Tidy up in the browser.** What `hive check` lists after what needs you has its own list beside
+  Needs you, and a tile at Home: what has no source (*Add a source…*), a topic whose where things
+  stand is behind what changed in it (*Say where it stands…*), a group longer than a screen, and pins
+  that no longer fit (*Unpin*, with Undo). An item that says a date and needs you offers *It's a
+  record…*. `#tab=tidy` opens on it, as `#tab=open`, `read`, `pinned` and `files` open theirs.
 
 ### Removed
 - **The older names**: `hive review` (use `hive check`), `--dead-end` (use `--ruled-out`), and for
