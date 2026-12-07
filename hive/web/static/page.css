@@ -255,7 +255,12 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .suggest div{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:5px;cursor:pointer;min-width:0}
 .suggest div.on{background:var(--wash-2)}
 .suggest .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggest .t > span:first-child{display:block;overflow:hidden;text-overflow:ellipsis}
 .suggest .ref{color:var(--muted);flex:none}
+.suggest .gh{display:block;padding:8px 8px 3px;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--muted);cursor:default}
+.suggest .snip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--muted);font-size:12px;line-height:1.4;overflow:hidden;white-space:normal;margin-top:1px}
+.suggest mark{background:var(--wash-2);color:var(--ink);border-radius:2px;padding:0 1px}
+#find .suggest{max-height:min(480px,72vh)}
 
 .toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:grid;gap:8px;justify-items:end;pointer-events:none}
 .toast{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:420px;padding:9px 12px;border-radius:8px;

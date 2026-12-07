@@ -380,15 +380,27 @@ function markSide() {
 // Go to: any topic or item by a few words
 const nodeOption = n => [markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: n.ref || ''})];
 const wordOption = mark => w => [el('span', {class: 'ic muted', text: mark}), el('span', {class: 't', text: w})];
-function suggest(input, find, pick, show = nodeOption) {
+function suggest(input, find, pick, show = nodeOption, group = null) {
   const list = el('div', {class: 'suggest hide', role: 'listbox'});
   input.parentElement.append(list);
   let shown_ = [], on = -1;
   const close = () => { list.classList.add('hide'); on = -1; };
   const draw = () => {
-    list.replaceChildren(...shown_.map((n, i) => el('div', {class: i === on ? 'on' : '', role: 'option',
-      on: {pointerdown: ev => { ev.preventDefault(); close(); pick(n); }}}, show(n))));
+    let was = null;
+    list.replaceChildren(...shown_.flatMap((n, i) => {
+      const head = group ? group(n) : null, row = el('div', {class: i === on ? 'on' : '', role: 'option',
+        on: {pointerdown: ev => { ev.preventDefault(); close(); pick(n); }}}, show(n));
+      const out = head !== null && head !== was ? [el('div', {class: 'gh', text: head}), row] : [row];
+      was = head;
+      return out;
+    }));
     list.classList.toggle('hide', !shown_.length);
+    if (group) {  // grouped results are wide: over the canvas, under the box, wherever its column ends
+      const r = input.getBoundingClientRect();
+      Object.assign(list.style, {position: 'fixed', left: r.left + 'px', right: 'auto', top: r.bottom + 6 + 'px',
+        width: Math.min(520, innerWidth - r.left - 16) + 'px'});
+    }
+    list.querySelector('.on')?.scrollIntoView({block: 'nearest'});
   };
   const update = () => { shown_ = find(input.value); on = shown_.length ? 0 : -1; draw(); };
   input.addEventListener('input', update);
@@ -410,8 +422,46 @@ function findNodes(text, filter = () => true, limit = 8) {
   return DATA.nodes.filter(n => !n.external && filter(n) && words.every(w => said(n).includes(w)))
     .sort((a, b) => rank(a) - rank(b) || (isTopic(b) - isTopic(a)) || a.title.length - b.title.length).slice(0, limit);
 }
+// Go to finds what items say: plurals folded as hive list folds them, a title that starts with the words first
+const fold = w => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y'
+  : w.length > 4 && /(sses|xes|ches|shes)$/.test(w) ? w.slice(0, -2)
+  : w.length > 4 && w.endsWith('s') && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w;
+const wordsOf = t => (t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).map(fold);
+const saysOf = n => [n.description, n.content, n.result, ...(n.sources || []), n.url, ...(n.tags || []).map(t => '@' + t)]
+  .filter(Boolean).join(' · ');
+const searched = new Map();
+function searchNodes(text, limit = 30) {
+  const q = text.trim().toLowerCase(), want = wordsOf(q);
+  if (!want.length) return [];
+  const has = (words, w) => words.some(x => x.startsWith(w));
+  const found = [];
+  for (const n of DATA.nodes) {
+    if (n.external) continue;
+    if (!searched.has(n.id)) searched.set(n.id, {name: wordsOf((isTopic(n) ? n.path : n.title) + ' ' + n.ref + ' ' + n.id), says: wordsOf(saysOf(n))});
+    const {name, says} = searched.get(n.id);
+    if (!want.every(w => has(name, w) || has(says, w))) continue;
+    const t = (isTopic(n) ? n.path : n.title).toLowerCase();
+    found.push({n, rank: t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : want.every(w => has(name, w)) ? 1 : 2});
+  }
+  found.sort((a, b) => a.rank - b.rank || isTopic(b.n) - isTopic(a.n) || a.n.title.length - b.n.title.length);
+  const top = found.slice(0, limit), order = [];
+  for (const f of top) { const k = topicLabel(f.n); if (!order.includes(k)) order.push(k); }
+  return top.sort((a, b) => order.indexOf(topicLabel(a.n)) - order.indexOf(topicLabel(b.n))).map(f => ({...f.n, hit: f.rank === 2 ? q : ''}));
+}
+const topicLabel = n => isTopic(n) ? 'Topics' : n.topic ? n.topic + '/' : 'Inbox';
+// The words around the first match, the matching words marked
+function snippet(text, q) {
+  const want = wordsOf(q), parts = text.split(/([\p{L}\p{N}]+)/u);
+  const at = parts.findIndex(p => want.some(w => fold(p.toLowerCase()).startsWith(w)));
+  if (at < 0) return null;
+  const from = Math.max(0, at - 8), shown = parts.slice(from, at + 14);
+  return el('span', {class: 'snip'}, from ? '…' : '', shown.map(p => want.some(w => p && fold(p.toLowerCase()).startsWith(w)) ? el('mark', {text: p}) : p),
+    at + 14 < parts.length ? '…' : '');
+}
+const searchOption = n => [markOf(n), el('span', {class: 't'}, el('span', {text: isTopic(n) ? n.path + '/' : n.title}),
+  n.hit ? snippet(saysOf(n), n.hit) : null), el('span', {class: 'ref mono', text: n.ref || ''})];
 const qBox = $('q');
-suggest(qBox, text => findNodes(text), n => { qBox.value = ''; qBox.blur(); select(n.id); closeSide(); });
+suggest(qBox, text => searchNodes(text), n => { qBox.value = ''; qBox.blur(); select(n.id); closeSide(); }, searchOption, topicLabel);
 
 // ── the inspector ────────────────────────────────────────────────────────────
 // Whatever is selected, as one page: an item, a topic, a list, or home when nothing is.
@@ -1933,7 +1983,7 @@ if (phone.matches) sheet(false);
 // again and every view is drawn again from it, each where it was; what the change touched lights up.
 function refresh(data, touched) {
   const before = current === null ? [] : ancestry(current);
-  DATA = data; derive();
+  DATA = data; derive(); searched.clear();
   renderChrome();
   for (let i = trail.length - 1; i >= 0; i--) if (nodeOf(trail[i]) === undefined) trail.splice(i, 1);
   if (current !== null) {
