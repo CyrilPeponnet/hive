@@ -1,13 +1,16 @@
-"""hive context: what an agent gets first, cut from the bottom to fit a budget."""
+"""hive context: what an agent gets first, built like the home and ranked to fit a budget."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from hive.core import okf
 from hive.core.frontmatter import load_node
 from hive.core.store import Node, iter_nodes, search
 from hive.model import items, topics
+from hive.tracking import deps
 from hive.tracking.review import review
-from hive.views.home import home
+from hive.views import where
+from hive.views.home import FIRST, changes_rows, look, needs_rows, quiet_row, topic_rows
 from hive.views.lines import Names, line
 from hive.views.page import NEVER_CUT, build
 
@@ -46,55 +49,89 @@ def _pins(pins: list[Node], room: int) -> list[str]:
     return full
 
 
+@dataclass
+class Part:
+    """Some rows of the context; `rank` orders what goes first when it does not fit (none: never cut)."""
+    rows: list[str]
+    rank: tuple[int, float] | None = None
+    name: str = ""
+    command: str = ""
+
+
+def _resting(current: list[Node]) -> list[tuple[str, str]]:
+    """(what rests, what it rests on): an item's sources and reasons inside this hive."""
+    return [(n.address, link.to) for n in current for link in n.links if link.rel in deps.TRACKED]
+
+
+def weight(found: where.Status, edges: list[tuple[str, str]], work: str) -> float:
+    """How much a topic matters to an agent now: what needs looking at, what is open, what other topics rest on,
+    what moved lately; the agent's own line of work before the rest."""
+    rests = sum(1 for source, target in edges if topics.under(target, found.path) and not topics.under(source, found.path))
+    lately = sum(found.weeks)
+    mine = bool(work) and topics.under(found.path + "/", work)
+    return 100 * mine + 3 * len(found.check) + len(found.refresh) + min(len(found.open), 10) + min(rests, 10) + min(lately, 10)
+
+
+def _fit(parts: list[Part], room: int) -> str:
+    """Drop the lowest-ranked parts until the rest fits; each dropped one is named with the command that shows it."""
+    kept, cut = list(parts), []
+    while sum(len(row) + 1 for part in kept for row in part.rows) > room:
+        ranked = [part for part in kept if part.rank is not None]
+        if not ranked:
+            break
+        last = max(ranked, key=lambda part: part.rank or (0, 0))
+        kept.remove(last)
+        cut.append(last)
+    topics_cut = [part.name for part in cut if part.command == TOPIC]
+    said = [f"{part.name}: {part.command}" for part in reversed(cut) if part.command != TOPIC]
+    if topics_cut:
+        said.append(f"{len(topics_cut)} topics ({', '.join(topics_cut[:6])}{' …' if len(topics_cut) > 6 else ''}): "
+                    "hive context TOPIC/")
+    text = "\n".join(row for part in kept for row in part.rows)
+    return text + (f"\n\n(Cut to fit: {'; '.join(said)})" if said else "")
+
+
+TOPIC = "hive context TOPIC/"
+
+
 def context(root: Path, topic: str = "", about: str = "", budget: int = 0) -> str:
     nodes = iter_nodes(root)
+    if not nodes:
+        return HOW.format(topic="notes") + "\n\n" + FIRST
     state = review(root, nodes)
     names = Names(nodes)
     room = budget_of(root, budget)
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     topic = topics.resolve(nodes, topic).path if topic else ""
     work = topic.split("/")[0]
+    found = look(root, nodes=nodes, state=state)
+    shown = found.topics + found.quiet
+    busiest = max(shown, key=lambda s: s.size).path if shown else "notes"
+    parts = [Part(HOW.format(topic=topic or busiest).splitlines()), Part(["", *needs_rows(found)])]
     pins = sorted((n for n in current if n.pinned), key=lambda n: str(n.metadata.get("created") or ""), reverse=True)
     pins.sort(key=lambda n: not (work and topics.under(n.address, work)))
-    busiest = max(topics.all_topics(nodes), key=lambda p: sum(topics.inside(n.address, p) for n in current),
-                  default="notes")
-    sections: list[tuple[str, list[str], str]] = [("", HOW.format(topic=topic or busiest).splitlines(), "")]
     if pins:
-        sections.append(("", ["", "Pinned", *_pins(pins, room // 3)], ""))
+        parts.append(Part(["", "Pinned", *_pins(pins, room // 3)]))
     if about:
         hint = [f"{w} is a topic: hive context {w}/" for w in about.split() if w in topics.all_topics(nodes)]
-        found = [line(n, names, state) + f" · {topics.topic_of(n.address)}/"
-                 for n, _ in search(root, about, limit=10, keep=lambda n: n.kind != "topic")]
-        sections.append(("About", ["", f"About {about}", *hint, *found], f'hive context --about "{about}"'))
+        hits = [line(n, names, state) + f" · {topics.topic_of(n.address)}/"
+                for n, _ in search(root, about, limit=10, keep=lambda n: n.kind != "topic")]
+        parts.append(Part(["", f"About {about}", *hint, *hits], (1, 0), "About", f'hive context --about "{about}"'))
     if topic:
-        page = build(root, topic, nodes=nodes, state=state)
-        first = True
-        for name, rows in page.sections():
-            keep = name in ("", "Needs you", *NEVER_CUT)
-            sections.append(("" if keep else name, ([""] if first else []) + rows, f"hive list {topic}/"))
-            first = False
-        elsewhere = []
-        for other in topics.lines_of_work(nodes):
-            if other in (topics.INBOX, work):
+        for order, (name, rows) in enumerate(build(root, topic, nodes=nodes, state=state).sections()):
+            if name == "Needs you":
                 continue
-            inside = [n for n in current if topics.under(n.address, other)]
-            flagged = len(state.causes([n.address for n in inside]))
-            opened = sum(1 for n in inside if items.is_open(n))
-            said = ", ".join(p for p in (f"{flagged} needs you" if flagged else "", f"{opened} to do" if opened else "")
-                             if p)
-            if said:
-                elsewhere.append(f"{other}/: {said}")
-        if elsewhere:
-            sections.append(("Elsewhere", ["", "Elsewhere: " + " · ".join(elsewhere) + " → hive context TOPIC/"],
-                             "hive"))
-    else:
-        sections.append(("", ["", *home(root).splitlines()], ""))
-    cut: list[str] = []
-    while sum(len(row) + 1 for _, rows, _ in sections for row in rows) > room:
-        last = next((i for i in range(len(sections) - 1, -1, -1) if sections[i][0]), None)
-        if last is None:
-            break
-        name, _, command = sections.pop(last)
-        cut.append(f"{name}: {command}")
-    text = "\n".join(row for _, rows, _ in sections for row in rows)
-    return text + (f"\n\n(Cut to fit: {'; '.join(reversed(cut))})" if cut else "")
+            keep = name in ("", *NEVER_CUT)
+            parts.append(Part([""] + rows if order == 0 else rows, None if keep else (2, order), name,
+                              f"hive list {topic}/"))
+    edges = _resting(current)
+    others = [s for s in found.topics if not (topic and topics.under(s.path + "/", topic))]  # the topic shown is not other
+    ranked = sorted(others, key=lambda s: weight(s, edges, work), reverse=True)
+    for order, status in enumerate(ranked):
+        head = ["", "Other topics" if topic else "Topics"] if order == 0 else []  # goes with the last one cut
+        parts.append(Part(head + topic_rows(status, path=True), (3, order), status.path + "/", TOPIC))
+    if found.changes:
+        parts.append(Part(["", *changes_rows(found)], (4, 0), found.since, "hive"))
+    if found.quiet:
+        parts.append(Part(["", quiet_row(found)], (5, 0), "Quiet topics", "hive"))
+    return _fit(parts, room)

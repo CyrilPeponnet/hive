@@ -140,13 +140,16 @@ def test_a_stale_item_is_to_refresh_until_reviewed(tmp_path: Path, monkeypatch: 
     assert check.check(root).needs == 0
 
 
-def test_context_cuts_from_the_bottom_and_names_the_cut(trip: Path) -> None:
+def test_context_ranks_what_it_keeps_and_names_what_it_cuts(trip: Path) -> None:
     verbs.add(trip, "Metric units", topic="trip/", tags=["@pinned"])
     full = context.context(trip, "kyoto/")
-    assert "Pinned\n- Metric units" in full and "Findings" in full
-    small = context.context(trip, "kyoto/", budget=700)
-    assert "Needs you" in small and "Ruled out" in small and "Found " not in small
-    assert "Cut to fit: " in small and "Topics: hive list trip/kyoto/" in small
+    assert "Pinned\n- Metric units" in full and "Findings" in full and "Other topics" in full
+    assert "· trip/kyoto/" not in full  # the topic shown is not among the others
+    small = context.context(trip, "kyoto/", budget=1400)
+    assert "Needs you" in small and "Ruled out" in small and "Metric units" in small
+    assert "Cut to fit: " in small and "hive context TOPIC/" in small
+    home = context.context(trip)
+    assert "Topics\n" in home and home.index("Needs you") < home.index("Topics")
 
 
 def test_what_waits_is_named_when_one_or_two_and_counted_beyond() -> None:

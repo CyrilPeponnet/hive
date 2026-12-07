@@ -31,33 +31,48 @@ def look(root: Path, visit: bool = False, nodes: list[Node] | None = None, state
     return where.build(root, nodes, state, me, seen)
 
 
-def text(found: where.Where) -> str:
-    out = [_ends("Where we are", found.date)]
+def needs_rows(found: where.Where) -> list[str]:
     if not found.needs:
-        out.append("Nothing needs you")
-    else:
-        out += ["", f"Needs you · {len(found.needs)}"]
-        out += [f"  {n.mark} {_pair(n.what, short(n.why, WIDE - 38))}" for n in found.needs[:where.SHOWN]]
-        if len(found.needs) > where.SHOWN:
-            out.append(f"  +{len(found.needs) - where.SHOWN} more: hive check")
+        return ["Nothing needs you"]
+    rows = [f"Needs you · {len(found.needs)}"]
+    rows += [f"  {n.mark} {_pair(n.what, short(n.why, WIDE - 38))}" for n in found.needs[:where.SHOWN]]
+    return rows + ([f"  +{len(found.needs) - where.SHOWN} more: hive check"] if len(found.needs) > where.SHOWN else [])
+
+
+def changes_rows(found: where.Where) -> list[str]:
+    rows = [found.since, *(f"  {c.mark} {short(c.text, WIDE - 4)}" for c in found.changes[:where.SHOWN])]
+    more = len(found.changes) - where.SHOWN
+    return rows + ([f"  +{more} more: hive list --since {found.after[:10]}"] if more > 0 else [])
+
+
+def topic_rows(topic: where.Status, path: bool = False) -> list[str]:
+    """A topic in three lines: its name and age, the sentence about where it stands, what it holds."""
+    name = f"{topic.name} · {topic.path}/" if path else topic.name
+    return [_ends(name, age(topic.last)), *([f"  {short(topic.sentence, WIDE - 2)}"] if topic.sentence else []),
+            f"  {topic.line(WIDE - 2)}"]
+
+
+def listed(found: list[where.Status], shown: int = 6) -> str:
+    return ", ".join(t.path + "/" for t in found[:shown]) + (" …" if len(found) > shown else "")
+
+
+def quiet_row(found: where.Where) -> str:
+    return f"{len(found.quiet)} quiet topic{'s' * (len(found.quiet) != 1)}: {listed(found.quiet)}"
+
+
+def text(found: where.Where) -> str:
+    out = [_ends("Where we are", found.date), *([""] if found.needs else []), *needs_rows(found)]
     if found.changes:
-        out += ["", found.since]
-        out += [f"  {c.mark} {short(c.text, WIDE - 4)}" for c in found.changes[:where.SHOWN]]
-        if len(found.changes) > where.SHOWN:
-            out.append(f"  +{len(found.changes) - where.SHOWN} more: hive list --since {found.after[:10]}")
+        out += ["", *changes_rows(found)]
     if found.topics:
         out.append("")
     for topic in found.topics[:where.TOPICS]:
-        out.append(_ends(topic.name, age(topic.last)))
-        if topic.sentence:
-            out.append(f"  {short(topic.sentence, WIDE - 2)}")
-        out.append(f"  {topic.line(WIDE - 2)}")
+        out += topic_rows(topic)
     hidden = found.topics[where.TOPICS:]
     if hidden:
-        out.append(f"+{len(hidden)} more topics: " + ", ".join(t.path + "/" for t in hidden[:6]) + (" …" if len(hidden) > 6 else ""))
+        out.append(f"+{len(hidden)} more topics: {listed(hidden)}")
     if found.quiet:
-        names = ", ".join(t.path + "/" for t in found.quiet[:6]) + (" …" if len(found.quiet) > 6 else "")
-        out += ["", f"{len(found.quiet)} quiet topic{'s' * (len(found.quiet) != 1)}: {names}"]
+        out += ["", quiet_row(found)]
     if found.inbox:
         out += ["", _ends(f"Inbox · {found.inbox}", "sort them: hive list inbox/")]
     return "\n".join(out)
