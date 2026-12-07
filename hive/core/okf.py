@@ -18,7 +18,7 @@ the one place that turns them into OKF and back:
     tags                    `@pinned`, the states and a person's own
     resource                a link's URL
     generated {by, at}      `by` (an actor) and `created` (the last meaningful change)
-    sources [{resource}]    its sources as text, then each item it rests on: as a
+    sources [{resource}]    its sources as text, then each item it is based on: as a
                             source (`x-hive-source`) or what it is based on (`x-hive-based-on`), with its pin
     status                  open or done for a to-do; deprecated for a replaced item
     superseded_by           what replaced it

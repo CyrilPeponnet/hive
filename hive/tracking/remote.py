@@ -11,7 +11,7 @@ it is written as the URL a person would copy from their browser:
 
 The link stores the branch to follow (`main`, or `HEAD` when the URL named a
 commit) and pins the commit it was last checked against, so the usual
-staleness check works across hives: the item is out of date when its body
+check of what changed works across hives: the item is out of date when its body
 differs between the pinned commit and the branch now.
 
 Only the item is fetched — a shallow, blob-less fetch into a cache under

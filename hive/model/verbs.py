@@ -724,12 +724,12 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
             save(root, fresh)
         return Result(node=load(root, node.address),
                       lines=[f"A snapshot now: {_quoted(node)} was true then, and is never flagged again{said}"])
-    label, resting = _based_on_change(root, nodes, ref)
-    if resting:
+    label, based = _based_on_change(root, nodes, ref)
+    if based:
         with batch(root, f"what is based on {label}", trigger, evidence=note, kind="keep"):
-            for dependent, target in resting:
+            for dependent, target in based:
                 deps.confirm(root, dependent, target, trigger, note)
-        count = len({dependent for dependent, _ in resting})
+        count = len({dependent for dependent, _ in based})
         return Result(lines=[f"Kept {count} note{'s' * (count != 1)} based on {label}{said}"])
     node = links.find_item(nodes, ref)
     changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.SAME, deps.DELETED)]

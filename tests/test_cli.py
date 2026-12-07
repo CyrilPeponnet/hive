@@ -67,25 +67,27 @@ def test_list_shows_a_topic_and_nothing_shows_the_home(hive: Path, capsys: pytes
     assert json.loads(out)[0]["kind"] == "to-do"
 
 
-def test_done_with_a_reason_decides(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_done_based_on_something_decides(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "Rail pass or single tickets?", "trip/", "@todo")
     run(capsys, "add", "Single tickets cost 51k each", "trip/", "--source", "smartex")
-    code, out = run(capsys, "done", "rail pass", "Single", "tickets", "--reason", "51k")
+    code, out = run(capsys, "done", "rail pass", "Single", "tickets", "--based-on", "51k")
     assert code == 0 and 'Decided "Rail pass or single tickets?"' in out and "→ Single tickets" in out
 
 
-def test_check_exits_1_while_something_needs_you(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_review_exits_1_while_something_is_to_review_and_keep_clears_it(
+        hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "We land at 18:40", "trip/", "--source", "booking")
-    run(capsys, "add", "Train to Shinjuku", "trip/", "--reason", "18:40")
-    assert run(capsys, "check")[0] == 0
+    run(capsys, "add", "Train to Shinjuku", "trip/", "--based-on", "18:40")
+    assert run(capsys, "review") == (0, "All up to date\n")
     run(capsys, "edit", "18:40", "We land at 22:50")
-    code, out = run(capsys, "check", "--diff")
-    assert code == 1 and "Train to Shinjuku" in out and "+We land at 22:50" in out
-    assert run(capsys, "check", "Shinjuku", "trains", "run", "until", "midnight")[0] == 0
-    assert run(capsys, "check")[0] == 0
+    code, out = run(capsys, "review", "--diff")
+    assert code == 1 and out.startswith("To review · 1\n") and "Train to Shinjuku" in out and "+We land at 22:50" in out
+    code, out = run(capsys, "keep", "Shinjuku", "trains", "run", "until", "midnight")
+    assert code == 0 and 'Kept "Train to Shinjuku": trains run until midnight' in out
+    assert run(capsys, "review")[0] == 0
 
 
-def test_link_move_tag_and_drop(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_link_move_tag_and_delete(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "Mika says last bus 23:30", "tokyo/")
     run(capsys, "add", "Take the bus", "trip/")
     _, out = run(capsys, "link", "Take the bus", "based-on", "last bus")
@@ -95,7 +97,7 @@ def test_link_move_tag_and_drop(hive: Path, capsys: pytest.CaptureFixture[str]) 
     assert "matches 2" in run(capsys, "tag", "bus", "@pinned")[1]
     run(capsys, "tag", "Take the bus", "@pinned")
     assert any(n.pinned for n in iter_nodes(hive))
-    code, out = run(capsys, "drop", "Mika")
+    code, out = run(capsys, "delete", "Mika")
     assert code == 2 and "link to it" in out
 
 
@@ -119,7 +121,7 @@ def batch(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, t
 def test_a_batch_is_one_commit_or_none(hive: Path, capsys: pytest.CaptureFixture[str],
                                        monkeypatch: pytest.MonkeyPatch) -> None:
     code, out = batch(capsys, monkeypatch, "add 'Bursts of 20.' limits/ --name burst\n"
-                                           "add 'A token bucket' plans/ --name bucket --reason limits/burst\n")
+                                           "add 'A token bucket' plans/ --name bucket --based-on limits/burst\n")
     assert code == 0 and "in one commit: together" in out
     assert [d.state for d in deps.check(hive, load(hive, "plans/bucket"))] == [deps.SAME]
     code, out = batch(capsys, monkeypatch, "add 'Osaka.' trip/\n\ndone 'no such thing'\n")
@@ -134,7 +136,7 @@ def test_read_and_context(hive: Path, capsys: pytest.CaptureFixture[str]) -> Non
     _, out = run(capsys, "read", "gion")
     assert "Finding in trip/" in out and "Source       japan-guide.com" in out
     _, out = run(capsys, "context", "trip/")
-    assert "Pinned\n- Metric units" in out and "Findings" in out
+    assert "Pinned: every agent sees these\n- Metric units" in out and "Findings" in out
 
 
 def test_completion_offers_topics_tags_and_names(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:

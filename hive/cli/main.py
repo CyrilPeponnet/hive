@@ -32,23 +32,25 @@ from hive.views import context, home, item, page, review
 
 COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Write", [
-        ("add", "add a note, a to-do (@todo) or a URL to read, in a topic, with where it came from or why"),
-        ("edit", "change an item's text, or a topic's where things stand (edit topic/ '…')"),
-        ("link", "give an item a source or a reason afterwards: link ITEM source|reason ITEM…"),
+        ("add", "add a note, a to-do (@todo) or a URL to read, in a topic, with its source or what it is based on"),
+        ("edit", "change an item's text, or a topic's summary (edit topic/ '…'); a note to review is kept"),
+        ("link", "give an item a source or what it is based on afterwards: link ITEM source|based-on ITEM…"),
         ("move", "move an item or a topic: move ITEM topic/"),
         ("tag", "add @tags to an item, or --remove them; @pinned pins it"),
-        ("done", "close a to-do with what came of it; --reason decides; --ruled-out rules it out"),
-        ("drop", "delete an item or a topic (a commit: it can be undone)"),
+        ("done", "close a to-do with what came of it; --based-on decides; --ruled-out rules it out"),
+        ("delete", "delete an item or a topic (a commit: hive undo takes it back)"),
     ]),
     ("Look", [
         ("list", "a topic as one page, or what some @tags, words or --since pick; nothing: the home"),
-        ("read", "one item in full: where it came from, why, and where it is used"),
-        ("context", "what an agent gets first: the pins, the topic, what needs you"),
+        ("read", "one item in full: its source, what it is based on, and what uses it"),
+        ("context", "what an agent gets first: the pins, the topic, what is to review"),
         ("serve", "the hive in the browser, on this machine only; --install keeps it running"),
         ("open", "open the browser on the hive serve that runs"),
     ]),
-    ("Check", [("check", "what needs you, then what to tidy up (exit 1 if anything needs you); "
-                         "check ITEM 'why': record that you checked it")]),
+    ("Review", [
+        ("review", "what is to review, then what to clean up (exit 1 if anything is to review)"),
+        ("keep", "keep a note to review: it is still true (keep ITEM 'what you checked'); --snapshot: true then"),
+    ]),
     ("Set up", [
         ("init", "create the hive"),
         ("use", "this folder's work goes to a topic (.hive.yaml)"),
@@ -65,13 +67,14 @@ EXAMPLES = {
     "add": ['hive add "Gion is busiest 5-7pm" trip/kyoto/ --source japan-guide.com',
             "hive add Call the bank @todo",
             'hive add https://otter.ai "Otter lists action items, not decisions" competitors/',
-            'hive add "Book the ryokan" kyoto/ --reason "Sam wants a ryokan" --for 3m'],
+            'hive add "Book the ryokan" kyoto/ --based-on "Sam wants a ryokan" --remind 3m'],
     "list": ["hive list trip/kyoto/", "hive list @todo", "hive list trip/ ryokan --since 7d"],
-    "done": ['hive done "rail pass" "Single tickets" --reason @rail', 'hive done nara "No free day" --ruled-out'],
+    "done": ['hive done "rail pass" "Single tickets" --based-on @rail', 'hive done nara "No free day" --ruled-out'],
     "edit": ['hive edit trip/ "Two weeks in Japan, Apr 3-17"', 'hive edit 4c1e "We land at 22:50" --source "airline email"'],
-    "link": ["hive link d4e5 reason 8a1b", "hive link 7305 source https://example.com/fares"],
-    "check": ["hive check --diff", 'hive check d4e5 "still 25k cheaper"', 'hive check pricing.py "VAT unchanged"',
-              'hive check 13af --record "the results of that run"'],
+    "link": ["hive link d4e5 based-on 8a1b", "hive link 7305 source https://example.com/fares"],
+    "review": ["hive review", "hive review --diff"],
+    "keep": ['hive keep d4e5 "still 25k cheaper"', 'hive keep pricing.py "VAT unchanged"',
+             'hive keep 13af --snapshot "the results of that run"'],
     "use": ["hive use dev/billing/", "hive use --remove"],
     "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive --hive research list",
               "hive read research:literature/token-cost/", "hive hives remove research"],
@@ -86,7 +89,7 @@ def show(text: str) -> int:
         print(text)
         return 0
     styled = Text(text)
-    styled.highlight_regex(r"(?m)^[A-Z][a-z]+(?: [a-z]+)?(?=\s{2,}|$)", "bold")
+    styled.highlight_regex(rf"(?m)^(?:[A-Z][a-z]+(?: [a-z]+)?(?: · \d+)?|{home.UP_TO_DATE})(?=\s{{2,}}|;|$)", "bold")
     styled.highlight_regex(r"\[[0-9a-z]{4,}\]", "dim")
     for mark, style in MARKS.items():
         styled.highlight_regex(rf"(?m)(?<=\s){re.escape(mark)}(?= )|^{re.escape(mark)}(?= )", style)
@@ -157,8 +160,8 @@ def cmd_add(args: argparse.Namespace, root: Path) -> int:
     default = "" if typed.topic else _used(root)
     try:
         result = verbs.add(
-            root, typed.text, typed.url, typed.topic, typed.tags, sources=args.source, based_on=args.reason,
-            replaces=args.replaces, remind=args.duration, title=args.title, name=args.name, new=args.new,
+            root, typed.text, typed.url, typed.topic, typed.tags, sources=args.source, based_on=args.based_on,
+            replaces=args.replaces, remind=args.remind, title=args.title, name=args.name, new=args.new,
             also=args.corroborate, default_topic=default, trigger=args.trigger,
         )
     except verbs.RepeatError as error:
@@ -176,12 +179,12 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     text = args.content if args.content is not None else _rest(args)
     text = sys.stdin.read() if text == "-" else text
     return said(verbs.edit(root, args.item, text, sources=args.source, append=args.append or "", title=args.title or "",
-                           description=args.description or "", remind=args.duration, trigger=args.trigger))
+                           description=args.description or "", remind=args.remind, trigger=args.trigger))
 
 
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
     if len(args.rest) < 2:
-        raise HiveError("hive link ITEM source|reason ITEM…")
+        raise HiveError("hive link ITEM source|based-on ITEM…")
     return said(verbs.link(root, args.item, args.rest[0], args.rest[1:], args.remove, args.trigger))
 
 
@@ -197,11 +200,11 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_done(args: argparse.Namespace, root: Path) -> int:
-    return said(verbs.done(root, args.item, _rest(args), based_on=args.reason, replaces=args.replaces,
+    return said(verbs.done(root, args.item, _rest(args), based_on=args.based_on, replaces=args.replaces,
                            ruled_out=args.ruled_out, trigger=args.trigger))
 
 
-def cmd_drop(args: argparse.Namespace, root: Path) -> int:
+def cmd_delete(args: argparse.Namespace, root: Path) -> int:
     return said(verbs.delete(root, args.item, args.force, args.trigger))
 
 
@@ -255,9 +258,11 @@ def cmd_context(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def cmd_check(args: argparse.Namespace, root: Path) -> int:
-    if args.item:
-        return said(verbs.keep(root, args.item, _rest(args), args.trigger, snapshot=args.record))
+def cmd_keep(args: argparse.Namespace, root: Path) -> int:
+    return said(verbs.keep(root, args.item, _rest(args), args.trigger, snapshot=args.snapshot))
+
+
+def cmd_review(args: argparse.Namespace, root: Path) -> int:
     found = review.listing(root, _used(root), args.diff, context.budget_of(root), elsewhere=args.elsewhere)
     show(found.text)
     return 1 if found.count else 0
@@ -458,11 +463,12 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
 
 HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
-    "drop": cmd_drop, "list": cmd_list, "read": cmd_read, "context": cmd_context, "check": cmd_check,
+    "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
+    "keep": cmd_keep,
     "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
-WRITES = {"add", "edit", "link", "move", "tag", "done", "drop", "check"}
+WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
 NO_HIVE = {"init", "completion", "mcp", "hives"}
 
 
@@ -535,9 +541,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = writes(command("add"))
     completed(p.add_argument("words", nargs="*", metavar="TEXT | URL | topic/ | @TAG"))
     several(p, "--source", "where it came from: a URL, a file, an item, topic/ or words (repeatable)")
-    several(p, "--reason", "why: an item, topic/, @tag (its notes now) or words (a new note)")
+    several(p, "--based-on", "what it is based on: an item, topic/, @tag (its notes now) or words (a new note)")
     several(p, "--replaces", "the item of the same kind it replaces")
-    p.add_argument("--for", dest="duration", default="", metavar="2h|3d|1w|3m|1y|ever", help="how long it holds")
+    p.add_argument("--remind", default="", metavar="2h|3d|1w|3m|1y|ever", help="remind me in, to look again")
     p.add_argument("--title", default="")
     p.add_argument("--name", default="", help="its file name in its topic")
     p.add_argument("--new", action="store_true", help="add it even if it looks like an existing item")
@@ -549,18 +555,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--append", help="add a paragraph")
     p.add_argument("--title")
     p.add_argument("--description")
-    p.add_argument("--for", dest="duration", default="", metavar="2h|3d|1w|3m|1y|ever", help="how long it holds, from now")
+    p.add_argument("--remind", default="", metavar="2h|3d|1w|3m|1y|ever", help="remind me in, from now")
 
-    p = named(command("link"), "source|reason ITEM")
+    p = named(command("link"), "source|based-on ITEM")
     p.add_argument("--remove", action="store_true")
     named(command("move"), "topic/")
     p = named(command("tag"), "@TAG")
     p.add_argument("--remove", action="append", default=[], metavar="@TAG")
     p = named(command("done"), "RESULT")
-    several(p, "--reason", "what decides it")
+    several(p, "--based-on", "what decides it")
     several(p, "--replaces", "the decision it supersedes")
     p.add_argument("--ruled-out", dest="ruled_out", action="store_true", help="it went nowhere: say why")
-    p = named(command("drop"))
+    p = named(command("delete"))
     p.add_argument("--force", action="store_true", help="also what it holds, and the links to it")
 
     p = command("list")
@@ -570,20 +576,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p = command("read")
     completed(p.add_argument("item", nargs="+"))
-    p.add_argument("--diff", action="store_true", help="what changed in what it rests on")
+    p.add_argument("--diff", action="store_true", help="what changed in what it is based on")
     p.add_argument("--json", action="store_true")
     p = command("context")
     completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--about", default="", metavar="WORDS")
     p.add_argument("--budget", type=int, default=0, metavar="CHARS", help=f"default {context.BUDGET}")
-    p = writes(command("check"))
-    completed(p.add_argument("item", nargs="?", default="", help="the item or topic/ you checked"))
-    p.add_argument("rest", nargs="*", metavar="WHY", help="what you checked")
+    p = command("review")
     p.add_argument("--diff", action="store_true", help="show what changed")
     p.add_argument("--elsewhere", action="store_true",
-                   help="what changed elsewhere in a whole file it cites, nothing it names: not in Needs you")
-    p.add_argument("--record", action="store_true",
-                   help="it says what was (a run's results, what was built): what it came from stops flagging")
+                   help="what changed elsewhere in a whole file it cites, nothing it names: not to review")
+    p = named(command("keep"), "NOTE")
+    p.add_argument("--snapshot", action="store_true",
+                   help="it was true then (a run's results, what was built): what it is based on stops flagging")
     p = command("use")
     completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
@@ -634,7 +639,7 @@ def overview() -> str:
 
 
 INTERMIXED = {"add": "words", "list": "words", "edit": "rest", "done": "rest", "tag": "rest", "link": "rest",
-              "check": "rest"}
+              "keep": "rest"}
 
 
 def parse(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace:

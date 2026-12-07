@@ -16,7 +16,7 @@ def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return lambda name, **arguments: found[name][0](**arguments)
 
 
-def test_twelve_tools_one_per_verb(tmp_path: Path) -> None:
+def test_one_tool_per_verb(tmp_path: Path) -> None:
     init_hive(tmp_path / "h")
     assert tuple(server.tools(tmp_path / "h")) == server.TOOLS
 
@@ -24,9 +24,9 @@ def test_twelve_tools_one_per_verb(tmp_path: Path) -> None:
 def test_an_agent_must_give_a_topic_and_is_told_when_it_gives_no_source(tool) -> None:
     assert tool("hive_add", text="The ferry runs every 20 min").startswith("error: a topic is required")
     said = tool("hive_add", text="The ferry runs every 20 min", topic="trip/")
-    assert 'Note "The ferry runs every 20 min"' in said and "not checked by a person yet · no source" in said
+    assert 'Note "The ferry runs every 20 min"' in said and "New from agent · source unknown: give source= or based_on=" in said
     said = tool("hive_add", text="Last ferry 22:10", topic="trip/", source=["ferry timetable", "Mika"])
-    assert "no source" not in said and "· sources: ferry timetable, Mika" in said
+    assert "source unknown" not in said and "· sources: ferry timetable, Mika" in said
 
 
 def test_a_repeat_names_the_agent_s_options(tool) -> None:
@@ -42,22 +42,22 @@ def test_the_topic_page_and_the_verbs(tool) -> None:
     tool("hive_edit", item="trip/", text="Two weeks in Japan")
     tool("hive_add", text="Nara or Uji?", topic="trip/", tags="@todo")
     tool("hive_add", text="Uji has the tea", topic="trip/", source="japan-guide")
-    assert tool("hive_done", item="Nara or Uji", result="Uji", reason="tea").startswith('Decided "Nara or Uji?"')
+    assert tool("hive_done", item="Nara or Uji", result="Uji", based_on="tea").startswith('Decided "Nara or Uji?"')
     page = tool("hive_list", topic="trip/")
     assert page.startswith("trip/") and page.splitlines()[1] == "Two weeks in Japan" and "Decisions" in page
     assert "Moved" in tool("hive_move", item="tea", to="trip/kyoto/")
     assert "Finding in trip/kyoto/" in tool("hive_read", item="tea")
-    assert tool("hive_drop", item="tea").startswith("error:")
+    assert tool("hive_delete", item="tea").startswith("error:")
     assert "\nTwo weeks in Japan\n" in tool("hive_context", topic="trip/")
 
 
 def test_review_and_batch(tool) -> None:
     said = tool("hive_batch", commands='add "We land at 18:40" trip/ --name landing --source booking\n'
-                                       'add "Train to Shinjuku" trip/ --reason trip/landing\n')
+                                       'add "Train to Shinjuku" trip/ --based-on trip/landing\n')
     assert "in one commit" in said and "Train to Shinjuku" in said
     tool("hive_edit", item="trip/landing", text="We land at 22:50")
-    assert "Train to Shinjuku" in tool("hive_check", diff=True)
-    assert tool("hive_check", item="Shinjuku", why="trains run until midnight").startswith("Kept")
+    assert "Train to Shinjuku" in tool("hive_review", diff=True)
+    assert tool("hive_keep", item="Shinjuku", note="trains run until midnight").startswith("Kept")
 
 
 def test_what_an_agent_writes_is_signed_by_it(tool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

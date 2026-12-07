@@ -16,7 +16,7 @@ from hive.views.page import NEVER_CUT, TO_REVIEW, build
 
 BUDGET = 16_000
 HOW = """Hive: a notebook shared with the person and other agents; it outlives your context.
-- Write one thing per item, in a topic ({topic}/): hive_add, with source= (where it came from) or based_on= (the items it rests on).
+- Write one thing per item, in a topic ({topic}/): hive_add, with source= (where it came from) or based_on= (the items it follows from).
 - Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. Not what the code or a page already says, nor routine steps.
 - Close with hive_done and what came of it; ruled_out=true for a lead that went nowhere, with why.
 - To review (below, and hive_review): a note whose source changed, or getting old. Look, then hive_keep(item, note=what you checked) if it is still true, or hive_edit it.
@@ -59,18 +59,18 @@ class Part:
     command: str = ""
 
 
-def _resting(current: list[Node]) -> list[tuple[str, str]]:
-    """(what rests, what it rests on): an item's sources and what it is based on, inside this hive."""
+def _based_on(current: list[Node]) -> list[tuple[str, str]]:
+    """(what is based on it, what it is based on): an item's sources and what it is based on, inside this hive."""
     return [(n.address, link.to) for n in current for link in n.links if link.rel in deps.TRACKED]
 
 
 def weight(found: where.Status, edges: list[tuple[str, str]], work: str) -> float:
-    """How much a topic matters to an agent now: what is to review, what is open, what other topics rest on,
+    """How much a topic matters to an agent now: what is to review, what is open, what other topics are based on,
     what moved lately; the agent's own line of work before the rest."""
-    rests = sum(1 for source, target in edges if topics.under(target, found.path) and not topics.under(source, found.path))
+    used = sum(1 for source, target in edges if topics.under(target, found.path) and not topics.under(source, found.path))
     lately = sum(found.weeks)
     mine = bool(work) and topics.under(found.path + "/", work)
-    return 100 * mine + 3 * len(found.review) + len(found.old) + min(len(found.open), 10) + min(rests, 10) + min(lately, 10)
+    return 100 * mine + 3 * len(found.review) + len(found.old) + min(len(found.open), 10) + min(used, 10) + min(lately, 10)
 
 
 def _fit(parts: list[Part], room: int) -> str:
@@ -112,7 +112,7 @@ def context(root: Path, topic: str = "", about: str = "", budget: int = 0) -> st
     pins = sorted((n for n in current if n.pinned), key=lambda n: str(n.metadata.get("created") or ""), reverse=True)
     pins.sort(key=lambda n: not (work and topics.under(n.address, work)))
     if pins:
-        parts.append(Part(["", "Pinned", *_pins(pins, room // 3)]))
+        parts.append(Part(["", "Pinned: every agent sees these", *_pins(pins, room // 3)]))
     if about:
         hint = [f"{w} is a topic: hive context {w}/" for w in about.split() if w in topics.all_topics(nodes)]
         hits = [line(n, names, state) + f" · {topics.topic_of(n.address)}/"
@@ -125,7 +125,7 @@ def context(root: Path, topic: str = "", about: str = "", budget: int = 0) -> st
             keep = name in ("", *NEVER_CUT)
             parts.append(Part([""] + rows if order == 0 else rows, None if keep else (2, order), name,
                               f"hive list {topic}/"))
-    edges = _resting(current)
+    edges = _based_on(current)
     others = [s for s in found.topics if not (topic and topics.under(s.path + "/", topic))]  # the topic shown is not other
     ranked = sorted(others, key=lambda s: weight(s, edges, work), reverse=True)
     for order, status in enumerate(ranked):

@@ -145,7 +145,7 @@ def test_an_item_getting_old_is_to_review_until_kept(tmp_path: Path, monkeypatch
 def test_context_ranks_what_it_keeps_and_names_what_it_cuts(trip: Path) -> None:
     verbs.add(trip, "Metric units", topic="trip/", tags=["@pinned"])
     full = context.context(trip, "kyoto/")
-    assert "Pinned\n- Metric units" in full and "Findings" in full and "Other topics" in full
+    assert "Pinned: every agent sees these\n- Metric units" in full and "Findings" in full and "Other topics" in full
     assert "· trip/kyoto/" not in full  # the topic shown is not among the others
     small = context.context(trip, "kyoto/", budget=1400)
     assert "To review" in small and "Ruled out" in small and "Metric units" in small

@@ -111,13 +111,13 @@ def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, el
         rows.append(f"? {len(dated)} say{'s' * (len(dated) == 1)} a date, maybe true then "
                     f"({', '.join(dated[:6])}{', …' * (len(dated) > 6)}): hive keep {dated[0]} --snapshot "
                     "stops one flagging")
-    tidy = [cleanup_line(c, names) for c in cleanup(root, nodes, state, budget)]
+    cleaning = [cleanup_line(c, names) for c in cleanup(root, nodes, state, budget)]
     calm = (f"{len(quiet)} changed elsewhere in the file they cite, nothing they name: hive review --elsewhere"
             if quiet else "")
     if rows:
         out = [f"{TO_REVIEW} · {count}", *[f"  {row}" for row in rows], *([f"  · {calm}"] if calm else [])]
     else:
         out = [UP_TO_DATE + (f"; {calm}" if calm else "")]
-    if tidy:
-        out += ["", CLEAN_UP, *[f"  {row}" for row in tidy]]
+    if cleaning:
+        out += ["", CLEAN_UP, *[f"  {row}" for row in cleaning]]
     return Listing("\n".join(out), count)
