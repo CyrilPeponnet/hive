@@ -18,7 +18,7 @@ ATTENTION = (deps.STALE, deps.MISSING, deps.UNPINNED, deps.UNREACHABLE, deps.REP
 
 
 def sourced(node: Node) -> bool:
-    return items.has_source(node) or bool(items.reasons(node)) or items.is_source(node)
+    return items.has_source(node) or bool(items.reasons(node))
 
 
 def is_claim(node: Node) -> bool:

@@ -140,9 +140,8 @@ def shown_url(url: str) -> str:
 
 
 def _saved(nodes: list[Node], url: str) -> Node | None:
-    """What already holds this address: a to-do to read it, or a source saved before there were none."""
-    return next((n for n in items.current(nodes) if n.metadata.get("url") == url
-                 or (items.is_todo(n) and n.metadata.get("resource") == url)), None)
+    """The to-do to read this address, if there is one."""
+    return next((n for n in items.current(nodes) if items.is_todo(n) and n.metadata.get("resource") == url), None)
 
 
 def _add_said(node: Node, said: list[str], trigger: str) -> None:
@@ -180,7 +179,7 @@ def _display(root: Path, value: links.Value) -> str:
 
 
 def _page(node: Node) -> bool:
-    return items.is_source(node) or (items.is_todo(node) and bool(node.metadata.get("resource")))
+    return items.is_todo(node) and bool(node.metadata.get("resource"))
 
 
 def _read(root: Path, todo: Node, finding: Node, trigger: str, result: Result) -> None:
@@ -200,10 +199,6 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
         if value.kind == links.GROUP:
             raise HiveError("a tag groups items; it is not where something came from")
         saved = _saved(iter_nodes(root), value.target) if value.kind == links.PAGE else None
-        if saved is not None and items.is_source(saved):  # a page saved before: what comes from it is tracked
-            tracked.append(saved.address)
-            result.sources.append(f"{saved.title} {_ref(iter_nodes(root), saved.address)}")
-            continue
         named = load(root, value.target) if value.kind == links.ITEM else saved
         if named is not None and items.is_todo(named) and named.metadata.get("resource"):  # a page to read: now read
             said.append(str(named.metadata["resource"]))
@@ -361,7 +356,7 @@ def add(
             _replace(root, node, replaces, result)
         result.node = load(root, node.address)
     nodes = iter_nodes(root)
-    shown = "To read" if items.to_read(result.node, nodes) else items.kind(result.node).replace("-", " ").capitalize()
+    shown = "To read" if items.to_read(result.node) else items.kind(result.node).replace("-", " ").capitalize()
     result.lines.append(f"{shown} \"{result.node.title}\" {_ref(nodes, result.node.address)} in {spot.path}/"
                         + result.tail())
     return result
@@ -390,7 +385,7 @@ def _replace(root: Path, node: Node, refs: list[str], result: Result) -> None:
 
 def closable(nodes: list[Node], ref: str) -> Node:
     current = items.current(nodes)
-    pool = [n for n in current if items.is_open(n) or (items.is_source(n) and not items.is_done(n))]
+    pool = [n for n in current if items.is_open(n)]
     found = [n for n in links.match_items(nodes, ref) if n in pool]
     if len(found) == 1:
         return found[0]
@@ -409,7 +404,7 @@ def done(
     if dead_end and not outcome.strip():
         raise HiveError("say why it is ruled out, so nobody tries it again")
     result = Result()
-    url = str(node.metadata.get("resource") or node.metadata.get("url") or "")
+    url = str(node.metadata.get("resource") or "")
     with batch(root, node.title, trigger, outcome, kind="ruled-out" if dead_end else "done"):
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
         if dead_end:
@@ -445,10 +440,10 @@ def _cited(nodes: list[Node], node: Node) -> bool:
 
 def _as_finding(node: Node, url: str, said: str, trigger: str) -> None:
     """A to-do to read a page, closed with what it said: the same item, now a finding from the page."""
-    for key in ("url", "resource", "status", "done", "done_by", "result"):
+    for key in ("resource", "status", "done", "done_by", "result"):
         node.metadata.pop(key, None)
     node.metadata["type"] = okf.TYPES["note"]
-    node.labels -= {items.UNREAD, items.DECIDED_STATE}
+    node.labels.discard(items.DECIDED_STATE)
     node.title, node.description = _short(_first_line(said), 80), _short(_first_line(said), 200)
     node.content = said.strip()
     _add_said(node, [url], trigger)

@@ -61,7 +61,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
         who = " by you" if okf.is_human(str(record.get("by", ""))) else f" by {okf.shown(str(record.get('by', '')))}"
         out.append(f"A record{who}, {day(str(record.get('at', '')))}: {record.get('why', '')} · what it came from is "
                    "not checked any more")
-    address = node.metadata.get("url") or node.metadata.get("resource")
+    address = node.metadata.get("resource")
     if address:
         out.append(str(address))
     text = node.content.strip()

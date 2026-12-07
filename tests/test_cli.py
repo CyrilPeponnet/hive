@@ -52,9 +52,6 @@ def test_a_folder_fills_in_a_missing_topic(hive: Path, tmp_path: Path, capsys: p
     assert "in home/" in out
     _, out = run(capsys, "use")
     assert out.startswith("dev/billing/")
-    (tmp_path / ".hive.yaml").write_text("place: home/\n")  # written by older versions
-    _, out = run(capsys, "use")
-    assert out.startswith("home/")
 
 
 def test_list_shows_a_topic_and_nothing_shows_the_home(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -77,13 +74,12 @@ def test_done_with_a_reason_decides(hive: Path, capsys: pytest.CaptureFixture[st
 def test_check_exits_1_while_something_needs_you(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "We land at 18:40", "trip/", "--source", "booking")
     run(capsys, "add", "Train to Shinjuku", "trip/", "--reason", "18:40")
-    assert run(capsys, "review")[0] == 0
+    assert run(capsys, "check")[0] == 0
     run(capsys, "edit", "18:40", "We land at 22:50")
     code, out = run(capsys, "check", "--diff")
     assert code == 1 and "Train to Shinjuku" in out and "+We land at 22:50" in out
-    assert run(capsys, "review")[0] == 1  # the older name, the same exit code
     assert run(capsys, "check", "Shinjuku", "trains", "run", "until", "midnight")[0] == 0
-    assert run(capsys, "review")[0] == 0
+    assert run(capsys, "check")[0] == 0
 
 
 def test_link_move_tag_and_drop(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -168,11 +164,10 @@ def test_completion_offers_your_hives_and_what_is_in_them(hive: Path, tmp_path: 
     assert complete_hives("", argparse.Namespace(what=["remove"])) == ["mika"]
 
 
-def test_ruled_out_is_the_word_and_dead_end_still_works() -> None:
+def test_ruled_out_closes_a_lead_that_went_nowhere() -> None:
     from hive.cli.main import build_parser, parse
 
-    for flag in ("--ruled-out", "--dead-end"):
-        assert parse(build_parser(), ["done", "nara", "no free day", flag]).ruled_out
+    assert parse(build_parser(), ["done", "nara", "no free day", "--ruled-out"]).ruled_out
 
 
 def test_hives_are_listed_by_name_and_used_with_hive(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

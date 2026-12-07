@@ -314,7 +314,7 @@ def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -
     todo = said["id"]
     assert status == 200 and items.is_open(load(root, todo)) and items.reasons(load(root, todo)) == [fact]  # type: ignore[arg-type]
     status, said = _act(app, "add", url="https://example.com/buckets", topic="limits/")
-    assert status == 200 and items.to_read(load(root, said["id"]), iter_nodes(root))  # type: ignore[arg-type]
+    assert status == 200 and items.to_read(load(root, said["id"]))  # type: ignore[arg-type]
     assert _act(app, "link", item=todo, rel="source", targets=[said["id"]])[0] == 200
     assert _act(app, "link", item=todo, rel="likes", targets=[said["id"]])[0] == 400  # a link that is not one
     assert _act(app, "tag", item=todo, add=["urgent"], remove=["api"])[0] == 200
@@ -401,7 +401,7 @@ def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> N
     assert deps.check(root, load(root, plan))[0].state == deps.STALE  # type: ignore[arg-type]
     assert _act(app, "check", item=plan, why="the bucket takes 120")[0] == 200
     assert deps.check(root, load(root, plan))[0].state == deps.FRESH  # type: ignore[arg-type]
-    assert _act(app, "review", item=plan, why="")[0] == 400  # a review says why
+    assert _act(app, "check", item=plan, why="")[0] == 400  # a check says why
 
 
 def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:

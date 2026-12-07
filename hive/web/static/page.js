@@ -192,14 +192,13 @@ const check = r => `M${-r} ${r * 0.05}L${-r * 0.3} ${r * 0.75}L${r} ${-r * 0.7}`
 const cross = r => `M${-r * 0.8} ${-r * 0.8}L${r * 0.8} ${r * 0.8}M${r * 0.8} ${-r * 0.8}L${-r * 0.8} ${r * 0.8}`;
 const rounded = r => `M${-r} ${-r + 3}a3 3 0 0 1 3 -3h${2 * r - 6}a3 3 0 0 1 3 3v${2 * r - 6}a3 3 0 0 1 -3 3h${-(2 * r - 6)}a3 3 0 0 1 -3 -3z`;
 const diamond = r => `M0 ${-r * 1.2}L${r * 1.2} 0L0 ${r * 1.2}L${-r * 1.2} 0z`;
-const SHAPE_OF = {topic: circle, note: square, decision: diamond, todo: circle, done: check, dead: cross, link: circle,
+const SHAPE_OF = {topic: circle, note: square, decision: diamond, todo: circle, done: check, dead: cross,
                   unread: circle, external: circle, file: rounded};
 function looks(n) {
   if (isTopic(n)) return 'topic';
   if (n.external) return n.kind;
   if (n.dead_end) return 'dead';
   if (n.unread) return 'unread';
-  if (n.kind === 'source') return 'link';
   if (n.kind === 'to-do') return n.open ? 'todo' : 'done';
   return n.kind === 'decision' || n.kind === 'decided' ? 'decision' : 'note';
 }
@@ -1470,7 +1469,7 @@ const svgUri = body => 'data:image/svg+xml;utf8,' +
   encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="-16 -16 32 32">${body}</svg>`);
 function iconOf(n, look) {
   const parts = [], font = 'font-family="system-ui,-apple-system,sans-serif" text-anchor="middle" dominant-baseline="central"';
-  const mark = {link: ['↗', '#fff'], unread: ['•', cssOf('--k-link')], external: ['⇱', cssOf('--ink-2')]}[look];
+  const mark = {unread: ['•', cssOf('--k-link')], external: ['⇱', cssOf('--ink-2')]}[look];
   if (mark) parts.push(`<text ${font} font-size="11" font-weight="700" fill="${mark[1]}">${mark[0]}</text>`);
   if (look === 'done') parts.push(`<path d="M-8 0.5L-2.5 6L8 -6" fill="none" stroke="${cssOf('--k-done')}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`);
   if (look === 'dead') parts.push(`<path d="M-6.5 -6.5L6.5 6.5M6.5 -6.5L-6.5 6.5" fill="none" stroke="${cssOf('--k-dead')}" stroke-width="3.2" stroke-linecap="round"/>`);
@@ -1523,7 +1522,6 @@ function cyStyle() {
     {selector: 'node.note', style: {shape: 'rectangle', 'background-color': c('--k-note')}},
     {selector: 'node.todo', style: {'border-width': 3, 'border-color': c('--k-todo')}},
     {selector: 'node.done, node.dead', style: {'background-opacity': 0, color: muted}},
-    {selector: 'node.link', style: {'background-color': c('--k-link')}},
     {selector: 'node.unread', style: {'border-width': 2.5, 'border-color': c('--k-link')}},
     {selector: 'node.decision', style: {shape: 'diamond', width: 19, height: 19, 'background-color': c('--k-project')}},
     {selector: 'node.file', style: {shape: 'round-rectangle'}},
@@ -1806,7 +1804,7 @@ function tip(n, ev) {
 }
 function hideTip() { tipEl.style.display = 'none'; }
 const LOOKS = [['topic', 'A topic'], ['note', 'Note or finding'], ['decision', 'Decision'], ['todo', 'To do'], ['done', 'Done'],
-  ['dead', 'Ruled out'], ['link', 'A page read'], ['unread', 'To read'], ['external', 'In another hive'], ['file', 'Cited file']];
+  ['dead', 'Ruled out'], ['unread', 'To read'], ['external', 'In another hive'], ['file', 'Cited file']];
 function renderLegend() {
   const have = new Set(DATA.nodes.map(looks));
   const legend = $('legend');

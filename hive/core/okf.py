@@ -23,14 +23,13 @@ the one place that turns them into OKF and back:
     status                  open or done for a to-do; deprecated for a replaced item
     superseded_by           what replaced it
     stale_after, x-hive-for when it is to refresh, and the duration given (`--for 3m`)
-    verified [{by, at}]     reviews by a person, recorded with `hive review ITEM 'why'`
+    verified [{by, at}]     checks by a person, recorded with `hive check ITEM 'why'`
     x-hive-handle           the short id, kept across moves
-    x-hive-closed {by, at}  who closed a to-do or a link, and when (the result
+    x-hive-closed {by, at}  who closed a to-do, and when (the result
                             is written under its text)
     x-hive-evidence-files   the files it cites as sources, each pinned to the version read
     x-hive-record {by, at, why}  it says what was: its sources stay, and are no longer checked
 
-`x-hive-under`, `x-hive-links` and `x-hive-files`, written by earlier versions, are still read.
 """
 
 import contextlib
@@ -46,8 +45,8 @@ OKF_VERSION = "0.3"
 INDEX, LOG = "index.md", "log.md"  # reserved: never items (§3.1)
 
 #: Hive's kinds as OKF types, and back (a type Hive does not know is read as a note)
-TYPES = {"note": "Note", "todo": "To-do", "link": "Link", "topic": "Topic"}
-KINDS = {name.lower(): kind for kind, name in TYPES.items()} | {"place": "topic"}  # a topic was written as a Place
+TYPES = {"note": "Note", "todo": "To-do", "topic": "Topic"}
+KINDS = {name.lower(): kind for kind, name in TYPES.items()}
 
 X = "x-hive-"
 _ACTOR = re.compile(r"^(?:[a-z][a-z0-9+.-]*:\S.*|[^\s/:]+/\S+)$")
@@ -196,7 +195,7 @@ def read(raw: dict[str, Any], here: str = "", body: str = "") -> dict[str, Any]:
     known = KINDS.get(kind.lower())
     resource = raw.pop("resource", None)
     if resource:
-        meta["url" if known == "link" else "resource"] = _text(resource)
+        meta["resource"] = _text(resource)
 
     generated = raw.pop("generated", None)
     if isinstance(generated, dict):

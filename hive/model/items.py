@@ -11,9 +11,7 @@ TODO, PINNED, DEAD_END, UNREAD, DECIDED_STATE = "todo", "pinned", "dead-end", "u
 STATES = (DONE, DEAD_END, UNREAD, DECIDED_STATE)
 SAME = 0.4
 
-NOTE, FINDING, DECISION, TODO_KIND, DECIDED, SOURCE_KIND, TOPIC = (
-    "note", "finding", "decision", "to-do", "decided", "source", "topic",
-)
+NOTE, FINDING, DECISION, TODO_KIND, DECIDED, TOPIC = "note", "finding", "decision", "to-do", "decided", "topic"
 
 
 def reasons(node: Node) -> list[str]:
@@ -35,12 +33,8 @@ def has_source(node: Node) -> bool:
     return bool(said_sources(node) or source_links(node))
 
 
-def is_source(node: Node) -> bool:
-    return bool(node.metadata.get("url"))
-
-
 def is_todo(node: Node) -> bool:
-    return not is_source(node) and node.metadata.get("status") in (OPEN, DONE)
+    return node.metadata.get("status") in (OPEN, DONE)
 
 
 def is_open(node: Node) -> bool:
@@ -78,8 +72,6 @@ def unreviewed(node: Node) -> bool:
 def kind(node: Node) -> str:
     if node.kind == "topic":
         return TOPIC
-    if is_source(node):
-        return SOURCE_KIND
     if is_todo(node):
         if is_decision(node):
             return DECIDED
@@ -115,15 +107,9 @@ def current(nodes: list[Node]) -> list[Node]:
     return [node for node in nodes if node.address not in gone]
 
 
-def unread(node: Node, nodes: list[Node]) -> bool:
-    if not is_source(node) or is_done(node):
-        return False
-    return not any(node.address in source_links(other) for other in nodes)
-
-
-def to_read(node: Node, nodes: list[Node]) -> bool:
-    """A to-do with an address, still open, or a source saved before nothing came from yet."""
-    return (is_open(node) and bool(node.metadata.get("resource"))) or unread(node, nodes)
+def to_read(node: Node) -> bool:
+    """A to-do with an address, still open: a page to read."""
+    return is_open(node) and bool(node.metadata.get("resource"))
 
 
 def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
@@ -133,7 +119,7 @@ def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | N
         return None
     best, score = None, SAME if len(mine) >= 3 else 1.0  # a short one: only the same words
     for node in current(nodes):
-        if node.address in (skip or set()) or is_source(node) or node.kind == "topic" or is_todo(node) != todo:
+        if node.address in (skip or set()) or node.kind == "topic" or is_todo(node) != todo:
             continue
         same = likeness(mine, terms(node.title if todo else f"{node.title}\n{node.content}"))
         if same >= score:

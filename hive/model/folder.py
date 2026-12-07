@@ -30,7 +30,7 @@ def used(root: Path, cwd: Path) -> Used | None:
     if file is None:
         return None
     data = yaml.safe_load(file.read_text()) or {}
-    path, handle = str(data.get("topic") or data.get("place") or "").strip("/"), str(data.get("id") or "")
+    path, handle = str(data.get("topic") or "").strip("/"), str(data.get("id") or "")
     if handle:
         page = next((n for n in iter_nodes(root) if n.metadata.get("handle") == handle and topics.is_page(n)), None)
         if page is not None:

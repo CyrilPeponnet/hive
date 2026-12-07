@@ -123,5 +123,5 @@ def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], b
 
 def group(nodes: list[Node], tag: str) -> list[Node]:
     return [node for node in items.current(nodes)
-            if tag in node.labels and not items.is_source(node) and not items.is_todo(node)
+            if tag in node.labels and not items.is_todo(node)
             and node.kind != "topic"]

@@ -139,7 +139,7 @@ def graph_data(root: Path) -> dict[str, object]:
         return {
             "ref": f"[{ids[n.address]}]" if n and n.address in ids else "",
             "description": n.description if n else "", "content": n.content.strip() if n else "",
-            "pinned": bool(n and n.pinned), "url": str(meta.get("url") or meta.get("resource") or ""),
+            "pinned": bool(n and n.pinned), "url": str(meta.get("resource") or ""),
             "when": str(meta.get("done") or meta.get("created") or "")[:10],
             "result": str(meta.get("result") or ""), "by": okf.shown(by), "agent": bool(by) and not okf.is_human(by),
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
@@ -162,7 +162,7 @@ def graph_data(root: Path) -> dict[str, object]:
         here = topics.topic_of(n.address)
         shown.append({**facts(n), "id": n.address, "title": n.title, "topic": here,
                       "kind": items.kind(n), "open": items.is_open(n), "done": items.is_done(n),
-                      "dead_end": items.is_dead_end(n), "unread": items.to_read(n, nodes),
+                      "dead_end": items.is_dead_end(n), "unread": items.to_read(n),
                       "group": topic_page.group_of(n, nodes) or "Notes"})
 
     drawn = {str(x["id"]) for x in shown}
@@ -343,7 +343,7 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
             made = verbs.drop(root, ref, force=bool(data.get("force")), trigger=PERSON)
         elif action == "tag":
             made = verbs.tag(root, ref, many("add"), many("remove"), trigger=PERSON)
-        elif action in ("check", "review"):
+        elif action == "check":
             made = verbs.reviewed(root, ref, text("why"), trigger=PERSON, record=bool(data.get("record")))
         else:
             raise HiveError(f"no action {action!r}: add, done, edit, move, link, drop, tag, check")

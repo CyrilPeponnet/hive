@@ -37,7 +37,7 @@ hive_check(item, why=what you checked): a record that you looked, not proof.
 """
 
 TOOLS = ("hive_context", "hive_list", "hive_read", "hive_add", "hive_edit", "hive_link", "hive_move", "hive_tag",
-         "hive_done", "hive_drop", "hive_check", "hive_batch", "hive_review")
+         "hive_done", "hive_drop", "hive_check", "hive_batch")
 
 # Who is calling: the client's name and version (`claude-code/2.1.3`), set for
 # each call by the server; "agent" (written agent/unknown) when a tool is run
@@ -131,19 +131,19 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     def answer(result: verbs.Result) -> str:
         lines = list(result.lines)
         node = result.node
-        if node is not None and items.kind(node) == items.NOTE and not items.is_source(node):
+        if node is not None and items.kind(node) == items.NOTE:
             lines.append(f"by {okf.shown(caller())}, not checked by a person yet · no source: give source= or reason=")
         return "\n".join(lines)
 
     @tool(READS)
-    def hive_context(topic: str = "", about: str = "", budget: int = 0, place: str = "") -> str:
+    def hive_context(topic: str = "", about: str = "", budget: int = 0) -> str:
         """Call it first. What is pinned, what needs the person, the topic as hive_list shows it, and the other
         lines of work in one line. topic="trip/" (default: the folder's); about="words" adds what is about them."""
-        return guarded(lambda: context.context(root, topic or place or used(), about, int(budget or 0)))
+        return guarded(lambda: context.context(root, topic or used(), about, int(budget or 0)))
 
     @tool(READS)
     def hive_list(topic: str = "", tags: str = "", words: str = "", since: str = "", all: bool = False,  # noqa: A002
-                  place: str = "", hive: str = "") -> str:
+                  hive: str = "") -> str:
         """topic="trip/": where things stand, needs you, pinned, to do, to read, decisions, findings, notes, done,
         ruled out, sub-topics.
         tags="@sam" filters; tags="@todo": every open to-do; words=, since="7d". Nothing: the home.
@@ -152,7 +152,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         def run() -> str:
             root = named(hive)
             nodes = iter_nodes(root)
-            typed = topic or place
+            typed = topic
             where = topics.resolve(nodes, typed).path if typed else ""
             if not (where or tags or words or since):
                 return home.home(root)
@@ -171,7 +171,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     def hive_add(
         text: str = "", topic: str = "", url: str = "", tags: str = "", source: list[str] | str | None = None,
         reason: list[str] | str | None = None, replaces: list[str] | str | None = None, holds_for: str = "",
-        title: str = "", name: str = "", corroborate: bool = False, new: bool = False, place: str = "",
+        title: str = "", name: str = "", corroborate: bool = False, new: bool = False,
     ) -> str:
         """Write one thing, in a topic (required). text: a note. url alone: a to-do to read it; url and text: a
         finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person): a finding.
@@ -179,7 +179,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         links. holds_for="3m": how long it holds. A repeat is refused: corroborate=true adds your source to it."""
 
         def run() -> str:
-            where = topic or place or used()
+            where = topic or used()
             if not where and not corroborate:
                 raise HiveError('a topic is required: topic="trip/kyoto/" (an existing topic, or a new one)')
             try:
@@ -221,11 +221,11 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES)
     def hive_done(item: str, result: str = "", reason: list[str] | str | None = None,
-                  replaces: list[str] | str | None = None, ruled_out: bool = False, dead_end: bool = False) -> str:
+                  replaces: list[str] | str | None = None, ruled_out: bool = False) -> str:
         """Close a to-do with what came of it; a to-do to read a URL becomes a finding from it. reason=: what it
         was decided on (a decision). replaces=: the decision it supersedes. ruled_out=true: say why in result."""
         return guarded(lambda: answer(verbs.done(root, item, result, reasons=_many(reason), replaces=_many(replaces),
-                                                 dead_end=bool(ruled_out or dead_end), trigger=caller())))
+                                                 dead_end=bool(ruled_out), trigger=caller())))
 
     @tool(DROPS)
     def hive_drop(item: str, force: bool = False) -> str:
@@ -266,11 +266,6 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                               *(f"made {names.ref(n.address)} {n.address}: {n.title}" for n in made)])
 
         return guarded(run)
-
-    @tool(WRITES)
-    def hive_review(item: str = "", why: str = "", diff: bool = False, record: bool = False) -> str:
-        """The older name of hive_check: the same tool."""
-        return hive_check(item, why, diff, record)
 
     return found
 

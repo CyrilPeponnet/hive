@@ -10,14 +10,14 @@ from hive.views.lines import Names, age, columns, short
 from hive.views.page import needs_lines
 
 DONE_AS = {"add": "Added", "edit": "Edited", "done": "Done", "move": "Moved", "drop": "Dropped",
-           "tag": "Tagged", "link": "Linked", "check": "Checked", "review": "Checked", "confirm": "Checked", "batch": "Changed",
-           "ruled-out": "Ruled out", "dead-end": "Ruled out", "corroborate": "Corroborated"}
+           "tag": "Tagged", "link": "Linked", "check": "Checked", "batch": "Changed",
+           "ruled-out": "Ruled out", "corroborate": "Corroborated"}
 
 
 def _counts(work: str, nodes: list[Node], state: Review) -> str:
     inside = [n for n in nodes if topics.under(n.address, work)]
-    todos = sum(1 for n in inside if items.is_open(n) and not items.to_read(n, nodes))
-    unread = sum(1 for n in inside if items.to_read(n, nodes))
+    todos = sum(1 for n in inside if items.is_open(n) and not items.to_read(n))
+    unread = sum(1 for n in inside if items.to_read(n))
     flagged = len(state.causes([n.address for n in inside]))
     said = [f"{todos} to do" if todos else "", f"{unread} to read" if unread else "",
             f"{flagged} need{'s' * (flagged == 1)} you" if flagged else ""]

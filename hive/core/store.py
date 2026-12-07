@@ -306,12 +306,10 @@ class Node:
 
     @property
     def kind(self) -> str:
-        """Its stored type: note, todo, link or topic; `hive.model.items.kind` is what a reader sees."""
+        """Its stored type: note, todo or topic; `hive.model.items.kind` is what a reader sees."""
         written = okf.KINDS.get(str(self.metadata.get("type") or "").lower())
         if written:
             return written
-        if self.metadata.get("url"):
-            return "link"
         return "todo" if self.metadata.get("status") in ("open", "done") else "note"
 
     def frontmatter(self) -> dict[str, Any]:

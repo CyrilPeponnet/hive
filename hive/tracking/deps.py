@@ -89,8 +89,6 @@ class Dependency:
 
 
 def _said(node: Node) -> str:
-    if node.kind == "link":  # reading a source adds what it said: the source itself did not change
-        return node.content.split("\n\n**Result.** ")[0].strip()
     return node.content.strip()
 
 

@@ -23,7 +23,7 @@ def test_twelve_tools_one_per_verb(tmp_path: Path) -> None:
 
 def test_an_agent_must_give_a_topic_and_is_told_when_it_gives_no_source(tool) -> None:
     assert tool("hive_add", text="The ferry runs every 20 min").startswith("error: a topic is required")
-    said = tool("hive_add", text="The ferry runs every 20 min", place="trip/")  # the older name
+    said = tool("hive_add", text="The ferry runs every 20 min", topic="trip/")
     assert 'Note "The ferry runs every 20 min"' in said and "not checked by a person yet · no source" in said
     said = tool("hive_add", text="Last ferry 22:10", topic="trip/", source=["ferry timetable", "Mika"])
     assert "no source" not in said and "· sources: ferry timetable, Mika" in said
@@ -56,7 +56,7 @@ def test_review_and_batch(tool) -> None:
                                        'add "Train to Shinjuku" trip/ --reason trip/landing\n')
     assert "in one commit" in said and "Train to Shinjuku" in said
     tool("hive_edit", item="trip/landing", text="We land at 22:50")
-    assert "Train to Shinjuku" in tool("hive_check", diff=True) and "Train to Shinjuku" in tool("hive_review", diff=True)
+    assert "Train to Shinjuku" in tool("hive_check", diff=True)
     assert tool("hive_check", item="Shinjuku", why="trains run until midnight").startswith("Checked")
 
 

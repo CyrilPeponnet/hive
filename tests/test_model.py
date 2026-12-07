@@ -73,7 +73,7 @@ def test_url_and_text_make_one_finding_from_the_url(hive: Path) -> None:
 
 def test_a_url_alone_is_a_to_do_to_read_and_what_it_said_makes_it_a_finding(hive: Path) -> None:
     made = verbs.add(hive, url="https://granola.ai/pricing", topic="competitors/").node
-    assert made.title == "Read: granola.ai/pricing" and items.to_read(made, iter_nodes(hive))
+    assert made.title == "Read: granola.ai/pricing" and items.to_read(made)
     assert page.group_of(made, iter_nodes(hive)) == "To read"
     said = verbs.done(hive, "granola", "Granola lists decisions only on its team plan")
     after = load(hive, made.address)
@@ -82,22 +82,9 @@ def test_a_url_alone_is_a_to_do_to_read_and_what_it_said_makes_it_a_finding(hive
     assert not items.is_todo(after) and "resource" not in after.metadata
 
 
-def test_a_link_saved_before_still_reads_as_to_read_and_closes_into_a_finding(hive: Path) -> None:
-    (hive / "old").mkdir()
-    (hive / "old" / "otter.md").write_text("---\ntype: Link\ntitle: otter.ai\nresource: https://otter.ai\n"
-                                           "x-hive-handle: 0a1b\n---\nhttps://otter.ai\n")
-    old = load(hive, "old/otter")
-    assert items.to_read(old, iter_nodes(hive)) and page.group_of(old, iter_nodes(hive)) == "To read"
-    verbs.done(hive, "otter", "Otter lists action items")
-    assert items.kind(load(hive, "old/otter")) == items.FINDING
-    assert load(hive, "old/otter").frontmatter()["type"] == "Note"
-
-
-def test_a_place_written_before_still_reads_and_a_new_one_is_a_topic(hive: Path) -> None:
+def test_a_topic_page_is_written_as_a_topic(hive: Path) -> None:
     verbs.edit(hive, "trip/", "Two weeks in Japan")
     assert load(hive, topics.page_address("trip")).frontmatter()["type"] == "Topic"
-    path = hive / "trip" / "README.md"
-    path.write_text(path.read_text().replace("type: Topic", "type: Place"))
     assert topics.standing(hive, "trip") == "Two weeks in Japan" and topics.all_topics(iter_nodes(hive)) == ["trip"]
 
 

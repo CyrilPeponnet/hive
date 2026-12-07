@@ -25,12 +25,10 @@ def group_of(node: Node, nodes: list[Node]) -> str:
         return "Pinned"
     if kind in (items.DECISION, items.DECIDED):
         return "Decisions"
-    if items.to_read(node, nodes):
+    if items.to_read(node):
         return "To read"
     if kind == items.TODO_KIND:
         return "To do" if items.is_open(node) else "Done"
-    if kind == items.SOURCE_KIND:
-        return "Done" if items.is_done(node) else ""
     return {items.FINDING: "Findings", items.NOTE: "Notes"}.get(kind, "")
 
 
@@ -53,7 +51,7 @@ def since(nodes: list[Node], when: str) -> str:
 def picker(nodes: list[Node], tags: list[str], words: list[str], after: str) -> Callable[[Node], bool]:
     wanted = [topics.slug(tag.lstrip("@")) for tag in tags]
     state = {items.TODO: items.is_open, items.DONE: items.is_done, items.DEAD_END: items.is_dead_end,
-             items.PINNED: lambda n: n.pinned, items.UNREAD: lambda n: items.to_read(n, nodes)}
+             items.PINNED: lambda n: n.pinned, items.UNREAD: items.to_read}
     cutoff = since(nodes, after) if after else ""
     lowered = [word.lower() for word in words]
 
