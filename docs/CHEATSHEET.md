@@ -61,7 +61,7 @@ hive serve trip            # the same pages in the browser, with History, Around
 ```bash
 hive check                           # Needs you, then Tidy up; exit 1 while something needs you
 hive check --diff                    # with what changed
-hive check itinerary "Sunday start still fits"     # checked, recorded with why (review: the older name)
+hive check itinerary "Sunday start still fits"     # checked, recorded with why
 hive check pricing.py "VAT unchanged"              # every item resting on that change, at once
 hive check 13af --record "that run's results"      # a record of what was: stops flagging
 ```
@@ -104,7 +104,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_tag` | add or remove tags |
 | `hive_done` | close with what came of it; `reason=` decides, `ruled_out=true` rules out |
 | `hive_drop` | delete (a commit) |
-| `hive_check` | what needs checking; `item=` `why=` records that you checked (`hive_review`: the older name) |
+| `hive_check` | what needs checking; `item=` `why=` records that you checked |
 | `hive_batch` | several commands, one commit |
 
-A list parameter takes the name twice: `source=a source=b`. `place=` and `dead_end=` still work.
+A list parameter takes the name twice: `source=a source=b`.

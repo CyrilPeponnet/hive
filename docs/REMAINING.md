@@ -8,7 +8,7 @@ In order. Where the build differs from the design is recorded in docs/VERBS.md, 
    checks every item resting on it, "Still holds…" on its card in the browser. "It's a record":
    an item keeps where it came from, and its pins stop flagging (suggested for dated results a
    file change flags, never applied alone). Measured before and after on copies of real hives.
-2. [ ] **No older names.** The research notebook's last 122 `Link` files become read pages (what
+2. [x] **No older names.** The research notebook's last 122 `Link` files become read pages (what
    rests on them pinned again in the same commit, so nothing flags); then the older names go:
    `place=`, `dead_end=`, `hive_review`, `hive review`, `--dead-end`, and the readers of `Link`,
    `Place` and `.hive.yaml`'s `place:`.

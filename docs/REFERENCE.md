@@ -44,8 +44,7 @@ Inferred from how it is written; never declared.
 
 A topic's page lists, in order: Needs you, Pinned, To do, To read, Decisions, Findings, Notes,
 Done, Ruled out, Topics. A long group is cut (`--all` shows every line); Needs you and Ruled out
-never are. A URL saved by an older Hive (`type: Link`) still reads: under To read while nothing
-came from it, and `hive done` on it the same way.
+never are.
 
 States are set by commands and filtered by, never typed: `@done`, `@dead-end` and `@decided` by
 `hive done`; `@unread` picks what is to read. `@todo` and `@pinned` are typed.
@@ -110,7 +109,7 @@ finding from that URL: the same item, with the same id.
 |---|---|
 | `--reason X` | what decides it: the to-do becomes *decided* (repeatable) |
 | `--replaces ITEM` | the decision it supersedes (repeatable) |
-| `--ruled-out` | it went nowhere; the result says why (required). `--dead-end` still works |
+| `--ruled-out` | it went nowhere; the result says why (required) |
 
 #### `hive drop ITEM [--force]`
 
@@ -156,8 +155,6 @@ your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab.
 ### Check
 
 #### `hive check [--diff]`
-
-`hive review` is the older name: the same command, the same exit code.
 
 **Needs you**: what is *to check* (something it rests on changed, was replaced or is
 unreachable) and what is *to refresh*, each once. What *waits on* one to check (it rests on
@@ -251,9 +248,8 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_drop` | `item`, `force` |
 | `hive_check` | `item` (an item, or a file or an item that changed: all that rests on it), `why`, `diff`, `record` |
 | `hive_batch` | `commands`, `message` |
-| `hive_review` | the older name of `hive_check` |
 
-`holds_for` is the CLI's `--for` (`for` is a Python keyword). `place=` and `dead_end=` still work. `corroborate=true` adds the caller's
+`holds_for` is the CLI's `--for` (`for` is a Python keyword). `corroborate=true` adds the caller's
 source to the item it repeats. `hive="mika"` reads one of the person's listed hives; `item="mika:tokyo/x"` too. Read tools are marked read-only, `hive_drop` destructive.
 
 ## Environment
@@ -310,7 +306,7 @@ The text, in Markdown.
 
 | Field | |
 |---|---|
-| `type` | `Note`, `To-do` (with `resource`: the URL to read) or `Topic`; `Link` and `Place`, written by older versions, still read |
+| `type` | `Note`, `To-do` (with `resource`: the URL to read) or `Topic` |
 | `status` | `open` or `done` for a to-do; `deprecated` with `superseded_by` for a replaced item |
 | `sources` | text sources; items it came from (`x-hive-source`, pinned) and rests on (`x-hive-relies`, pinned): `seen` is the commit it was read at, `reviewed`/`by`/`evidence` the last check |
 | `x-hive-evidence-files` | files it cites: `path`, `repo`, `blob`, `at`, `by` |
@@ -327,7 +323,7 @@ Written by `hive use` in a folder (a repository, usually); the nearest one up fr
 folder applies.
 
 ```yaml
-topic: api/       # `place:`, written by older versions, still reads
+topic: api/
 id: b61b          # the topic's page id: the folder follows the topic when it moves
 ```
 

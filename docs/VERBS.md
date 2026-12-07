@@ -920,7 +920,7 @@ so an assistant proposes it.
   decides it and records `@decided`, so a to-do that rested on something from the start stays
   done when closed without `--reason`. The "?" rule, its count on the home and its mark went.
 - **Twelve tools**: `hive_context`, `hive_list`, `hive_read`, `hive_add`, `hive_edit`,
-  `hive_link`, `hive_move`, `hive_tag`, `hive_done`, `hive_drop`, `hive_review`, `hive_batch`.
+  `hive_link`, `hive_move`, `hive_tag`, `hive_done`, `hive_drop`, `hive_check`, `hive_batch`.
   `--for` is `holds_for=` (`for` is a Python keyword); a list takes the name twice
   (`source=a source=b`) or a list.
 - **A review confirms every change at once.** `hive review ITEM "why"` records that the item was
@@ -967,11 +967,10 @@ Three changes from the sections above:
 
 - **place → topic.** A topic is a folder; its "where things stand" is its `README.md`. The top of a
   path is a line of work, the folders below are its sub-topics. `hive edit trip/kyoto/ "…"` says
-  "New topic trip/kyoto/". The file type is `Topic`; `Place` is still read.
+  "New topic trip/kyoto/". The file type is `Topic`.
 - **No link kind.** A URL is never an item of its own: it is where something came from, or
   something to read.
-- **review → check.** `hive check` (`hive review` still works, with the same exit code), MCP
-  `hive_check` (`hive_review` still works). A check is a record that someone looked, not proof.
+- **review → check.** `hive check`, MCP `hive_check`. A check is a record that someone looked, not proof.
 
 | Concept | Word | Example |
 |---|---|---|
@@ -1006,8 +1005,7 @@ Decisions · Findings · Notes · Done · Ruled out · Topics.
 | A finding `--source` a page still to read | The to-do to read it is done ("found: …") |
 
 A bookmark is a finding: write what the page is for next to its URL ("JR Pass official site,
-prices and passes"). Hives written before keep reading: a `Link` file shows under *To read* while
-nothing came from it, and `hive done` on it turns it into a finding the same way.
+prices and passes").
 
 **Flags fold.** A change to check is listed once with what waits on it: "· Hotels waits on it"
 for one or two, else "· 3 more wait on it". **History** lists what people and agents did;
@@ -1016,8 +1014,9 @@ version bookkeeping (`pin:` commits) is not shown. Commit subjects say `check:` 
 **In the browser**: "Around it" and "Everything" for the graph; the legend says "Cited file" and
 "In another hive".
 
-**Options**: `--ruled-out` (`--dead-end` still works); MCP `topic=` (`place=` still works),
-`ruled_out=true` (`dead_end=true` still works).
+**Options**: `--ruled-out`; MCP `topic=`, `ruled_out=true`. No older names: hives written by 0.6
+(`Link` and `Place` files, `place:` in `.hive.yaml`) are migrated once, outside Hive, before
+this version reads them.
 
 ## Named hives
 

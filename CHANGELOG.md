@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+- **The older names**: `hive review` (use `hive check`), `--dead-end` (use `--ruled-out`), and for
+  agents `hive_review`, `place=` and `dead_end=` (use `hive_check`, `topic=`, `ruled_out=`).
+- **The readers of 0.6 files**: `type: Link` and `type: Place` items, and `place:` in `.hive.yaml`.
+  A hive written by 0.6 must be migrated first: saved URLs become findings from them or pages to
+  read, topic pages become `type: Topic`, and `.hive.yaml` says `topic:`.
+
 ## 0.7.0 — 2026-12-06
 
 A new model, simpler to write to and to read. Hives written with 0.6 keep reading as they are.
