@@ -11,6 +11,10 @@
 - **Narrower pins.** A whole file of more than 150 lines cited gets a hint to name the lines or the
   heading read. A whole file that changed where nothing an item names is touched leaves *Needs you*:
   "changed elsewhere in the file", counted on one line, listed by `hive check --elsewhere`.
+- **The browser does the rest.** Go to finds what items say (text, results, sources, tags, plurals
+  folded), grouped by topic with the words around a match. A topic is renamed or moved from its ⋯
+  menu. The hives menu adds a hive, makes a folder one, and takes one off the list (its folder
+  stays). The add box asks where you learnt it and what it depends on.
 
 ### Removed
 - **The older names**: `hive review` (use `hive check`), `--dead-end` (use `--ruled-out`), and for
