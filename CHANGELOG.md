@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A tag pointed at shows its notes on the Map.** Hovering a tag in the sidebar outlines its notes
+  in the tag's colour and fades the rest, as long as the pointer stays on it.
+
 ## 0.9.0 — 2026-12-07
 
 ### Added

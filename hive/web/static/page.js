@@ -448,7 +448,8 @@ function renderTree() {
   $('tags').replaceChildren(...tagNames.map(t => {
     const hidden = hiddenTags.has(t), outlined = outlinedTags.has(t);
     return el('div', {class: 'row' + (hidden ? ' off' : ''), role: 'button', tabindex: '0', 'data-key': '@' + t,
-      on: {click: () => showList('@' + t), keydown: ev => { if (ev.key === 'Enter') showList('@' + t); }}},
+      on: {click: () => showList('@' + t), keydown: ev => { if (ev.key === 'Enter') showList('@' + t); },
+           mouseenter: () => pointTag(t), mouseleave: () => pointTag(null)}},
       el('span', {class: 'dot', style: 'background:' + tagColour(t)}), el('span', {class: 't', text: '@' + t}),
       el('span', {class: 'n', text: String(DATA.nodes.filter(n => n.tags.includes(t)).length)}),
       toggleButton(outlined, 'outline', outlined ? 'Stop outlining it' : 'Outline its items on the Map',
@@ -2111,7 +2112,7 @@ const AREA = {includeLabels: false, virtualEdges: true, nodeR0: 14, nodeR1: 40, 
               interactive: false};
 const areaOf = new Map();
 let popped = null;
-function clearAreas() { areaOf.clear(); if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
+function clearAreas() { areaOf.clear(); tagArea = null; if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
 function popArea(at) {
   popped = at;
   for (const [topic, svg] of areaOf) {
@@ -2144,13 +2145,29 @@ function drawAreas() {
   popArea(popped);
 }
 let pointed = null;
+// A tag pointed at in the sidebar: its notes outlined on the Map, the rest faded
+let tagPointed = null, tagArea = null;
+const taggedWith = t => cy.nodes().filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
+function pointTag(t) {
+  if (mode !== 'hive' || !cy || !bubbles) return;
+  tagPointed = t;
+  if (tagArea) { bubbles.removePath(tagArea); tagArea = null; }
+  const mine = t ? taggedWith(t) : cy.collection();
+  if (mine.nonempty()) tagArea = bubbles.addPath(mine, cy.collection(), cy.nodes().not(mine),
+    {...AREA, style: {fill: tint(tagColour(t), 0.14), stroke: tagColour(t), strokeWidth: '2'}});
+  lightHive();
+}
 function lightHive() {
   if (!cy) return;
   const at = pointed || state.hiveSel;
   const sel = at ? cy.getElementById(at) : cy.collection();
   cy.batch(() => {
     cy.elements().removeClass('faded hot sel');
-    if (sel.nonempty()) {
+    if (tagPointed && !pointed) {
+      const mine = taggedWith(tagPointed);
+      cy.elements().not(mine).addClass('faded');
+      mine.addClass('sel');
+    } else if (sel.nonempty()) {
       sel.addClass('sel');
       cy.elements().not(sel.closedNeighborhood()).addClass('faded');
       sel.connectedEdges().addClass('hot');
