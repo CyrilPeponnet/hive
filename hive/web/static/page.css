@@ -66,7 +66,7 @@ input.field:focus,textarea.field:focus,select.field:focus{outline:none;border-co
 textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 
 /* the frame */
-.app{display:grid;grid-template-rows:48px minmax(0,1fr);grid-template-columns:232px minmax(0,1fr) var(--insp-w,400px);height:100vh;height:100dvh}
+.app{display:grid;grid-template-rows:48px auto minmax(0,1fr);grid-template-columns:232px minmax(0,1fr) var(--insp-w,400px);height:100vh;height:100dvh}
 .app.insp-off{grid-template-columns:232px minmax(0,1fr) 0}
 .top{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 12px 0 14px;border-bottom:1px solid var(--border);background:var(--panel);min-width:0}
 .brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px}
@@ -100,6 +100,11 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .top .spacer{flex:1}
 #menu{display:none}
 
+/* what stays said until it is dealt with: a bar under the header, over nothing */
+.notice{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 14px;font-size:13px;color:var(--ink);
+  background:color-mix(in srgb,var(--warning) 10%,var(--panel));border-bottom:1px solid color-mix(in srgb,var(--warning) 30%,transparent)}
+.notice .ic{color:var(--warning)}.notice>span{flex:0 1 auto;min-width:0}
+.app>.side,.app>.canvas,.app>.insp{grid-row:3}
 .side{overflow:auto;border-right:1px solid var(--border);background:var(--panel);padding:10px 8px 16px}
 .canvas{position:relative;overflow:hidden;background:var(--plane);min-width:0}
 .insp{overflow:auto;border-left:1px solid var(--border);background:var(--panel);position:relative;min-width:0}
@@ -278,7 +283,9 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 #find .suggest{max-height:min(480px,72vh)}
 .suggest.up{top:auto;bottom:calc(100% + 4px)}
 
-.toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:grid;gap:8px;justify-items:end;pointer-events:none}
+.toasts{position:fixed;right:calc(var(--insp-w,400px) + 16px);bottom:16px;z-index:50;display:grid;gap:8px;justify-items:end;pointer-events:none}
+.app.insp-off~.toasts{right:16px}
+@media (max-width:760px){.toasts,.app.insp-off~.toasts{left:12px;right:12px;top:calc(56px + var(--notice-h,0px));bottom:auto;justify-items:stretch}}  /* never over the sheet's actions */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:420px;padding:9px 12px;border-radius:8px;
   background:var(--ink);color:var(--panel);box-shadow:var(--shadow);font-size:12.5px;animation:rise .18s ease-out}
 .toast .ic{color:var(--good)}
@@ -290,7 +297,8 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 
 /* a phone: the canvas, the topics behind the menu, the inspector as a sheet from the bottom */
 @media (max-width:760px){
-  .app,.app.insp-off{grid-template-columns:minmax(0,1fr);grid-template-rows:48px minmax(0,1fr)}
+  .app,.app.insp-off{grid-template-columns:minmax(0,1fr);grid-template-rows:48px auto minmax(0,1fr)}
+  .notice{padding:6px 10px;font-size:12px}
   .top{gap:8px;padding:0 8px}
   .top .path,.counts,.top .seg span.lbl{display:none}
   #menu{display:inline-flex}
@@ -384,6 +392,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .qbar .spacer{flex:1 1 0}
 .qbar~.ihead{top:45px}
 .qhint{position:sticky;bottom:0;background:var(--panel);display:flex;gap:14px;flex-wrap:wrap;padding:10px 16px 12px;color:var(--muted);font-size:12px;border-top:1px solid var(--hairline)}
+.insp:has(.qhint){scroll-padding-bottom:52px}
 .qhint>span{display:inline-flex;align-items:center;gap:4px}
 .arow.center{justify-content:center;margin-top:14px}
 .actbar .hint{color:var(--muted);font-size:12px}

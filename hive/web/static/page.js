@@ -803,7 +803,7 @@ function causeCard(c, open = false) {
   form.classList.add('hide');
   const first = c.items.find(id => byId.has(id));
   // the change stays in view, the answer under it
-  const holds = () => { change?.classList.remove('hide'); form.classList.remove('hide'); why.focus(); };
+  const holds = () => { change?.classList.remove('hide'); form.classList.remove('hide'); why.focus(); requestAnimationFrame(() => form.scrollIntoView({block: 'nearest'})); };
   const bar = DATA.live ? el('div', {class: 'actbar'},
     el('button', {class: 'btn primary sm', type: 'button', on: {click: holds}}, ic('check'), 'Still holds…'),
     change && !open ? el('button', {class: 'btn sm', type: 'button', text: 'See change', on: {click: () => change.classList.toggle('hide')}}) : null,
@@ -831,11 +831,11 @@ $('insptoggle').addEventListener('click', () => {
 });
 if (store.get('hive-insp-off', false)) app.classList.add('insp-off');
 const inspW = store.get('hive-insp-w', 400);
-app.style.setProperty('--insp-w', inspW + 'px');
+document.documentElement.style.setProperty('--insp-w', inspW + 'px');
 $('grip').addEventListener('pointerdown', ev => {
   const grip = ev.currentTarget, startX = ev.clientX, startW = insp.getBoundingClientRect().width;
   grip.setPointerCapture(ev.pointerId); grip.classList.add('on');
-  const move = e => app.style.setProperty('--insp-w', Math.max(300, Math.min(680, startW + startX - e.clientX)) + 'px');
+  const move = e => document.documentElement.style.setProperty('--insp-w', Math.max(300, Math.min(680, startW + startX - e.clientX)) + 'px');
   const up = () => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); store.set('hive-insp-w', Math.round(insp.getBoundingClientRect().width)); };
   grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up, {once: true});
 });
@@ -1024,10 +1024,11 @@ async function openPanel(n, key) {
   if (!form) { closePanel(); return; }
   act.form = form;
   renderInspector();
+  insp.scrollTop = 0;  // the panel sits under the head
   if (app.classList.contains('insp-off')) { app.classList.remove('insp-off'); store.set('hive-insp-off', false); }
   sheet(true);
   const first = act.form.querySelector('textarea, input');
-  if (first && !matchMedia('(pointer: coarse)').matches) first.focus();
+  if (first && !matchMedia('(pointer: coarse)').matches) first.focus({preventScroll: true});
 }
 async function buildPanel(n, key) {
   const ref = n.id;
@@ -2473,9 +2474,12 @@ async function checkCode() {
   let said;
   try { said = await getJSON('/api/server'); } catch { return; }
   if (!said.outdated) return;
-  codeNotice = said.service
-    ? toast('This hive serve runs older code than the Hive now installed.', 'warn', ['Restart', restartServer], true)
-    : toast('This hive serve runs older code than the Hive now installed: restart hive serve to use it.', 'warn', null, true);
+  codeNotice = $('notice');
+  codeNotice.replaceChildren(ic('alert'), el('span', {text: said.service ? 'This hive serve runs older code than the Hive now installed.'
+    : 'This hive serve runs older code than the Hive now installed: restart hive serve to use it.'}),
+    said.service ? el('button', {class: 'btn sm', type: 'button', text: 'Restart', on: {click: restartServer}}) : null);
+  codeNotice.classList.remove('hide');
+  document.documentElement.style.setProperty('--notice-h', codeNotice.offsetHeight + 'px');
 }
 async function restartServer() {
   const res = await fetch('/api/server/restart', {method: 'POST', credentials: 'same-origin'}).catch(() => null);

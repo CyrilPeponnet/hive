@@ -34,7 +34,8 @@
   The add box says From and Because, and a near-miss topic is one click to fix. Dates are full and
   local, and who did it is *You* or one name. In *Everything*, each topic and its sub-topics share a
   colour, and the labels grow as you zoom out. Clearer contrast, a visible focus, a phone layout in
-  one column.
+  one column. *Restart* is a bar under the header, and the notes the page leaves never cover the
+  inspector's buttons.
 - **Tidy up in the browser.** What `hive check` lists after what needs you has its own list beside
   Needs you, and a tile at Home: what has no source (*Add a source…*), a topic whose where things
   stand is behind what changed in it (*Say where it stands…*), a group longer than a screen, and pins
