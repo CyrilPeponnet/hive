@@ -176,7 +176,7 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     text = args.content if args.content is not None else _rest(args)
     text = sys.stdin.read() if text == "-" else text
     return said(verbs.edit(root, args.item, text, sources=args.source, append=args.append or "", title=args.title or "",
-                           description=args.description or "", trigger=args.trigger))
+                           description=args.description or "", duration=args.duration, trigger=args.trigger))
 
 
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
@@ -549,6 +549,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--append", help="add a paragraph")
     p.add_argument("--title")
     p.add_argument("--description")
+    p.add_argument("--for", dest="duration", default="", metavar="2h|3d|1w|3m|1y|ever", help="how long it holds, from now")
 
     p = named(command("link"), "source|reason ITEM")
     p.add_argument("--remove", action="store_true")

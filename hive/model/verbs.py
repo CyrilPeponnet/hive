@@ -462,7 +462,7 @@ def _as_finding(node: Node, url: str, said: str, trigger: str) -> None:
 
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
-    title: str = "", description: str = "", trigger: str = "",
+    title: str = "", description: str = "", duration: str = "", trigger: str = "",
 ) -> Result:
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
@@ -474,8 +474,8 @@ def edit(
         lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Where things stand in {spot.path}/"]
         return Result(node=page, lines=lines)
     node = links.find_item(nodes, ref)
-    if not (text.strip() or sources or append.strip() or title or description):
-        raise HiveError("edit what? Give the new text, --append, --title, --description or --source")
+    if not (text.strip() or sources or append.strip() or title or description or duration):
+        raise HiveError("edit what? Give the new text, --append, --title, --description, --source or --for")
     result = Result()
     with batch(root, node.title, trigger, kind="edit"):
         if text.strip():
@@ -490,6 +490,7 @@ def edit(
         if description or text.strip():
             node.description = _short(description or _first_line(node.content), 200)
             node.described = True
+        _set_for(node, duration)  # from now: what rests on it keeps its text, so nothing is to check
         save(root, node)
         if sources:
             attach_sources(root, node, sources, trigger, result)

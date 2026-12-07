@@ -178,6 +178,21 @@ def test_for_writes_stale_after(hive: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert items.stale(made, "2026-04-02T00:00:00Z")
 
 
+def test_edit_for_sets_how_long_it_holds_from_now_and_nothing_resting_on_it_flags(hive: Path,
+                                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HIVE_NOW", "2026-01-01T00:00:00Z")
+    sam = verbs.add(hive, "Sam prefers a ryokan", topic="trip/", sources=["Sam"], duration="1w").node
+    plan = verbs.add(hive, "Book a ryokan in Kyoto", topic="trip/", reasons=[sam.address]).node
+    monkeypatch.setenv("HIVE_NOW", "2026-02-01T00:00:00Z")
+    assert items.stale(load(hive, sam.address))
+    verbs.edit(hive, sam.address, duration="3m")
+    held = load(hive, sam.address)
+    assert held.metadata["x-hive-for"] == "3m" and not items.stale(held) and items.stale(held, "2026-05-02T00:00:00Z")
+    assert {dep.state for dep in deps.check(hive, load(hive, plan.address))} == {deps.FRESH}
+    verbs.edit(hive, sam.address, duration="ever")
+    assert "stale_after" not in load(hive, sam.address).metadata
+
+
 def test_editing_a_topic_writes_its_page(hive: Path) -> None:
     verbs.edit(hive, "trip/", "Two weeks in Japan")
     assert topics.standing(hive, "trip") == "Two weeks in Japan"

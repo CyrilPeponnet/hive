@@ -187,11 +187,12 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES)
     def hive_edit(item: str, text: str = "", source: list[str] | str | None = None, append: str = "",
-                  title: str = "") -> str:
+                  title: str = "", holds_for: str = "") -> str:
         """Replace an item's whole text, or append= a paragraph (source= says why it changed; sources add
-        up), or a topic's where things stand: item="trip/", text="Two weeks in Japan; flights booked"."""
+        up), or a topic's where things stand: item="trip/", text="Two weeks in Japan; flights booked".
+        holds_for="3m": how long it holds from now."""
         return guarded(lambda: answer(verbs.edit(root, item, text, sources=_many(source), append=append,
-                                                 title=title, trigger=caller())))
+                                                 title=title, duration=holds_for, trigger=caller())))
 
     @tool(WRITES)
     def hive_link(item: str, rel: str, to: list[str] | str, remove: bool = False) -> str:
