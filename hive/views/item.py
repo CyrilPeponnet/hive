@@ -6,7 +6,7 @@ from hive.core import hives, okf
 from hive.core.store import HiveError, Node, iter_nodes, replacements
 from hive.model import items, links, topics
 from hive.tracking import deps, evidence, remote
-from hive.tracking.review import OLD, checked_by, day, review
+from hive.tracking.review import OLD, day, kept_by, review
 from hive.views.lines import Names, age, block, line
 from hive.views.page import topic_text, why_text
 
@@ -14,7 +14,7 @@ from hive.views.page import topic_text, why_text
 def _rest_row(dep: deps.Dependency, names: Names, state: str, diff: bool) -> list[str]:
     row = f"{names.named(dep.target)} · {dep.label(state)}"
     if state == deps.SAME and (dep.reviewed or dep.by):
-        row += f", {checked_by(dep)}"
+        row += f", {kept_by(dep)}"
     if dep.replaced_by:
         row += f" by {names.named(dep.replaced_by)}"
     return [row, *(f"  {text}" for text in dep.diff.splitlines() if diff and dep.diff)]

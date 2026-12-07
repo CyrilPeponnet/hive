@@ -489,7 +489,7 @@ def edit(
             topics.write_page(root, spot.path, text, trigger)
             updated = page is not None and _to_review(root, page)
             if updated:
-                keep(root, f"{spot.path}/", UPDATED, trigger)
+                _keep_item(root, page, UPDATED, trigger)
         lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Summary of {spot.path}/" + " · kept" * updated]
         return Result(node=topics.page(root, spot.path), lines=lines)
     node = links.find_item(nodes, ref)
@@ -515,7 +515,7 @@ def edit(
         if sources:
             attach_sources(root, node, sources, trigger, result)
         if updated:
-            keep(root, node.address, UPDATED, trigger)
+            _keep_item(root, node, UPDATED, trigger)
         result.node = load(root, node.address)
     word = "Updated" if updated else "Edited"
     result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}" + " · kept" * updated
@@ -735,6 +735,12 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
         count = len({dependent for dependent, _ in based})
         return Result(lines=[f"Kept {count} note{'s' * (count != 1)} based on {label}{said}"])
     node = links.find_item(nodes, ref)
+    return Result(node=_keep_item(root, node, note, trigger), lines=[f"Kept {_quoted(node)}{said}"])
+
+
+def _keep_item(root: Path, node: Node, note: str, trigger: str) -> Node | None:
+    """Keep one item: what it is based on as it is now, a person's first look at an agent's note, a reminder
+    begun again. The item an edit keeps, even when others are based on it."""
     changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.SAME, deps.DELETED)]
     new = okf.is_human(who(trigger)) and items.is_new(node)
     if not changed and not items.is_old(node) and not new:
@@ -748,7 +754,7 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
         if items.is_old(fresh):
             _remind(fresh, str(fresh.metadata.get(items.REMIND) or "ever"))
         save(root, fresh)
-    return Result(node=load(root, node.address), lines=[f"Kept {_quoted(node)}{said}"])
+    return load(root, node.address)
 
 
 UNDOES = "undoes "  # the evidence of an undo: the change it took back

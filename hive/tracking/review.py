@@ -159,6 +159,6 @@ def day(stamp: str) -> str:
         return stamp[:10]
 
 
-def checked_by(dep: deps.Dependency) -> str:
+def kept_by(dep: deps.Dependency) -> str:
     who = (" by you" if okf.is_human(dep.by) else f" by {okf.shown(dep.by)}") if dep.by else ""
-    return f"checked{who}" + (f", {day(dep.reviewed)}" if dep.reviewed else "") + (f": {dep.evidence}" if dep.evidence else "")
+    return f"kept{who}" + (f", {day(dep.reviewed)}" if dep.reviewed else "") + (f": {dep.evidence}" if dep.evidence else "")

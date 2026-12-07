@@ -380,10 +380,11 @@ def test_keep_takes_an_optional_note_and_an_edit_of_one_to_review_keeps_it(hive:
     fact = verbs.add(hive, "The ferry runs every 20 min", topic="trip/", sources=["timetable"]).node.address
     plan = verbs.add(hive, "Take the 9:20 boat", topic="trip/", based_on=[fact]).node.address
     other = verbs.add(hive, "Sit on the left", topic="trip/", based_on=[fact]).node.address
+    seat = verbs.add(hive, "Book a seat on it", topic="trip/", based_on=[plan]).node.address
     verbs.edit(hive, fact, "The ferry runs every 30 min")
     assert review(hive).flagged(plan) == CHANGED
     assert verbs.keep(hive, other).lines == ['Kept "Sit on the left"']
     said = verbs.edit(hive, plan, "Take the 9:30 boat")
     assert said.lines[0].startswith('Updated "Take the 9:30 boat" [') and said.lines[0].endswith(" · kept")
-    assert not review(hive).flagged(plan)
+    assert not review(hive).flagged(plan) and review(hive).flagged(seat) == CHANGED  # the plan kept, not what is based on it
     assert verbs.edit(hive, plan, "Take the 9:40 boat").lines[0].startswith('Edited "Take the 9:40 boat"')
