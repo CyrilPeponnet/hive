@@ -55,7 +55,7 @@ a{color:var(--link);text-decoration:none}
   font:500 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);background:var(--panel)}
 .chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:5px;font-size:11.5px;font-weight:500;
   border:1px solid var(--border);color:var(--ink-2);background:var(--surface);white-space:nowrap}
-.chip.stale{background:color-mix(in srgb,var(--stale) 12%,transparent);border-color:color-mix(in srgb,var(--stale) 30%,transparent);color:var(--stale)}
+.chip.stale{background:color-mix(in srgb,var(--warning) 12%,transparent);border-color:color-mix(in srgb,var(--warning) 30%,transparent);color:var(--warning)}
 .chip.changed{background:color-mix(in srgb,var(--changed) 11%,transparent);border-color:color-mix(in srgb,var(--changed) 28%,transparent);color:var(--changed)}
 .chip.warn{background:color-mix(in srgb,var(--warning) 12%,transparent);border-color:color-mix(in srgb,var(--warning) 30%,transparent);color:var(--warning)}
 .chip.fresh{background:var(--add-bg);border-color:transparent;color:var(--add)}
@@ -96,7 +96,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .counts button{border:0;background:none;padding:3px 7px;border-radius:5px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
 .counts button:hover{background:var(--wash-2);color:var(--ink)}
 .counts b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
-.counts button.alert b{color:var(--stale)}
+.counts button.alert b{color:var(--warning)}
 .top .spacer{flex:1}
 #menu{display:none}
 
@@ -124,7 +124,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .nav button:hover,.tree .row:hover{background:var(--wash-2);color:var(--ink)}
 .nav button.on,.tree .row.on{background:var(--wash-2);color:var(--ink);font-weight:550}
 .nav .n,.tree .n{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.nav .n.alert{color:#fff;background:var(--stale);border-radius:999px;padding:0 6px;font-weight:600;font-size:11px;line-height:17px}
+.nav .n.alert{color:var(--panel);background:var(--warning);border-radius:999px;padding:0 6px;font-weight:600;font-size:11px;line-height:17px}
 .shead{display:flex;align-items:center;gap:4px;padding:16px 8px 4px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .shead button{margin-left:auto;border:0;background:none;color:var(--muted);font-size:11px;cursor:pointer;padding:0 4px;text-transform:none;letter-spacing:0}
 .shead button:hover{color:var(--ink)}
@@ -168,10 +168,10 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .wire{fill:none;stroke:var(--axis);stroke-width:1.5;transition:stroke .15s,stroke-width .15s}
 .wire.dep{stroke:var(--muted)}
 .wire.other{stroke-dasharray:4 4}
-.wire.stale{stroke:var(--stale);stroke-width:2.25}
+.wire.stale{stroke:var(--warning);stroke-width:2.25}
 .wire.hot{stroke:var(--ink);stroke-width:2.5}
-.wire.stale.hot{stroke:var(--stale);stroke-width:3}
-.mk{fill:var(--muted)}.mk.stale{fill:var(--stale)}
+.wire.stale.hot{stroke:var(--warning);stroke-width:3}
+.mk{fill:var(--muted)}.mk.stale{fill:var(--warning)}
 .bc{position:absolute;left:0;top:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;
   padding:9px 11px 10px;cursor:pointer;font-size:12.5px;line-height:1.4;box-shadow:0 1px 2px rgba(0,0,0,.04);
   transition:transform .45s cubic-bezier(.2,.7,.2,1),opacity .35s ease,box-shadow .15s,border-color .15s;will-change:transform}
@@ -188,7 +188,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .bc.center .t{font-size:15px;line-height:1.35}
 .bc.center .t>span:last-child{-webkit-line-clamp:4}
 .bc.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
-.bc.stale{border-color:color-mix(in srgb,var(--stale) 55%,var(--border))}
+.bc.stale{border-color:color-mix(in srgb,var(--warning) 55%,var(--border))}
 .bc.external{border-style:dashed}
 .bc.more{display:grid;place-items:center;color:var(--ink-2);font-weight:500;border-style:dashed;min-height:58px}
 .bh{position:absolute;left:0;top:0;font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
@@ -210,11 +210,11 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .node.k-unread .shape{fill:none;stroke:var(--k-link);stroke-width:2.2}
 .node.k-external .shape,.node.k-file .shape{fill:none;stroke:var(--muted);stroke-dasharray:3 2}
 .node .ring{fill:none;stroke-width:2.2;pointer-events:none}
-.node.stale .ring{stroke:var(--stale);stroke-width:2.6}
+.node.stale .ring{stroke:var(--warning);stroke-width:2.6}
 .node.upstream .ring,.node.refresh .ring{stroke:var(--warning)}
 .node.changed .ring{stroke:var(--changed)}
 .node .badge-dot{stroke:var(--surface);stroke-width:1.2}
-.node .badge-dot.stale{fill:var(--stale)}.node .badge-dot.changed{fill:var(--changed)}.node .badge-dot.refresh{fill:var(--warning)}
+.node .badge-dot.stale{fill:var(--warning)}.node .badge-dot.changed{fill:var(--changed)}.node .badge-dot.refresh{fill:var(--warning)}
 .node .badge-dot.nosrc{fill:var(--s-nosrc)}.node .badge-dot.pin{fill:var(--s-pin)}
 .node .badge-txt{fill:#fff;font-size:6.5px;font-weight:800;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 #graph svg path{transition:opacity .2s,stroke-width .2s,filter .2s}
@@ -468,7 +468,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 details.quiet{margin-top:14px}details.quiet summary{cursor:pointer;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:4px 0}details.quiet .hint{margin:4px 0 6px}
 
 /* where we are: the home as a dashboard; each mark has its colour and its word, never colour alone */
-:root{--m-decided:var(--k-project);--m-open:var(--k-todo);--m-check:var(--stale);--m-refresh:var(--warning);--m-new:var(--good)}
+:root{--m-decided:var(--k-project);--m-open:var(--k-todo);--m-check:var(--warning);--m-refresh:var(--warning);--m-new:var(--good)}
 .mk{display:inline-flex;align-items:center;gap:5px;color:var(--ink-2);font-size:12px;white-space:nowrap;min-width:0}
 .mk>span{overflow:hidden;text-overflow:ellipsis}
 b.mk,.mk>b{font-weight:600;width:14px;justify-content:center;flex:none}

@@ -2023,7 +2023,7 @@ function iconOf(n, look) {
   if (mark) parts.push(`<text ${font} font-size="11" font-weight="700" fill="${mark[1]}">${mark[0]}</text>`);
   if (look === 'done') parts.push(`<path d="M-8 0.5L-2.5 6L8 -6" fill="none" stroke="${cssOf('--k-done')}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`);
   if (look === 'dead') parts.push(`<path d="M-6.5 -6.5L6.5 6.5M6.5 -6.5L-6.5 6.5" fill="none" stroke="${cssOf('--k-dead')}" stroke-width="3.2" stroke-linecap="round"/>`);
-  const colour = {stale: '--stale', changed: '--changed', refresh: '--warning', nosrc: '--s-nosrc', pin: '--s-pin'};
+  const colour = {stale: '--warning', changed: '--changed', refresh: '--warning', nosrc: '--s-nosrc', pin: '--s-pin'};
   badgesOf(n).forEach(([cls, txt], i) => {
     const [sx, sy] = [[1, -1], [1, 1], [-1, -1], [-1, 1]][i], x = sx * 10.5, y = sy * 10.5;
     parts.push(`<circle cx="${x}" cy="${y}" r="5" fill="${cssOf(colour[cls])}" stroke="${cssOf('--surface')}" stroke-width="1.2"/>`,
@@ -2092,13 +2092,13 @@ function cyStyle() {
     {selector: 'node.external', style: {'background-opacity': 0.35, 'border-width': 1.5, 'border-style': 'dashed', 'border-color': muted}},
     {selector: 'node.upstream, node.refresh', style: ring(c('--warning'))},
     {selector: 'node.changed', style: {...ring(c('--changed')), color: c('--changed'), 'font-weight': 600}},
-    {selector: 'node.stale', style: {...ring(c('--stale'), 3.5), color: c('--stale'), 'font-weight': 600}},
+    {selector: 'node.stale', style: {...ring(c('--warning'), 3.5), color: c('--warning'), 'font-weight': 600}},
     {selector: 'edge', style: {width: 1.2, 'line-color': c('--axis'), 'curve-style': 'straight', opacity: 0.9}},
     {selector: 'edge.dep', style: {'line-color': c('--dep'), opacity: 0.12, 'target-arrow-shape': 'triangle',
       'target-arrow-color': c('--dep'), 'arrow-scale': 0.8}},
     {selector: 'edge.evidence', style: {'line-color': c('--k-link'), 'line-style': 'dashed', 'line-dash-pattern': [4, 4], opacity: 0.12,
       'target-arrow-shape': 'triangle', 'target-arrow-color': c('--k-link'), 'arrow-scale': 0.7}},
-    {selector: 'edge.stale', style: {'line-color': c('--stale'), 'target-arrow-color': c('--stale'), width: 2.4, opacity: 1}},
+    {selector: 'edge.stale', style: {'line-color': c('--warning'), 'target-arrow-color': c('--warning'), width: 2.4, opacity: 1}},
     {selector: '.faded', style: {opacity: 0.14}},
     {selector: 'edge.hot', style: {'line-color': ink, 'target-arrow-color': ink, width: 2.2, opacity: 1}},
     {selector: 'node.drop', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.35, 'underlay-padding': 16, 'underlay-shape': 'ellipse'}},
