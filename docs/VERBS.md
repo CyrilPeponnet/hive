@@ -1076,6 +1076,16 @@ hives:
   suggests it for an item whose text is dated; it is never applied alone.
 - In the browser, the same: a card per cause with what it affects, *See change*, *Still holds* (all
   of them) and *One by one*; *It's a record* next to *Still holds* on an item.
+- **Narrower pins.** An item citing a whole file of more than 150 lines is told once, when written,
+  to name what it read (`agent.py:120-160`, `agent.py#a-heading`), so only a change there flags it.
+  Never refused.
+- **Changed elsewhere in the file.** A whole file cited that changed, where no changed line (nor
+  the two around it) holds anything the item names that the file held (a name like `_counterpart`
+  or `pin_of`, a quoted value, a number, a heading, a path), is not in *Needs you*: one line under
+  it counts them, "3 changed elsewhere in the file they cite: hive check --elsewhere", each with
+  what it names ("nothing it names changed: _counterpart, 0.6"). They are not in the counts or the
+  exit code, and are checked the same way. An item that names nothing the file holds still flags:
+  Hive cannot tell, so it does not hide.
 
 ## A first visit
 
