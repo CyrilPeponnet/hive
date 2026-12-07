@@ -86,7 +86,7 @@ function toast(text, kind = 'ok', action = null, stay = false) {
 // ── the model ────────────────────────────────────────────────────────────────
 // Everything here is worked out from DATA by derive(); served live, it runs again on each change.
 let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, dependentsOf,
-  unsourced, quietOnes, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, flagged, causeOf;
+  unsourced, quietOnes, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, causeOf;
 const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
 const isTopic = n => n.kind === 'topic';
@@ -116,7 +116,6 @@ function derive() {
     n.changed = changedIds.has(n.id); n.stale = n.flag === 'to check';
     n.upstream = n.flag === 'waits on'; n.refresh = n.flag === 'to refresh';
   });
-  flagged = DATA.nodes.filter(n => n.stale || n.upstream);
   causeOf = new Map();
   (DATA.causes || []).forEach(c => c.items.forEach(id => causeOf.set(id, c)));
   dependentsOf = new Map();
@@ -1317,7 +1316,7 @@ function fillCard(c, n, role, rel) {
     if (meta) parts.push(el('div', {class: 'm mono', text: meta}));
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [
-      flagged.length ? chip('stale', flagged.length + ' to check') : null, open ? chip('', open + ' to do') : null,
+      needsCount() ? chip('stale', needsCount() + ' need you') : null, open ? chip('', open + ' to do') : null,
       read ? chip('warn', read + ' to read') : null, unsourced.length ? chip('warn', unsourced.length + ' with no source') : null,
     ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
     if (chips.length) parts.push(el('div', {class: 'chips'}, chips));
