@@ -131,7 +131,8 @@ Needs you
 dashboard of what needs you, what changed since you were here, and a card per topic. Each topic with where things
 stand, what needs you and its history; *Around it* for one item and what it rests on;
 *Everything* for the whole hive, one bubble per topic. Add, close, check, link and delete from
-the page; with `hive hives`, switch between your hives from its top left.
+the page, and undo most of it from the note it leaves; with `hive hives`, switch between your
+hives from its top left.
 
 <img src="docs/img/needs-review.png" alt="What needs you in the browser: one decision to check, one finding to refresh, two notes with no source">
 

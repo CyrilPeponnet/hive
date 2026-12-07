@@ -26,6 +26,15 @@
   folded), grouped by topic with the words around a match. A topic is renamed or moved from its ⋯
   menu. The hives menu adds a hive, makes a folder one, and takes one off the list (its folder
   stays). The add box asks where you learnt it and what it depends on.
+- **The page, easier to work in.** Needs you, To do, To read, Pinned and Cited files open as lists in
+  the middle, the inspector beside them; Needs you counts what it lists, one entry a cause, and is
+  checked one at a time (`r`, `j`/`k`), Esc stepping back. A change shows as Was and Now, the
+  lines around it kept. *Doesn't hold* sits beside *Still holds*; Drop asks in the panel and offers
+  to force. Tag, move, link, a source, an edit, an add and an unlink each leave a note with Undo.
+  The add box says From and Because, and a near-miss topic is one click to fix. Dates are full and
+  local, and who did it is *You* or one name. In *Everything*, each topic and its sub-topics share a
+  colour, and the labels grow as you zoom out. Clearer contrast, a visible focus, a phone layout in
+  one column.
 
 ### Removed
 - **The older names**: `hive review` (use `hive check`), `--dead-end` (use `--ruled-out`), and for
