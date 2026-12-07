@@ -998,7 +998,7 @@ function drawWelcome() {
     el('div', {class: 'wagent'},
       el('div', {class: 'wlabel', text: 'Give your agents the tools'}),
       el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: MCP_LINE}), copyButton(MCP_LINE)),
-      el('div', {class: 'muted', text: 'Any MCP client works: the server is hive mcp. They read and write the same hive.'}))));
+      el('div', {class: 'muted', text: 'Any MCP client works with hive mcp. Your agents then read and write this same hive, as you do here.'}))));
 }
 
 cmd.input.addEventListener('input', () => { cmd.msg.replaceChildren(); previewAdd(); });
