@@ -25,8 +25,8 @@ Next, in this order:
    read. A change touching nothing the note names folds under "Changed elsewhere in the file",
    counted, not in Needs you. Most of what the research notebook still flags is whole files
    changed in place; measured before and after.
-6. [ ] **Go to searches what items say** (text, results, sources), grouped by topic.
-7. [ ] **The browser does the rest of what matters:** rename or move a topic; create a hive, and
+6. [x] **Go to searches what items say** (text, results, sources), grouped by topic.
+7. [x] **The browser does the rest of what matters:** rename or move a topic; create a hive, and
    add or remove one in your list; adding asks in plain words ("Where did you learn this?",
    "What does this depend on?").
 8. [x] **The agent's instructions say what is worth recording** (decisions, surprises,
