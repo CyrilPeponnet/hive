@@ -124,7 +124,7 @@ def test_review_needs_you_then_tidy_up_and_an_answer_clears_it(trip: Path) -> No
     verbs.add(trip, "Book the tea ceremony", topic="trip/kyoto/", reasons=["Sam loves tea"])
     found = check.check(trip, diff=True)
     assert found.needs == 1 and "+Kikunoya is 12k cheaper" in found.text
-    assert "Tidy up\n  · Sam loves tea" in found.text and "no source: relied on by 1" in found.text
+    assert "Tidy up\n  · Sam loves tea" in found.text and "no source: 1 item rests on it" in found.text
     verbs.reviewed(trip, "Ryokan Kikunoya", "still cheaper")
     assert check.check(trip).needs == 0
 

@@ -137,7 +137,7 @@ def review(root: Path, nodes: list[Node] | None = None) -> Review:
             continue
         count = result.relied_on.get(node.address, 0)
         if count:
-            result.unsourced[node.address] = f"relied on by {count}"
+            result.unsourced[node.address] = f"{count} item{'s' * (count != 1)} rest{'s' * (count == 1)} on it"
         elif node.metadata.get("by") and not okf.is_human(str(node.metadata["by"])):
             result.unsourced[node.address] = "written by an agent"
     return result

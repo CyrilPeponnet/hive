@@ -474,7 +474,7 @@ def test_the_page_lists_what_hive_check_says_to_tidy_up_and_a_pin_comes_off(
     pinned = verbs.add(root, "Always ask first.", topic="limits/", tags=["@pinned"], sources=["the team"]).node.address
     graph = page.graph_data(root)
     tidy = {(t["kind"], t["address"] or t["topic"]): t for t in graph["tidy"]}
-    assert tidy[("source", dates)]["said"] == "relied on by 5"
+    assert tidy[("source", dates)]["said"] == "5 items rest on it"
     behind = tidy[("stands", "limits")]
     assert behind["count"] >= 7 and behind["said"].startswith("2026-01-01")
     assert f"{behind['count']} changes since" in check.check(root).text  # as `hive check` says it

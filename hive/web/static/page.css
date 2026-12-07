@@ -224,6 +224,8 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 /* the inspector */
 .ihead{position:sticky;top:0;z-index:2;background:var(--panel);padding:14px 16px 12px;border-bottom:1px solid var(--hairline)}
 .ihead .crumbs.where{flex-wrap:wrap;padding:0;margin:0 28px 4px -6px;font-size:12px}
+.ihead .itop{display:flex;align-items:flex-start;gap:2px}.ihead .itop:empty{display:none}
+.ihead .iback{margin:-3px 2px 4px -6px;flex:none}
 .ihead .crumbs.where .crumb{padding:1px 6px}
 .ihead h2{margin:0 28px 0 0;font-size:16px;line-height:1.35;font-weight:600;display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
 .ihead h2 .mark{margin-top:4px;width:15px;height:15px}
@@ -310,7 +312,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   .insp::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--axis);z-index:3}
   .insp:not(.up){overflow:hidden}
   .insp:not(.up) .ihead{border:0}
-  .insp:not(.up) .ihead .chips,.insp:not(.up) .ihead .where{display:none}
+  .insp:not(.up) .ihead .chips,.insp:not(.up) .ihead .where,.insp:not(.up) .ihead .iback{display:none}
   .ihead h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .insp.up .ihead h2{white-space:normal}
   .grip{display:none}
@@ -327,6 +329,13 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .menu{position:absolute;left:0;top:calc(100% + 4px);z-index:30;min-width:190px;padding:4px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow)}
 .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-radius:5px;cursor:pointer}
 .menu button:hover{background:var(--wash-2)}
+.menu.acts{min-width:260px;max-width:320px;left:auto;right:0}
+.menu.acts button{display:grid;gap:1px;padding:6px 10px}
+.menu.acts .ml{color:var(--ink)}.menu.acts .mh{color:var(--muted);font-size:12px;line-height:1.3}
+.menu.acts button.danger .ml{color:var(--del)}
+.menu .msep{margin:4px 6px 2px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.menu .msep.first{border-top:0;padding-top:2px;margin-top:2px}
+.menu .msep:empty{padding-top:0;margin:4px 6px}
 .apanel{display:grid;gap:10px;margin:0;padding:14px 16px;border-bottom:1px solid var(--hairline);background:var(--plane)}
 .ibody .apanel{margin:0 -16px;border-top:1px solid var(--hairline)}
 .atitle{font-weight:600}

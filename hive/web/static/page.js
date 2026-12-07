@@ -571,13 +571,32 @@ suggest(qBox, text => searchNodes(text), n => { qBox.value = ''; qBox.blur(); op
 let shown = {kind: 'node', id: ''};
 const app = $('app'), insp = $('insp'), inspBody = $('inspbody');
 const histories = new Map();
+// What it showed before, for its ← and the browser's Back
+const seen = [];
+let backing = false;
+const sameView = (a, b) => a.kind === b.kind && a.id === b.id && a.key === b.key;
 function inspect(what) {
   if (!['node', 'review'].includes(what.kind) || what.id !== act.id) act.id = act.panel = act.form = null;
+  if (!backing && !sameView(shown, what) && what.kind !== 'review' && shown.kind !== 'review') {
+    seen.push({shown, listing});
+    try { history.pushState({hive: seen.length}, '', location.href); } catch (e) { /* a file: page may refuse */ }
+  }
   shown = what;
   renderInspector();
   markSide();
-  if (store.get('hive-insp-off', false) === false) app.classList.remove('insp-off');
+  const picked = what.kind === 'node' && what.id;  // an item picked is shown, even after the inspector was closed
+  if (picked || store.get('hive-insp-off', false) === false) app.classList.remove('insp-off');
 }
+function inspectBack() {
+  const was = seen.pop();
+  if (!was) return;
+  backing = true;
+  try {
+    if (was.listing !== listing) { if (was.listing) showList(was.listing); else closeList(); }
+    if (was.shown.kind === 'node') select(was.shown.id); else inspect(was.shown);
+  } finally { backing = false; }
+}
+addEventListener('popstate', () => { if (seen.length) inspectBack(); });
 // A list is drawn in the main pane, wide; the inspector shows what is picked in it, and Esc goes back a step
 let listing = null;
 function showList(key) {
@@ -620,7 +639,9 @@ function where(n) {
   return chain.length ? crumbTrail(el('nav', {class: 'crumbs where', 'aria-label': 'Where it is'}), chain, select, false) : null;
 }
 function head(n, title, chips, extra) {
-  return el('div', {class: 'ihead'}, n ? where(n) : null,
+  const back = seen.length ? el('button', {class: 'btn ghost icon xs iback', type: 'button', title: 'Back to what you saw before',
+    'aria-label': 'Back', on: {click: () => history.back()}}, ic('back')) : null;
+  return el('div', {class: 'ihead'}, el('div', {class: 'itop'}, back, n ? where(n) : null),
     el('h2', {}, n ? markOf(n) : null, el('span', {text: title})),
     chips && chips.length ? el('div', {class: 'chips'}, chips) : null, extra || null,
     el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
@@ -727,8 +748,8 @@ function listPage(key) {
 const doIt = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: ev => { ev.stopPropagation(); run(); }}});
 const plainCount = (n, group) => n + ' ' + (n === 1 ? group.toLowerCase().replace(/s$/, '') : group.toLowerCase());
 function tidySaid(t) {
-  if (t.kind === 'stands') return 'Written ' + dayOf(t.said) + ', ' + plural(t.count, 'change') + ' in it since: say again where it stands.';
-  if (t.kind === 'overflow') return plainCount(t.count, t.group) + ', more than one screen shows: move some into a sub-topic.';
+  if (t.kind === 'stands') return 'Its summary was written ' + dayOf(t.said) + ', ' + plural(t.count, 'change') + ' ago: update it.';
+  if (t.kind === 'overflow') return plainCount(t.count, t.group) + ', too many to read in one go: split some into a sub-topic.';
   return '';
 }
 async function unpin(n) {
@@ -745,16 +766,16 @@ function tidyBody() {
   const live = (label, run) => (DATA.live ? doIt(label, run) : null);
   const pins = tidyRows().find(t => t.kind === 'pins');
   return [
-    part('source', 'No source', 'Nothing says where they came from, so a change there does not reach them.',
+    part('source', 'Where did these come from?', 'Nothing says where these came from, yet other items rest on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
-    part('stands', 'Where things stand is behind', 'What changed in the topic since its two or three lines were written.',
+    part('stands', 'Summaries out of date', "A topic's summary is the few lines at its top saying where it stands. These were written before the latest changes: read them again and update them.",
       (t, n) => [el('span', {class: 'sub', text: 'written ' + dayOf(t.said) + ' · ' + plural(t.count, 'change') + ' since'}),
-        live('Say where it stands…', () => openPanel(n, 'edit'))]),
-    part('overflow', 'Longer than a screen', 'More of one kind than a topic shows at once: open it, pick some, Move… them into a sub-topic.',
-      t => [el('span', {class: 'sub', text: plainCount(t.count, t.group)})]),
-    pins ? section('Pinned, more than fits · ' + pins.count, el('div', {class: 'hint', text: 'Agents get pins in full first, and these no longer fit: unpin what does not hold everywhere.'}),
+        live('Update the summary…', () => openPanel(n, 'edit'))]),
+    part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the items that belong together into a sub-topic (⋯ › Move to a topic…).',
+      (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
+    pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned items in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
       rowsOf(LISTS.pinned.of(), n => [live('Unpin', () => unpin(n))])) : null,
-    tidyRows().length ? null : empty('All tidy', 'Every item says where it came from, and every topic where it stands.')];
+    tidyRows().length ? null : empty('All tidy', 'Every item says where it came from, and every summary is up to date.')];
 }
 // The list itself, in the main pane
 function listBody(key) {
@@ -790,8 +811,8 @@ function drawList() {
 // A change several items rest on: said once, what it affects under it, checked for all of them at once
 function causeCard(c, open = false) {
   const change = c.diff ? el('div', {class: 'diffs' + (open ? '' : ' hide')}, diffBlock(c.diff, {of: c.id})) : null;
-  const why = textArea('', 'What you checked, and why they still hold', 2);
-  const form = panel('Still holds, for all of them', [why], async f => {
+  const why = textArea('', 'What you checked: why they are still right', 2);
+  const form = panel('Still right, all of them?', [why], async f => {
     f.busy(true);
     const {ok, status, said} = await post('check', {item: c.check, why: why.read()});
     f.busy(false);
@@ -805,7 +826,7 @@ function causeCard(c, open = false) {
   // the change stays in view, the answer under it
   const holds = () => { change?.classList.remove('hide'); form.classList.remove('hide'); why.focus(); requestAnimationFrame(() => form.scrollIntoView({block: 'nearest'})); };
   const bar = DATA.live ? el('div', {class: 'actbar'},
-    el('button', {class: 'btn primary sm', type: 'button', on: {click: holds}}, ic('check'), 'Still holds…'),
+    el('button', {class: 'btn primary sm', type: 'button', on: {click: holds}}, ic('check'), 'Still right…'),
     change && !open ? el('button', {class: 'btn sm', type: 'button', text: 'See change', on: {click: () => change.classList.toggle('hide')}}) : null,
     first ? el('button', {class: 'btn sm', type: 'button', text: 'One by one', on: {click: () => reviewTo(c.id)}}) : null) : null;
   const waits = c.waits.length ? ' · ' + c.waits.length + ' more wait' : '';
@@ -858,7 +879,7 @@ function pointAt(id) { if (mode === 'hive' && cy) { pointed = id; lightHive(); }
 
 // ── acting ─────
 // Served live, the inspector acts on what it shows, through the verbs, as the person. Each item offers
-// what fits it first (close a to-do, say a change still holds, say what a link said); its text is
+// what fits it first (close a to-do, say an item is still right after a change, say what a link said); its text is
 // edited where it is shown; the rest is in the ⋯ menu. One panel at a time, under the head.
 const act = {id: null, panel: null, form: null};
 const canAct = n => DATA.live && n && n.id !== '' && !n.external;
@@ -868,18 +889,22 @@ const reviewable = n => n && !n.external && (n.stale || n.refresh || n.unreviewe
 // A new version replaces an item of the same kind (`add --replaces`); a to-do is edited or closed instead
 const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
 const PANELS = {
-  done: {label: 'Done…', icon: 'check', when: n => n.open},
-  said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
-  holds: {label: 'Still holds…', icon: 'check', when: reviewable},
-  nothold: {label: "Doesn't hold…", when: n => !isTopic(n) && (n.stale || n.refresh)},
-  record: {label: "It's a record…", when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
-  replace: {label: 'Replace this…', when: n => replaceable(n)},
-  holdsfor: {label: 'Holds until…', when: replaceable},
-  move: {label: 'Move…', when: () => true, topicLabel: 'Rename or move…'},
-  tag: {label: 'Tag…', when: n => !isTopic(n)},
-  link: {label: 'Link: from, because…', when: n => !isTopic(n) || n.page},
-  source: {label: 'From: add a source…', when: n => !isTopic(n)},
-  drop: {label: 'Drop…', when: () => true},
+  done: {label: 'Done…', hint: 'close it with what came of it', group: 'Now', icon: 'check', when: n => n.open},
+  said: {label: 'Write what it said', hint: 'close the page to read with what you found', group: 'Now', icon: 'check', when: n => n.unread},
+  holds: {label: 'Still right…', menuLabel: 'Mark it still right…', hint: 'after what it rests on changed', group: 'Now', icon: 'check', when: reviewable},
+  nothold: {label: 'Needs a change…', hint: 'edit it, or write a new version', group: 'Now', when: n => !isTopic(n) && (n.stale || n.refresh)},
+  move: {label: 'Move to a topic…', hint: 'file it somewhere else', group: 'Organise', when: () => true,
+    topicLabel: 'Rename or move…', topicHint: 'a new path renames it, everything in it follows'},
+  tag: {label: 'Tags…', hint: 'group it with others, pin it for every agent', group: 'Organise', when: n => !isTopic(n)},
+  source: {label: 'Add where it came from…', hint: 'a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
+  reason: {label: 'Add what it rests on…', hint: 'the items it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
+  pick: {label: 'Link to an item on the map…', hint: 'then click the other item', group: 'Links', when: n => !isTopic(n) || n.page},
+  replace: {label: 'Replace with a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
+  holdsfor: {label: 'Set how long it holds…', hint: 'after that, it asks to be looked at again', group: 'Over time', when: replaceable},
+  record: {label: 'Keep it as a dated record…', hint: 'it said what was true then: changes later stop flagging it', group: 'Over time',
+    when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
+  drop: {label: 'Delete…', hint: 'one commit: git can bring it back', group: '', danger: true, when: () => true},
+  link: {label: 'Link…', when: () => false},  // opened with what was picked on the map
 };
 function primaryOf(n) {
   if (n.stale || n.refresh) return 'holds';
@@ -899,10 +924,12 @@ function actionBar(n) {
   const second = first === 'holds' && PANELS.nothold.when(n) ? 'nothold' : null;
   if (second) bar.append(el('button', {class: 'btn sm', type: 'button', text: PANELS.nothold.label, on: {click: () => openPanel(n, second)}}));
   bar.append(el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}));
-  const rest = Object.keys(PANELS).filter(k => k !== first && k !== second && PANELS[k].when(n));
-  const entries = rest.map(k => [k === 'holds' ? 'Check: still holds…' : isTopic(n) && PANELS[k].topicLabel || PANELS[k].label,
-    () => openPanel(n, k)]);
-  if (PANELS.link.when(n)) entries.splice(entries.length - 1, 0, ['Link: pick the other end', () => linkFrom(n.id)]);
+  const rest = Object.keys(PANELS).filter(k => k !== first && k !== second && PANELS[k].group !== undefined && PANELS[k].when(n));
+  const entries = rest.map(k => {
+    const p = PANELS[k], topic = isTopic(n) && p.topicLabel;
+    return {label: topic ? p.topicLabel : p.menuLabel || p.label, hint: topic ? p.topicHint : p.hint, group: p.group, danger: p.danger,
+      run: k === 'pick' ? () => linkFrom(n.id) : () => openPanel(n, k)};
+  });
   bar.append(menuButton(entries));
   return bar;
 }
@@ -926,10 +953,14 @@ function unlinkButton(n, rel, target) {
       told(said, 'ok', ['Undo', () => undo('link', {item: n.id, rel, targets: [target]})]);
     }}}, ic('x'));
 }
+// Entries in groups, each with a line saying what it does
 function menuButton(entries) {
   const wrap = el('div', {class: 'menuwrap'});
-  const list = el('div', {class: 'menu hide', role: 'menu'}, entries.map(([label, run]) =>
-    el('button', {type: 'button', role: 'menuitem', text: label, on: {click: () => { list.classList.add('hide'); run(); }}})));
+  const list = el('div', {class: 'menu acts hide', role: 'menu'}, entries.flatMap((e, i) => [
+    i && e.group !== entries[i - 1].group ? el('div', {class: 'msep', role: 'separator'}, e.group ? el('span', {text: e.group}) : null)
+      : !i && e.group ? el('div', {class: 'msep first'}, el('span', {text: e.group})) : null,
+    el('button', {type: 'button', role: 'menuitem', class: e.danger ? 'danger' : null, on: {click: () => { list.classList.add('hide'); e.run(); }}},
+      el('span', {class: 'ml', text: e.label}), e.hint ? el('span', {class: 'mh', text: e.hint}) : null)]));
   const btn = el('button', {class: 'btn sm icon', type: 'button', title: 'More', 'aria-label': 'More actions', 'aria-haspopup': 'true',
     on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); }}}, ic('dots'));
   wrap.append(btn, list);
@@ -1045,19 +1076,19 @@ async function buildPanel(n, key) {
   }
   if (key === 'holds') {
     // what changed stays in view above the answer
-    const why = textArea('', 'What you checked, and why it still holds', 2);
+    const why = textArea('', 'What you checked: why it is still right', 2);
     const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e =>
       el('div', {}, el('div', {class: 'hint', text: 'Changed: ' + ((byId.get(e.t) || {}).title || e.t)}), diffBlock(e.diff, {seen: e.seen, when: e.reviewed, of: e.t})));
     const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: 'To refresh: ' + refreshWhy(n) + '. Is it still so?'})
       : n.upstream && !n.stale ? el('div', {class: 'hint', text: 'Something it rests on rests on what changed.'}) : null;
-    return panel('Still holds', [note, diffs.length ? el('div', {class: 'diffs'}, diffs) : null, why],
+    return panel('Still right?', [note, diffs.length ? el('div', {class: 'diffs'}, diffs) : null, why],
       f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
   }
   if (key === 'nothold') {
-    return panel("It doesn't hold any more", [el('div', {class: 'hint', text: replaceable(n)
-      ? 'Write what holds now: a new version replaces it, and what rests on it is to check against the new one. Only its details moved? Edit it, then say it still holds.'
-      : 'Edit it, then say it still holds.'})],
-      () => openPanel(n, replaceable(n) ? 'replace' : 'edit'), replaceable(n) ? 'Write what holds now…' : 'Edit it',
+    return panel('It needs a change', [el('div', {class: 'hint', text: replaceable(n)
+      ? 'Write what is true now: the new version replaces this one, and what rests on it is checked against it. Only a detail changed? Edit it, then mark it still right.'
+      : 'Edit it, then mark it still right.'})],
+      () => openPanel(n, replaceable(n) ? 'replace' : 'edit'), replaceable(n) ? 'Write what is true now…' : 'Edit it',
       null, replaceable(n) ? doIt('Edit it', () => openPanel(n, 'edit')) : null);
   }
   if (key === 'replace') return replacePanel(n);
@@ -1102,14 +1133,14 @@ async function buildPanel(n, key) {
       send(f, 'tag', {item: ref, add, remove}, said => ['tag', {item: said.id, add: remove, remove: add}]);
     }, 'Save');
   }
-  if (key === 'link') {
+  if (key === 'link' || key === 'reason') {
     const preset = act.preset && byId.get(act.preset);
     act.preset = null;
-    let rel = preset && preset.kind !== 'source' ? 'reason' : 'source';
-    const how = seg([['source', 'From: where it came from'], ['reason', 'Because: why it is thought or done']], rel, k => { rel = k; });
+    let rel = key === 'reason' || (preset && preset.kind !== 'source') ? 'reason' : 'source';
+    const how = key === 'reason' ? null : seg([['source', 'From: where it came from'], ['reason', 'Because: why it is thought or done']], rel, k => { rel = k; });
     const targets = pickList('a few words of an item, its [id], a URL or a file');
     if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
-    return panel('Link', [how, targets], f => { const to = targets.read();
+    return panel(key === 'reason' ? 'What it rests on' : 'Link', [how, targets], f => { const to = targets.read();
       send(f, 'link', {item: ref, rel, targets: to}, said => ['link', {item: said.id, rel, targets: to, remove: true}]); }, 'Link');
   }
   if (key === 'source') {
@@ -1148,14 +1179,14 @@ async function replacePanel(n) {
   linked('reason').forEach(([id, x]) => because.add(id, x.title, x));
   const files = depEdges.filter(e => e.s === n.id && e.rel === 'source' && (byId.get(e.t) || {}).kind === 'file').map(e => byId.get(e.t).title);
   const holds = holdsField(n), resting = depEdges.filter(e => e.t === n.id).length;
-  const text = grown(textArea(loaded.content, 'What holds now', 6));
+  const text = grown(textArea(loaded.content, 'What is true now', 6));
   const titled = n.title && !loaded.content.startsWith(n.title.replace(/…$/, ''));
   const title = el('input', {class: 'field', type: 'text', value: n.title, placeholder: 'Its title'});
   const after = resting ? plural(resting, 'item') + ' resting on it ' + (resting === 1 ? 'is' : 'are') + ' then to check against the new one.' : '';
   const fields = [text, titled ? labelled('Title', title) : null, labelled('From', from), labelled('Because', because),
     files.length ? el('div', {class: 'hint', text: 'It cites ' + files.join(', ') + ': cite ' + (files.length === 1 ? 'it' : 'them') + ' again from the terminal, hive add … --replaces ' + n.ref + '.'}) : null,
     grouped('Holds for', holds), after ? el('div', {class: 'hint', text: after}) : null];
-  return panel('Replace it with what holds now', fields, f => send(f, 'add', {
+  return panel('Replace it with what is true now', fields, f => send(f, 'add', {
     text: text.read(), title: titled ? title.value.trim() : '', topic: n.topic ? n.topic + '/' : '',
     tags: [...n.tags, ...(n.pinned ? ['pinned'] : [])], source: from.read(), reason: because.read(), replaces: [n.id], for: holds.read()}),
     'Replace');
