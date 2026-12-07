@@ -384,8 +384,8 @@ async function changeHives(action, body) {
 }
 hiveMenu();
 $('menu').append(ic('menu'));
-$('mode-brain').append(ic('map'), el('span', {class: 'lbl', text: 'Around it'}));
-$('mode-hive').append(ic('hive'), el('span', {class: 'lbl', text: 'Everything'}));
+$('mode-brain').append(ic('map'), el('span', {class: 'lbl', text: 'Focus'}));
+$('mode-hive').append(ic('hive'), el('span', {class: 'lbl', text: 'Map'}));
 $('insptoggle').append(ic('panel'));
 $('back').append(ic('back'));
 $('zoom-in').append(ic('plus')); $('zoom-out').append(ic('minus')); $('zoom-fit').append(ic('fit'));
@@ -396,7 +396,7 @@ const LISTS = {
   needs: {title: 'To review', icon: 'alert', of: needsYou},
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do')},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread)},
-  tidy: {title: 'Tidy up', icon: 'tidy', of: () => tidyRows().map(tidyNode).filter(Boolean)},
+  tidy: {title: 'Clean up', icon: 'tidy', of: () => tidyRows().map(tidyNode).filter(Boolean)},
   pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned)},
   files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file')},
 };
@@ -419,12 +419,12 @@ function renderCounts() {
   ].filter(Boolean));
 }
 function renderNav() {
-  const row = (key, label, icon, n, alert) => el('button', {type: 'button', 'data-key': key, on: {click: () => (key === 'home' ? goHome() : showList(key))}},
+  const row = (key, label, icon, n, alert, title) => el('button', {type: 'button', 'data-key': key, title, on: {click: () => (key === 'home' ? goHome() : showList(key))}},
     ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
   const pinned = LISTS.pinned.of().length;
   $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'To review', 'alert', needsCount(), true),
     row('open', 'To do', 'circle', inGroup('To do').length), row('read', 'To read', 'read', LISTS.read.of().length),
-    tidyRows().length ? row('tidy', 'Tidy up', 'tidy', tidyRows().length) : '', pinned ? row('pinned', 'Pinned', 'pin', pinned) : '');
+    tidyRows().length ? row('tidy', 'Clean up', 'tidy', tidyRows().length) : '', pinned ? row('pinned', 'Pinned', 'pin', pinned, false, 'Every agent sees it') : '');
 }
 function toggleButton(on, name, title, change, extra = '') {
   return el('button', {class: 'tg' + (on ? ' on' : '') + extra, type: 'button', title, 'aria-label': title,
@@ -440,7 +440,7 @@ function renderTree() {
            mouseenter: () => popArea(p.path), mouseleave: () => popArea(null)}},
       el('span', {class: 'dot', style: 'background:' + colourOf(p.path)}), el('span', {class: 't', text: p.path.split('/').pop() + '/', title: p.path + '/'}),
       el('span', {class: 'n', text: String(deep(p.path))}),
-      toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show it in Everything' : 'Hide it in Everything',
+      toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show it on the Map' : 'Hide it on the Map',
         () => { if (hidden) hiddenTopics.delete(p.path); else hiddenTopics.add(p.path); applyTags(); }));
     return row;
   }));
@@ -451,7 +451,7 @@ function renderTree() {
       on: {click: () => showList('@' + t), keydown: ev => { if (ev.key === 'Enter') showList('@' + t); }}},
       el('span', {class: 'dot', style: 'background:' + tagColour(t)}), el('span', {class: 't', text: '@' + t}),
       el('span', {class: 'n', text: String(DATA.nodes.filter(n => n.tags.includes(t)).length)}),
-      toggleButton(outlined, 'outline', outlined ? 'Stop outlining it' : 'Outline its items in Everything',
+      toggleButton(outlined, 'outline', outlined ? 'Stop outlining it' : 'Outline its items on the Map',
         () => { if (outlined) outlinedTags.delete(t); else outlinedTags.add(t); applyTags(); }, ' outl'),
       toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show its items' : 'Hide its items',
         () => { if (hidden) hiddenTags.delete(t); else hiddenTags.add(t); applyTags(); }));
@@ -460,7 +460,7 @@ function renderTree() {
   $('files').replaceChildren(...(files ? [el('div', {class: 'row' + (on ? '' : ' off'), role: 'button', tabindex: '0', title: 'Files items cite as sources',
     'data-key': 'files', on: {click: () => showList('files'), keydown: ev => { if (ev.key === 'Enter') showList('files'); }}},
     ic('file'), el('span', {class: 't', text: 'Cited files'}), el('span', {class: 'n', text: String(files)}),
-    toggleButton(!on, on ? 'eye' : 'eyeOff', on ? 'Hide them in Everything' : 'Show them in Everything', () => { store.set('hive-files', !on); applyTags(); }))] : []));
+    toggleButton(!on, on ? 'eye' : 'eyeOff', on ? 'Hide them on the Map' : 'Show them on the Map', () => { store.set('hive-files', !on); applyTags(); }))] : []));
   $('showall').classList.toggle('hide', !(hiddenTopics.size + hiddenTags.size));
   markSide();
 }
@@ -687,7 +687,7 @@ function topicPage(n) {
   const subs = topicNodes.filter(p => p.topic === n.path);
   const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
-    section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'})),
+    section('Summary', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'No summary yet: click to write one.'})),
       tidyRows().filter(t => t.topic === n.path).map(t => el('div', {class: 'hint warn', text: tidySaid(t)})), standsBlock(n)),
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
@@ -726,12 +726,12 @@ function itemPage(n) {
     section('Used by', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
     n.stale ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
-    n.unsourced ? section('No source', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unsourced + '), so a change there does not reach it.'}),
+    n.unsourced ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unsourced + '), so Hive cannot tell you when that changes.'}),
       canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source…', () => openPanel(n, 'source'))) : null) : null,
     section('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', dayOf(n.when)], ['By', n.by],
       ['Holds', n.holds_for ? 'for ' + span(n.holds_for) + (n.due ? ', to refresh ' + (n.refresh ? 'since ' : 'on ') + dayOf(n.due) : '') : ''],
-      ['A record', n.record ? 'what it came from is not checked any more' : ''],
+      ['Snapshot', n.record ? 'true then: what it is based on is not checked any more' : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
 }
@@ -739,7 +739,7 @@ const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text
 // What a list says about itself, and what can be done with it all: in the inspector while nothing in it is picked
 function listHead(key) {
   const count = listCount(key);
-  if (key === 'tidy') return [chip(count ? 'warn' : 'fresh', count ? count + ' to tidy' : 'All tidy')];
+  if (key === 'tidy') return [chip(count ? 'warn' : 'fresh', count ? count + ' to clean up' : 'All clean')];
   if (key !== 'needs') return [chip('kind', plural(count, 'item'))];
   return [chip(count ? 'warn' : 'fresh', count ? count + ' to review' : 'All up to date')];
 }
@@ -775,14 +775,14 @@ function tidyBody() {
   return [
     part('source', 'Where did these come from?', 'Nothing says where these came from, yet other items rest on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
-    part('stands', 'Summaries out of date', "A topic's summary is the few lines at its top saying where it stands. These were written before the latest changes: read them again and update them.",
+    part('stands', 'Summaries out of date', "A topic's summary is the few lines at its top. These were written before the latest changes: read them again and update them.",
       (t, n) => [el('span', {class: 'sub', text: 'written ' + dayOf(t.said) + ' · ' + plural(t.count, 'change') + ' since'}),
         live('Update the summary…', () => openPanel(n, 'edit'))]),
     part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the items that belong together into a sub-topic (⋯ › Move to a topic…).',
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
     pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned items in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
       rowsOf(LISTS.pinned.of(), n => [live('Unpin', () => unpin(n))])) : null,
-    tidyRows().length ? null : empty('All tidy', 'Every item says where it came from, and every summary is up to date.')];
+    tidyRows().length ? null : empty('All clean', 'Every item says where it came from, and every summary is up to date.')];
 }
 // The list itself, in the main pane
 function listBody(key) {
@@ -798,11 +798,11 @@ function listBody(key) {
         el('div', {class: 'hint', text: 'A file they cite changed, but nothing they name in it. Not counted above.'}),
         rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 90)})])) : null,
       !needsCount() ? empty('All up to date', UP_TO_DATE) : null,
-      !needsCount() && tidyRows().length ? el('div', {class: 'actbar'}, doIt(tidyRows().length + ' to tidy up', () => showList('tidy'))) : null];
+      !needsCount() && tidyRows().length ? el('div', {class: 'actbar'}, doIt(tidyRows().length + ' to clean up', () => showList('tidy'))) : null];
   }
   const byTopic = new Map();
   sortKids(list).forEach(n => { const p = n.topic || ''; if (!byTopic.has(p)) byTopic.set(p, []); byTopic.get(p).push(n); });
-  return list.length ? [...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2))))
+  return list.length ? [key === 'pinned' ? el('p', {class: 'intro', text: 'Every agent sees these, in full, before anything else.'}) : null, ...[...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2))))]
     : [empty('Nothing here', '')];
 }
 function drawList() {
@@ -893,7 +893,7 @@ const PANELS = {
   tag: {label: 'Tags…', hint: 'group it with others, pin it for every agent', group: 'Organise', when: n => !isTopic(n)},
   source: {label: 'Add a source…', hint: 'where it came from: a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
   reason: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
-  pick: {label: 'Link to an item on the map…', hint: 'then click the other item', group: 'Links', when: n => !isTopic(n) || n.page},
+  pick: {label: 'Link to another item…', hint: 'then pick it, in Focus or on the Map', group: 'Links', when: n => !isTopic(n) || n.page},
   replace: {label: 'Write a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
   holdsfor: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
   record: {label: 'It was true then…', hint: 'a dated snapshot, never flagged again', group: 'Over time',
@@ -1158,7 +1158,7 @@ async function buildPanel(n, key) {
   }
   const loaded = await loadItem(n);
   if (!loaded) return null;
-  const text = grown(textArea(loaded.content, isTopic(n) ? 'Where things stand: two or three lines' : 'Its text', 8));
+  const text = grown(textArea(loaded.content, isTopic(n) ? 'The summary: two or three lines' : 'Its text', 8));
   return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version},
     said => loaded.content ? ['edit', {item: said.id, text: loaded.content}] : null), 'Save');
 }
@@ -1169,7 +1169,7 @@ async function loadItem(n) {
 async function updatePanel(n) {
   const loaded = await loadItem(n);
   if (!loaded) return null;
-  const text = grown(textArea(loaded.content, isTopic(n) ? 'Where things stand: two or three lines' : 'What is true now', 6));
+  const text = grown(textArea(loaded.content, isTopic(n) ? 'The summary: two or three lines' : 'What is true now', 6));
   const diffs = changeRows(n);
   return panel('Update it', [diffs.length ? el('div', {class: 'diffs'}, diffs) : el('div', {class: 'hint', text: whyOf(n) + '.'}), text], async f => {
     f.busy(true);
@@ -1444,7 +1444,7 @@ function weeksBar(weeks) {
 function topicCard(t) {
   return el('button', {class: 'tcard', type: 'button', on: {click: goTo(t.id)}},
     el('div', {class: 'tct'}, el('span', {class: 'tname', text: t.name}), el('span', {class: 'tpath mono', text: t.path + '/'})),
-    t.sentence ? el('div', {class: 'tsay', text: t.sentence}) : el('div', {class: 'tsay dim', text: 'Nothing written about where it stands yet.'}),
+    t.sentence ? el('div', {class: 'tsay', text: t.sentence}) : el('div', {class: 'tsay dim', text: 'No summary yet.'}),
     el('div', {class: 'tmarks'}, t.marks.map(([m, w]) => markChip(m, w))),
     el('div', {class: 'tfoot'}, el('span', {text: t.last ? 'Last change ' + t.last : ''}), weeksBar(t.weeks)));
 }
@@ -1467,13 +1467,13 @@ function drawDash() {
     el('header', {class: 'dhead'},
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
         needs ? null : el('span', {class: 'calm', text: 'All up to date'}))),
-      el('button', {class: 'btn sm', type: 'button', title: 'Every item at once', on: {click: () => setMode('hive')}}, ic('hive'), el('span', {text: 'Everything'}))),
+      el('button', {class: 'btn sm', type: 'button', title: 'Every item at once', on: {click: () => setMode('hive')}}, ic('hive'), el('span', {text: 'Map'}))),
     el('div', {class: 'tiles'},
       tile('To review', needs, needs ? 'a source changed, or getting old' : 'all up to date', () => showList('needs'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
       tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
       tile('Topics', topicsShown, w.quiet.length ? w.quiet.length + ' quiet' : 'all active', () => $('dtopics').scrollIntoView({behavior: 'smooth', block: 'start'})),
-      tidyRows().length ? tile('Tidy up', tidyRows().length, 'no source, out of date', () => showList('tidy')) : null,
+      tidyRows().length ? tile('Clean up', tidyRows().length, 'source unknown, summaries out of date', () => showList('tidy')) : null,
       w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
     needs || w.changes.length ? el('div', {class: 'dpair' + (needs && w.changes.length ? '' : ' one')},
       needs ? card('To review', needs, el('div', {class: 'drows'}, rows), more(needs - 6, 'All ' + needs, () => showList('needs'))) : null,
@@ -1742,9 +1742,9 @@ const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Add, from anywhe
   ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
   ['R', 'Review what changed, one by one'], ['Y', 'Keep it, while reviewing'], ['U', 'Update it, while reviewing'],
   ['J K', 'Next and previous, while reviewing (or ↓ ↑)'],
-  ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the map'], ['?', 'This list']];
-const GESTURES = [['Drag an item onto a topic', 'Move it there (everything)'], ['Shift-drag from one item to another', 'Link them (everything)'],
-  ['Double-click an item', 'Open it, with what is around it'], ['Double-click the background', 'Fit everything in view']];
+  ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the item before in Focus'], ['?', 'This list']];
+const GESTURES = [['Drag an item onto a topic', 'Move it there (on the Map)'], ['Shift-drag from one item to another', 'Link them (on the Map)'],
+  ['Double-click an item', 'Open it in Focus'], ['Double-click the background', 'Fit everything in view']];
 const helpEl = el('div', {class: 'cmdk hide', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Keys and gestures',
   on: {pointerdown: ev => { if (ev.target === helpEl) helpEl.classList.add('hide'); }}},
   el('div', {class: 'cmdbox helpbox'}, el('div', {class: 'hhead'}, el('b', {text: 'Keys and gestures'}),
@@ -1802,7 +1802,7 @@ function fillCard(c, n, role, rel) {
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [
       needsCount() ? chip('warn', needsCount() + ' to review') : null, open ? chip('', open + ' to do') : null,
-      read ? chip('warn', read + ' to read') : null, tidyRows().length ? chip('warn', tidyRows().length + ' to tidy up') : null,
+      read ? chip('warn', read + ' to read') : null, tidyRows().length ? chip('warn', tidyRows().length + ' to clean up') : null,
     ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
     if (chips.length) parts.push(el('div', {class: 'chips'}, chips));
   } else {
@@ -2125,7 +2125,7 @@ function drawAreas() {
   for (const hub of hubs) {
     const at = byId.get(hub.id()).path, colour = hub.data('topic');
     const mine = cy.nodes().filter(x => { const n = byId.get(x.id()); return !!n && !n.external && within(isTopic(n) ? n.path : n.topic, at); });
-    const top = !at.includes('/');  // a line of work: a wider halo around its sub-topics, so it shows as their whole
+    const top = !at.includes('/');  // a project: a wider halo around its sub-topics, so it shows as their whole
     const area = bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {...AREA,
       ...(top ? {nodeR0: 34, nodeR1: 80, edgeR0: 24, edgeR1: 40, morphBuffer: 16} : {}),
       style: top ? {fill: tint(colour, 0.05), stroke: tint(colour, 0.7), strokeWidth: '2'}
