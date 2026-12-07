@@ -90,6 +90,13 @@ hive check                         # what is to check after a change, then what 
 hive serve                         # the same, in the browser, live
 ```
 
+To keep the browser one click away, run it as a service, at login and whenever it stops
+(launchd on macOS, systemd on Linux), at an address that stays the same:
+
+```bash
+hive serve --install               # then hive open, or bookmark the address it prints
+```
+
 A topic, as `hive list` shows it, after an assistant read the pages and settled the rail pass:
 
 ```

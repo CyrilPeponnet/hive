@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- **Hive always on.** `hive serve --install` keeps the browser running at login and whenever it
+  stops (launchd on macOS, systemd on Linux), on 127.0.0.1:8800; `--uninstall` takes it away.
+  `hive open [topic]` opens the one that runs. Every `hive serve` uses one token, kept in
+  `~/.config/hive/token`, so an address outlives a restart. Once Hive's code changed under a
+  server, the page says so, and the service restarts from the page.
+
 ### Removed
 - **The older names**: `hive review` (use `hive check`), `--dead-end` (use `--ruled-out`), and for
   agents `hive_review`, `place=` and `dead_end=` (use `hive_check`, `topic=`, `ruled_out=`).

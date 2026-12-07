@@ -145,12 +145,27 @@ What an agent gets first: the instructions, what is pinned, what needs the perso
 `context_budget` in `index.md`); the header, Needs you and Ruled out are never cut. No topic: the
 folder's.
 
-#### `hive serve [topic] [--port N] [--host H] [--no-open]`
+#### `hive serve [topic] [--port N] [--host H] [--no-open] [--install | --uninstall]`
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Around it*
-(one item and what is around it) and *Everything*. Read only;
-it follows changes live. Listens on 127.0.0.1 with a token in the address; `--host` opens it to
-your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab.
+(one item and what is around it) and *Everything*. It writes as you, with the same verbs, and
+follows changes live. Listens on 127.0.0.1, on any free port, with a token in the address; `--host`
+opens it to your network (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab.
+
+The token is made once and kept in `~/.config/hive/token` (next to `hives.yaml`, readable by you
+only), so an address you bookmarked still opens after a restart.
+
+`--install` keeps it running: a launchd agent on macOS (`~/Library/LaunchAgents`, logs in
+`~/Library/Logs/hive.log`), a systemd user unit on Linux (`journalctl --user -u hive`), started at
+login and again whenever it stops, on port 8800 (or `--port`) and 127.0.0.1 only. It serves the
+hive given at install (`--hive`, `$HIVE_HOME`, else `~/.hive`) and every listed hive under
+`/h/NAME/`. Once Hive's code changed under it, the page offers *Restart*. `--uninstall` takes it
+away.
+
+#### `hive open [topic]`
+
+Opens the browser on the `hive serve` that runs (the installed one first), on this hive, or on a
+listed hive under its name; says how to start one when none runs.
 
 ### Check
 

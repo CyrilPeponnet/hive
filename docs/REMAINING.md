@@ -15,7 +15,7 @@ In order. Where the build differs from the design is recorded in docs/VERBS.md, 
 3. [x] **A first visit to an empty hive**, in the browser and in `hive`: "What are you working
    on?" makes the first topic, "Write anything" the first item; how to give agents the tools,
    with a copy button; nothing else until there is something to show.
-4. [ ] **Hive always on.** A stable address (the token kept in `~/.config/hive/token`, a fixed
+4. [x] **Hive always on.** A stable address (the token kept in `~/.config/hive/token`, a fixed
    port); `hive serve --install` / `--uninstall` (launchd on macOS, a systemd user unit on Linux:
    at login, restarted if it stops, 127.0.0.1 only); `hive open [topic]` opens the running one; a
    Restart on the page when the server runs older code.
