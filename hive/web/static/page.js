@@ -763,7 +763,7 @@ async function unpin(n) {
   const {ok, said} = await post('tag', {item: n.id, remove: ['@pinned']});
   if (!ok) return toast(said.error || 'It did not work', 'err');
   await fetchGraph([n.id]);
-  told(said, 'ok', ['Undo', () => undo('tag', {item: n.id, add: ['@pinned']})]);
+  told(said, 'ok', undoOf(said));
 }
 function cleanupBody() {
   const of = kind => cleanupRows().filter(t => t.kind === kind && cleanupNode(t));
@@ -819,7 +819,7 @@ function causeCard(c, alone = false) {
   const keepAll = async note => {
     const {ok, said} = await post('keep', {item: c.keep, note});
     if (!ok) return toast(said.error || 'It did not work', 'err');
-    answered([], 'Kept all ' + plural(c.items.length, 'note') + ' based on ' + cut(c.name, 50));
+    answered([], 'Kept all ' + plural(c.items.length, 'note') + ' based on ' + cut(c.name, 50), said);
   };
   return el('div', {class: 'isec cause', 'data-id': c.id}, alone ? null : el('h4', {text: c.name + ' ' + c.said}),
     el('div', {class: 'hint', text: basedOnIt(c.items.length)}), rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)),
@@ -932,30 +932,32 @@ function ask({keep, update, keepLabel = 'Keep', updateLabel = 'Update', also = [
 const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: note => keepIt(n, note), update: () => openPanel(n, 'update'), note,
   also: [asksOld(n) ? menuButton(REMIND.map(([k, label]) => ({label, run: () => remindIn(n, k)})), 'Remind me in…') : null, ...more]}) : null;
 // An answer given: everything drawn again from the hive, the next one to review in view
-async function answered(ids, said) {
+async function answered(ids, text, said = {}) {
   act.id = act.panel = act.form = null;
   try { await fetchGraph(ids); } catch (e) { /* the live feed brings it */ }
   if (shown.kind === 'review') reviewAt(shown.i); else renderInspector();
   if (listing) drawList();
-  toast(said);
+  toast(text, 'ok', undoOf(said));
 }
 async function keepIt(n, note = KEPT) {
   const {ok, said} = await post('keep', {item: n.id, note});
   if (!ok) return toast(said.error || 'It did not work', 'err');
-  answered([n.id], 'Kept “' + cut(n.title, 60) + '”');
+  answered([n.id], 'Kept “' + cut(n.title, 60) + '”', said);
 }
 async function remindIn(n, k, form = null) {
   const {ok, status, said} = await post('edit', {item: n.id, remind: k});
   if (!ok) return form ? failed(form, {status, said}, {}) : toast(said.error || 'It did not work', 'err');
-  answered([n.id], k === 'ever' ? 'It will not ask about it again' : 'It asks again on ' + dayOf(remindAt(k)));
+  answered([n.id], k === 'ever' ? 'It will not ask about it again' : 'It asks again on ' + dayOf(remindAt(k)), said);
 }
-// What the page did, undone by the verb that does the opposite
-async function undo(key, body) {
-  const {ok, said} = await post(key, body);
+// What the page did, taken back as `hive undo CHANGE` does: a new commit, refused if a later change touched it
+async function undo(change) {
+  const {ok, said} = await post('undo', {change});
   if (!ok) { toast(said.error || 'It could not be undone', 'err'); return; }
-  try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
+  if (shown.id && !byId.has(shown.id)) select('');
+  try { await fetchGraph([]); } catch (e) { /* the live feed brings it */ }
   told(said);
 }
+const undoOf = said => said && said.change ? ['Undo', () => undo(said.change)] : null;
 // A source or a reason taken off: one click, and Undo puts it back
 function unlinkButton(n, rel, target) {
   if (!canAct(n)) return null;
@@ -966,7 +968,7 @@ function unlinkButton(n, rel, target) {
       const {ok, said} = await post('link', {item: n.id, rel, targets: [target], remove: true});
       if (!ok) return toast(said.error || 'It did not work', 'err');
       await fetchGraph([n.id]);
-      told(said, 'ok', ['Undo', () => undo('link', {item: n.id, rel, targets: [target]})]);
+      told(said, 'ok', undoOf(said));
     }}}, ic('x'));
 }
 // A menu opens under its button, moved over as far as it takes to stay inside the pane it is in
@@ -1117,7 +1119,7 @@ async function buildPanel(n, key) {
       act.id = act.panel = act.form = null;
       if (shown.id === n.id) select(listing ? '' : n.topic ? (topicNodes.find(t => t.path === n.topic) || {id: ''}).id : '');
       try { await fetchGraph([]); } catch (e) { renderInspector(); }
-      toast('Deleted ' + what);
+      toast('Deleted ' + what, 'ok', undoOf(said));
     }, 'Delete');
   }
   if (key === 'snapshot') {
@@ -1129,7 +1131,7 @@ async function buildPanel(n, key) {
         const done = await post('keep', body);
         f.busy(false);
         if (!done.ok) return failed(f, done, body);
-        answered([ref], 'A snapshot now: “' + cut(n.title, 60) + '” is never flagged again');
+        answered([ref], 'A snapshot now: “' + cut(n.title, 60) + '” is never flagged again', done.said);
       }, 'Keep it as a snapshot');
   }
   if (key === 'move') {
@@ -1137,17 +1139,16 @@ async function buildPanel(n, key) {
       const to = topicField(n.path + '/');
       return panel('Rename or move it, and everything in it', [labelled('New path', to), el('div', {class: 'hint',
         text: 'A new name renames it; an existing topic takes everything in it. What is based on its items stays as it was.'})],
-        f => send(f, 'move', {item: ref, to: to.read()}, said => ['move', {item: said.id, to: n.path + '/'}]), 'Rename or move');
+        f => send(f, 'move', {item: ref, to: to.read()}), 'Rename or move');
     }
     const to = topicField('');
-    return panel('Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()},
-      said => ['move', {item: said.id, to: (n.topic || 'inbox') + '/'}]), 'Move');
+    return panel('Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
   }
   if (key === 'tag') {
     const tags = tagsField(n.tags);
     return panel('Tags', [tags, el('div', {class: 'hint', text: '@todo makes it a to-do, @pinned shows it to every session.'})], f => {
       const now = tags.read(), add = now.filter(t => !n.tags.includes(t)), remove = n.tags.filter(t => !now.includes(t));
-      send(f, 'tag', {item: ref, add, remove}, said => ['tag', {item: said.id, add: remove, remove: add}]);
+      send(f, 'tag', {item: ref, add, remove});
     }, 'Save');
   }
   if (key === 'link' || key === 'basedOn') {
@@ -1158,18 +1159,17 @@ async function buildPanel(n, key) {
     const targets = pickList('a few words of an item, its [id], a URL or a file');
     if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
     return panel(key === 'basedOn' ? 'What it is based on' : 'Link', [how, targets], f => { const to = targets.read();
-      send(f, 'link', {item: ref, rel, targets: to}, said => ['link', {item: said.id, rel, targets: to, remove: true}]); }, 'Link');
+      send(f, 'link', {item: ref, rel, targets: to}); }, 'Link');
   }
   if (key === 'source') {
     const from = pickList('an item, a URL, a file, or where it came from');
     return panel('Source: where it came from', [from], f => { const to = from.read();
-      send(f, 'edit', {item: ref, source: to}, said => ['link', {item: said.id, rel: 'source', targets: to, remove: true}]); }, 'Add');
+      send(f, 'edit', {item: ref, source: to}); }, 'Add');
   }
   const loaded = await loadItem(n);
   if (!loaded) return null;
   const text = grown(textArea(loaded.content, isTopic(n) ? 'The summary: two or three lines' : 'Its text', 8));
-  return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version},
-    said => loaded.content ? ['edit', {item: said.id, text: loaded.content}] : null), 'Save');
+  return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version}), 'Save');
 }
 async function loadItem(n) {
   try { return await getJSON(BASE + '/api/item?id=' + encodeURIComponent(n.id)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
@@ -1186,7 +1186,7 @@ async function updatePanel(n) {
     const done = edited ? await post('edit', body) : await post('keep', {item: n.id, note: UPDATED});  // an edit keeps it too
     f.busy(false);
     if (!done.ok) return failed(f, done, body);
-    answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”');
+    answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”', done.said);
   }, 'Save', null, replaceable(n) ? doIt('Write a new version instead', () => openPanel(n, 'replace')) : null);
 }
 // When to ask again if it is still true (`--remind`, from today)
@@ -1239,18 +1239,18 @@ function failed(form, {status, said}, body) {
       el('button', {class: 'btn sm', type: 'button', text: 'Edit the version as it is now', on: {click: () => openPanel(byId.get(body.item) || {id: body.item}, 'edit')}}));
   } else form.say(said.error || 'It did not work: HTTP ' + status);
 }
-// Sent through the verb; what was made can be opened, and `undoing` says how to take it back
-async function send(form, key, body, undoing = null) {
+// Sent through the verb; what was made can be opened, or undone
+async function send(form, key, body) {
   form.busy(true);
   const {ok, status, said} = await post(key, body);
   form.busy(false);
   if (!ok) return failed(form, {status, said}, body);
   act.id = act.panel = act.form = null;
   try { await fetchGraph([said.id]); } catch (e) { renderInspector(); }
-  if (shown.kind === 'review') { reviewAt(shown.i); told(said); return; }
-  const made = byId.get(said.id), back = undoing && undoing(said);
+  if (shown.kind === 'review') { reviewAt(shown.i); told(said, 'ok', undoOf(said)); return; }
+  const made = byId.get(said.id);
   if (made && (key === 'move' || body.replaces)) select(made.id); else renderInspector();
-  told(said, 'ok', [made && shown.id !== made.id ? ['Open', () => select(made.id)] : null, back ? ['Undo', () => undo(...back)] : null]);
+  told(said, 'ok', [made && shown.id !== made.id ? ['Open', () => select(made.id)] : null, undoOf(said)]);
 }
 
 // ── adding ───────────────────────────────────────────────────────────────────
@@ -1362,11 +1362,7 @@ async function sendAdd(anyway = false) {
   closeAdd();
   try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
   if (byId.has(said.id)) select(said.id);
-  told(said, 'ok', said.id && !said.id.endsWith('/README') ? ['Undo', () => undoAdd(said.id)] : null);
-}
-async function undoAdd(id) {
-  if (shown.id === id) select('');
-  await undo('delete', {item: id});
+  told(said, 'ok', undoOf(said));
 }
 
 // ── the first visit ──────────────────────────────────────────────────────────
@@ -1660,7 +1656,7 @@ function dropped(x) {
       if (!ok) { back(); toast(said.error || 'It did not move: HTTP ' + status, 'err'); return; }
       try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
       if (byId.has(said.id)) { selectHive(said.id); inspect({kind: 'node', id: said.id}); }
-      told(said);
+      told(said, 'ok', undoOf(said));
     }, back);
   return true;
 }

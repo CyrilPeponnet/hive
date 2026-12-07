@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from hive.core import hives, okf
+from hive.core import git, hives, okf
 from hive.core.store import (
     BASED_ON,
     SOURCE,
@@ -21,8 +21,11 @@ from hive.core.store import (
     now,
     prune_folders,
     replacements,
+    restore,
     save,
+    settle,
     who,
+    writer,
 )
 from hive.model import items, links, topics
 from hive.model.topics import INBOX
@@ -746,3 +749,50 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
             _remind(fresh, str(fresh.metadata.get(items.REMIND) or "ever"))
         save(root, fresh)
     return Result(node=load(root, node.address), lines=[f"Kept {_quoted(node)}{said}"])
+
+
+UNDOES = "undoes "  # the evidence of an undo: the change it took back
+
+
+def _to_undo(history: list[git.Commit], change: str, root: Path, me: str) -> int:
+    """Where in the history (newest first) the change to take back is: the one named, else the caller's last
+    one that is not taken back already."""
+    if change:
+        sha = git.commit_of(change, root)
+        at = next((i for i, c in enumerate(history) if sha and c.sha == sha), None)
+        if at is None:
+            raise HiveError(f"{change} is no change to this hive: give a commit from its history")
+        return at + 1 if history[at].subject.startswith("pin:") and at + 1 < len(history) else at
+    undone: set[str] = set()
+    for at, commit in enumerate(history):
+        if commit.subject.startswith("undo:"):
+            undone.add(commit.evidence.removeprefix(UNDOES))
+        elif commit.who == me and not commit.subject.startswith("pin:") and not any(map(commit.sha.startswith, undone)):
+            return at
+    raise HiveError("nothing of yours to undo here")
+
+
+def undo(root: Path, change: str = "", trigger: str = "") -> Result:
+    """Take a change back, as a new commit: the caller's last change, or the one named (a commit of the hive),
+    with the commit that pinned what it recorded. Refused while a later change holds one of its files: that one
+    is named, to undo first. Only the hive's own files are touched."""
+    with writer(root):
+        settle(root)
+        history = git.log(root)
+        at = _to_undo(history, change, root, who(trigger))
+        target = history[at]
+        if target.subject.startswith("init:"):
+            raise HiveError("that change made the hive: there is nothing before it to go back to")
+        after = history[at - 1] if at else None
+        pin = after if after and after.subject.startswith("pin:") and after.parent == target.sha else None
+        last, files = (pin or target).sha, sorted({*target.files, *(pin.files if pin else ())})
+        for file in files:
+            path = root / file
+            if git.blob(last, file, root) != (path.read_bytes() if path.is_file() else None):
+                later = next((c for c in history[:at] if c is not pin and file in c.files), None)
+                said = f'{later.sha[:7]} "{later.subject}" by {okf.shown(later.who) or "someone"}' if later else "a change"
+                raise HiveError(f"{file} has changed since: {said}; undo that first")
+        with batch(root, target.subject, trigger, evidence=UNDOES + target.sha[:12], kind="undo"):
+            for file in files:
+                restore(root, file, git.blob(target.parent, file, root) if target.parent else None)
+    return Result(lines=[f"Undid {target.sha[:7]} {target.subject}"])

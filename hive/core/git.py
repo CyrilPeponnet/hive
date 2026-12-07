@@ -12,6 +12,7 @@ whole repository, `.` is everything, as before.
 import atexit
 import subprocess
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -144,6 +145,35 @@ def show(rev: str, relpath: str, cwd: str | Path) -> str | None:
 
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # what a repository held before its first commit
+
+
+@dataclass(frozen=True)
+class Commit:
+    """A commit as Hive reads it: its parent, subject, `Trigger:` and `Evidence:`, and the files of this folder it
+    touched (both sides of a move)."""
+
+    sha: str
+    parent: str
+    subject: str
+    who: str
+    evidence: str
+    files: tuple[str, ...]
+
+
+def log(cwd: str | Path) -> list[Commit]:
+    """The commits touching this folder, newest first."""
+    trailer = "%(trailers:key={},valueonly,separator=%x2c)"
+    out = _run(
+        "log", "--no-renames", "--relative", "--name-only",
+        f"--format=%x1e%H%x1f%P%x1f%s%x1f{trailer.format('Trigger')}%x1f{trailer.format('Evidence')}%x1f",
+        "--", ".", cwd=cwd, check=False,
+    ).stdout
+    found = []
+    for record in out.split("\x1e")[1:]:
+        sha, parents, subject, who, evidence, files = (record.split("\x1f") + [""] * 6)[:6]
+        found.append(Commit(sha, (parents.split() or [""])[0], subject, who.strip(), evidence.strip(),
+                            tuple(line for line in files.splitlines() if line)))
+    return found
 
 
 def last_before(stamp: str, cwd: str | Path) -> str:

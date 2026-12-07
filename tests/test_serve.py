@@ -559,3 +559,15 @@ def test_the_page_is_told_when_the_server_runs_older_code_and_only_the_service_r
     run_as_service = server.application(root, TOKEN, PORT, restart=lambda: None)
     assert json.loads(_request(run_as_service, "/api/server", **auth)[2])["service"] is True
     assert _request(run_as_service, "/api/server/restart", method="POST", **auth)[0] == 202
+
+
+def test_undo_from_the_page_takes_back_the_change_its_toast_names(app: Any, root: Path) -> None:
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]
+    status, deleted = _act(app, "delete", item=fact["id"])
+    assert status == 200 and len(deleted["change"]) == 12 and load(root, fact["id"]) is None
+    status, said = _act(app, "undo", change=deleted["change"])
+    assert status == 200 and said["done"].startswith("Undid ") and said["change"] == ""
+    assert load(root, fact["id"]) is not None
+    _act(app, "edit", item=fact["id"], text="Each key refills 120 tokens a minute.")
+    status, said = _act(app, "undo", change=fact["change"])
+    assert status == 400 and "has changed since" in said["error"] and "undo that first" in said["error"]

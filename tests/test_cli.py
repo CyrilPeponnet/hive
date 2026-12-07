@@ -234,3 +234,11 @@ def test_the_service_takes_port_8800_and_a_one_off_serve_any(monkeypatch: pytest
     assert code == 0 and asked == [8800] and "runs at login" in out
     run(capsys, "serve", "--install", "--port", "8801")
     assert asked == [8800, 8801]
+
+
+def test_undo_takes_back_the_last_change_and_never_the_hive(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run(capsys, "add", "Mika says last bus 23:30", "tokyo/")
+    code, out = run(capsys, "undo")
+    assert code == 0 and out.startswith("✓ Undid ") and "Mika says last bus" in out and not iter_nodes(hive)
+    code, out = run(capsys, "undo")
+    assert code == 2 and "that change made the hive" in out

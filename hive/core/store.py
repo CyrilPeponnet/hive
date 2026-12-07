@@ -787,3 +787,15 @@ def search(
             results.append((node, score))
     results.sort(key=lambda pair: (-pair[1], pair[0].address))
     return results[:limit]
+
+
+def restore(root: Path, relpath: str, data: bytes | None) -> None:
+    """Put one of the hive's files back as it was: `data`, or no file when there was none."""
+    path = root / relpath
+    _PARSE_CACHE.pop(path, None)
+    if data is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    elif path.exists():
+        path.unlink()
+        prune_folders(root, path.parent)

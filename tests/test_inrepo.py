@@ -118,3 +118,17 @@ def test_a_repository_holding_a_hive_in_a_folder_is_not_itself_a_hive(tmp_path: 
     assert hive_inside(repo) == repo / "notebook"
     with pytest.raises(HiveError, match="the hive in it is .*notebook"):
         require_hive(repo)
+
+
+def test_undo_in_a_folder_takes_back_only_the_hive_s_files(repo: Path, hive: Path) -> None:
+    fact = verbs.add(hive, "The limit is 50.", topic="lab/", sources=["src/app.py:1"]).node.address
+    plan = verbs.add(hive, "Allow 50 a minute.", topic="lab/", based_on=[fact]).node.address
+    verbs.edit(hive, fact, "The limit is 60.")
+    verbs.keep(hive, plan, "60 is fine")
+    before = _git(repo, "log", "--format=%H")
+    verbs.undo(hive)
+    made = _git(repo, "log", "-1", "--format=%s%n%b", "--name-only")
+    assert made.startswith("undo: keep: ") and all(line.startswith("notebook/") for line in made.split("\n\n")[-1].split())
+    assert _git(repo, "log", "--format=%H").endswith(before)  # one more commit, nothing rewritten
+    _work_in_progress_intact(repo)
+    assert deps.check(hive, load(hive, plan))[0].state == deps.CHANGED  # type: ignore[arg-type]

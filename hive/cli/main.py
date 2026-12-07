@@ -39,6 +39,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("tag", "add @tags to an item, or --remove them; @pinned pins it"),
         ("done", "close a to-do with what came of it; --based-on decides; --ruled-out rules it out"),
         ("delete", "delete an item or a topic (a commit: hive undo takes it back)"),
+        ("undo", "take back your last change, or the CHANGE given, as a new commit"),
     ]),
     ("Look", [
         ("list", "a topic as one page, or what some @tags, words or --since pick; nothing: the home"),
@@ -75,6 +76,7 @@ EXAMPLES = {
     "review": ["hive review", "hive review --diff"],
     "keep": ['hive keep d4e5 "still 25k cheaper"', 'hive keep pricing.py "VAT unchanged"',
              'hive keep 13af --snapshot "the results of that run"'],
+    "undo": ["hive undo", "hive undo 3f2a1c9"],
     "use": ["hive use dev/billing/", "hive use --remove"],
     "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive --hive research list",
               "hive read research:literature/token-cost/", "hive hives remove research"],
@@ -206,6 +208,10 @@ def cmd_done(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_delete(args: argparse.Namespace, root: Path) -> int:
     return said(verbs.delete(root, args.item, args.force, args.trigger))
+
+
+def cmd_undo(args: argparse.Namespace, root: Path) -> int:
+    return said(verbs.undo(root, args.change, args.trigger))
 
 
 def _listed(root: Path, args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
@@ -464,7 +470,7 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
 HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
-    "keep": cmd_keep,
+    "keep": cmd_keep, "undo": cmd_undo,
     "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
@@ -568,6 +574,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ruled-out", dest="ruled_out", action="store_true", help="it went nowhere: say why")
     p = named(command("delete"))
     p.add_argument("--force", action="store_true", help="also what it holds, and the links to it")
+    writes(command("undo")).add_argument("change", nargs="?", default="", metavar="CHANGE",
+                                         help="a commit of the hive (default: your last change)")
 
     p = command("list")
     completed(p.add_argument("words", nargs="*", metavar="topic/ | @TAG | WORD"))

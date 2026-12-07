@@ -341,7 +341,8 @@ def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
 
 
 def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
-    """One action from the page, through the verb its command calls, as the person: what came of it, and the item."""
+    """One action from the page, through the verb its command calls, as the person: what came of it, the item,
+    and the change it made (its commit), for Undo to take back."""
     def text(key: str) -> str:
         return str(data.get(key) or "").strip()
 
@@ -352,7 +353,10 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
     def topic(key: str) -> str:
         return text(key).strip("/") + "/" if text(key).strip("/") else ""
 
-    if action == "add" and text("line"):  # as `hive add` takes it, in the topic the person is if none is typed
+    before = git.head(root)
+    if action == "undo":
+        made = verbs.undo(root, text("change"), trigger=PERSON)
+    elif action == "add" and text("line"):  # as `hive add` takes it, in the topic the person is if none is typed
         typed = _typed(text("line"))
         default = text("default").strip("/")
         # the first visit's answer to "what are you working on?" makes the topic, and is its summary
@@ -388,10 +392,12 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         elif action == "keep":
             made = verbs.keep(root, ref, text("note"), trigger=PERSON, snapshot=bool(data.get("snapshot")))
         else:
-            raise HiveError(f"no action {action!r}: add, done, edit, move, link, delete, tag, keep")
+            raise HiveError(f"no action {action!r}: add, done, edit, move, link, delete, tag, keep, undo")
     node = made.node or (made.moved[0] if made.moved else None)
     shown = topics.page_address(made.topic) if made.topic else node.address if node else ""
-    return {"done": made.lines[0] if made.lines else "done", "id": shown, "hints": made.hints}
+    after = git.head(root)
+    return {"done": made.lines[0] if made.lines else "done", "id": shown, "hints": made.hints,
+            "change": after[:12] if after != before and action != "undo" else ""}
 
 
 class CreateError(HiveError):
