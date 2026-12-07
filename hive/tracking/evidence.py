@@ -465,6 +465,80 @@ def gone(node: Node, item: "Checked") -> list[str] | None:
     return [v for v in held if not now_holds(v)]
 
 
+# ── a change elsewhere in a whole file ───────────────────────────────────────
+
+# A name a note gives of what it read: `pin_of`, `fetchAll`, `D45`, `h2o`, a call `confirm(`
+_NAMED = re.compile(r"\b([A-Za-z_]\w*_\w+|[a-z]+[A-Z]\w*|[A-Za-z]+\d\w*)\b|\b([A-Za-z_]\w{2,})\(")
+LONG = 150  # a whole file longer than this is better cited by its lines or a heading
+
+
+def _holder(text: str) -> "Callable[[str], bool]":
+    numbers = {_value(n) for n in _ANY_NUMBER.findall(text)}
+    return lambda v: _value(v) in numbers if _NUMBER.fullmatch(v) else v in text
+
+
+def _headings(lines: list[str]) -> list[str]:
+    fence, found = "", []
+    for line in lines:
+        opened = _FENCE.match(line)
+        if opened and (not fence or opened.group(1).startswith(fence)):
+            fence = "" if fence else opened.group(1)
+        elif not fence and (heading := _HEADING.match(line)):
+            found.append(heading.group(2))
+    return found
+
+
+def named(text: str) -> list[str]:
+    """What a note names that a file can hold: quoted values, numbers, names like `pin_of`, the files it names."""
+    plain = _DATE.sub(" ", _URL.sub(" ", text))
+    words = [a or b for a, b in _NAMED.findall(_WORD.sub(" ", plain))]
+    files = [Path(path).name for path in mentioned(text)]
+    return list(dict.fromkeys(values(text) + words + files))
+
+
+def elsewhere(text: str, path: str, old: bytes, new: bytes) -> str:
+    """Why a change to a whole file a note cites leaves what it names alone: "nothing it names changed: a, b";
+    '' when a changed line (or one of the two around it) holds one of them, or the note names nothing the file held,
+    so that Hive cannot tell. Numbers alone are not enough to tell."""
+    was, now_ = _text(old), _text(new)
+    before = _holder("\n".join(was))
+    held = [w for w in named(text) if w != Path(path).name and before(w)]
+    lowered = text.lower()
+    parts = [h for h in _headings(was) if len(h) > 3 and h.lower() in lowered]
+    if not parts and all(_NUMBER.fullmatch(w) for w in held):  # numbers alone say too little: it may be about them
+        return ""
+    def section(lines: list[str], heading: str) -> list[str]:
+        found = span(lines, "#" + slug(heading))
+        return lines[slice(*found)] if found else []
+
+    if any(section(was, h) != section(now_, h) for h in parts):  # a part it names changed
+        return ""
+    near = [line[1:] for line in difflib.unified_diff(was, now_, lineterm="", n=2)
+            if line[:1] in "+- " and not line.startswith(("+++", "---"))]
+    touched = _holder("\n".join(near))
+    if any(touched(w) for w in held):
+        return ""
+    shown = held + parts
+    return "nothing it names changed: " + ", ".join(shown[:4]) + (", …" if len(shown) > 4 else "")
+
+
+def long_files(pins: list[dict[str, Any]]) -> list[tuple[str, int]]:
+    """The whole files among these pins longer than LONG lines, with their length: better cited by a part."""
+    found = []
+    for p in pins:
+        top = locate(str(p.get("repo", "")))
+        data = _version(top, str(p["blob"])) if top is not None and not p.get("section") else None
+        if data is not None and len(_text(data)) > LONG:
+            found.append((label(p), len(_text(data))))
+    return found
+
+
+def narrower(pins: list[dict[str, Any]]) -> list[str]:
+    """A hint for each whole long file cited: name what was read, so only a change there flags it."""
+    return [f"{name} is {count} lines: name what you read, {name}:120-160 or {name}#a-heading, so only a change "
+            "there flags it" for name, count in long_files(pins)]
+
+
 # ── checking ─────────────────────────────────────────────────────────────────
 
 
@@ -478,6 +552,7 @@ class Checked:
     diff: str = ""
     now: str = ""  # where the file is now: its path, or where git moved it
     said: str = ""  # what happened to it, when more than changed or missing: "moved to …", "deleted in …"
+    quiet: str = ""  # a whole file that changed elsewhere than what the note names: why it does not need you
 
 
 def _text(data: bytes) -> list[str]:
@@ -548,7 +623,7 @@ def _followed(top: Path, path: str) -> tuple[str, str]:
     return ("", "") if at == path else (at, "")
 
 
-def _compare(item: Checked, top: Path, data: bytes) -> None:
+def _compare(item: Checked, top: Path, data: bytes, text: str = "") -> None:
     p = item.pin
     if blob_id(data) == p["blob"]:
         return
@@ -562,6 +637,7 @@ def _compare(item: Checked, top: Path, data: bytes) -> None:
         item.diff = "\n".join(difflib.unified_diff(
             _text(old), _text(data), lineterm="", fromfile=f"{p['path']} @ {p['blob'][:12]}", tofile=f"{item.now} now",
         ))
+        item.quiet = elsewhere(text, item.now, old, data) if text and item.now == p["path"] else ""
 
 
 def check(node: Node) -> list[Checked]:
@@ -587,7 +663,7 @@ def check(node: Node) -> list[Checked]:
         if not (top / item.now).is_file():
             item.state = MISSING if p.get("repo") != HOME or (top / item.now).parent.is_dir() else ""
         else:
-            _compare(item, top, (top / item.now).read_bytes())
+            _compare(item, top, (top / item.now).read_bytes(), f"{node.title}\n{node.content}")
             if item.said and item.state == STALE:
                 item.said += " and changed"
         found.append(item)

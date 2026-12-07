@@ -418,3 +418,4 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .wcmd{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border-radius:6px;background:var(--wash);border:1px solid var(--hairline)}
 .wcmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;color:var(--ink)}
 @media (max-width:760px){.wbox h1{font-size:22px}.wrow{flex-direction:column}.wrow .btn{width:100%}}
+details.quiet{margin-top:14px}details.quiet summary{cursor:pointer;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:4px 0}details.quiet .hint{margin:4px 0 6px}

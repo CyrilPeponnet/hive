@@ -73,6 +73,8 @@ async function post(key, body) {
     return {ok: res.ok, status: res.status, said: await res.json()};
   } catch (e) { return {ok: false, status: 0, said: {error: 'Could not reach the hive: ' + e.message}}; }
 }
+// What an action said, and what it would have you do better next time (name the lines of a long file)
+function told(said, ...rest) { toast(said.done, ...rest); for (const h of said.hints || []) toast(h, 'warn'); }
 function toast(text, kind = 'ok', action = null, stay = false) {
   const t = el('div', {class: 'toast ' + kind, role: 'status'}, ic(kind === 'ok' ? 'check' : 'alert'), el('span', {text}),
     action ? el('button', {type: 'button', text: action[0], on: {click: () => { action[1](); t.remove(); }}}) : null);
@@ -84,7 +86,7 @@ function toast(text, kind = 'ok', action = null, stay = false) {
 // ── the model ────────────────────────────────────────────────────────────────
 // Everything here is worked out from DATA by derive(); served live, it runs again on each change.
 let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, dependentsOf,
-  unsourced, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, flagged, causeOf;
+  unsourced, quietOnes, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, flagged, causeOf;
 const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
 const isTopic = n => n.kind === 'topic';
@@ -120,6 +122,7 @@ function derive() {
   dependentsOf = new Map();
   depEdges.forEach(e => { if (!dependentsOf.has(e.t)) dependentsOf.set(e.t, []); dependentsOf.get(e.t).push(e); });
   unsourced = DATA.nodes.filter(n => n.unsourced);
+  quietOnes = DATA.nodes.filter(n => n.elsewhere);
   changes = [...changedIds].map(id => {
     const all = dependentsOf.get(id) || [];
     const direct = new Set(all.map(e => e.s));
@@ -237,6 +240,7 @@ function stateChips(n, brief) {
   if (n.changed) out.push(chip('changed', 'Changed'));
   if (n.unread) out.push(chip('warn', 'To read'));
   if (n.unsourced) out.push(chip('warn', 'No source'));
+  if (n.elsewhere) out.push(chip('', 'Changed elsewhere in the file'));
   if (brief) return out;
   if (n.unreviewed) out.push(chip('', 'Not checked by you yet'));
   if (n.pinned) out.push(chip('', '★ Pinned'));
@@ -554,6 +558,9 @@ function listPage(key) {
       part('To refresh', n => n.refresh && !n.stale && !n.upstream),
       waiting.length ? section('Waiting · ' + waiting.length, el('div', {class: 'hint', text: 'They clear once what they wait on is checked.'}), rowsOf(waiting, n => [el('span', {class: 'sub', text: 'waits on ' + cut(n.waits_on.join(', '), 50)})])) : null,
       unsourced.length ? section('No source · ' + unsourced.length, rowsOf(unsourced, n => [el('span', {class: 'sub', text: n.unsourced})])) : null,
+      quietOnes.length ? el('details', {class: 'quiet'}, el('summary', {text: 'Changed elsewhere in the file · ' + quietOnes.length}),
+        el('div', {class: 'hint', text: 'A file they cite changed, but nothing they name in it. Not counted above.'}),
+        rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 60)})])) : null,
       !list.length && !unsourced.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was checked.') : null)];
   }
   const byTopic = new Map();
@@ -572,7 +579,7 @@ function causeCard(c) {
     f.busy(false);
     if (!ok) { f.say(said.error || 'It did not work: HTTP ' + status); return; }
     try { await fetchGraph([]); } catch (e) { /* the next event redraws it */ }
-    renderInspector(); toast(said.done);
+    renderInspector(); told(said);
   }, 'Record');
   form.classList.add('hide');
   const toggle = box => () => box && box.classList.toggle('hide');
@@ -675,7 +682,7 @@ function unlinkButton(n, rel, target) {
       const {ok, said} = await post('link', {item: n.id, rel, targets: [target], remove: true});
       if (!ok) return toast(said.error || 'It did not work', 'err');
       await fetchGraph([n.id]);
-      toast(said.done);
+      told(said);
     }}}, ic('x'));
 }
 async function dropItem(n, force = false) {
@@ -688,7 +695,7 @@ async function dropItem(n, force = false) {
   }
   if (shown.id === n.id) select('');
   await fetchGraph([]);
-  toast(said.done);
+  told(said);
 }
 function menuButton(entries) {
   const wrap = el('div', {class: 'menuwrap'});
@@ -859,10 +866,10 @@ async function send(form, key, body) {
   }
   act.id = act.panel = act.form = null;
   try { await fetchGraph([said.id]); } catch (e) { renderInspector(); }
-  if (shown.kind === 'review') { reviewAt(shown.i); toast(said.done); return; }
+  if (shown.kind === 'review') { reviewAt(shown.i); told(said); return; }
   const made = byId.get(said.id);
   if (made && key === 'move') select(made.id); else renderInspector();
-  toast(said.done, 'ok', made && shown.id !== made.id ? ['Show', () => select(made.id)] : null);
+  told(said, 'ok', made && shown.id !== made.id ? ['Show', () => select(made.id)] : null);
 }
 
 // ── adding ───────────────────────────────────────────────────────────────────
@@ -939,7 +946,7 @@ async function sendAdd(anyway = false) {
   closeAdd();
   try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
   if (byId.has(said.id)) select(said.id);
-  toast(said.done);
+  told(said);
 }
 
 // ── the first visit ──────────────────────────────────────────────────────────
@@ -993,7 +1000,7 @@ function drawWelcome() {
          try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
          const topic = topicNodes.find(t => t.path === slug(startWith || ''));
          if (topic || byId.has(said.id)) select(topic ? topic.id : said.id);
-         toast(said.done);
+         told(said);
        }), msg];
   $('welcome').replaceChildren(el('div', {class: 'wbox'}, ...step,
     el('div', {class: 'wagent'},
@@ -1164,7 +1171,7 @@ function dropped(x) {
       if (!ok) { back(); toast(said.error || 'It did not move: HTTP ' + status, 'err'); return; }
       try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
       if (byId.has(said.id)) { selectHive(said.id); inspect({kind: 'node', id: said.id}); }
-      toast(said.done);
+      told(said);
     }, back);
   return true;
 }

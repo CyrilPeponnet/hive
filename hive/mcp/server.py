@@ -125,7 +125,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         node = result.node
         if node is not None and items.kind(node) == items.NOTE:
             lines.append(f"by {okf.shown(caller())}, not checked by a person yet · no source: give source= or reason=")
-        return "\n".join(lines)
+        return "\n".join(lines + result.hints)
 
     @tool(READS)
     def hive_context(topic: str = "", about: str = "", budget: int = 0) -> str:
@@ -226,16 +226,18 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(lambda: answer(verbs.drop(root, item, bool(force), caller())))
 
     @tool(WRITES)
-    def hive_check(item: str = "", why: str = "", diff: bool = False, record: bool = False) -> str:
+    def hive_check(item: str = "", why: str = "", diff: bool = False, record: bool = False,
+                   elsewhere: bool = False) -> str:
         """What is to check after a change and what is to refresh (diff=true: what changed), then what to
         tidy up. With item= and why=: record that you checked it; item= a file or an item that changed checks
         everything resting on it. record=true: the item says what was (a run's results), so what it came from
-        stops flagging."""
+        stops flagging. elsewhere=true: what changed elsewhere in a whole file it cites, nothing it names (not in
+        Needs you)."""
 
         def run() -> str:
             if item:
                 return answer(verbs.reviewed(root, item, why, caller(), record=bool(record)))
-            return check.check(root, used(), bool(diff), context.budget_of(root)).text
+            return check.check(root, used(), bool(diff), context.budget_of(root), elsewhere=bool(elsewhere)).text
 
         return guarded(run)
 

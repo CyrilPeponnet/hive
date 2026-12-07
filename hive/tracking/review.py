@@ -29,6 +29,7 @@ def is_claim(node: Node) -> bool:
 class Review:
     found: list[deps.Dependency] = field(default_factory=list)
     needs: set[str] = field(default_factory=set)
+    elsewhere: dict[str, str] = field(default_factory=dict)  # changed only elsewhere in a whole file: why it is quiet
     upstream: set[str] = field(default_factory=set)
     stale: set[str] = field(default_factory=set)
     unsourced: dict[str, str] = field(default_factory=dict)
@@ -73,8 +74,10 @@ class Review:
         return [a for a in addresses if self.flagged(a) and not (a in self.upstream and self.roots(a) & shown)]
 
     def changed(self, address: str) -> list[deps.Dependency]:
-        """What changed under an item to check: the dependencies that make it so."""
-        return [dep for dep in self.for_item(address) if dep.state in ATTENTION]
+        """What changed under an item to check: the dependencies that make it so (only the quiet ones for an item
+        changed elsewhere in the files it cites)."""
+        quiet = address in self.elsewhere
+        return [dep for dep in self.for_item(address) if dep.state in ATTENTION and bool(dep.quiet) == quiet]
 
     @staticmethod
     def cause_of(dep: deps.Dependency) -> str:
@@ -110,7 +113,9 @@ def review(root: Path, nodes: list[Node] | None = None) -> Review:
     nodes = iter_nodes(root) if nodes is None else nodes
     closed = {n.address for n in nodes if (items.is_done(n) and items.kind(n) != items.DECIDED) or items.is_record(n)}
     result = Review(found=[dep for dep in deps.check_all(root) if dep.dependent not in closed])
-    result.needs = {dep.dependent for dep in result.found if dep.state in ATTENTION}
+    result.needs = {dep.dependent for dep in result.found if dep.state in ATTENTION and not dep.quiet}
+    result.elsewhere = {dep.dependent: dep.quiet for dep in result.found
+                        if dep.state in ATTENTION and dep.quiet and dep.dependent not in result.needs}
     changed = True
     while changed:
         changed = False

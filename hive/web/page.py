@@ -145,7 +145,8 @@ def graph_data(root: Path) -> dict[str, object]:
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
             "waits": [by_address[a].title for a in state.waiting(n.address)] if n and n.address in state.needs else [],
             "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.upstream else [],
-            "unsourced": state.unsourced.get(n.address, "") if n else "", "record": bool(n and items.is_record(n)),
+            "unsourced": state.unsourced.get(n.address, "") if n else "",
+            "elsewhere": state.elsewhere.get(n.address, "") if n else "", "record": bool(n and items.is_record(n)),
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),
             "tags": items.tags(n) if n else [], "external": False,
@@ -353,4 +354,4 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         else:
             raise HiveError(f"no action {action!r}: add, done, edit, move, link, drop, tag, check")
     node = made.node or (made.moved[0] if made.moved else None)
-    return {"done": made.lines[0] if made.lines else "done", "id": node.address if node else ""}
+    return {"done": made.lines[0] if made.lines else "done", "id": node.address if node else "", "hints": made.hints}

@@ -7,9 +7,9 @@ from pathlib import Path
 from hive.core.store import iter_nodes
 from hive.model import items, topics
 from hive.tracking import evidence
-from hive.tracking.review import review
+from hive.tracking.review import Review, review
 from hive.views.lines import Names, age, short
-from hive.views.page import CAP, entries, group_of, needs_lines
+from hive.views.page import CAP, entries, group_of, needs_lines, target_name
 
 # A date in what an item says, and a file it cites changed: a run's results, what was built, a record of what was
 DATED = re.compile(r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)\b")
@@ -21,7 +21,19 @@ class Check:
     needs: int
 
 
-def check(root: Path, topic: str = "", diff: bool = False, budget: int = 0) -> Check:
+def quiet_lines(addresses: list[str], names: Names, state: Review, diff: bool = False) -> list[str]:
+    """The items changed only elsewhere in a whole file they cite, each with what it names."""
+    rows = []
+    for address in addresses:
+        files = ", ".join(sorted({target_name(names, dep.target) for dep in state.changed(address)}))
+        rows.append(f"· {short(names.title(address))} {names.ref(address)}: {files} changed, "
+                    f"{state.elsewhere[address]}")
+        if diff:
+            rows += [f"    {text}" for dep in state.changed(address) for text in dep.diff.splitlines()]
+    return rows
+
+
+def check(root: Path, topic: str = "", diff: bool = False, budget: int = 0, elsewhere: bool = False) -> Check:
     nodes = iter_nodes(root)
     state = review(root, nodes)
     names = Names(nodes)
@@ -29,10 +41,15 @@ def check(root: Path, topic: str = "", diff: bool = False, budget: int = 0) -> C
     flaggable = [n for n in items.current(nodes) if n.kind == "topic"] + current
     if topic:
         flaggable.sort(key=lambda n: not topics.under(n.address, topic))
+    quiet = [n.address for n in flaggable if n.address in state.elsewhere]
+    if elsewhere:
+        rows = quiet_lines(quiet, names, state, diff)
+        return Check("\n".join(["Changed elsewhere in the file they cite", *[f"  {r}" for r in rows]]) if rows
+                     else "Nothing changed elsewhere in a file it cites.", 0)
     needs = needs_lines(flaggable, names, state, diff)
     count = entries(needs)
     dated = [names.ref(n.address).strip("[]") for n in flaggable
-             if DATED.search(f"{n.title}\n{n.content}")
+             if n.address in state.needs and DATED.search(f"{n.title}\n{n.content}")
              and any(evidence.is_target(dep.target) for dep in state.changed(n.address))]
     if dated:
         needs.append(f"? {len(dated)} {'is' if len(dated) == 1 else 'are'} dated, maybe a record of what was "
@@ -60,8 +77,12 @@ def check(root: Path, topic: str = "", diff: bool = False, budget: int = 0) -> C
     if budget and sum(len(n.content) for n in pins) > budget // 2:
         tidy.append(f"· {len(pins)} pinned: they no longer fit in full; unpin what does not hold everywhere")
     out = []
+    calm = (f"{len(quiet)} changed elsewhere in the file they cite, nothing they name: hive check --elsewhere"
+            if quiet else "")
     if needs:
-        out += ["Needs you", *[f"  {row}" for row in needs]]
+        out += ["Needs you", *[f"  {row}" for row in needs], *([f"  · {calm}"] if calm else [])]
+    elif calm:
+        out.append(f"Nothing needs you; {calm}")
     if tidy:
         out += [*([""] if out else []), "Tidy up", *[f"  {row}" for row in tidy]]
     return Check("\n".join(out) if out else "Nothing needs you.", count)

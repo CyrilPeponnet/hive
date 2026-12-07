@@ -81,6 +81,7 @@ class Dependency:
     evidence: str = ""  # on what grounds
     replaced_by: str = ""  # the item that replaces the target now, when replaced
     said: str = ""  # what happened to it in other words, when there are some: "moved to …", "deleted in …"
+    quiet: str = ""  # a whole file changed elsewhere than what the item names: why it does not need you
 
     def label(self, state: str = "") -> str:
         """Its state as people read it: "changed", "moved to hive/cli/main.py and changed"."""
@@ -182,7 +183,7 @@ def check(root: Path, node: Node, replaced: dict[str, str] | None = None) -> lis
         if item.state:
             found.append(Dependency(
                 node.address, item.name, str(item.pin["blob"])[:12], item.state, diff=item.diff,
-                reviewed=str(item.pin.get("at", "")), by=str(item.pin.get("by", "")), said=item.said,
+                reviewed=str(item.pin.get("at", "")), by=str(item.pin.get("by", "")), said=item.said, quiet=item.quiet,
             ))
     return found
 

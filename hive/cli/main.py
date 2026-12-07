@@ -113,6 +113,8 @@ def hint(text: str) -> None:
 def said(result: verbs.Result) -> int:
     for row in result.lines:
         ok(row)
+    for row in result.hints:
+        hint(row)
     return 0
 
 
@@ -235,7 +237,7 @@ def cmd_context(args: argparse.Namespace, root: Path) -> int:
 def cmd_check(args: argparse.Namespace, root: Path) -> int:
     if args.item:
         return said(verbs.reviewed(root, args.item, _rest(args), args.trigger, record=args.record))
-    found = check.check(root, _used(root), args.diff, context.budget_of(root))
+    found = check.check(root, _used(root), args.diff, context.budget_of(root), elsewhere=args.elsewhere)
     show(found.text)
     return 1 if found.needs else 0
 
@@ -556,6 +558,8 @@ def build_parser() -> argparse.ArgumentParser:
     completed(p.add_argument("item", nargs="?", default="", help="the item or topic/ you checked"))
     p.add_argument("rest", nargs="*", metavar="WHY", help="what you checked")
     p.add_argument("--diff", action="store_true", help="show what changed")
+    p.add_argument("--elsewhere", action="store_true",
+                   help="what changed elsewhere in a whole file it cites, nothing it names: not in Needs you")
     p.add_argument("--record", action="store_true",
                    help="it says what was (a run's results, what was built): what it came from stops flagging")
     p = command("use")

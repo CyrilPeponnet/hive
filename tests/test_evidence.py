@@ -435,3 +435,53 @@ def test_a_record_keeps_what_it_came_from_and_stops_flagging(root: Path, shop: P
     shown = item.item_text(root, address)
     assert "A record by you" in shown and "what it came from is not checked any more" in shown
     assert evidence.pins_of(load(root, address))  # its sources stay
+
+
+LONG = "".join(f"def step_{i}():\n    return {i}\n\n" for i in range(60)) + "def pin_of(x):\n    return x\n"
+
+
+def _long(shop: Path) -> None:
+    (shop / "src" / "steps.py").write_text(LONG)
+    _git(shop, "add", "-A")
+    _git(shop, "commit", "-m", "steps")
+
+
+def _edit(shop: Path, old: str, new: str) -> None:
+    path = shop / "src" / "steps.py"
+    path.write_text(path.read_text().replace(old, new))
+
+
+def test_a_whole_long_file_cited_is_told_to_name_what_was_read(root: Path, shop: Path) -> None:
+    _long(shop)
+    made = verbs.add(root, "`pin_of` returns what it is given", topic="shop/", sources=["src/steps.py"], new=True)
+    assert made.hints == ["src/steps.py is 182 lines: name what you read, src/steps.py:120-160 or "
+                          "src/steps.py#a-heading, so only a change there flags it"]
+    assert not verbs.add(root, "Shipping is 50", topic="shop/", sources=["src/pricing.py"], new=True).hints
+    assert not verbs.add(root, "step_3 returns 3", topic="shop/", sources=["src/steps.py:10-12"], new=True).hints
+
+
+def test_a_change_elsewhere_in_a_whole_file_does_not_need_you(root: Path, shop: Path) -> None:
+    _long(shop)
+    address = verbs.add(root, "`pin_of` returns what it is given", topic="shop/", sources=["src/steps.py"],
+                        new=True).node.address
+    _edit(shop, "return 3\n", "return 33\n")
+    state = review.review(root)
+    assert address not in state.needs and state.elsewhere[address] == "nothing it names changed: pin_of"
+    shown = check.check(root)
+    assert shown.needs == 0 and "Nothing needs you; 1 changed elsewhere in the file they cite" in shown.text
+    assert "pin_of" in check.check(root, elsewhere=True).text
+    verbs.reviewed(root, "steps.py", "only step_3 changed")
+    assert address not in review.review(root).elsewhere
+
+
+def test_a_change_to_what_an_item_names_still_needs_you(root: Path, shop: Path) -> None:
+    _long(shop)
+    named = verbs.add(root, "`pin_of` returns what it is given", topic="shop/", sources=["src/steps.py"],
+                      new=True).node.address
+    vague = verbs.add(root, "The steps run in order", topic="shop/", sources=["src/steps.py"], new=True).node.address
+    numbers = verbs.add(root, "There are 60 steps", topic="shop/", sources=["src/steps.py"], new=True).node.address
+    _edit(shop, "return 3\n", "return 33\n")
+    state = review.review(root)
+    assert {vague, numbers} <= state.needs  # it names nothing the file holds, or numbers only: Hive cannot tell
+    _edit(shop, "    return x\n", "    return [x]\n")
+    assert named in review.review(root).needs

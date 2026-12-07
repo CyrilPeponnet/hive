@@ -46,6 +46,7 @@ class Result:
     sources: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
     replaced: list[str] = field(default_factory=list)
+    hints: list[str] = field(default_factory=list)  # said once, after: "agent.py is 900 lines: name what you read…"
 
     def tail(self) -> str:
         said = [f"source{'s' * (len(self.sources) > 1)}: {', '.join(self.sources)}" if self.sources else "",
@@ -144,7 +145,7 @@ def _saved(nodes: list[Node], url: str) -> Node | None:
     return next((n for n in items.current(nodes) if items.is_todo(n) and n.metadata.get("resource") == url), None)
 
 
-def _add_said(node: Node, said: list[str], trigger: str) -> None:
+def _add_said(node: Node, said: list[str], trigger: str) -> list[dict[str, str]]:
     have = items.said_sources(node)
     for source in said:
         if source in have:
@@ -158,6 +159,7 @@ def _add_said(node: Node, said: list[str], trigger: str) -> None:
     pins = evidence.pin(said, trigger=trigger)
     if pins:
         evidence.merge(node, pins)
+    return pins
 
 
 def _track(root: Path, address: str, target: str, rel: str, trigger: str) -> None:
@@ -217,7 +219,7 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
         result.sources.append(_display(root, value))
     fresh = load(root, node.address) or node
     if said:
-        _add_said(fresh, said, trigger)
+        result.hints += evidence.narrower(_add_said(fresh, said, trigger))
         save(root, fresh)
     for target in dict.fromkeys(tracked):
         _track(root, node.address, target, SOURCE, trigger)
@@ -647,7 +649,8 @@ def _resting_on(root: Path, nodes: list[Node], ref: str) -> tuple[str, list[tupl
     from hive.tracking.review import ATTENTION, review
 
     state = review(root, nodes)
-    flagged = [dep for dep in state.found if dep.dependent in state.needs and dep.state in ATTENTION]
+    flagged = [dep for dep in state.found if dep.dependent in state.needs | set(state.elsewhere)
+               and dep.state in ATTENTION]
     wanted = ref.strip().removeprefix("./")
     files = sorted({state.cause_of(dep) for dep in flagged if evidence.is_target(dep.target)})
     named = [c for c in files if c[len(evidence.PREFIX):].removeprefix("~/") in (wanted, wanted.removeprefix("~/"))
