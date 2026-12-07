@@ -33,7 +33,7 @@ def stamp(node: Node) -> str:
 
 
 def _at(when: str) -> datetime:
-    return datetime.fromisoformat(when.replace("Z", "+00:00"))
+    return datetime.fromisoformat(when.replace("Z", "+00:00")).astimezone()  # days are the reader's days
 
 
 def name_of(topic: str, page: Node | None = None) -> str:
