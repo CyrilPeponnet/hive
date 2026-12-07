@@ -47,9 +47,14 @@ def _shown(path: Path) -> str:
         return str(path)
 
 
-def add(name: str, path: str) -> Path:
+def check_name(name: str) -> str:
     if not _NAME.match(name):
         raise HiveError(f"{name!r} is not a name: a letter, then letters, digits, - and _")
+    return name
+
+
+def add(name: str, path: str) -> Path:
+    check_name(name)
     where = Path(path).expanduser().absolute()
     if not is_hive(where):
         inside = hive_inside(where)

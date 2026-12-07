@@ -27,6 +27,9 @@ from hive.core.store import (
     HiveError,
     Node,
     handles,
+    hive_inside,
+    init_hive,
+    is_hive,
     iter_nodes,
     load,
     node_path,
@@ -356,3 +359,25 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
     node = made.node or (made.moved[0] if made.moved else None)
     shown = topics.page_address(made.topic) if made.topic else node.address if node else ""
     return {"done": made.lines[0] if made.lines else "done", "id": shown, "hints": made.hints}
+
+
+class CreateError(HiveError):
+    """A folder to list that is no hive yet: the page offers to make it one."""
+
+
+def change_hives(action: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Your list of hives from the page: add one (made a hive first when asked), or forget one; no files go."""
+    name = hives.check_name(str(data.get("name") or "").strip())
+    if action == "remove":
+        return {"done": f"{name} is off your list; {_home_path(hives.remove(name))} is not touched"}
+    if action != "add":
+        raise HiveError(f"no {action!r} for your hives: add, remove")
+    path = str(data.get("path") or "").strip()
+    if not path:
+        raise HiveError("which folder? Its path, like ~/notes")
+    where = Path(path).expanduser().absolute()
+    if not is_hive(where) and hive_inside(where) is None:
+        if not data.get("create"):
+            raise CreateError(f"{_home_path(where)} is not a hive yet")
+        init_hive(where)
+    return {"done": f"{name}: {_home_path(hives.add(name, path))}"}

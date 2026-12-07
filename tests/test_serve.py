@@ -459,6 +459,27 @@ def test_a_listed_hive_is_served_under_its_name_and_an_item_there_opens_in_it(ro
     assert status == 200 and any(n.title == "Last bus 01:00." for n in iter_nodes(other))
 
 
+def test_your_hives_are_added_made_and_forgotten_from_the_page_and_no_folder_goes(root: Path, tmp_path: Path) -> None:
+    app = server.application(root, TOKEN, PORT)
+
+    def send(action: str, **data: Any) -> tuple[int, dict[str, Any]]:
+        status, _, body = _request(app, f"/api/hives/{action}", method="POST", body=json.dumps(data).encode(),
+                                   cookie=f"hive_token_{PORT}={TOKEN}", origin=f"http://127.0.0.1:{PORT}",
+                                   content_type="application/json")
+        return status, json.loads(body)
+
+    assert send("add", name="mine", path=str(root))[0] == 200 and hives.path_of("mine") == root
+    fresh = tmp_path / "notes"
+    status, said = send("add", name="notes", path=str(fresh))
+    assert status == 409 and said["again"] == "create" and not fresh.exists()
+    assert send("add", name="notes", path=str(fresh), create=True)[0] == 200 and hives.path_of("notes") == fresh
+    assert send("add", name="9 lives", path=str(fresh))[0] == 400  # not a name
+    status, said = send("remove", name="notes")
+    assert status == 200 and "not touched" in said["done"] and hives.path_of("notes") is None and (fresh / "index.md").exists()
+    assert _request(app, "/api/hives/add", method="POST", body=b"{}", content_type="application/json",
+                    cookie=f"hive_token_{PORT}={TOKEN}")[0] == 403  # not from the page
+
+
 def test_the_page_is_told_when_the_server_runs_older_code_and_only_the_service_restarts(root: Path) -> None:
     auth = {"authorization": f"Bearer {TOKEN}", "origin": f"http://127.0.0.1:{PORT}"}
     plain = server.application(root, TOKEN, PORT)

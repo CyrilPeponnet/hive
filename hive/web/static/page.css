@@ -78,6 +78,13 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .hivepick .menu{min-width:260px}
 .menu a{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 10px;border-radius:5px;color:var(--ink)}
 .menu a:hover{background:var(--wash-2)}
+.menu .hrow{display:flex;align-items:center;gap:2px}.menu .hrow a{flex:1;min-width:0}
+.menu .hrow .btn{opacity:0;flex:none}.menu .hrow:hover .btn,.menu .hrow .btn:focus{opacity:1}
+.menu .addhive{display:flex;align-items:center;gap:6px;margin-top:4px;border-top:1px solid var(--border);border-radius:0 0 5px 5px;color:var(--ink-2)}
+.menu .addhive svg{width:13px;height:13px}
+.addhiveform{display:grid;gap:8px;padding:8px;width:300px}.addhiveform .nm{font-weight:600}
+.addhiveform .row{display:flex;gap:6px}
+.menu .hrow .btn,.addhiveform .btn{width:auto;display:inline-flex;padding:4px 10px}.menu .hrow .btn{padding:4px}.addhiveform .hint:empty{display:none}
 .menu a .nm{font-weight:600}
 .menu a .pth{grid-row:2;color:var(--muted);font-size:11px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top .path svg{width:12px;height:12px;margin-left:4px;vertical-align:-2px}

@@ -66,10 +66,11 @@ async function getJSON(url) {
   if (!res.ok) throw Object.assign(new Error(data.error || 'HTTP ' + res.status), {status: res.status});
   return data;
 }
-async function post(key, body) {
+const post = (key, body) => postTo(BASE + '/api/act/' + key, body);
+async function postTo(url, body) {
   try {
-    const res = await fetch(BASE + '/api/act/' + key, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
-                                                body: JSON.stringify(body)});
+    const res = await fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+                                  body: JSON.stringify(body)});
     return {ok: res.ok, status: res.status, said: await res.json()};
   } catch (e) { return {ok: false, status: 0, said: {error: 'Could not reach the hive: ' + e.message}}; }
 }
@@ -275,18 +276,53 @@ function diffBlock(seen, diff) {
 const hiveHref = (name, address) => '/h/' + encodeURIComponent(name) + '/' + (address ? '#node=' + encodeURIComponent(address) : '');
 function hiveMenu() {
   const at = $('path'), listed = DATA.hives || [];
-  at.textContent = DATA.hive || DATA.path;
+  at.replaceChildren(DATA.hive || DATA.path);
   at.title = DATA.path;
-  at.disabled = !DATA.live || !listed.length;
+  at.disabled = !DATA.live;
+  at.nextElementSibling?.remove();
   if (at.disabled) return;
   at.append(ic('down'));
-  const row = (name, path, href, here) => el('a', {role: 'menuitem', href, class: here ? 'here' : ''},
-    el('span', {class: 'nm', text: name}), el('span', {class: 'pth mono', text: path}), here ? ic('check') : null);
-  const list = el('div', {class: 'menu hide', role: 'menu'},
-    DATA.hive ? null : row('This hive', DATA.path, location.pathname, true),
-    listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here)));
+  const list = el('div', {class: 'menu hide', role: 'menu', on: {click: ev => ev.stopPropagation()}});
+  const row = (name, path, href, here) => el('div', {class: 'hrow'},
+    el('a', {role: 'menuitem', href, class: here ? 'here' : ''}, el('span', {class: 'nm', text: name}),
+      el('span', {class: 'pth mono', text: path}), here ? ic('check') : null),
+    here ? null : el('button', {class: 'btn icon xs', type: 'button', title: `Take ${name} off your list (its folder stays)`,
+      'aria-label': `Remove ${name} from your list`, on: {click: () => changeHives('remove', {name})}}, ic('x')));
+  const rows = () => list.replaceChildren(
+    ...(DATA.hive ? [] : [row('This hive', DATA.path, location.pathname, true)]),
+    ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here)),
+    el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…'));
+  rows();
   at.after(list);
-  at.addEventListener('click', ev => { ev.stopPropagation(); list.classList.toggle('hide'); });
+  at.onclick = ev => { ev.stopPropagation(); rows(); list.classList.toggle('hide'); };
+}
+// A hive by its name and folder; a folder that is no hive yet can be made one
+function addHiveForm(back) {
+  const name = el('input', {class: 'field', placeholder: 'a name: research', autocomplete: 'off', spellcheck: 'false'});
+  const path = el('input', {class: 'field mono', placeholder: 'its folder: ~/notes', autocomplete: 'off', spellcheck: 'false'});
+  const said = el('div', {class: 'hint'}), go = el('div', {class: 'row'});
+  const add = async create => {
+    const {ok, said: back_} = await changeHives('add', {name: name.value.trim(), path: path.value.trim(), create});
+    if (ok) return;
+    said.textContent = back_.error || 'It did not work';
+    if (back_.again === 'create') go.replaceChildren(el('button', {class: 'btn primary sm', type: 'button', text: 'Make it a hive and add it',
+      on: {click: () => add(true)}}), el('button', {class: 'btn sm', type: 'button', text: 'Cancel', on: {click: back}}));
+  };
+  const keys = ev => { if (ev.key === 'Enter') { ev.preventDefault(); add(false); } else if (ev.key === 'Escape') back(); };
+  name.addEventListener('keydown', keys); path.addEventListener('keydown', keys);
+  go.append(el('button', {class: 'btn primary sm', type: 'button', text: 'Add', on: {click: () => add(false)}}),
+    el('button', {class: 'btn sm', type: 'button', text: 'Cancel', on: {click: back}}));
+  setTimeout(() => name.focus());
+  return el('form', {class: 'addhiveform', on: {submit: ev => ev.preventDefault()}},
+    el('div', {class: 'nm', text: 'Add a hive'}), name, path, said, go);
+}
+async function changeHives(action, body) {
+  const res = await postTo('/api/hives/' + action, body);
+  if (!res.ok) { if (res.said.again !== 'create') toast(res.said.error || 'It did not work', 'err'); return res; }
+  toast(res.said.done);
+  await fetchGraph();
+  hiveMenu();
+  return res;
 }
 hiveMenu();
 $('menu').append(ic('menu'));

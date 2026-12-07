@@ -287,7 +287,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
     def preview(request: Request) -> Response:
         return answer(lambda: web.preview(pick(request), request.query_params.get("q", ""), request.query_params.get("in", "")))
 
-    async def do(request: Request) -> Response:
+    async def fields(request: Request) -> dict[str, Any] | Response:
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             return JSONResponse({"error": "send the action as JSON"}, 415)
         try:
@@ -296,6 +296,23 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
             return JSONResponse({"error": "that is not JSON"}, 400)
         if not isinstance(data, dict):
             return JSONResponse({"error": "send the action's fields as an object"}, 400)
+        return data
+
+    async def yours(request: Request) -> Response:  # the list of hives is the person's, not one hive's
+        data = await fields(request)
+        if isinstance(data, Response):
+            return data
+        try:
+            return JSONResponse(await run_in_threadpool(web.change_hives, request.path_params["action"], data))
+        except web.CreateError as error:
+            return JSONResponse({"error": str(error)[:1].upper() + str(error)[1:] + ".", "again": "create"}, 409)
+        except HiveError as error:
+            return JSONResponse({"error": str(error)}, 400)
+
+    async def do(request: Request) -> Response:
+        data = await fields(request)
+        if isinstance(data, Response):
+            return data
         try:
             return JSONResponse(await run_in_threadpool(web.act, pick(request), request.path_params["action"], data))
         except web.ChangedError as error:
@@ -351,7 +368,8 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
     routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")
               for path, endpoint, methods in hived]
     routes.append(Route("/static/{name}", library))
-    routes += [Route("/api/server", about, methods=["GET"]), Route("/api/server/restart", restarting, methods=["POST"])]
+    routes += [Route("/api/server", about, methods=["GET"]), Route("/api/server/restart", restarting, methods=["POST"]),
+               Route("/api/hives/{action}", yours, methods=["POST"])]
     return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
 
 
