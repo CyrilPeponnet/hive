@@ -25,7 +25,7 @@ from hive.core import hives
 from hive.core.store import HiveError
 
 PORT = 8800  # the service's port; a one-off `hive serve` takes any free one
-LABEL = "org.hive-notebook.serve"
+LABEL = "hive"
 UNIT = "hive.service"
 
 Run = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
