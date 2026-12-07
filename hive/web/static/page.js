@@ -953,6 +953,14 @@ function unlinkButton(n, rel, target) {
       told(said, 'ok', ['Undo', () => undo('link', {item: n.id, rel, targets: [target]})]);
     }}}, ic('x'));
 }
+// A menu opens toward the side it fits on, inside the pane it is in
+function place(list) {
+  list.style.left = list.style.right = '';
+  if (list.classList.contains('hide')) return;
+  const room = (list.closest('.insp, #listview, header') || document.body).getBoundingClientRect(), box = list.getBoundingClientRect();
+  if (box.left < room.left + 8) { list.style.left = '0'; list.style.right = 'auto'; }
+  else if (box.right > room.right - 8) { list.style.left = 'auto'; list.style.right = '0'; }
+}
 // Entries in groups, each with a line saying what it does
 function menuButton(entries) {
   const wrap = el('div', {class: 'menuwrap'});
@@ -962,7 +970,7 @@ function menuButton(entries) {
     el('button', {type: 'button', role: 'menuitem', class: e.danger ? 'danger' : null, on: {click: () => { list.classList.add('hide'); e.run(); }}},
       el('span', {class: 'ml', text: e.label}), e.hint ? el('span', {class: 'mh', text: e.hint}) : null)]));
   const btn = el('button', {class: 'btn sm icon', type: 'button', title: 'More', 'aria-label': 'More actions', 'aria-haspopup': 'true',
-    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); }}}, ic('dots'));
+    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); place(list); }}}, ic('dots'));
   wrap.append(btn, list);
   return wrap;
 }
