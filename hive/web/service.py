@@ -45,11 +45,17 @@ def token() -> str:
     if file.is_file() and (kept := file.read_text().strip()):
         return kept
     file.parent.mkdir(parents=True, exist_ok=True)
-    made = secrets.token_urlsafe(24)
-    descriptor = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    draft = file.with_name(f".token-{os.getpid()}-{secrets.token_hex(4)}")
+    descriptor = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w") as handle:
-        handle.write(made + "\n")
-    return made
+        handle.write(secrets.token_urlsafe(24) + "\n")
+    try:
+        os.link(draft, file)  # whole or not at all: when servers start together, the first one's token wins
+    except FileExistsError:
+        pass
+    finally:
+        draft.unlink()
+    return file.read_text().strip()
 
 
 def url(port: int, topic: str = "", base: str = "", host: str = "127.0.0.1") -> str:

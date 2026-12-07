@@ -118,3 +118,14 @@ def test_the_service_path_is_where_git_is_not_this_shells(monkeypatch) -> None:
     monkeypatch.setenv("PATH", "/a/session/shim:/usr/bin:/bin")
     path = service._environment()["PATH"].split(":")
     assert "/a/session/shim" not in path and "/usr/bin" in path
+
+
+def test_servers_starting_together_share_one_token() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from hive.web import service
+
+    with ThreadPoolExecutor(8) as pool:
+        tokens = set(pool.map(lambda _: service.token(), range(32)))
+    assert len(tokens) == 1 and (service.config_dir() / "token").read_text().strip() in tokens
+    assert not list(service.config_dir().glob(".token-*"))
