@@ -28,7 +28,7 @@ the one place that turns them into OKF and back:
                             is written under its text)
     x-hive-evidence-files   the files it cites as sources, each pinned to the version read
     x-hive-remind           how long until it asks again (`--remind 3m`); `x-hive-remind-at` says when
-    x-hive-snapshot {by, at, why}  true then: what it is based on stays, and is no longer checked
+    x-hive-snapshot {by, at, note}  true then: what it is based on stays, and is no longer checked
 
 """
 

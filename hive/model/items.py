@@ -55,7 +55,7 @@ def is_decision(node: Node) -> bool:
     return node.kind == "note" and bool(based_on(node))
 
 
-SNAPSHOT = "x-hive-snapshot"  # {by, at, why}: true then, so what it is based on is not checked any more
+SNAPSHOT = "x-hive-snapshot"  # {by, at, note}: true then, so what it is based on is not checked any more
 REMIND, REMIND_AT = "x-hive-remind", "x-hive-remind-at"  # how long until it asks again (`3m`), and when
 
 
