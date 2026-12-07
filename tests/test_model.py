@@ -350,3 +350,10 @@ def test_replaces_never_matches_the_item_being_added(hive: Path) -> None:
     made = verbs.add(hive, "Quotes: Swift Movers £850, Box Co £900", topic="move/", sources=["quote"],
                      replaces=["swift movers £850"], new=True)
     assert made.replaced and made.replaced[0].startswith("Swift Movers £850")
+
+
+def test_what_it_replaces_is_never_where_it_comes_from(hive: Path) -> None:
+    old = verbs.add(hive, "Sam prefers a ryokan.", topic="trip/", sources=["Sam"]).node.address
+    made = verbs.add(hive, "Sam prefers a ryokan.", topic="trip/", sources=["Sam"], replaces=[old], duration="3m")
+    assert made.sources == ["Sam"] and items.said_sources(made.node) == ["Sam"]
+    assert not made.node.links

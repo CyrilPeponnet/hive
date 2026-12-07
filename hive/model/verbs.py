@@ -194,11 +194,17 @@ def _read(root: Path, todo: Node, finding: Node, trigger: str, result: Result) -
     result.lines.append(f"Done \"{todo.title}\" {_ref(iter_nodes(root), todo.address)}: a finding came from it")
 
 
-def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result: Result) -> None:
+def _without(nodes: list[Node], skip: frozenset[str]) -> list[Node]:
+    return [n for n in nodes if n.address not in skip] if skip else nodes
+
+
+def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result: Result,
+                   skip: frozenset[str] = frozenset()) -> None:
+    """`skip`: what it replaces, never what it comes from, however its words read."""
     said: list[str] = []
     tracked: list[str] = []
     for raw in raws:
-        value = links.read(iter_nodes(root), raw, node.address, prefer=_page)
+        value = links.read(_without(iter_nodes(root), skip), raw, node.address, prefer=_page)
         if value.kind == links.GROUP:
             raise HiveError("a tag groups items; it is not where something came from")
         saved = _saved(iter_nodes(root), value.target) if value.kind == links.PAGE else None
@@ -226,13 +232,14 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
         _track(root, node.address, target, SOURCE, trigger)
 
 
-def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result: Result) -> None:
+def attach_reasons(root: Path, node: Node, raws: list[str], trigger: str, result: Result,
+                   skip: frozenset[str] = frozenset()) -> None:
     for raw in raws:
         nodes = iter_nodes(root)
-        value = links.read(nodes, raw, node.address)
+        value = links.read(_without(nodes, skip), raw, node.address)
         if value.kind in (links.PAGE, links.FILE):
             result.lines.append(f"{raw} is where it came from: a source")
-            attach_sources(root, node, [raw], trigger, result)
+            attach_sources(root, node, [raw], trigger, result, skip)
             continue
         if value.kind == links.GROUP:
             targets = [n.address for n in links.group(nodes, value.target)]
@@ -330,6 +337,7 @@ def add(
     spot = where(nodes, topic, default_topic)
     if text.strip() and not new:
         _refuse_repeat(root, f"{title}\n{text}", todo, _named(nodes, sources + reasons + list(replaces or [])))
+    old = frozenset(links.find_item(nodes, ref).address for ref in replaces or [])
     result = Result()
     if spot.new:
         result.lines.append(f"New topic {spot.path}/")
@@ -348,9 +356,9 @@ def add(
         if url and not to_read:
             sources.insert(0, url)
         if sources:
-            attach_sources(root, node, sources, trigger, result)
+            attach_sources(root, node, sources, trigger, result, old)
         if reasons:
-            attach_reasons(root, node, reasons, trigger, result)
+            attach_reasons(root, node, reasons, trigger, result, old)
         node = load(root, node.address) or node
         if duration:
             _set_for(node, duration)
