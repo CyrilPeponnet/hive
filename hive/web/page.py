@@ -376,7 +376,8 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
             made = verbs.done(root, ref, text("result"), reasons=many("reason"), ruled_out=bool(data.get("ruled_out")),
                               trigger=PERSON)
         elif action == "edit":
-            made = verbs.edit(root, ref, text("text"), sources=many("source"), append=text("append"), trigger=PERSON)
+            made = verbs.edit(root, ref, text("text"), sources=many("source"), append=text("append"),
+                              duration=text("for"), trigger=PERSON)
         elif action == "move":
             made = verbs.move(root, ref, topic("to"), trigger=PERSON)
         elif action == "link":

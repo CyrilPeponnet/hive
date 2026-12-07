@@ -867,7 +867,6 @@ const reviewable = n => n && !n.external && (n.stale || n.refresh || n.unreviewe
 // The words are the verbs' own (docs/VERBS.md): done, check, move, tag, link, drop
 // A new version replaces an item of the same kind (`add --replaces`); a to-do is edited or closed instead
 const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
-const citesFiles = n => depEdges.some(e => e.s === n.id && e.rel === 'source' && (byId.get(e.t) || {}).kind === 'file');
 const PANELS = {
   done: {label: 'Done…', icon: 'check', when: n => n.open},
   said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
@@ -875,7 +874,7 @@ const PANELS = {
   nothold: {label: "Doesn't hold…", when: n => !isTopic(n) && (n.stale || n.refresh)},
   record: {label: "It's a record…", when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
   replace: {label: 'Replace this…', when: n => replaceable(n)},
-  holdsfor: {label: 'Holds until…', when: n => replaceable(n) && !citesFiles(n)},
+  holdsfor: {label: 'Holds until…', when: replaceable},
   move: {label: 'Move…', when: () => true, topicLabel: 'Rename or move…'},
   tag: {label: 'Tag…', when: n => !isTopic(n)},
   link: {label: 'Link: from, because…', when: n => !isTopic(n) || n.page},
@@ -1061,7 +1060,8 @@ async function buildPanel(n, key) {
       () => openPanel(n, replaceable(n) ? 'replace' : 'edit'), replaceable(n) ? 'Write what holds now…' : 'Edit it',
       null, replaceable(n) ? doIt('Edit it', () => openPanel(n, 'edit')) : null);
   }
-  if (key === 'replace' || key === 'holdsfor') return replacePanel(n, key === 'holdsfor');
+  if (key === 'replace') return replacePanel(n);
+  if (key === 'holdsfor') { const holds = holdsField(n); return panel('How long it holds', [grouped('Holds for', holds), el('div', {class: 'hint', text: 'From today. Its text stays as it is, so nothing resting on it is to check.'})], f => send(f, 'edit', {item: n.id, for: holds.read()}), 'Save'); }
   if (key === 'drop') {
     const what = isTopic(n) ? n.path + '/ and everything in it' : '“' + cut(n.title, 60) + '”';
     return panel('Drop ' + what + '?', [el('div', {class: 'hint', text: 'It is one commit: git can bring it back.'})], async f => {
@@ -1136,8 +1136,8 @@ function holdsField(n) {
   return wrap;
 }
 // A new version of an item, written as `hive add … --replaces` it: its text, where it came from, why, how long
-// it holds; `again`: the same text, only for another while, since no verb sets that on an item as it is
-async function replacePanel(n, again) {
+// it holds
+async function replacePanel(n) {
   let loaded;
   try { loaded = await getJSON(BASE + '/api/item?id=' + encodeURIComponent(n.id)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
   const from = pickList('an item, a URL, or where it came from'), because = pickList('what it rests on: a few words, or its [id]', restsOn);
@@ -1152,15 +1152,13 @@ async function replacePanel(n, again) {
   const titled = n.title && !loaded.content.startsWith(n.title.replace(/…$/, ''));
   const title = el('input', {class: 'field', type: 'text', value: n.title, placeholder: 'Its title'});
   const after = resting ? plural(resting, 'item') + ' resting on it ' + (resting === 1 ? 'is' : 'are') + ' then to check against the new one.' : '';
-  const fields = again
-    ? [grouped('Holds for', holds), el('div', {class: 'hint', text: 'Written again as it is, replacing this one: the new version holds for that long. ' + after})]
-    : [text, titled ? labelled('Title', title) : null, labelled('From', from), labelled('Because', because),
-       files.length ? el('div', {class: 'hint', text: 'It cites ' + files.join(', ') + ': cite ' + (files.length === 1 ? 'it' : 'them') + ' again from the terminal, hive add … --replaces ' + n.ref + '.'}) : null,
-       grouped('Holds for', holds), after ? el('div', {class: 'hint', text: after}) : null];
-  return panel(again ? 'How long it holds' : 'Replace it with what holds now', fields, f => send(f, 'add', {
-    text: again ? loaded.content || n.title : text.read(), title: again || titled ? title.value.trim() : '', topic: n.topic ? n.topic + '/' : '',
+  const fields = [text, titled ? labelled('Title', title) : null, labelled('From', from), labelled('Because', because),
+    files.length ? el('div', {class: 'hint', text: 'It cites ' + files.join(', ') + ': cite ' + (files.length === 1 ? 'it' : 'them') + ' again from the terminal, hive add … --replaces ' + n.ref + '.'}) : null,
+    grouped('Holds for', holds), after ? el('div', {class: 'hint', text: after}) : null];
+  return panel('Replace it with what holds now', fields, f => send(f, 'add', {
+    text: text.read(), title: titled ? title.value.trim() : '', topic: n.topic ? n.topic + '/' : '',
     tags: [...n.tags, ...(n.pinned ? ['pinned'] : [])], source: from.read(), reason: because.read(), replaces: [n.id], for: holds.read()}),
-    again ? 'Write it again' : 'Replace');
+    'Replace');
 }
 // A text box as tall as what it holds, up to most of the screen
 function grown(t) {
