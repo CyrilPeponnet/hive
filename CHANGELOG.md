@@ -16,6 +16,10 @@
   terminal.
 
 ### Fixed
+- **Signed commits from the service.** With `commit.gpgsign`, the service could not find `gpg`, so
+  every change from the page failed, half-made, with an error the page could not read. It now finds
+  `gpg` (`hive serve --install` again), a commit that cannot be signed leaves nothing behind, and the
+  page says why.
 - **An item picked opens the inspector**, even after it was closed.
 - **Back**: the inspector's ← and the browser's Back go to what it showed before.
 
