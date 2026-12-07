@@ -19,6 +19,25 @@ function sv(tag, attrs) { const e = document.createElementNS(NS, tag); for (cons
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
 const cut = (t, k) => (t.length > k ? t.slice(0, k - 1).trimEnd() + '…' : t);
 const waitsOn = names => names.length > 2 ? names.length + ' more wait on it' : names.map(t => cut(t, 40)).join(' and ') + (names.length === 1 ? ' waits' : ' wait') + ' on it';
+// Every date in the reader's own time: "5 Nov", with the year when it is not this one
+function dayOf(stamp) {
+  const d = stamp ? new Date(stamp.length === 10 ? stamp + 'T12:00:00' : stamp) : null;
+  if (!d || isNaN(d)) return stamp || '';
+  return d.toLocaleDateString(undefined, {day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : {year: 'numeric'})});
+}
+const whenOf = stamp => stamp ? new Date(stamp).toLocaleString() : '';
+const UNITS = {h: 'hour', d: 'day', w: 'week', m: 'month', y: 'year'};
+const span = d => { const m = /^(\d+)([hdwmy])$/.exec(d || ''); return m ? plural(+m[1], UNITS[m[2]]) : d; };
+function agoOf(stamp) {
+  const days = Math.floor((Date.now() - new Date(stamp)) / 864e5);
+  if (isNaN(days)) return '';
+  return days < 1 ? 'today' : days < 14 ? plural(days, 'day') + ' ago' : days < 60 ? plural(Math.floor(days / 7), 'week') + ' ago'
+    : days < 730 ? plural(Math.floor(days / 30), 'month') + ' ago' : plural(Math.floor(days / 365), 'year') + ' ago';
+}
+// Why an item is to refresh: when it was written, for how long it was said to hold
+const refreshWhy = n => [n.written ? 'written ' + agoOf(n.written) : '', n.holds_for ? 'to hold for ' + span(n.holds_for) : '',
+  n.due ? 'due ' + dayOf(n.due) : ''].filter(Boolean).join(', ');
+const byWho = who => (who === 'You' ? 'you' : who);
 const $ = id => document.getElementById(id);
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
 const store = {
@@ -76,18 +95,20 @@ async function postTo(url, body) {
 }
 // What an action said, and what it would have you do better next time (name the lines of a long file)
 function told(said, ...rest) { toast(said.done, ...rest); for (const h of said.hints || []) toast(h, 'warn'); }
-function toast(text, kind = 'ok', action = null, stay = false) {
+// A toast says what happened; its buttons open what was made, or undo it (one [label, run] or a list of them)
+function toast(text, kind = 'ok', actions = null, stay = false) {
+  const list = !actions ? [] : typeof actions[0] === 'string' ? [actions] : actions.filter(Boolean);
   const t = el('div', {class: 'toast ' + kind, role: 'status'}, ic(kind === 'ok' ? 'check' : 'alert'), el('span', {text}),
-    action ? el('button', {type: 'button', text: action[0], on: {click: () => { action[1](); t.remove(); }}}) : null);
+    ...list.map(([label, run]) => el('button', {type: 'button', text: label, on: {click: () => { run(); t.remove(); }}})));
   $('toasts').append(t);
-  if (!stay) setTimeout(() => t.remove(), kind === 'ok' ? 4500 : 8000);
+  if (!stay) setTimeout(() => t.remove(), list.length ? 8000 : kind === 'ok' ? 4500 : 8000);
   return t;
 }
 
 // ── the model ────────────────────────────────────────────────────────────────
 // Everything here is worked out from DATA by derive(); served live, it runs again on each change.
 let byId, edges, depEdges, attention, staleEdges, otherProblems, changedIds, dependentsOf,
-  unsourced, quietOnes, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, causeOf;
+  unsourced, quietOnes, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, causeOf, colours;
 const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
 const isTopic = n => n.kind === 'topic';
@@ -136,6 +157,7 @@ function derive() {
   });
   tagNames = [...new Set(DATA.nodes.flatMap(n => n.tags))].sort();
   topicNodes = DATA.nodes.filter(isTopic).sort((a, b) => a.path.localeCompare(b.path));
+  colours = new Map();
   loose = DATA.nodes.filter(n => !n.external && !isTopic(n) && !parentsOf.has(n.id));
   for (const t of [...hiddenTags]) if (!tagNames.includes(t)) hiddenTags.delete(t);
   for (const p of [...hiddenTopics]) if (!topicNodes.some(n => n.path === p)) hiddenTopics.delete(p);
@@ -145,10 +167,15 @@ derive();
 const state = {hiveSel: null};
 const inGroup = g => DATA.nodes.filter(n => n.group === g);
 const items = () => DATA.nodes.filter(n => !isTopic(n) && !n.external);
-// What needs you: each change to check, once; what only waits on one of them clears with it
+// What needs you, as entries: a change several items rest on is one, then each item to check, then each to
+// refresh; what only waits on one of them clears with it. The count, the list and checking one by one agree.
+function entries() {
+  const mine = f => sortKids(DATA.nodes.filter(n => !n.external && f(n))).map(node => ({node, key: node.id}));
+  return [...(DATA.causes || []).map(cause => ({cause, key: cause.id})), ...mine(n => n.stale && !causeOf.has(n.id)),
+          ...mine(n => n.refresh && !n.stale && !n.upstream)];
+}
 const needsYou = () => DATA.nodes.filter(n => n.stale || (n.refresh && !n.upstream));
-// How many entries: a change several items rest on is one
-const needsCount = () => needsYou().filter(n => !causeOf.has(n.id)).length + (DATA.causes || []).length;
+const needsCount = () => entries().length;
 const STATE_WORDS = {fresh: 'unchanged', stale: 'changed', unpinned: 'not checked', missing: 'missing', unreachable: 'unreachable',
                      upstream: 'to check', replaced: 'replaced'};
 const KIND_LABEL = {topic: 'Topic', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
@@ -235,8 +262,9 @@ function markOf(n) {
 function stateChips(n, brief) {
   const out = [];
   if (n.stale) out.push(chip('stale', 'To check'));
-  else if (n.upstream) out.push(chip('warn', 'Waits on ' + cut((n.waits_on || []).join(', '), 40)));
-  if (n.refresh) out.push(chip('warn', 'To refresh'));
+  else if (n.upstream) out.push(brief ? chip('warn', 'Waits', 'Waits on ' + (n.waits_on || []).join(', '))
+    : chip('warn', 'Waits on ' + cut((n.waits_on || []).join(', '), 40)));
+  if (n.refresh) out.push(chip('warn', 'To refresh', refreshWhy(n)));
   if (n.changed) out.push(chip('changed', 'Changed'));
   if (n.unread) out.push(chip('warn', 'To read'));
   if (n.unsourced) out.push(chip('warn', 'No source'));
@@ -249,26 +277,38 @@ function stateChips(n, brief) {
   else if (n.done) out.push(chip('fresh', n.kind === 'decided' ? 'Decided' : 'Done'));
   return out;
 }
-const whenBy = e => (e.by ? ' by ' + e.by : '') + (e.reviewed ? ', ' + e.reviewed : '') + (e.evidence ? ': ' + e.evidence : '');
+const whenBy = e => (e.by ? ' by ' + byWho(e.by) : '') + (e.reviewed ? ', ' + dayOf(e.reviewed) : '') + (e.evidence ? ': ' + e.evidence : '');
 function depChip(e, side) {
   const moved = {fresh: 'Moved', stale: 'Moved, changed', missing: 'Deleted'}[e.state];
-  if (e.said && moved && side !== 'right') return chip(e.state === 'missing' ? 'warn' : e.state, moved, e.said[0].toUpperCase() + e.said.slice(1));
+  if (e.said && moved && side !== 'right') return chip({missing: 'warn', stale: 'changed'}[e.state] || e.state, moved, e.said[0].toUpperCase() + e.said.slice(1));
   if (side !== 'right') {
     if (e.state === 'fresh') return chip('fresh', 'Unchanged', 'Unchanged since checked' + whenBy(e));
-    if (e.state === 'stale') return chip('stale', 'Changed', 'Changed since checked' + whenBy(e));
+    if (e.state === 'stale') return chip('changed', 'Changed', 'Changed since checked' + whenBy(e));
   } else {
     if (e.state === 'fresh') return chip('fresh', 'Checked', 'Checked' + whenBy(e));
     if (e.state === 'stale') return chip('stale', 'To check');
   }
   return e.state ? chip('warn', STATE_WORDS[e.state] || e.state) : null;
 }
-function diffBlock(seen, diff) {
-  const box = el('div', {class: 'diff mono'}, el('div', {class: 'since', text: seen ? 'What changed since it was checked at ' + seen : 'What changed since it was checked'}));
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('@@')) continue;
-    const kind = line.startsWith('+') ? 'a' : line.startsWith('-') ? 'd' : 'c';
-    box.append(el('div', {class: 'l ' + kind, text: (kind === 'a' ? '+ ' : kind === 'd' ? '− ' : '  ') + line.slice(1)}));
-  }
+// What changed, in words: what it said and what it says now, the lines next to them dimmed, the version small
+const plainText = t => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/^\s*[-*+] /, '• ').replace(/^#+\s*/, '');
+function diffBlock(diff, {seen = '', when = '', title = 'What changed since it was checked', of = ''} = {}) {
+  const code = of.startsWith('file:');
+  const box = el('div', {class: 'diff' + (code ? ' code' : '')}, el('div', {class: 'since'},
+    el('span', {text: title + (when ? ', ' + dayOf(when) : '')}),
+    seen ? el('span', {class: 'sha mono', title: 'The version that was checked: ' + seen, text: seen.slice(0, 7)}) : null));
+  const lines = diff.split('\n').filter(l => !/^(---|\+\+\+|@@)/.test(l) && l.slice(1).trim());
+  let was = '';
+  lines.forEach((line, i) => {
+    const kind = line[0] === '+' ? 'a' : line[0] === '-' ? 'd' : 'c';
+    if (kind === 'c' && ![lines[i - 1], lines[i + 1]].some(x => x && /^[+-]/.test(x))) {
+      if (was !== 'gap') box.append(el('div', {class: 'l gap', text: '…'}));
+      was = 'gap'; return;
+    }
+    box.append(el('div', {class: 'l ' + kind}, el('span', {class: 'lw', text: kind === was ? '' : {a: 'Now', d: 'Was', c: ''}[kind]}),
+      el('span', {text: code ? line.slice(1) : plainText(line.slice(1))})));
+    was = kind;
+  });
   return box;
 }
 
@@ -276,7 +316,7 @@ function diffBlock(seen, diff) {
 const hiveHref = (name, address) => '/h/' + encodeURIComponent(name) + '/' + (address ? '#node=' + encodeURIComponent(address) : '');
 function hiveMenu() {
   const at = $('path'), listed = DATA.hives || [];
-  at.replaceChildren(DATA.hive || DATA.path);
+  at.replaceChildren(DATA.name || DATA.hive);
   at.title = DATA.path;
   at.disabled = !DATA.live;
   at.nextElementSibling?.remove();
@@ -284,18 +324,20 @@ function hiveMenu() {
   at.append(ic('down'));
   const list = el('div', {class: 'menu hide', role: 'menu', on: {click: ev => ev.stopPropagation()}});
   const row = (name, path, href, here) => el('div', {class: 'hrow'},
-    el('a', {role: 'menuitem', href, class: here ? 'here' : ''}, el('span', {class: 'nm', text: name}),
-      el('span', {class: 'pth mono', text: path}), here ? ic('check') : null),
+    el('a', {role: 'menuitem', href, class: here ? 'here' : '', title: path}, el('span', {class: 'nm', text: name}),
+      el('span', {class: 'pth mono', text: shortPath(path)}), here ? ic('check') : null),
     here ? null : el('button', {class: 'btn icon xs', type: 'button', title: `Take ${name} off your list (its folder stays)`,
       'aria-label': `Remove ${name} from your list`, on: {click: () => changeHives('remove', {name})}}, ic('x')));
   const rows = () => list.replaceChildren(
-    ...(DATA.hive ? [] : [row('This hive', DATA.path, location.pathname, true)]),
+    ...(DATA.hive ? [] : [row(DATA.name, DATA.path, location.pathname, true)]),
     ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here)),
     el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…'));
   rows();
   at.after(list);
   at.onclick = ev => { ev.stopPropagation(); rows(); list.classList.toggle('hide'); };
 }
+// A folder as people tell it apart: its last two parts, under ~ when it is in the home folder
+const shortPath = p => { const parts = p.split('/').filter(Boolean); return parts.length > 3 ? (p.startsWith('~') ? '~/…/' : '…/') + parts.slice(-2).join('/') : p; };
 // A hive by its name and folder; a folder that is no hive yet can be made one
 function addHiveForm(back) {
   const name = el('input', {class: 'field', placeholder: 'a name: research', autocomplete: 'off', spellcheck: 'false'});
@@ -339,6 +381,7 @@ const LISTS = {
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do')},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread)},
   pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned)},
+  files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file')},
 };
 const listOf = key => (key.startsWith('@') ? {title: key, icon: null, of: () => DATA.nodes.filter(n => n.tags.includes(key.slice(1)))} : LISTS[key]);
 
@@ -354,7 +397,7 @@ function renderCounts() {
   ].filter(Boolean));
 }
 function renderNav() {
-  const row = (key, label, icon, n, alert) => el('button', {type: 'button', 'data-key': key, on: {click: () => (key === 'home' ? select('') : showList(key))}},
+  const row = (key, label, icon, n, alert) => el('button', {type: 'button', 'data-key': key, on: {click: () => (key === 'home' ? goHome() : showList(key))}},
     ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
   const pinned = LISTS.pinned.of().length;
   $('nav').replaceChildren(row('home', 'Home', 'home'), row('needs', 'Needs you', 'alert', needsCount(), true),
@@ -371,7 +414,7 @@ function renderTree() {
     const hidden = hiddenTopics.has(p.path);
     const row = el('div', {class: 'row' + (hidden || topicHidden(p.topic || '\u0000') ? ' off' : ''), role: 'button', tabindex: '0', 'data-id': p.id,
       style: `padding-left:${8 + 14 * (p.path.split('/').length - 1)}px`,
-      on: {click: () => select(p.id), keydown: ev => { if (ev.key === 'Enter') select(p.id); },
+      on: {click: () => openAt(p.id), keydown: ev => { if (ev.key === 'Enter') openAt(p.id); },
            mouseenter: () => popArea(p.path), mouseleave: () => popArea(null)}},
       el('span', {class: 'dot', style: 'background:' + colourOf(p.path)}), el('span', {class: 't', text: p.path.split('/').pop() + '/', title: p.path + '/'}),
       el('span', {class: 'n', text: String(deep(p.path))}),
@@ -393,7 +436,7 @@ function renderTree() {
   }));
   const files = fileCount(), on = filesShown();
   $('files').replaceChildren(...(files ? [el('div', {class: 'row' + (on ? '' : ' off'), role: 'button', tabindex: '0', title: 'Files items cite as sources',
-    on: {click: () => { store.set('hive-files', !on); applyTags(); }}},
+    'data-key': 'files', on: {click: () => showList('files'), keydown: ev => { if (ev.key === 'Enter') showList('files'); }}},
     ic('file'), el('span', {class: 't', text: 'Cited files'}), el('span', {class: 'n', text: String(files)}),
     toggleButton(!on, on ? 'eye' : 'eyeOff', on ? 'Hide them in Everything' : 'Show them in Everything', () => { store.set('hive-files', !on); applyTags(); }))] : []));
   $('showall').classList.toggle('hide', !(hiddenTopics.size + hiddenTags.size));
@@ -409,12 +452,15 @@ function applyTags() {
 function markSide() {
   const key = shown.kind === 'list' ? shown.key : shown.kind === 'review' ? 'needs' : shown.kind === 'node' && shown.id === '' ? 'home' : '';
   const id = shown.kind === 'node' ? shown.id : null;
-  document.querySelectorAll('#nav button, #tags .row').forEach(b => b.classList.toggle('on', b.dataset.key === key));
+  document.querySelectorAll('#nav button, #tags .row, #files .row').forEach(b => b.classList.toggle('on', b.dataset.key === key));
   document.querySelectorAll('#topics .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
+  const at = shown.kind === 'review' ? shown.key : id;
+  document.querySelectorAll('#listview [data-id]').forEach(r => r.classList.toggle('on', r.dataset.id === at));
 }
 
 // Go to: any topic or item by a few words
-const nodeOption = n => [markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: n.ref || ''})];
+const refOf = n => isTopic(n) ? '' : n.ref || '';
+const nodeOption = n => [markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: refOf(n)})];
 const wordOption = mark => w => [el('span', {class: 'ic muted', text: mark}), el('span', {class: 't', text: w})];
 function suggest(input, find, pick, show = nodeOption, group = null) {
   const list = el('div', {class: 'suggest hide', role: 'listbox'});
@@ -431,10 +477,14 @@ function suggest(input, find, pick, show = nodeOption, group = null) {
       return out;
     }));
     list.classList.toggle('hide', !shown_.length);
+    const r = input.getBoundingClientRect(), below = innerHeight - r.bottom - 16, above = r.top - 16;
     if (group) {  // grouped results are wide: over the canvas, under the box, wherever its column ends
-      const r = input.getBoundingClientRect();
       Object.assign(list.style, {position: 'fixed', left: r.left + 'px', right: 'auto', top: r.bottom + 6 + 'px',
-        width: Math.min(520, innerWidth - r.left - 16) + 'px'});
+        width: Math.min(520, innerWidth - r.left - 16) + 'px', maxHeight: Math.max(160, below) + 'px'});
+    } else {  // on the screen, always: above the box when there is no room under it
+      const up = below < 180 && above > below;
+      list.classList.toggle('up', up);
+      list.style.maxHeight = Math.max(120, Math.min(300, up ? above : below)) + 'px';
     }
     list.querySelector('.on')?.scrollIntoView({block: 'nearest'});
   };
@@ -450,11 +500,13 @@ function suggest(input, find, pick, show = nodeOption, group = null) {
   });
   return {close};
 }
+// A topic named exactly what was typed comes first: "memory" is memory/, before what mentions it
+const exactTopic = (n, q) => isTopic(n) && [n.path, n.path.split('/').pop()].includes(q.replace(/\/$/, ''));
 function findNodes(text, filter = () => true, limit = 8) {
   const q = text.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const said = n => ((isTopic(n) ? n.path + '/' : n.title) + ' ' + n.ref + ' ' + n.id).toLowerCase();
-  const rank = n => { const t = (isTopic(n) ? n.path : n.title).toLowerCase(); return t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : t.includes(q) ? 1 : 2; };
+  const rank = n => { const t = (isTopic(n) ? n.path : n.title).toLowerCase(); return exactTopic(n, q) ? -1 : t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : t.includes(q) ? 1 : 2; };
   return DATA.nodes.filter(n => !n.external && filter(n) && words.every(w => said(n).includes(w)))
     .sort((a, b) => rank(a) - rank(b) || (isTopic(b) - isTopic(a)) || a.title.length - b.title.length).slice(0, limit);
 }
@@ -477,12 +529,12 @@ function searchNodes(text, limit = 30) {
     const {name, says} = searched.get(n.id);
     if (!want.every(w => has(name, w) || has(says, w))) continue;
     const t = (isTopic(n) ? n.path : n.title).toLowerCase();
-    found.push({n, rank: t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : want.every(w => has(name, w)) ? 1 : 2});
+    found.push({n, rank: exactTopic(n, q) ? -1 : t.startsWith(q) || n.ref.toLowerCase() === q ? 0 : want.every(w => has(name, w)) ? 1 : 2});
   }
   found.sort((a, b) => a.rank - b.rank || isTopic(b.n) - isTopic(a.n) || a.n.title.length - b.n.title.length);
   const top = found.slice(0, limit), order = [];
   for (const f of top) { const k = topicLabel(f.n); if (!order.includes(k)) order.push(k); }
-  return top.sort((a, b) => order.indexOf(topicLabel(a.n)) - order.indexOf(topicLabel(b.n))).map(f => ({...f.n, hit: f.rank === 2 ? q : ''}));
+  return top.sort((a, b) => order.indexOf(topicLabel(a.n)) - order.indexOf(topicLabel(b.n)) || a.rank - b.rank).map(f => ({...f.n, hit: f.rank === 2 ? q : ''}));
 }
 const topicLabel = n => isTopic(n) ? 'Topics' : n.topic ? n.topic + '/' : 'Inbox';
 // The words around the first match, the matching words marked
@@ -495,9 +547,9 @@ function snippet(text, q) {
     at + 14 < parts.length ? '…' : '');
 }
 const searchOption = n => [markOf(n), el('span', {class: 't'}, el('span', {text: isTopic(n) ? n.path + '/' : n.title}),
-  n.hit ? snippet(saysOf(n), n.hit) : null), el('span', {class: 'ref mono', text: n.ref || ''})];
+  n.hit ? snippet(saysOf(n), n.hit) : null), el('span', {class: 'ref mono', text: refOf(n)})];
 const qBox = $('q');
-suggest(qBox, text => searchNodes(text), n => { qBox.value = ''; qBox.blur(); select(n.id); closeSide(); }, searchOption, topicLabel);
+suggest(qBox, text => searchNodes(text), n => { qBox.value = ''; qBox.blur(); openAt(n.id); closeSide(); }, searchOption, topicLabel);
 
 // ── the inspector ────────────────────────────────────────────────────────────
 // Whatever is selected, as one page: an item, a topic, a list, or home when nothing is.
@@ -511,16 +563,21 @@ function inspect(what) {
   markSide();
   if (store.get('hive-insp-off', false) === false) app.classList.remove('insp-off');
 }
+// A list is drawn in the main pane, wide; the inspector shows what is picked in it, and Esc goes back a step
+let listing = null;
 function showList(key) {
-  const ids = listOf(key).of().map(n => n.id);
-  hv.ids = ids.length ? new Set(ids) : null;
+  listing = key;
   state.hiveSel = null; lightHive();
+  showMain();
   inspect({kind: 'list', key});
-  closeSide(); sheet(true);
+  closeSide(); sheet(false);
 }
+function closeList() { if (listing) { listing = null; showMain(); } }
+function goHome() { closeList(); select(''); }
+function openAt(id) { closeList(); select(id); }
 function irow(n, ...trail) {
   if (!n) return null;
-  return el('div', {class: 'irow', role: 'button', tabindex: '0',
+  return el('div', {class: 'irow', role: 'button', tabindex: '0', 'data-id': n.id,
     on: {click: () => select(n.id), keydown: ev => { if (ev.key === 'Enter') select(n.id); },
          mouseenter: () => pointAt(n.id), mouseleave: () => pointAt(null)}},
     markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title, title: n.title}),
@@ -532,15 +589,20 @@ function section(title, ...kids) {
   return el('div', {class: 'isec'}, el('h4', {text: title}), ...body);
 }
 function rowsOf(list, trail = () => []) { return list.length ? el('div', {class: 'rows'}, list.map(n => irow(n, ...trail(n)))) : null; }
-function where(n) {
-  const chain = ancestry(n.id).slice(0, -1).map(nodeOf).filter(Boolean);
-  if (!chain.length) return null;
-  const box = el('div', {class: 'where'});
-  chain.forEach((x, i) => {
-    if (i) box.append(el('span', {text: '/'}));
-    box.append(el('button', {type: 'button', text: x.id === '' ? 'Home' : x.title.replace(/\/$/, ''), on: {click: () => select(x.id)}}));
+// Where something is, one breadcrumb for the map and the inspector: Home / trip / kyoto, the last one where you are
+function crumbTrail(box, chain, pick, last = true) {
+  box.replaceChildren();
+  chain.forEach((id, i) => {
+    const n = nodeOf(id), label = id === '' ? 'Home' : isTopic(n) ? n.path.split('/').pop() : n.title;
+    if (i) box.append(el('span', {class: 'sep', text: '/'}));
+    box.append(last && i === chain.length - 1 ? el('span', {class: 'crumb here', text: label, title: n.title})
+      : el('button', {class: 'crumb', type: 'button', text: label, title: n.title, on: {click: () => pick(id)}}));
   });
   return box;
+}
+function where(n) {
+  const chain = ancestry(n.id).slice(0, -1).filter(id => nodeOf(id));
+  return chain.length ? crumbTrail(el('nav', {class: 'crumbs where', 'aria-label': 'Where it is'}), chain, select, false) : null;
 }
 function head(n, title, chips, extra) {
   return el('div', {class: 'ihead'}, n ? where(n) : null,
@@ -550,7 +612,7 @@ function head(n, title, chips, extra) {
 }
 function historyBlock(key, url) {
   const box = el('div', {class: 'hist'});
-  const fill = rows => box.replaceChildren(...rows.map(r => el('div', {}, el('span', {class: 'when', text: r.when}),
+  const fill = rows => box.replaceChildren(...rows.map(r => el('div', {}, el('span', {class: 'when', text: r.when, title: whenOf(r.at)}),
     el('span', {}, r.what, r.by ? el('span', {class: 'by', text: ' · ' + r.by}) : null))));
   if (histories.has(key)) fill(histories.get(key));
   if (DATA.live) getJSON(url).then(rows => { histories.set(key, rows); if (box.isConnected) fill(rows); }).catch(() => {});
@@ -574,7 +636,7 @@ function homePage() {
   // the dashboard in the middle says where things stand; beside it, what was done, newest first
   const recent = DATA.nodes.filter(n => !isTopic(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
   return [head(null, 'Your hive', [chip('kind', plural(items().length, 'item')), chip('kind', plural(topicNodes.length, 'topic'))]), el('div', {class: 'ibody'},
-    section('Latest', rowsOf(recent, n => [el('span', {class: 'sub', text: n.when})])),
+    section('Latest', rowsOf(recent, n => [el('span', {class: 'sub', text: dayOf(n.when), title: whenOf(n.when)})])),
     historyBlock('', BASE + '/api/history?limit=12'))];
 }
 function topicPage(n) {
@@ -585,13 +647,13 @@ function topicPage(n) {
     section('Where things stand', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'Nothing written yet: click to write where things stand.'})), standsBlock(n)),
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
-    !mine.length && !subs.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing here yet'})) : null,
+    !mine.length && !subs.length ? empty('Nothing here yet', 'Add a note, a to-do or a link with A: it goes in this topic.') : null,
     historyBlock('p:' + n.path, BASE + '/api/history?limit=15&topic=' + encodeURIComponent(n.path)))];
 }
 function changedBlock(n) {
   const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e => el('div', {},
     irow(byId.get(e.t), chip('changed', 'Changed')) || el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), chip('changed', 'Changed')),
-    diffBlock(e.seen, e.diff)));
+    diffBlock(e.diff, {seen: e.seen, when: e.reviewed, of: e.t})));
   return diffs.length ? section('What changed', diffs) : null;
 }
 function itemPage(n) {
@@ -607,7 +669,7 @@ function itemPage(n) {
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
   const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
   return [head(n, n.title, chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
-    shown.kind === 'review' && !panelFor(n) ? changedBlock(n) : null,
+    act.id === n.id && act.panel === 'holds' ? null : changedBlock(n),
     n.hive ? section('In another hive', el('a', {href: hiveHref(n.hive[0], n.hive[1]), class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
@@ -620,39 +682,61 @@ function itemPage(n) {
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unsourced ? section('No source', el('div', {class: 'prose dim', text: n.unsourced})) : null,
     section('Details', el('dl', {class: 'props'}, ...[
-      ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', n.when], ['By', n.by],
+      ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', dayOf(n.when)], ['By', n.by],
+      ['Holds', n.holds_for ? 'for ' + span(n.holds_for) + (n.due ? ', to refresh ' + (n.refresh ? 'since ' : 'on ') + dayOf(n.due) : '') : ''],
       ['A record', n.record ? 'what it came from is not checked any more' : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
 }
+const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text: title}) : null, text ? el('p', {text}) : null);
+// What a list says about itself, and what can be done with it all: in the inspector while nothing in it is picked
+function listHead(key) {
+  const def = listOf(key), count = key === 'needs' ? needsCount() : def.of().length;
+  if (key !== 'needs') return [chip('kind', plural(count, 'item'))];
+  return [chip(count ? 'stale' : 'fresh', count ? count + ' to look at' : 'All clear')];
+}
+function listActions(key) {
+  if (key !== 'needs' || !needsCount()) return null;
+  return el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (r)',
+    on: {click: () => reviewAt(0)}}, ic('check'), 'Check one by one'));
+}
 function listPage(key) {
-  const def = listOf(key), list = def.of();
+  return [head(null, listOf(key).title, listHead(key)), el('div', {class: 'ibody'},
+    empty('', listOf(key).of().length || key === 'needs' && needsCount() ? 'Pick one in the list to see it here.' : ''))];
+}
+// The list itself, in the main pane
+function listBody(key) {
+  const list = listOf(key).of();
   if (key === 'needs') {
     const part = (title, f, trail) => { const l = list.filter(f); return l.length ? section(title + ' · ' + l.length, rowsOf(l, trail)) : null; };
     const waiting = DATA.nodes.filter(n => n.upstream && !n.stale);
-    const start = queue().length ? el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (r)',
-      on: {click: () => reviewAt(0)}}, ic('check'), 'Check one by one'), el('span', {class: 'hint', text: plural(queue().length, 'item') + ' to go through'})) : null;
-    const count = needsCount();
-    return [head(null, 'Needs you', [chip(count ? 'stale' : 'fresh', count ? count + ' to look at' : 'All clear')], start), el('div', {class: 'ibody'},
-      ...(DATA.causes || []).map(causeCard),
+    return [...(DATA.causes || []).map(causeCard),
       part('To check', n => n.stale && !causeOf.has(n.id), n => n.waits.length ? [el('span', {class: 'sub', text: waitsOn(n.waits)})] : []),
-      part('To refresh', n => n.refresh && !n.stale && !n.upstream),
-      waiting.length ? section('Waiting · ' + waiting.length, el('div', {class: 'hint', text: 'They clear once what they wait on is checked.'}), rowsOf(waiting, n => [el('span', {class: 'sub', text: 'waits on ' + cut(n.waits_on.join(', '), 50)})])) : null,
+      part('To refresh', n => n.refresh && !n.stale && !n.upstream, n => [el('span', {class: 'sub', text: refreshWhy(n)})]),
+      waiting.length ? section('Waiting · ' + waiting.length, el('div', {class: 'hint', text: 'They clear once what they wait on is checked.'}),
+        rowsOf(waiting, n => [el('span', {class: 'sub', text: 'waits on ' + cut(n.waits_on.join(', '), 70)})])) : null,
       unsourced.length ? section('No source · ' + unsourced.length, rowsOf(unsourced, n => [el('span', {class: 'sub', text: n.unsourced})])) : null,
       quietOnes.length ? el('details', {class: 'quiet'}, el('summary', {text: 'Changed elsewhere in the file · ' + quietOnes.length}),
         el('div', {class: 'hint', text: 'A file they cite changed, but nothing they name in it. Not counted above.'}),
-        rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 60)})])) : null,
-      !list.length && !unsourced.length ? el('div', {class: 'empty'}, el('b', {text: 'Nothing needs you'}), 'Nothing anything rests on changed since it was checked.') : null)];
+        rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 90)})])) : null,
+      !needsCount() && !unsourced.length ? empty('Nothing needs you', 'Nothing you rely on changed since it was checked.') : null];
   }
   const byTopic = new Map();
   sortKids(list).forEach(n => { const p = n.topic || ''; if (!byTopic.has(p)) byTopic.set(p, []); byTopic.get(p).push(n); });
-  return [head(null, def.title, [chip('kind', plural(list.length, 'item'))]), el('div', {class: 'ibody'},
-    list.length ? [...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 1))))
-      : el('div', {class: 'empty'}, el('b', {text: 'Nothing here'})))];
+  return list.length ? [...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2))))
+    : [empty('Nothing here', '')];
+}
+function drawList() {
+  const key = listing, def = listOf(key);
+  $('listview').replaceChildren(el('div', {class: 'lbox'},
+    el('header', {class: 'lhead'}, el('h1', {}, def.icon ? ic(def.icon) : null, el('span', {text: def.title})), el('div', {class: 'chips'}, listHead(key)),
+      el('span', {class: 'spacer'}), listActions(key)),
+    ...listBody(key).filter(Boolean)));
+  markSide();
 }
 // A change several items rest on: said once, what it affects under it, checked for all of them at once
-function causeCard(c) {
-  const change = c.diff ? el('div', {class: 'hide'}, diffBlock('', c.diff)) : null;
+function causeCard(c, open = false) {
+  const change = c.diff ? el('div', {class: 'diffs' + (open ? '' : ' hide')}, diffBlock(c.diff, {of: c.id})) : null;
   const why = textArea('', 'What you checked, and why they still hold', 2);
   const form = panel('Still holds, for all of them', [why], async f => {
     f.busy(true);
@@ -660,24 +744,30 @@ function causeCard(c) {
     f.busy(false);
     if (!ok) { f.say(said.error || 'It did not work: HTTP ' + status); return; }
     try { await fetchGraph([]); } catch (e) { /* the next event redraws it */ }
-    renderInspector(); told(said);
+    if (shown.kind === 'review') reviewAt(shown.i); else renderInspector();
+    told(said);
   }, 'Record');
   form.classList.add('hide');
-  const toggle = box => () => box && box.classList.toggle('hide');
   const first = c.items.find(id => byId.has(id));
+  // the change stays in view, the answer under it
+  const holds = () => { change?.classList.remove('hide'); form.classList.remove('hide'); why.focus(); };
   const bar = DATA.live ? el('div', {class: 'actbar'},
-    el('button', {class: 'btn primary sm', type: 'button', on: {click: () => { form.classList.remove('hide'); why.focus(); }}}, ic('check'), 'Still holds…'),
-    change ? el('button', {class: 'btn sm', type: 'button', text: 'See change', on: {click: toggle(change)}}) : null,
-    first ? el('button', {class: 'btn sm', type: 'button', text: 'One by one', on: {click: () => reviewTo(first)}}) : null) : null;
+    el('button', {class: 'btn primary sm', type: 'button', on: {click: holds}}, ic('check'), 'Still holds…'),
+    change && !open ? el('button', {class: 'btn sm', type: 'button', text: 'See change', on: {click: () => change.classList.toggle('hide')}}) : null,
+    first ? el('button', {class: 'btn sm', type: 'button', text: 'One by one', on: {click: () => reviewTo(c.id)}}) : null) : null;
   const waits = c.waits.length ? ' · ' + c.waits.length + ' more wait' : '';
-  return section(c.name + ' ' + c.said, el('div', {class: 'hint', text: c.items.length + ' items rest on it' + waits}),
+  const card = el('div', {class: 'isec cause', 'data-id': c.id}, el('h4', {text: c.name + ' ' + c.said}),
+    el('div', {class: 'hint', text: c.items.length + ' items rest on it' + waits}),
     rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)), bar, change, form);
+  card.holds = holds;
+  return card;
 }
 function sayTitle() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
   document.title = (n && n.id !== '' ? (isTopic(n) ? n.path + '/' : n.title) + ' · ' : shown.kind === 'list' ? listOf(shown.key).title + ' · ' : shown.kind === 'review' ? 'Check · ' : '') + 'Hive';
 }
 function closeInspector() {
+  if (listing && shown.kind !== 'list') inspect({kind: 'list', key: listing});
   if (phone.matches) { sheet(false); return; }
   app.classList.add('insp-off'); store.set('hive-insp-off', true);
 }
@@ -706,8 +796,8 @@ $('canvas').addEventListener('pointerdown', closeSide);
 
 // One way to select, whichever drawing is shown
 function select(id, from) {
-  hv.ids = null;
-  if (mode === 'hive') { selectHive(id || null); if (id) centerOn(id); inspect({kind: 'node', id: id || ''}); }
+  if (listing) inspect({kind: 'node', id: id || ''});
+  else if (mode === 'hive') { selectHive(id || null); if (id) centerOn(id); inspect({kind: 'node', id: id || ''}); }
   else go(id, from);
   sheet(true);
 }
@@ -721,15 +811,18 @@ const act = {id: null, panel: null, form: null};
 const canAct = n => DATA.live && n && n.id !== '' && !n.external;
 const reviewable = n => n && !n.external && (n.stale || n.refresh || n.unreviewed ||
   depEdges.some(e => e.s === n.id && e.state && !['fresh', 'missing'].includes(e.state)));
+// The words are the verbs' own (docs/VERBS.md): done, check, move, tag, link, drop
 const PANELS = {
   done: {label: 'Done…', icon: 'check', when: n => n.open},
   said: {label: 'Write what it said', icon: 'check', when: n => n.unread},
   holds: {label: 'Still holds…', icon: 'check', when: reviewable},
+  nothold: {label: "Doesn't hold…", when: n => !isTopic(n) && (n.stale || n.refresh)},
   record: {label: "It's a record…", when: n => !isTopic(n) && !n.record && (n.stale || n.upstream)},
   move: {label: 'Move…', when: () => true, topicLabel: 'Rename or move…'},
-  tag: {label: 'Tags…', when: n => !isTopic(n)},
-  link: {label: 'Link…', when: n => !isTopic(n) || n.page},
-  source: {label: 'Add a source…', when: n => !isTopic(n)},
+  tag: {label: 'Tag…', when: n => !isTopic(n)},
+  link: {label: 'Link: from, because…', when: n => !isTopic(n) || n.page},
+  source: {label: 'From: add a source…', when: n => !isTopic(n)},
+  drop: {label: 'Drop…', when: () => true},
 };
 function primaryOf(n) {
   if (n.stale || n.refresh) return 'holds';
@@ -746,38 +839,35 @@ function actionBar(n) {
     bar.append(el('button', {class: 'btn primary sm', type: 'button', title: 'Check what changed first', on: {click: () => reviewTo(up)}}, ic('back'), 'Go to what changed'));
   }
   if (first && PANELS[first]) bar.append(el('button', {class: 'btn primary sm', type: 'button', on: {click: () => openPanel(n, first)}}, ic(PANELS[first].icon || 'plus'), PANELS[first].label));
+  const second = first === 'holds' && PANELS.nothold.when(n) ? 'nothold' : null;
+  if (second) bar.append(el('button', {class: 'btn sm', type: 'button', text: PANELS.nothold.label, on: {click: () => openPanel(n, second)}}));
   bar.append(el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}));
-  const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].when(n));
+  const rest = Object.keys(PANELS).filter(k => k !== first && k !== second && PANELS[k].when(n));
   const entries = rest.map(k => [k === 'holds' ? 'Check: still holds…' : isTopic(n) && PANELS[k].topicLabel || PANELS[k].label,
     () => openPanel(n, k)]);
-  if (PANELS.link.when(n)) entries.push(['Link from here: pick the other end', () => linkFrom(n.id)]);
-  entries.push(['Delete…', () => dropItem(n)]);
-  if (entries.length) bar.append(menuButton(entries));
+  if (PANELS.link.when(n)) entries.splice(entries.length - 1, 0, ['Link: pick the other end', () => linkFrom(n.id)]);
+  bar.append(menuButton(entries));
   return bar;
 }
-// A source or a reason taken off, and an item deleted: each one commit, so git can bring it back
+// What the page did, undone by the verb that does the opposite
+async function undo(key, body) {
+  const {ok, said} = await post(key, body);
+  if (!ok) { toast(said.error || 'It could not be undone', 'err'); return; }
+  try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
+  told(said);
+}
+// A source or a reason taken off: one click, and Undo puts it back
 function unlinkButton(n, rel, target) {
   if (!canAct(n)) return null;
-  return el('button', {class: 'btn icon xs cut', type: 'button', title: `Remove this ${rel}`, 'aria-label': `Remove this ${rel}`,
+  const word = rel === 'reason' ? 'reason (because)' : 'source (from)';
+  return el('button', {class: 'btn icon xs cut', type: 'button', title: `Take this ${word} off`, 'aria-label': `Take this ${word} off`,
     on: {click: async ev => {
       ev.stopPropagation();
       const {ok, said} = await post('link', {item: n.id, rel, targets: [target], remove: true});
       if (!ok) return toast(said.error || 'It did not work', 'err');
       await fetchGraph([n.id]);
-      told(said);
+      told(said, 'ok', ['Undo', () => undo('link', {item: n.id, rel, targets: [target]})]);
     }}}, ic('x'));
-}
-async function dropItem(n, force = false) {
-  const what = isTopic(n) ? n.path + '/' : `"${n.title}"`;
-  if (!force && !confirm(`Delete ${what}? It is one commit: git can bring it back.`)) return;
-  const {ok, said} = await post('drop', {item: isTopic(n) ? n.path + '/' : n.id, force});
-  if (!ok) {
-    const cut = isTopic(n) ? 'Delete it all' : 'Delete and cut the links';
-    return toast(said.error || 'It did not work', 'err', said.again === 'force' ? [cut, () => dropItem(n, true)] : null);
-  }
-  if (shown.id === n.id) select('');
-  await fetchGraph([]);
-  told(said);
 }
 function menuButton(entries) {
   const wrap = el('div', {class: 'menuwrap'});
@@ -894,12 +984,35 @@ async function buildPanel(n, key) {
       reason: how && how.value === 'decided' ? reasons.read() : [], ruled_out: !!how && how.value === 'dead'}), 'Close it');
   }
   if (key === 'holds') {
+    // what changed stays in view above the answer
     const why = textArea('', 'What you checked, and why it still holds', 2);
-    const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff && shown.kind !== 'review').map(e =>
-      el('div', {}, el('div', {class: 'hint', text: 'Changed: ' + ((byId.get(e.t) || {}).title || e.t)}), diffBlock(e.seen, e.diff)));
-    const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: 'Set to be looked at again by now.'})
+    const diffs = depEdges.filter(e => e.s === n.id && e.state === 'stale' && e.diff).map(e =>
+      el('div', {}, el('div', {class: 'hint', text: 'Changed: ' + ((byId.get(e.t) || {}).title || e.t)}), diffBlock(e.diff, {seen: e.seen, when: e.reviewed, of: e.t})));
+    const note = n.refresh && !diffs.length ? el('div', {class: 'hint', text: 'To refresh: ' + refreshWhy(n) + '. Is it still so?'})
       : n.upstream && !n.stale ? el('div', {class: 'hint', text: 'Something it rests on rests on what changed.'}) : null;
-    return panel('Still holds', [note, ...diffs, why], f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
+    return panel('Still holds', [note, diffs.length ? el('div', {class: 'diffs'}, diffs) : null, why],
+      f => send(f, 'check', {item: ref, why: why.read()}), 'Record');
+  }
+  if (key === 'nothold') {
+    return panel("It doesn't hold any more", [el('div', {class: 'hint', text: 'Only its details moved? Edit it, then say it still holds.'})],
+      () => openPanel(n, 'edit'), 'Edit it');
+  }
+  if (key === 'drop') {
+    const what = isTopic(n) ? n.path + '/ and everything in it' : '“' + cut(n.title, 60) + '”';
+    return panel('Drop ' + what + '?', [el('div', {class: 'hint', text: 'It is one commit: git can bring it back.'})], async f => {
+      f.busy(true);
+      const {ok, said} = await post('drop', {item: isTopic(n) ? n.path + '/' : ref, force: !!f.force});
+      f.busy(false);
+      if (!ok) {
+        f.say(said.error || 'It did not work', said.again === 'force' ? el('button', {class: 'btn sm', type: 'button',
+          text: isTopic(n) ? 'Drop it all' : 'Drop it and cut the links', on: {click: () => { f.force = true; f.requestSubmit(); }}}) : null);
+        return;
+      }
+      act.id = act.panel = act.form = null;
+      if (shown.id === n.id) select(listing ? '' : n.topic ? (topicNodes.find(t => t.path === n.topic) || {id: ''}).id : '');
+      try { await fetchGraph([]); } catch (e) { renderInspector(); }
+      told(said);
+    }, 'Drop');
   }
   if (key === 'record') {
     const why = textArea('', 'What it records: a run, what was built, what was said on the day', 2);
@@ -911,16 +1024,17 @@ async function buildPanel(n, key) {
       const to = topicField(n.path + '/');
       return panel('Rename or move it, and everything in it', [labelled('New path', to), el('div', {class: 'hint',
         text: 'A new name renames it; an existing topic takes everything in it. What rests on its items stays as it was.'})],
-        f => send(f, 'move', {item: ref, to: to.read()}), 'Rename or move');
+        f => send(f, 'move', {item: ref, to: to.read()}, said => ['move', {item: said.id, to: n.path + '/'}]), 'Rename or move');
     }
     const to = topicField('');
-    return panel('Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
+    return panel('Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()},
+      said => ['move', {item: said.id, to: (n.topic || 'inbox') + '/'}]), 'Move');
   }
   if (key === 'tag') {
     const tags = tagsField(n.tags);
     return panel('Tags', [tags, el('div', {class: 'hint', text: '@todo makes it a to-do, @pinned shows it to every session.'})], f => {
-      const now = tags.read();
-      send(f, 'tag', {item: ref, add: now.filter(t => !n.tags.includes(t)), remove: n.tags.filter(t => !now.includes(t))});
+      const now = tags.read(), add = now.filter(t => !n.tags.includes(t)), remove = n.tags.filter(t => !now.includes(t));
+      send(f, 'tag', {item: ref, add, remove}, said => ['tag', {item: said.id, add: remove, remove: add}]);
     }, 'Save');
   }
   if (key === 'link') {
@@ -930,24 +1044,35 @@ async function buildPanel(n, key) {
     const how = seg([['source', 'From: where it came from'], ['reason', 'Because: why it is thought or done']], rel, k => { rel = k; });
     const targets = pickList('a few words of an item, its [id], a URL or a file');
     if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
-    return panel('Link', [how, targets], f => send(f, 'link', {item: ref, rel, targets: targets.read()}), 'Link');
+    return panel('Link', [how, targets], f => { const to = targets.read();
+      send(f, 'link', {item: ref, rel, targets: to}, said => ['link', {item: said.id, rel, targets: to, remove: true}]); }, 'Link');
   }
   if (key === 'source') {
-    const said = pickList('an item, a URL, a file, or where it came from');
-    return panel('Add a source', [said], f => send(f, 'edit', {item: ref, source: said.read()}), 'Add');
+    const from = pickList('an item, a URL, a file, or where it came from');
+    return panel('From: where it came from', [from], f => { const to = from.read();
+      send(f, 'edit', {item: ref, source: to}, said => ['link', {item: said.id, rel: 'source', targets: to, remove: true}]); }, 'Add');
   }
   let loaded;
   try { loaded = await getJSON(BASE + '/api/item?id=' + encodeURIComponent(ref)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
-  const text = textArea(loaded.content, isTopic(n) ? 'Where things stand: two or three lines' : 'Its text', Math.min(14, Math.max(4, loaded.content.split('\n').length + 1)));
-  return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version}), 'Save');
+  const text = grown(textArea(loaded.content, isTopic(n) ? 'Where things stand: two or three lines' : 'Its text', 8));
+  return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version},
+    said => loaded.content ? ['edit', {item: said.id, text: loaded.content}] : null), 'Save');
 }
-async function send(form, key, body) {
+// A text box as tall as what it holds, up to most of the screen
+function grown(t) {
+  const fit = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * 0.6) + 'px'; };
+  t.addEventListener('input', fit);
+  requestAnimationFrame(fit);
+  return t;
+}
+// Sent through the verb; what was made can be opened, and `undoing` says how to take it back
+async function send(form, key, body, undoing = null) {
   form.busy(true);
   const {ok, status, said} = await post(key, body);
   form.busy(false);
   if (!ok) {
     if (status === 409 && said.diff !== undefined) {
-      form.say(said.error, said.diff ? diffBlock('', said.diff) : null,
+      form.say(said.error, said.diff ? diffBlock(said.diff, {title: 'What changed since you opened it'}) : null,
         el('button', {class: 'btn sm', type: 'button', text: 'Edit the version as it is now', on: {click: () => openPanel(byId.get(body.item) || {id: body.item}, 'edit')}}));
     } else form.say(said.error || 'It did not work: HTTP ' + status);
     return;
@@ -955,9 +1080,9 @@ async function send(form, key, body) {
   act.id = act.panel = act.form = null;
   try { await fetchGraph([said.id]); } catch (e) { renderInspector(); }
   if (shown.kind === 'review') { reviewAt(shown.i); told(said); return; }
-  const made = byId.get(said.id);
+  const made = byId.get(said.id), back = undoing && undoing(said);
   if (made && key === 'move') select(made.id); else renderInspector();
-  told(said, 'ok', made && shown.id !== made.id ? ['Show', () => select(made.id)] : null);
+  told(said, 'ok', [made && shown.id !== made.id ? ['Open', () => select(made.id)] : null, back ? ['Undo', () => undo(...back)] : null]);
 }
 
 // ── adding ───────────────────────────────────────────────────────────────────
@@ -965,12 +1090,13 @@ async function send(form, key, body) {
 // to-do, a URL saves a link). The hive reads it the same way the command does and says what it will be.
 const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), ask: el('div', {class: 'cmdask'}), seq: 0, timer: 0, back: null};
 cmd.msg.before(cmd.ask);
-// and two plain questions below the line: what they answer is its --source and its --reason
+// and two plain questions below the line, in the verbs' words: From is its --source, Because its --reason
+const restsOn = n => !isTopic(n) && !n.open && !n.unread && !n.ruled_out;
 function askAdd() {
-  cmd.source = el('input', {class: 'field', type: 'text', placeholder: 'a page, a file, a person (optional)', autocomplete: 'off', spellcheck: 'false'});
-  cmd.reasons = pickList('the items it rests on (optional)');
-  cmd.ask.replaceChildren(el('label', {text: 'Where did you learn this?'}), cmd.source,
-    el('label', {text: 'What does this depend on?'}), cmd.reasons);
+  cmd.source = el('input', {class: 'field', type: 'text', placeholder: 'where you learnt it: a page, a person (optional)',
+    autocomplete: 'off', spellcheck: 'false', 'aria-label': 'From'});
+  cmd.reasons = pickList('what it rests on (optional)', restsOn);
+  cmd.ask.replaceChildren(el('label', {text: 'From'}), cmd.source, el('label', {text: 'Because'}), cmd.reasons);
 }
 // what they answer changes what it is: a source makes a finding, a reason a decision, as the words do
 const askedKind = p => p.todo || !p.kind ? p.kind : cmd.reasons.read().length ? 'decision' : cmd.source.value.trim() ? 'finding' : p.kind;
@@ -999,6 +1125,7 @@ const ADD_HINT = [['topic/', 'where it goes'], ['@tag', 'a tag'], ['@todo', 'a t
 function previewAdd() {
   clearTimeout(cmd.timer);
   const line = cmd.input.value.trim(), seq = ++cmd.seq;
+  cmd.error = '';
   if (!line) {
     const here = hereNow();
     cmd.prev.replaceChildren(el('div', {class: 'cmdhint'}, ...ADD_HINT.map(([w, d]) => el('span', {}, el('code', {text: w}), ' ' + d))),
@@ -1012,9 +1139,22 @@ function previewAdd() {
     if (seq === cmd.seq) drawPreview(p);
   }, 110);
 }
+// "kyto/ would be a new topic, close to trip/kyoto/: did you mean trip/kyoto/?": the topic meant is a button
+function errorBox(error) {
+  const m = /^(\S+) would be a new topic.*did you mean (.+)\?$/.exec(error) || /^no topic (\S+): did you mean (.+)\?$/.exec(error);
+  const fixes = m ? m[2].match(/[\w.-]+(?:\/[\w.-]+)*\//g) || [] : [];
+  const use = to => {
+    const typed = m[1].replace(/\/$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    cmd.input.value = cmd.input.value.replace(new RegExp('(^|\\s)' + typed + '/?(?=\\s|$)'), '$1' + to);
+    cmd.input.focus(); previewAdd();
+  };
+  return el('div', {class: 'ferr'}, el('span', {text: error}),
+    fixes.length ? el('div', {class: 'arow'}, fixes.map(to => el('button', {class: 'btn sm', type: 'button', text: 'Use ' + to, on: {click: () => use(to)}}))) : null);
+}
 function drawPreview(p) {
   cmd.last = p.kind ? p : null;
-  if (p.error) { cmd.prev.replaceChildren(el('div', {class: 'ferr', text: p.error})); return; }
+  cmd.error = p.error || '';
+  if (p.error) { cmd.prev.replaceChildren(errorBox(p.error)); return; }
   if (!p.kind) { cmd.prev.replaceChildren(el('div', {class: 'muted', text: 'Nothing to add yet: write what it says.'})); return; }
   const kind = askedKind(p), fake = {kind, open: p.todo, unread: !!p.url && (p.todo || !p.text)};
   const host = p.url ? p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : '';
@@ -1036,13 +1176,15 @@ function drawPreview(p) {
 async function sendAdd(anyway = false) {
   const line = cmd.input.value.trim();
   if (!line) return;
+  if (cmd.error && !anyway) { cmd.prev.querySelector('.ferr button, .ferr')?.focus?.(); return; }  // said above already
   cmd.msg.replaceChildren(el('div', {class: 'muted', text: 'Adding…'}));
   const {ok, status, said} = await post('add', {line, default: hereNow(), new: anyway,
     source: cmd.source.value.trim(), reason: cmd.reasons.read()});
   if (!ok) {
     const again = status === 409 && said.again === 'new';
     const above = again && cmd.prev.querySelector('.cmdsame');
-    cmd.msg.replaceChildren(el('div', {class: 'ferr'}, el('span', {text: above ? 'Not added yet: is it another one?' : said.error || 'It did not work: HTTP ' + status}),
+    if (!again && said.error && said.error === cmd.error) { cmd.msg.replaceChildren(); return; }
+    cmd.msg.replaceChildren(!again && said.error ? errorBox(said.error) : el('div', {class: 'ferr'}, el('span', {text: above ? 'Not added yet: is it another one?' : said.error || 'It did not work: HTTP ' + status}),
       again ? el('div', {class: 'arow'},
         el('button', {class: 'btn sm primary', type: 'button', text: 'Add anyway', on: {click: () => sendAdd(true)}}),
         said.id && byId.has(said.id) && !above ? el('button', {class: 'btn sm', type: 'button', text: 'Show it', on: {click: () => { closeAdd(); select(said.id); }}}) : null) : null));
@@ -1052,7 +1194,11 @@ async function sendAdd(anyway = false) {
   closeAdd();
   try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
   if (byId.has(said.id)) select(said.id);
-  told(said);
+  told(said, 'ok', said.id && !said.id.endsWith('/README') ? ['Undo', () => undoAdd(said.id)] : null);
+}
+async function undoAdd(id) {
+  if (shown.id === id) select('');
+  await undo('drop', {item: id});
 }
 
 // ── the first visit ──────────────────────────────────────────────────────────
@@ -1175,11 +1321,14 @@ function drawDash() {
         el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
           el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null)));
 }
-function showDash(on) {
-  $('dash').classList.toggle('hide', !on);
-  $('brainwrap').classList.toggle('hide', on || mode !== 'brain');
-  $('maptool').classList.toggle('hide', on || mode !== 'brain');
-  if (on) drawDash();
+// The main pane shows one thing: a list, the dashboard at Home, the map around an item, or everything
+function showMain() {
+  const list = !!listing, dash = !list && mode === 'brain' && current === '';
+  const show = (id, on) => $(id).classList.toggle('hide', !on);
+  show('listview', list); show('dash', dash);
+  show('brainwrap', !list && !dash && mode === 'brain'); show('maptool', !list && !dash && mode === 'brain');
+  show('hive', !list && mode === 'hive'); show('hivetool', !list && mode === 'hive');
+  if (list) drawList(); else if (dash) drawDash();
 }
 // A topic's own block, under its sentence: the newest decision, to-do, change and what is new, one line each
 function standsBlock(n) {
@@ -1208,15 +1357,16 @@ $('addbtn').addEventListener('click', () => openAdd());
 $('cmdgo').addEventListener('click', () => sendAdd());
 
 // ── the review queue ─────────────────────────────────────────────────────────
-// What needs you, one card at a time: what is to check first, then what waits on it,
-// then what is due a look, then what has no source. j/k move, Enter does the first thing, Esc stops.
+// What needs you, one entry at a time, as the list and the count have it: a change several items rest
+// on is one step (or its items one by one, when asked), then each item to check, then each to refresh.
+// j/k move, Enter does the first thing, Esc goes back to the list.
 const REASON = [['To check', n => n.stale, 'stale'], ['Waits on what changed', n => n.upstream, 'warn'],
                 ['To refresh', n => n.refresh, 'warn'], ['No source', n => n.unsourced, 'warn']];
 const reasonOf = n => REASON.find(([, f]) => f(n));
-function queue() {
-  const seen = new Set(), out = [];
-  for (const [, f] of REASON) for (const n of sortKids(DATA.nodes.filter(x => !x.external && f(x)))) if (!seen.has(n.id)) { seen.add(n.id); out.push(n); }
-  return out;
+const oneByOne = new Set();
+function steps() {
+  return entries().flatMap(e => e.cause && oneByOne.has(e.key)
+    ? e.cause.items.filter(id => byId.has(id)).map(id => ({node: byId.get(id), key: id, of: e.cause})) : [e]);
 }
 function upstreamOf(n) {
   const on = depEdges.filter(e => e.s === n.id && byId.has(e.t)).map(e => byId.get(e.t));
@@ -1229,36 +1379,48 @@ function reviewFirst(n) {
   return primaryOf(n);
 }
 function reviewAt(i) {
-  const list = queue();
-  if (!list.length) { inspect({kind: 'review', id: null, i: 0}); return; }
+  const list = steps();
+  if (!listing) { listing = 'needs'; showMain(); }
+  if (!list.length) { inspect({kind: 'review', key: null, id: null, i: 0}); return; }
   i = Math.max(0, Math.min(i, list.length - 1));
-  const n = list[i];
-  if (mode === 'hive') { hv.ids = null; selectHive(n.id); centerOn(n.id); } else if (current !== n.id) go(n.id);
-  inspect({kind: 'review', id: n.id, i});
+  const at = list[i];
+  inspect({kind: 'review', key: at.key, id: at.node ? at.node.id : null, i});
+  document.querySelector('#listview .on')?.scrollIntoView({block: 'nearest'});
   sheet(true);
 }
-function reviewTo(id) { const i = queue().findIndex(n => n.id === id); if (i >= 0) reviewAt(i); else if (id) select(id); }
+function reviewTo(id) {
+  const cause = (DATA.causes || []).find(c => c.id === id);
+  if (cause) oneByOne.add(cause.id);
+  const list = steps(), i = list.findIndex(s => s.key === id || s.cause?.items.includes(id) || (cause && s.of === cause));
+  if (i >= 0) reviewAt(i); else if (id) select(id);
+}
 function reviewPage() {
-  const list = queue();
-  if (!list.length || shown.id === null) {
-    return [head(null, 'Check', [chip('fresh', 'All clear')]), el('div', {class: 'ibody'}, el('div', {class: 'empty'},
-      el('b', {text: 'Nothing left to check'}), 'Nothing anything rests on changed since it was checked, and everything says where it came from.',
-      el('div', {class: 'arow center'}, el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: () => select('')}}))))];
+  const list = steps();
+  if (!list.length || shown.key === null) {
+    return [head(null, 'Check', [chip('fresh', 'All clear')]), el('div', {class: 'ibody'}, empty('Nothing left to check',
+      'Nothing you rely on changed since it was checked, and nothing is due a look.'),
+      el('div', {class: 'arow center'}, el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: goHome}})))];
   }
-  let i = list.findIndex(n => n.id === shown.id);
-  if (i < 0) { i = Math.min(shown.i || 0, list.length - 1); shown.id = list[i].id; }
+  let i = list.findIndex(s => s.key === shown.key);
+  if (i < 0) { i = Math.min(shown.i || 0, list.length - 1); shown.key = list[i].key; shown.id = list[i].node ? list[i].node.id : null; }
   shown.i = i;
-  const n = list[i], [why, , tone] = reasonOf(n) || ['', , ''];
+  const at = list[i], n = at.node, [why, , tone] = n ? reasonOf(n) || ['', , ''] : ['To check', , 'stale'];
+  const first = n ? reviewFirst(n) : 'holds';
   const step = d => el('button', {class: 'btn ghost icon sm', type: 'button', title: d < 0 ? 'Previous (k)' : 'Next (j)', 'aria-label': d < 0 ? 'Previous' : 'Next',
     disabled: d < 0 ? i === 0 : i === list.length - 1, on: {click: () => reviewAt(i + d)}}, ic(d < 0 ? 'up' : 'down'));
   const bar = el('div', {class: 'qbar'},
     el('span', {class: 'qtitle'}, ic('check'), 'Check'), why ? chip(tone, why) : null,
-    el('span', {class: 'qpos mono', title: 'Where you are in the queue', text: (i + 1) + '/' + list.length}), el('span', {class: 'spacer'}),
-    el('span', {class: 'qleft', text: list.length + ' left'}), step(-1), step(1),
+    el('span', {class: 'qpos mono', title: 'Where you are in what needs you', text: (i + 1) + '/' + list.length}), el('span', {class: 'spacer'}),
+    el('span', {class: 'qleft', text: (list.length - i) + ' left'}), step(-1), step(1),
     el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop checking (Esc)', 'aria-label': 'Stop checking', on: {click: () => showList('needs')}}, ic('x')));
   const hint = el('div', {class: 'qhint'}, el('span', {}, el('span', {class: 'kbd', text: 'J'}), el('span', {class: 'kbd', text: 'K'}), ' move'),
-    el('span', {}, el('span', {class: 'kbd', text: '↵'}), ' ' + (reviewFirst(n) === 'up' ? 'go to what changed' : reviewFirst(n) ? PANELS[reviewFirst(n)].label.replace('…', '').toLowerCase() : 'nothing to do')),
-    el('span', {}, el('span', {class: 'kbd', text: 'Esc'}), ' stop'));
+    el('span', {}, el('span', {class: 'kbd', text: '↵'}), ' ' + (first === 'up' ? 'go to what changed' : first ? PANELS[first].label.replace('…', '').toLowerCase() : 'nothing to do')),
+    el('span', {}, el('span', {class: 'kbd', text: 'Esc'}), ' back to the list'));
+  if (!n) {
+    const card = causeCard(at.cause, true);
+    reviewPage.card = card;
+    return [bar, head(null, at.cause.name, [chip('stale', at.cause.said)]), el('div', {class: 'ibody'}, card), hint];
+  }
   return [bar, ...itemPage(n), act.panel ? null : hint];
 }
 addEventListener('keydown', ev => {
@@ -1267,8 +1429,9 @@ addEventListener('keydown', ev => {
   const n = byId.get(shown.id);
   if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); reviewAt(shown.i + 1); }
   else if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); reviewAt(shown.i - 1); }
-  else if (ev.key === 'Enter' && n && !ev.target.closest('button, a, [role=button]')) {
+  else if (ev.key === 'Enter' && !ev.target.closest('button, a, [role=button]')) {
     ev.preventDefault();
+    if (!n) { reviewPage.card?.holds(); return; }
     const first = reviewFirst(n);
     if (first === 'up') reviewTo(upstreamOf(n)); else if (first) openPanel(n, first);
   } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); showList('needs'); }
@@ -1421,7 +1584,7 @@ function pickLink(id) {
 }
 function openLink(from, to) {
   const n = byId.get(from);
-  if (mode === 'hive') { hv.ids = null; selectHive(from); inspect({kind: 'node', id: from}); } else go(from);
+  if (listing) inspect({kind: 'node', id: from}); else if (mode === 'hive') { selectHive(from); inspect({kind: 'node', id: from}); } else go(from);
   act.preset = to;
   openPanel(n, 'link');
 }
@@ -1435,10 +1598,10 @@ function banner(text, hint) {
 
 // ── keys ─────────────────────────────────────────────────────────────────────
 // a add · d close it · e edit · m move · t tags · l link · r check · / go to · Esc back · ? all of them
-const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Add, from anywhere'], ['D', 'Close it: done, decided or ruled out'],
-  ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Its tags'], ['L', 'Link it: pick the other end'], ['R', 'Check what needs you, one by one'],
-  ['J K', 'Next and previous, while checking'], ['↵', 'The first thing to do, while checking'], ['/', 'Go to an item or a topic'],
-  ['Esc', 'Back, or close what is open'], ['?', 'This list']];
+const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Add, from anywhere'], ['/', 'Go to an item or a topic'],
+  ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
+  ['R', 'Check what needs you, one by one'], ['J K', 'Next and previous, while checking (or ↓ ↑)'], ['↵', 'The first thing to do, while checking'],
+  ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the map'], ['?', 'This list']];
 const GESTURES = [['Drag an item onto a topic', 'Move it there (everything)'], ['Shift-drag from one item to another', 'Link them (everything)'],
   ['Double-click an item', 'Open it, with what is around it'], ['Double-click the background', 'Fit everything in view']];
 const helpEl = el('div', {class: 'cmdk hide', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Keys and gestures',
@@ -1492,9 +1655,9 @@ function fillCard(c, n, role, rel) {
       : (n.description && n.description !== n.title ? n.description : '');
     if (desc) parts.push(el('div', {class: 'd', text: desc}));
     if (n.result) parts.push(el('div', {class: 'res', text: '→ ' + n.result}));
-    const meta = n.id === '' ? ''
-      : [KIND_LABEL[n.kind], n.ref, isTopic(n) ? n.path + '/' : n.topic ? n.topic + '/' : '', n.when, n.agent ? 'by ' + n.by : ''].filter(Boolean).join(' · ');
-    if (meta) parts.push(el('div', {class: 'm mono', text: meta}));
+    const meta = n.id === '' ? []
+      : [KIND_LABEL[n.kind], n.ref, isTopic(n) ? n.path + '/' : n.topic ? n.topic + '/' : '', dayOf(n.when), n.agent ? 'by ' + n.by : ''].filter(Boolean);
+    if (meta.length) parts.push(metaLine(meta));
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [
       needsCount() ? chip('stale', needsCount() + ' need you') : null, open ? chip('', open + ' to do') : null,
@@ -1502,10 +1665,10 @@ function fillCard(c, n, role, rel) {
     ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
     if (chips.length) parts.push(el('div', {class: 'chips'}, chips));
   } else {
-    const meta = n.id === '' ? plural(tops, 'topic')
-      : isTopic(n) ? holds(n.path)
-      : [n.external ? KIND_LABEL[n.kind] : n.ref, n.external ? '' : n.group, below ? below + ' in it' : ''].filter(Boolean).join(' · ');
-    parts.push(el('div', {class: 'm mono', text: meta}));
+    const meta = n.id === '' ? [plural(tops, 'topic')]
+      : isTopic(n) ? holds(n.path).split(' · ')
+      : [n.external ? KIND_LABEL[n.kind] : n.ref, n.external ? '' : KIND_LABEL[n.kind], below ? below + ' in it' : ''].filter(Boolean);
+    parts.push(metaLine(meta));
     const chips = [];
     const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
     if (dep) chips.push(depChip(rel, role));
@@ -1518,6 +1681,8 @@ function fillCard(c, n, role, rel) {
   c._go = role === 'center' ? null : () => go(n.id, c);
   c._id = n.id;
 }
+// A card's facts, each kept whole on a line: a date never breaks
+const metaLine = parts => el('div', {class: 'm mono'}, parts.flatMap((p, i) => [i ? ' · ' : '', el('span', {class: 'nb', text: p})]));
 const brain = $('brain'), wireLayer = $('wirelayer');
 const live = new Map(), heads = new Map(), wires = new Map(), trail = [];
 const KID_CAP = 12;
@@ -1547,7 +1712,8 @@ function sizes(W) {
   return {wide: true, center, side, parent: 250, kid: W >= 960 ? 200 : 180};
 }
 function render(origin, animate = true) {
-  showDash(current === '' && mode === 'brain');
+  if (listing) return;
+  showMain();
   if (current === '') return;
   const a = around(current), W = brain.clientWidth || 800, S = sizes(W), P = 14, GY = 46, HEAD = 22, GAP = 10;
   const want = [], seen = new Set();
@@ -1685,17 +1851,7 @@ function traceWires(ms) {
   };
   requestAnimationFrame(frame);
 }
-function crumbs() {
-  const nav = $('crumbs');
-  nav.replaceChildren();
-  const chain = ancestry(current);
-  chain.forEach((id, i) => {
-    const n = nodeOf(id), last = i === chain.length - 1, label = id === '' ? 'Home' : isTopic(n) ? n.title : n.title;
-    if (i) nav.append(el('span', {class: 'sep', text: '/'}));
-    nav.append(last ? el('span', {class: 'crumb here', text: label, title: n.title})
-                    : el('button', {class: 'crumb', text: label, title: n.title, on: {click: () => go(id)}}));
-  });
-}
+function crumbs() { crumbTrail($('crumbs'), ancestry(current), id => go(id)); }
 function go(id, from, remember = true) {
   if (nodeOf(id) === undefined) return;
   if (mode !== 'brain') setMode('brain', false);
@@ -1715,7 +1871,7 @@ $('back').addEventListener('click', back);
 // Every item at once, drawn with Cytoscape.js. Live lays it out with forces (fcose), Mind maps as a
 // tree per top topic (dagre). A topic's area is a bubble set around its items only.
 const cyBox = $('graph');
-const hv = {q: '', ids: null};
+const hv = {q: ''};
 let cy = null, bubbles = null, cyRun = null;
 const cssOf = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const svgUri = body => 'data:image/svg+xml;utf8,' +
@@ -1735,14 +1891,28 @@ function iconOf(n, look) {
   return parts.length ? svgUri(parts.join('')) : 'none';
 }
 const TOPIC = ['#2563eb', '#d97706', '#0d9488', '#65a30d', '#7c3aed', '#0891b2', '#ca8a04', '#4f46e5', '#059669', '#ea580c', '#0284c7', '#57534e'];
-// Each topic down to the second level has its own colour, so sub-topics read apart; past twelve, hues are spread
+// A colour per line of work, and its sub-topics in shades of it, so a family reads together and its parts apart
 const hex = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
   return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
+function hsl(code) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(code.slice(i, i + 2), 16) / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+  const l = (hi + lo) / 2, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const h = !d ? 0 : hi === r ? 60 * (((g - b) / d) % 6) : hi === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  return [(h + 360) % 360, s, l];
+}
 function colourOf(path) {
-  const keys = [...new Set(topicNodes.map(p => p.path.split('/').slice(0, 2).join('/')))];
-  const i = keys.indexOf((path || '').split('/').slice(0, 2).join('/'));
-  if (i < 0) return cssOf('--muted');
-  return keys.length <= TOPIC.length ? TOPIC[i] : hex((i * 137.508) % 360, 0.62, 0.44);
+  if (!colours.size) {
+    const tops = [...new Set(topicNodes.map(p => p.path.split('/')[0]))];
+    tops.forEach((top, i) => {
+      const [h, s, l] = i < TOPIC.length ? hsl(TOPIC[i]) : [(i * 137.508) % 360, 0.62, 0.44];
+      colours.set(top, hex(h, s, l));
+      const kids = [...new Set(topicNodes.filter(p => p.path.startsWith(top + '/')).map(p => p.path.split('/')[1]))].sort();
+      const spread = Math.min(110, 14 * kids.length);
+      kids.forEach((kid, j) => colours.set(top + '/' + kid, hex(h + (kids.length > 1 ? (j / (kids.length - 1) - 0.5) * spread : 0) + 360,
+        s, [l, l - 0.09, l + 0.09][j % 3])));
+    });
+  }
+  return colours.get((path || '').split('/').slice(0, 2).join('/')) || colours.get((path || '').split('/')[0]) || cssOf('--muted');
 }
 const tagColour = t => TOPIC[(tagNames.indexOf(t) + 6) % TOPIC.length];
 const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
@@ -1765,7 +1935,7 @@ function cyStyle() {
     {selector: 'node', style: {width: 16, height: 16, 'background-color': c('--surface'), 'border-width': 0, label: 'data(label)',
       'font-size': 11, 'font-family': 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif', color: c('--ink-2'),
       'text-valign': 'bottom', 'text-margin-y': 4, 'text-background-color': c('--plane'), 'text-background-opacity': 0.85,
-      'text-background-padding': 1, 'text-background-shape': 'roundrectangle', 'min-zoomed-font-size': 7,
+      'text-background-padding': 1, 'text-background-shape': 'roundrectangle', 'min-zoomed-font-size': 9,
       'background-image': 'data(icon)', 'background-width': 32, 'background-height': 32, 'background-clip': 'none',
       'background-image-containment': 'over', 'bounds-expansion': 10, 'overlay-opacity': 0}},
     {selector: 'node[icon = "none"]', style: {'background-image': 'none'}},
@@ -1838,8 +2008,6 @@ function lightHive() {
       sel.addClass('sel');
       cy.elements().not(sel.closedNeighborhood()).addClass('faded');
       sel.connectedEdges().addClass('hot');
-    } else if (hv.ids) {
-      cy.elements().not(cy.nodes().filter(x => hv.ids.has(x.id()))).addClass('faded');
     } else if (hv.q) {
       const match = cy.nodes().filter(x => {
         const n = byId.get(x.id());
@@ -1873,7 +2041,18 @@ let fitNext = false;
 function watch(run, ms) {
   setTimeout(() => { if (cyRun === run) { run.stop(); if (cyRun === run) settled(); } }, ms);
 }
-function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); if (fitNext) { fitNext = false; fitAll(); } }
+function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); fitLabels(); if (fitNext) { fitNext = false; fitAll(); } }
+// Zoomed out on a big hive, the topics' names keep a size you can read; the items' names wait until you zoom in
+let labelZoom = 0;
+function fitLabels() {
+  if (!cy || Math.abs(cy.zoom() - labelZoom) < 0.02) return;
+  labelZoom = cy.zoom();
+  const size = (min, screen, max) => Math.round(Math.min(max, Math.max(min, screen / labelZoom)));
+  cy.batch(() => {
+    cy.nodes('.topic').not('.nested').style({'font-size': size(15, 14, 56), 'text-margin-y': -size(6, 6, 20)});
+    cy.nodes('.topic.nested').style({'font-size': size(12, 11.5, 40), 'text-margin-y': -size(4, 4, 14)});
+  });
+}
 const shape = () => cy.nodes().union(cy.edges('.tree'));
 function runLayout(fresh) {
   if (!cy) return;
@@ -1920,11 +2099,10 @@ function buildCy(relayout = false) {
     if (window.CytoscapeBubbleSets && typeof cytoscape('core', 'bubbleSets') !== 'function') cytoscape.use(CytoscapeBubbleSets.default || CytoscapeBubbleSets);
     cy = cytoscape({container: cyBox, elements: els, style: cyStyle(), minZoom: 0.05, maxZoom: 4,
                     boxSelectionEnabled: false, selectionType: 'single'});
-    cy.on('tap', 'node', ev => { if (linking) { pickLink(ev.target.id()); return; } hv.ids = null; selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
+    cy.on('tap', 'node', ev => { if (linking) { pickLink(ev.target.id()); return; } selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
     cy.on('tap', ev => {
       if (ev.target !== cy) return;
       const at = areasAt(ev.position)[0], p = at && topicNodes.find(x => x.path === at);
-      hv.ids = null;
       if (p) { selectHive(p.id); inspect({kind: 'node', id: p.id}); sheet(true); } else { selectHive(null); inspect({kind: 'node', id: ''}); }
     });
     cy.on('mousemove', ev => { if (ev.target === cy) pointArea(ev); });
@@ -1945,6 +2123,7 @@ function buildCy(relayout = false) {
     cy.on('tapdrag', ev => wireTo(ev.renderedPosition));
     cy.on('tapend', ev => wireEnd(ev.position));
     cy.on('pan zoom', () => hideTip());
+    cy.on('zoom', () => requestAnimationFrame(fitLabels));
     runLayout(true);
     return;
   }
@@ -1952,6 +2131,7 @@ function buildCy(relayout = false) {
   const was = new Map(cy.nodes().map(x => [x.id(), {...x.position()}]));
   clearAreas();
   cy.batch(() => { cy.elements().remove(); cy.add(els); });
+  labelZoom = 0;
   cy.nodes().forEach(x => { const at = was.get(x.id()); if (at) x.position(at); });
   const changed = relayout || cy.nodes().some(x => !was.has(x.id())) || was.size !== cy.nodes().length;
   if (layout === 'live' || changed) runLayout(false); else { drawAreas(); lightHive(); }
@@ -2021,23 +2201,22 @@ $('zoom-fit').addEventListener('click', fitAll);
 $('relayout').addEventListener('click', () => { spots = {}; store.set(SPOTS, {}); runLayout(true); });
 
 function setMode(m, refresh = true) {
+  const fromList = !!listing;
+  listing = null;
   mode = m;
   for (const [name, on] of [['brain', m === 'brain'], ['hive', m === 'hive']]) {
     $('mode-' + name).classList.toggle('on', on); $('mode-' + name).setAttribute('aria-selected', on);
   }
-  $('brainwrap').classList.toggle('hide', m !== 'brain');
-  $('maptool').classList.toggle('hide', m !== 'brain');
-  $('hive').classList.toggle('hide', m !== 'hive');
-  $('hivetool').classList.toggle('hide', m !== 'hive');
+  showMain();
+  const at = shown.kind === 'node' ? shown.id : fromList ? null : current;
   if (m === 'hive') {
-    showDash(false);
-    const at = shown.kind === 'node' && shown.id ? shown.id : null;
     if (at && byId.has(at)) state.hiveSel = at;
     showLayout();
+    if (fromList && shown.kind !== 'node') inspect({kind: 'node', id: state.hiveSel || ''});
     try { history.replaceState(null, '', '#view=hive'); } catch (e) { /* a file: page may refuse */ }
   } else if (refresh) {
-    const at = shown.kind === 'node' ? shown.id : current;
-    if (at !== current && nodeOf(at) !== undefined) go(at); else if (current !== null) render(null, false);
+    if (at !== null && at !== current && nodeOf(at) !== undefined) go(at);
+    else if (current !== null) { render(null, false); if (fromList) inspect({kind: 'node', id: current}); }
   }
 }
 $('mode-brain').addEventListener('click', () => setMode('brain'));
@@ -2088,7 +2267,9 @@ addEventListener('keydown', ev => {
   if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (ev.key === 'a' && cmd.box.classList.contains('hide')) { ev.preventDefault(); openAdd(); return; }
   if (ev.key !== 'Escape') return;
-  if (mode === 'brain') back(); else if (state.hiveSel) { selectHive(null); inspect({kind: 'node', id: ''}); }
+  // one step back, both panes together: what is picked in a list, then the list, then the map's trail
+  if (listing) { if (shown.kind === 'list') goHome(); else inspect({kind: 'list', key: listing}); }
+  else if (mode === 'brain') back(); else if (state.hiveSel) { selectHive(null); inspect({kind: 'node', id: ''}); }
 });
 
 // Markdown's soft line breaks read as spaces; blank lines, lists and quotes keep theirs
@@ -2130,6 +2311,7 @@ function refresh(data, touched) {
   selectHive(state.hiveSel);
   histories.clear();
   renderInspector();
+  if (listing && !$('listview').contains(document.activeElement)) drawList();
   light(touched || []);
 }
 function light(ids) {

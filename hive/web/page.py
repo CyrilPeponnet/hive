@@ -37,7 +37,7 @@ from hive.core.store import (
 )
 from hive.model import items, links, topics, verbs, words
 from hive.tracking import evidence, remote
-from hive.tracking.review import Review, day, review
+from hive.tracking.review import Review, review
 from hive.views import home, where
 from hive.views import page as topic_page
 from hive.views.item import item_text
@@ -110,7 +110,14 @@ def history(root: Path, topic: str, limit: int = 50, item: str = "") -> list[dic
                 break
     else:
         made = git.recent(root / topic if topic else root, limit)
-    return [{"when": age(stamp), "what": subject, "by": by} for stamp, subject, by in made if not subject.startswith("pin:")]
+    me = okf.actor(PERSON)
+    return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me)}
+            for stamp, subject, by in made if not subject.startswith("pin:")]
+
+
+def person(who: str, me: str) -> str:
+    """Who did it, as the page says it: You for the person at this machine, an agent without its version."""
+    return "You" if who and okf.is_human(who) and who in (me, "human:you") else where.actor(who) if who else ""
 
 
 PERSON = "operator"  # every write from the page is the person's
@@ -149,6 +156,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     nodes = iter_nodes(root)
     state = review(root, nodes)
     ids, gone = handles(nodes), replacements(nodes)
+    me = okf.actor(PERSON)
     by_address = {n.address: n for n in nodes}
     hubs = topics.all_topics(nodes)
     known = set(hubs)
@@ -162,8 +170,9 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
             "ref": f"[{ids[n.address]}]" if n and n.address in ids else "",
             "description": n.description if n else "", "content": n.content.strip() if n else "",
             "pinned": bool(n and n.pinned), "url": str(meta.get("resource") or ""),
-            "when": str(meta.get("done") or meta.get("created") or "")[:10],
-            "result": str(meta.get("result") or ""), "by": okf.shown(by), "agent": bool(by) and not okf.is_human(by),
+            "when": str(meta.get("done") or meta.get("created") or ""), "written": str(meta.get("created") or ""),
+            "holds_for": str(meta.get("x-hive-for") or ""), "due": str(meta.get("stale_after") or ""),
+            "result": str(meta.get("result") or ""), "by": person(by, me), "agent": bool(by) and not okf.is_human(by),
             "unreviewed": bool(n and items.unreviewed(n)), "flag": state.flagged(n.address) if n else "",
             "waits": [by_address[a].title for a in state.waiting(n.address)] if n and n.address in state.needs else [],
             "waits_on": [by_address[a].title for a in sorted(state.roots(n.address))] if n and n.address in state.upstream else [],
@@ -200,7 +209,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
         seen.add((source, target))
         edges.append({"s": source, "t": target, "rel": rel, "state": dep.state if dep else "",
                       "seen": dep.seen if dep else "", "diff": dep.diff if dep else "",
-                      "reviewed": day(dep.reviewed) if dep and dep.reviewed else "", "by": okf.shown(dep.by) if dep else "",
+                      "reviewed": dep.reviewed if dep else "", "by": person(dep.by, me) if dep else "",
                       "evidence": dep.evidence if dep else "", "said": dep.said if dep else ""})
 
     for n in [*claims, *(by_address[a] for a in drawn if a in by_address and by_address[a].kind == "topic")]:
@@ -233,7 +242,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     names, needing = Names(nodes), state.causes([n.address for n in nodes])
     causes = [topic_page.cause_of(cause, roots, names, state) for cause, roots in state.groups(needing).items()]
     here = hives.name_of(root)
-    return {"path": _home_path(root), "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
+    return {"path": _home_path(root), "name": here or root.resolve().name, "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
             "edges": edges, "causes": causes, "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 

@@ -450,6 +450,18 @@ def test_still_holds_from_the_page_records_the_review(app: Any, root: Path) -> N
     assert _act(app, "check", item=plan, why="")[0] == 400  # a check says why
 
 
+def test_the_page_says_who_did_it_in_one_name_and_when_in_full(app: Any, root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    plan = _act(app, "add", text="A token bucket in front of the API.", topic="limits/", source=["design"])[1]["id"]
+    verbs.edit(root, plan, "A token bucket, 100 a minute.", trigger="claude-code/2.1")
+    rows = json.loads(_request(app, "/api/history", query=f"item={plan}", **auth)[2])
+    assert [row["by"] for row in rows] == ["claude-code", "You"] and rows[0]["at"].startswith("20")
+    graph = json.loads(_request(app, "/api/graph", **auth)[2])
+    drawn = {n["id"]: n for n in graph["nodes"]}
+    assert drawn[plan]["by"] == "You" and "T" in drawn[plan]["when"]  # the page says it in the reader's time
+    assert graph["name"] == root.name  # a hive not on your list goes by its folder's name, never its path
+
+
 def test_a_write_must_come_from_the_page_and_be_json(app: Any) -> None:
     note = json.dumps({"text": "Forged.", "topic": "x/"}).encode()
     cookie = {"cookie": f"hive_token_{PORT}={TOKEN}"}
