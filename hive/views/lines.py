@@ -7,7 +7,7 @@ from datetime import datetime
 from hive.core.store import Node, handles, now
 from hive.model import items
 from hive.tracking import remote
-from hive.tracking.review import AFTER, CHANGED, OLD, Review
+from hive.tracking.review import AFTER, CHANGED, MERGED, OLD, Review
 
 WIDTH = 12
 MARKS = {items.TODO_KIND: "○"}
@@ -64,7 +64,7 @@ def _parses(address: str) -> bool:
 
 
 def mark(node: Node, flag: str = "") -> str:
-    if flag in (CHANGED, AFTER):
+    if flag in (CHANGED, AFTER, MERGED):
         return "!"
     if flag == OLD:
         return "⏱"

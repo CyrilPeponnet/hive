@@ -644,6 +644,8 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     with batch(root, f"{len(picked)} items" if len(picked) > 1 else picked[0].title, trigger, kind="tag"):
         for node in picked:
             node.labels = (node.labels | added) - taken
+            if MERGED in taken:
+                _settled(node)
             node.pinned = (node.pinned or pin) and not unpin
             save(root, node)
             result.moved.append(node)
@@ -743,18 +745,30 @@ def _keep_item(root: Path, node: Node, note: str, trigger: str) -> Node | None:
     begun again. The item an edit keeps, even when others are based on it."""
     changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.SAME, deps.DELETED)]
     new = okf.is_human(who(trigger)) and items.is_new(node)
-    if not changed and not items.is_old(node) and not new:
+    merged = MERGED in node.labels
+    if not changed and not items.is_old(node) and not new and not merged:
         raise HiveError(f'nothing to review on "{node.title}"')
     with batch(root, node.title, trigger, evidence=note, kind="keep"):
         if changed:  # it records that someone looked
             deps.confirm(root, node.address, trigger=trigger, evidence=note)
         fresh = load(root, node.address) or node
+        if merged:  # read as it now is: the versions a merge kept are settled
+            _settled(fresh)
         if new and not changed:
             fresh.metadata["verified"] = [*fresh.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
         if items.is_old(fresh):
             _remind(fresh, str(fresh.metadata.get(items.REMIND) or "ever"))
         save(root, fresh)
     return load(root, node.address)
+
+
+MERGED = "merge-conflict"  # the label a merge gives an item it kept two versions of (hive.core.merge)
+
+
+def _settled(node: Node) -> None:
+    """No longer two versions to read: the label and what the merge recorded go."""
+    node.labels.discard(MERGED)
+    node.metadata.pop("x-hive-merged", None)
 
 
 UNDOES = "undoes "  # the evidence of an undo: the change it took back
@@ -768,20 +782,39 @@ def _to_undo(history: list[git.Commit], change: str, root: Path, me: str) -> int
         at = next((i for i, c in enumerate(history) if sha and c.sha == sha), None)
         if at is None:
             raise HiveError(f"{change} is no change to this hive: give a commit from its history")
-        return at + 1 if history[at].subject.startswith("pin:") and at + 1 < len(history) else at
+        if history[at].merge:
+            raise HiveError(f"{change} merges two clones' changes: undo the changes it brought in, one by one")
+        if history[at].subject.startswith("pin:"):
+            return next((i for i, c in enumerate(history) if c.sha == history[at].parent), at)
+        return at
+    here = git.made_here(root)
     undone: set[str] = set()
     for at, commit in enumerate(history):
         if commit.subject.startswith("undo:"):
             undone.add(commit.evidence.removeprefix(UNDOES))
-        elif commit.who == me and not commit.subject.startswith("pin:") and not any(map(commit.sha.startswith, undone)):
+        elif (commit.who == me and not commit.merge and not commit.subject.startswith("pin:")
+              and (here is None or commit.sha in here) and not any(map(commit.sha.startswith, undone))):
             return at
-    raise HiveError("nothing of yours to undo here")
+    raise HiveError("nothing of yours to undo here" + (": name a change made elsewhere (hive undo CHANGE)" * (here is not None)))
+
+
+def _unmerged(root: Path, file: str, last: str, parent: str, now_there: bytes | None) -> bytes | None:
+    """A change taken out of a file others changed since (a merge brought it in): the file as it is, without
+    that change. None when that cannot be done cleanly: the file is gone, was made by it, or the two meet."""
+    from hive.core import merge
+
+    then, before = git.blob(last, file, root), git.blob(parent, file, root) if parent else None
+    if now_there is None or then is None or before is None or not file.endswith(".md"):
+        return None
+    text, records = merge.merge_texts(*(b.decode("utf-8", errors="surrogateescape") for b in (then, now_there, before)))
+    return None if records else text.encode("utf-8", errors="surrogateescape")
 
 
 def undo(root: Path, change: str = "", trigger: str = "") -> Result:
-    """Take a change back, as a new commit: the caller's last change, or the one named (a commit of the hive),
-    with the commit that pinned what it recorded. Refused while a later change holds one of its files: that one
-    is named, to undo first. Only the hive's own files are touched."""
+    """Take a change back, as a new commit: the caller's last change made in this clone, or the one named (a
+    commit of the hive, never a merge), with the commit that pinned what it recorded. Refused while a later change
+    made here holds one of its files: that one is named, to undo first. A file only other clones changed since
+    loses this change and keeps theirs, when the two do not meet. Only the hive's own files are touched."""
     with writer(root):
         settle(root)
         history = git.log(root)
@@ -789,16 +822,25 @@ def undo(root: Path, change: str = "", trigger: str = "") -> Result:
         target = history[at]
         if target.subject.startswith("init:"):
             raise HiveError("that change made the hive: there is nothing before it to go back to")
-        after = history[at - 1] if at else None
-        pin = after if after and after.subject.startswith("pin:") and after.parent == target.sha else None
+        pin = next((c for c in history[:at] if c.subject.startswith("pin:") and c.parent == target.sha), None)
         last, files = (pin or target).sha, sorted({*target.files, *(pin.files if pin else ())})
+        here = git.made_here(root)
+        merged: dict[str, bytes] = {}
         for file in files:
             path = root / file
-            if git.blob(last, file, root) != (path.read_bytes() if path.is_file() else None):
-                later = next((c for c in history[:at] if c is not pin and file in c.files), None)
+            now_there = path.read_bytes() if path.is_file() else None
+            if git.blob(last, file, root) != now_there:
+                later = next((c for c in history[:at] if c is not pin and file in c.files
+                              and (here is None or c.sha in here)), None)
+                kept = None if later or here is None else _unmerged(root, file, last, target.parent, now_there)
+                if kept is not None:  # changed since only by other clones: their change stays, this one goes
+                    merged[file] = kept
+                    continue
+                later = later or next((c for c in history[:at] if c is not pin and file in c.files), None)
                 said = f'{later.sha[:7]} "{later.subject}" by {okf.shown(later.who) or "someone"}' if later else "a change"
                 raise HiveError(f"{file} has changed since: {said}; undo that first")
         with batch(root, target.subject, trigger, evidence=UNDOES + target.sha[:12], kind="undo"):
             for file in files:
-                restore(root, file, git.blob(target.parent, file, root) if target.parent else None)
+                restore(root, file, merged[file] if file in merged
+                        else git.blob(target.parent, file, root) if target.parent else None)
     return Result(lines=[f"Undid {target.sha[:7]} {target.subject}"])

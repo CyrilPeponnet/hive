@@ -1,5 +1,5 @@
 """To review: what changed under an item (source changed), what comes after one to review, what is getting old,
-and what has no source (source unknown).
+what a merge kept two versions of (`@merge-conflict`), and what has no source (source unknown).
 
 None of this says whether anything is true: "the same" means someone looked at that version, and nothing recorded
 has moved since.
@@ -14,9 +14,11 @@ from hive.core.store import Node, iter_nodes, replacements
 from hive.model import items
 from hive.tracking import deps, evidence, remote
 
-#: Why an item is to review: what it is based on changed, it comes after one that did, or it is getting old
-CHANGED, AFTER, OLD = "changed", "after", "old"
-WORDS = {CHANGED: "source changed", AFTER: "after", OLD: "getting old"}
+#: Why an item is to review: what it is based on changed, it comes after one that did, it is getting old, or a
+#: merge kept two versions of it (hive.core.merge)
+CHANGED, AFTER, OLD, MERGED = "changed", "after", "old", "merged"
+WORDS = {CHANGED: "source changed", AFTER: "after", OLD: "getting old", MERGED: "two versions kept by a merge"}
+MERGE_LABEL = "merge-conflict"  # hive.core.merge.LABEL
 ATTENTION = (deps.CHANGED, deps.DELETED, deps.NOT_TRACKED, deps.UNREACHABLE, deps.REPLACED)
 
 
@@ -40,6 +42,7 @@ class Review:
     elsewhere: dict[str, str] = field(default_factory=dict)  # changed only elsewhere in a whole file: why it is quiet
     after: set[str] = field(default_factory=set)
     old: set[str] = field(default_factory=set)
+    merged: set[str] = field(default_factory=set)
     unknown_source: dict[str, str] = field(default_factory=dict)
     used_by: dict[str, int] = field(default_factory=dict)
 
@@ -110,7 +113,9 @@ class Review:
         return out
 
     def flagged(self, address: str) -> str:
-        """Why it is to review: CHANGED, AFTER or OLD; '' when it is not."""
+        """Why it is to review: MERGED, CHANGED, AFTER or OLD; '' when it is not."""
+        if address in self.merged:
+            return MERGED
         if address in self.changed:
             return CHANGED
         if address in self.after:
@@ -136,6 +141,7 @@ def review(root: Path, nodes: list[Node] | None = None) -> Review:
     for dep in result.found:
         if not remote.is_external(dep.target):
             result.used_by[dep.target] = result.used_by.get(dep.target, 0) + 1
+    result.merged = {n.address for n in nodes if MERGE_LABEL in n.labels}
     replaced = replacements(nodes)
     for node in nodes:
         if node.address in replaced:

@@ -14,7 +14,7 @@ from hive.core.store import Node, now
 from hive.core.visits import Visit
 from hive.model import items, topics
 from hive.tracking import deps, evidence, remote
-from hive.tracking.review import AFTER, CHANGED, OLD, WORDS, Review, based_on_it
+from hive.tracking.review import AFTER, CHANGED, MERGED, OLD, WORDS, Review, based_on_it
 from hive.views.lines import Names, age, short
 
 SHOWN = 5  # to review and changes: then "+N more"
@@ -141,9 +141,18 @@ def getting_old(node: Node | None) -> str:
     return f"{WORDS[OLD]}: written {made}" if made else WORDS[OLD]
 
 
+def merged(node: Node | None) -> str:
+    """What a merge kept two versions of: "two versions kept by a merge: title, text"."""
+    records = node.metadata.get("x-hive-merged") if node else None
+    keys = [str(r.get("key")) for r in records if isinstance(r, dict)] if isinstance(records, list) else []
+    return WORDS[MERGED] + (f": {', '.join(dict.fromkeys(keys))}" if keys else "") + " · read it, then keep it"
+
+
 def why(names: Names, state: Review, address: str, name: Callable[[Names, str], str] | None = None) -> str:
     """Why it is to review: "source changed: fares.md", "after Itinerary", "getting old: written 3 months ago"."""
     flag = state.flagged(address)
+    if flag == MERGED:
+        return merged(names.by_address.get(address))
     if flag == AFTER:
         return "after " + ", ".join(short(names.title(a), 40) for a in sorted(state.roots(address)))
     if flag == OLD:

@@ -158,6 +158,11 @@ class Commit:
     who: str
     evidence: str
     files: tuple[str, ...]
+    parents: tuple[str, ...] = ()  # all of them: two for a merge
+
+    @property
+    def merge(self) -> bool:
+        return len(self.parents) > 1
 
 
 def log(cwd: str | Path) -> list[Commit]:
@@ -172,8 +177,26 @@ def log(cwd: str | Path) -> list[Commit]:
     for record in out.split("\x1e")[1:]:
         sha, parents, subject, who, evidence, files = (record.split("\x1f") + [""] * 6)[:6]
         found.append(Commit(sha, (parents.split() or [""])[0], subject, who.strip(), evidence.strip(),
-                            tuple(line for line in files.splitlines() if line)))
+                            tuple(line for line in files.splitlines() if line), tuple(parents.split())))
     return found
+
+
+_MADE = ("commit", "cherry-pick", "revert", "rebase (pick)", "rebase (reword)", "rebase (squash)", "rebase (fixup)")
+
+
+def made_here(cwd: str | Path) -> set[str] | None:
+    """The commits made in this clone (its reflog says so), or None when that cannot tell: no remote, no reflog.
+
+    A clone that shares its hive also has the commits others pushed, under the same names when the same agent
+    runs on several machines; "your last change" is one made here.
+    """
+    if not _run("remote", cwd=cwd, check=False).stdout.strip():
+        return None
+    out = _run("log", "-g", "--format=%H%x1f%gs", "HEAD", cwd=cwd, check=False).stdout
+    rows = [line.partition("\x1f") for line in out.splitlines() if line]
+    if not rows:
+        return None
+    return {sha for sha, _, said in rows if said.startswith(_MADE)}
 
 
 def last_before(stamp: str, cwd: str | Path) -> str:
@@ -189,12 +212,13 @@ def commit_of(ref: str, cwd: str | Path) -> str:
 
 
 def commits(base: str, head: str, cwd: str | Path) -> list[tuple[str, str, str]]:
-    """The commits after `base` up to `head` that touch this folder, oldest first: (hash, subject, who).
+    """The commits after `base` up to `head` that touch this folder, oldest first: (hash, subject, who). A merge
+    is not one: the changes it brings in are.
 
     Who is the commit's `Trigger:` (`claude-code/2.1`, `human:you`); '' for a commit Hive did not make.
     """
     out = _run(
-        "log", "--reverse", "--format=%H%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1e",
+        "log", "--reverse", "--no-merges", "--format=%H%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1e",
         f"{base}..{head}", "--", ".", cwd=cwd, check=False,
     ).stdout
     found: list[tuple[str, str, str]] = []
@@ -240,7 +264,7 @@ def last_changed(base: str, cwd: str | Path) -> dict[str, str]:
 def since(cwd: str | Path, after: str, limit: int = 400) -> list[tuple[str, str, str, list[str]]]:
     """The commits touching this folder after a moment, newest first: (date, subject, who, files under it)."""
     out = _run(
-        "log", f"-{limit}", f"--since={after}", "--relative", "--name-only",
+        "log", f"-{limit}", f"--since={after}", "--no-merges", "--relative", "--name-only",
         "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f", "--", ".", cwd=cwd, check=False,
     ).stdout
     rows = [record.split("\x1f") for record in out.split("\x1e")[1:]]
@@ -272,7 +296,7 @@ def moved(cwd: str | Path) -> dict[str, str]:
 def recent(cwd: str | Path, limit: int = 10, skip: int = 0) -> list[tuple[str, str, str, str, list[str]]]:
     """The newest commits touching this folder, after the `skip` newest: (date, subject, who, commit, files under it)."""
     out = _run(
-        "log", f"-{limit}", f"--skip={skip}", "--relative", "--name-only",
+        "log", f"-{limit}", f"--skip={skip}", "--no-merges", "--relative", "--name-only",
         "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f%h%x1f", "--", ".", cwd=cwd,
         check=False,
     ).stdout
