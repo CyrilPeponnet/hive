@@ -9,12 +9,13 @@
   the Map shows the last three changes at the bottom, each in words (Added, Updated, Kept, Moved…),
   with when and who, kept up to date as they are made; All lists every change, older ones loading as
   you scroll, and pointing at one outlines the notes it touched. Replay plays the whole history on
-  the Map: at each change the hive is drawn as it was then (notes written later faint, the topics'
-  areas around what existed), its notes pulse as they did live, and the inspector says what it did
+  the Map: at each change the hive is drawn as it was then (only the notes that existed, the topics'
+  areas around them), its notes pulse as they did live, and the inspector says what it did
   to each, what it said and says now. A timeline of every change, in the colours of their topics,
-  scrubs; ← → step, space plays or pauses (1×, 4×, 16×), Esc or Back to now ends it. The view follows
-  the changes until you zoom, drag or fit it, then stays put (Follow takes it up again); every
-  animation of a step ends within it, so nothing lags at 16×. A change in
+  scrubs; ← → step, space plays or pauses (1×, 4×, 16×), Esc or Back to now ends it, back to the view
+  you had. Notes not written yet are not drawn; the view frames the hive as it grows until you zoom,
+  drag or fit it, then stays put (Follow takes it up again). Every animation of a step ends within
+  it, and the player is updated in place, so nothing lags and every press lands at 16×. A change in
   the inspector's History opens it there too. A note moved since is followed to where it is now.
   `/api/history` takes `skip=` and says what each change did (`did`, `text`); `/api/change?commit=`
   tells what one did to each note.

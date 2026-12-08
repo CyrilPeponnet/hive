@@ -2117,7 +2117,7 @@ function cyStyle() {
     {selector: 'edge.changed', style: {'line-color': c('--warning'), 'target-arrow-color': c('--warning'), width: 2.4, opacity: 1}},
     {selector: '.faded', style: {opacity: 0.14}},
     {selector: '.replay', style: {'transition-property': 'opacity', 'transition-duration': '0.45s'}},
-    {selector: '.later', style: {opacity: 0.04}},
+    {selector: '.later', style: {opacity: 0, events: 'no'}},
     {selector: 'edge.hot', style: {'line-color': ink, 'target-arrow-color': ink, width: 2.2, opacity: 1}},
     {selector: 'node.drop', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.35, 'underlay-padding': 16, 'underlay-shape': 'ellipse'}},
     {selector: 'node.sel', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.22, 'underlay-padding': 9, 'underlay-shape': 'ellipse'}},
@@ -2137,6 +2137,7 @@ function popArea(at) {
 }
 function drawAreas(all = false) {
   if (!cy) return;
+  const started = performance.now();
   if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
   clearAreas();
   const pathOf = hub => (byId.get(hub.id()) || {}).path;  // a topic page from an older hive may have none
@@ -2153,12 +2154,13 @@ function drawAreas(all = false) {
     area.node.style.color = colour;
     areaOf.set(at, area.node);
   }
-  for (const t of outlinedTags) {
-    const mine = cy.nodes().filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
+  for (const t of all ? [] : outlinedTags) {  // played fast, the tags wait for it to rest
+    const mine = cy.nodes().not('.later').filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
     if (mine.length && !hiddenTags.has(t))
       bubbles.addPath(mine, cy.collection(), cy.nodes().not(mine), {...AREA, style: {fill: 'none', stroke: tagColour(t), strokeWidth: '1.6', strokeDasharray: '5 4'}});
   }
   popArea(popped);
+  feed.areaCost = performance.now() - started;
 }
 let pointed = null;
 // Some notes pointed at, a tag's or a change's: outlined on the Map in a colour, the rest faded
@@ -2463,11 +2465,13 @@ function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegen
 // drawn as it was then (notes written later faint, the topics' areas around what existed), the notes it touched
 // pulse as they did live, and the inspector says what it did to each. A timeline under it scrubs.
 const feed = {rows: [], open: false, done: false, loading: false, all: false, at: -1, timer: 0, seen: null,
-              speed: 1, before: null, ghosts: 0, redraw: 0, stale: false, dragging: false, tl: null, follow: true, panning: 0};
+              speed: 1, before: null, ghosts: 0, redraw: 0, stale: false, dragging: false, tl: null, follow: true, areaCost: 0};
 const FEED = 3, PAGE = 30, ALL = 1000, STEP = 1400, SPEEDS = [1, 4, 16];
 const noteOf = id => byId.get(id) || topicNodes.find(t => t.path === id.replace(/\/README$/, ''));
 const touchedBy = r => [...new Set((r.items || []).map(noteOf).filter(Boolean).map(n => n.id))];
 const replaying = () => feed.at >= 0;
+const moments = new Map();  // a date as a moment: a note's is in UTC, a commit's in its writer's offset
+const momentOf = at => moments.get(at) ?? moments.set(at, Date.parse(at)).get(at);
 const DID_KIND = {Added: 'add', 'Seen again': 'add', Deleted: 'del', Kept: 'kept', Done: 'kept', 'Ruled out': 'kept'};
 const didChip = r => r.did ? el('span', {class: 'did ' + (DID_KIND[r.did] || 'chg'), text: r.did}) : null;
 const sameDay = (a, b) => a.toDateString() === b.toDateString();
@@ -2513,7 +2517,8 @@ async function replay(change, play = false) {
     feed.before = shown.kind === 'change' ? {kind: 'node', id: ''} : shown;
     if (!change) feed.speed = SPEEDS.find(x => feed.rows.length * STEP / x <= 30000) || SPEEDS[SPEEDS.length - 1];
     $('hive').classList.add('replaying');
-    feed.follow = true;
+    feed.follow = true; feed.ghosts = -1;
+    feed.view = cy ? {zoom: cy.zoom(), pan: {...cy.pan()}} : null;
   }
   replayAt(i);
   if (play) playFeed();
@@ -2525,15 +2530,18 @@ function replayAt(i, pulse = true) {
   watchView();
   const r = feed.rows[i], ids = touchedBy(r);
   let ghosts = 0;
+  const then = momentOf(r.at);
   cy.batch(() => cy.nodes().forEach(x => {
-    const n = byId.get(x.id()), later = !!n && !!n.written && n.written > r.at;
+    const n = byId.get(x.id()), later = !!n && !!n.written && momentOf(n.written) > then;
     x.toggleClass('later', later); ghosts += later;
   }));
   cy.edges().forEach(e => e.toggleClass('later', e.source().hasClass('later') || e.target().hasClass('later')));
-  if (ghosts !== feed.ghosts) { feed.ghosts = ghosts; feed.stale = true; }
-  if (feed.timer) showAreas(); else if (feed.stale && !feed.dragging) restAreas();
+  if (ghosts !== feed.ghosts) { feed.ghosts = ghosts; feed.stale = true; frame(); }
+  const quick = feed.areaCost < pace() * 0.4;  // a small hive redraws its areas at every step, a large one when it rests
+  if (feed.stale && (feed.timer ? quick : !feed.dragging || quick)) { feed.stale = false; clearTimeout(feed.redraw); drawAreas(); }
+  else if (feed.timer) showAreas(); else if (feed.stale) restAreas();
   spotStep();
-  if (pulse) { light(ids, Math.min(1100, Math.max(260, pace() * 2.5)), feed.timer && feed.speed > 1 ? 1 : 2); bringIntoView(ids); }
+  if (pulse) light(ids, Math.min(1100, Math.max(260, pace() * 2.5)), feed.timer && feed.speed > 1 ? 1 : 2);
   shown = {kind: 'change', id: r.change};
   renderInspector();
   app.classList.remove('insp-off');
@@ -2552,22 +2560,29 @@ const watched = new WeakSet();
 function watchView() {
   if (watched.has(cy)) return;
   watched.add(cy);
-  cy.on('viewport', () => { if (replaying() && feed.follow && performance.now() > feed.panning) { feed.follow = false; drawFeed(); } });
+  const byHand = () => { if (replaying() && feed.follow) { feed.follow = false; cy.stop(true, false); drawFeed(); } };
+  let grabbed = false;  // the background held: what moves the view now is the hand
+  cy.on('tapstart', ev => { grabbed = ev.target === cy; });
+  cy.on('tapend', () => { grabbed = false; });
+  cy.on('viewport', () => { if (grabbed) byHand(); });
+  cy.container().addEventListener('wheel', byHand, {passive: true});
 }
-function bringIntoView(ids) {
-  if (!feed.follow) return;
-  const eles = cy.collection(ids.map(id => cy.getElementById(id)).filter(x => x.nonempty()));
-  if (!eles.length || eles.length > 24) return;
-  const box = eles.boundingBox(), ex = cy.extent();
-  if (box.x1 >= ex.x1 && box.x2 <= ex.x2 && box.y1 >= ex.y1 && box.y2 <= ex.y2) return;
-  const ms = Math.min(450, pace() * 0.8);
+['zoom-in', 'zoom-out', 'zoom-fit'].forEach(id => $(id).addEventListener('click', () => { if (replaying() && feed.follow) followChanges(false); }));
+// Following, the camera frames what exists, as it grows: room left for the date above and the player below
+function frame() {
+  if (!feed.follow || !cy) return;
+  const eles = cy.nodes().not('.later');
+  if (!eles.length) return;
+  const b = eles.boundingBox(), w = cy.width(), h = cy.height(), top = 120, bottom = 190, side = 120;  // the areas reach past their notes
+  const zoom = Math.min(1.3, (w - 2 * side) / Math.max(b.w, 1), (h - top - bottom) / Math.max(b.h, 1));
+  const pan = {x: w / 2 - zoom * (b.x1 + b.w / 2), y: top + (h - top - bottom) / 2 - zoom * (b.y1 + b.h / 2)};
+  const ms = Math.min(600, pace() * 0.9);
   cy.stop(true, false);
-  feed.panning = performance.now() + ms + 80;
-  cy.animate({center: {eles}}, {duration: ms, easing: 'ease-in-out-cubic'});
+  cy.animate({zoom, pan}, {duration: ms, easing: 'ease-in-out-cubic'});
 }
 function followChanges(on) {
   feed.follow = on;
-  if (on && replaying()) bringIntoView(touchedBy(feed.rows[feed.at]));
+  if (on && replaying()) frame();
   drawFeed();
 }
 // How long a step lasts: every animation of a step ends within it, so none lags behind
@@ -2582,7 +2597,9 @@ function playFeed() {
   clearInterval(feed.timer); clearTimeout(feed.redraw);
   if (feed.at <= 0) replayAt(feed.rows.length - 1);
   feed.timer = setInterval(() => { if (feed.at > 0) replayAt(feed.at - 1); else pauseFeed(); }, STEP / feed.speed);
-  paceAnimations(); drawAreas(true); showAreas(); spotStep();
+  paceAnimations();
+  if (feed.areaCost >= pace() * 0.4) { drawAreas(true); showAreas(); }
+  spotStep();
   drawFeed();
 }
 function pauseFeed() {
@@ -2597,7 +2614,10 @@ function stopReplay() {
   if (!replaying()) return;
   feed.at = -1; feed.ghosts = 0; feed.stale = false; clearTimeout(feed.redraw);
   $('hive').classList.remove('replaying');
-  if (cy) { cy.elements().removeClass('later replay'); drawAreas(); }
+  if (cy) {
+    cy.elements().removeClass('later replay'); drawAreas();
+    if (feed.view) { cy.stop(true, false); cy.animate(feed.view, {duration: 450, easing: 'ease-in-out-cubic'}); }
+  }
   spotlight(null);
   if (shown.kind === 'change') { shown = feed.before || {kind: 'node', id: ''}; renderInspector(); }
   drawFeed();
@@ -2624,44 +2644,71 @@ function changePage(id) {
     el('div', {class: 'cwhen'}, ic('clock'), el('div', {}, el('div', {text: longWhen(r.at)}), el('div', {class: 'sub', text: 'Change ' + (feed.rows.length - i) + ' of ' + feed.rows.length}))),
     section('What it changed', body))];
 }
+// The strip is built when its shape changes (replaying or not, the list open, more rows); a step of the replay
+// only updates it in place, so a button pressed while it plays is the one released
 function drawFeed() {
   const box = $('feed'), on = DATA.live && mode === 'hive' && !listing && feed.rows.length;
   box.classList.toggle('hide', !on);
   drawStamp();
   if (!on) return stopReplay();
-  const now = replaying() ? feed.rows[feed.at] : null;
-  const btn = (icon, title, click, {text, disabled, cls} = {}) => el('button', {class: 'btn ghost xs ' + (cls || ''), type: 'button', title, 'aria-label': title,
-    disabled: disabled ? 'disabled' : null, on: {click}}, icon ? ic(icon) : null, text ? el('span', {text}) : null);
+  const shape = [replaying(), feed.open, feed.rows.length, feed.rows[0].change, feed.loading, feed.done].join();
+  if (shape !== feed.shape || !box.firstChild) { feed.shape = shape; buildFeed(box); }
+  updateFeed();
+}
+function buildFeed(box) {
+  const btn = (icon, title, click, {text, cls} = {}) => el('button', {class: 'btn ghost xs ' + (cls || ''), type: 'button', title, 'aria-label': title,
+    on: {click}}, icon ? ic(icon) : null, text ? el('span', {text}) : null);
   const listBtn = btn(null, feed.open ? 'Only the latest three' : 'Every change, older ones as you scroll', () => { feed.open = !feed.open; drawFeed(); },
     {text: feed.open ? 'Less' : 'All'});
-  const head = now
+  const ui = feed.ui = {};
+  const head = replaying()
     ? el('div', {class: 'fhead player'},
-        btn('first', 'The first change', () => stepFeed(-feed.rows.length), {disabled: feed.at >= feed.rows.length - 1}),
-        btn('prev', 'Older change (←)', () => stepFeed(-1), {disabled: feed.at >= feed.rows.length - 1}),
-        feed.timer ? btn('pause', 'Pause (space)', pauseFeed, {cls: 'big'}) : btn('play', 'Play on (space)', playFeed, {cls: 'big'}),
-        btn('next', 'Newer change (→)', () => stepFeed(1), {disabled: feed.at === 0}),
-        el('div', {class: 'fnow'}, didChip(now), el('span', {class: 'what', text: now.text, title: now.text}), now.by ? el('span', {class: 'by', text: now.by}) : null),
-        btn('target', feed.follow ? 'Following the changes: move the view to keep it still' : 'The view stays still: follow the changes again',
-          () => followChanges(!feed.follow), {cls: 'follow' + (feed.follow ? ' on' : '')}),
-        btn(null, 'Play faster or slower', setSpeed, {text: feed.speed + '×', cls: 'speed'}), listBtn)
+        ui.first = btn('first', 'The first change', () => stepFeed(-feed.rows.length)),
+        ui.prev = btn('prev', 'Older change (←)', () => stepFeed(-1)),
+        ui.play = btn('play', 'Play on (space)', () => feed.timer ? pauseFeed() : playFeed(), {cls: 'big'}),
+        ui.next = btn('next', 'Newer change (→)', () => stepFeed(1)),
+        ui.now = el('div', {class: 'fnow'}),
+        ui.follow = btn('target', '', () => followChanges(!feed.follow), {cls: 'follow'}),
+        ui.speed = btn(null, 'Play faster or slower', setSpeed, {text: feed.speed + '×', cls: 'speed'}), listBtn)
     : el('div', {class: 'fhead'}, el('span', {class: 'dot'}), el('span', {class: 'ftitle', text: 'Latest changes'}), el('span', {class: 'spacer'}),
         btn('play', 'Watch the hive grow, change by change', () => replay(null, true), {text: feed.loading && !feed.open ? 'Loading…' : 'Replay', cls: 'go'}), listBtn);
-  const rows = (feed.open ? feed.rows : now ? [] : feed.rows.slice(0, FEED)).map((r, i) => {
+  ui.rows = (feed.open ? feed.rows : replaying() ? [] : feed.rows.slice(0, FEED)).map(r => {
     const ids = touchedBy(r);
     const point = on => () => { if (!replaying()) spotlight(on ? ids : null, cssOf('--accent')); };
-    return el('button', {class: 'frow' + (i === feed.at ? ' at' : ''), type: 'button',
+    return el('button', {class: 'frow', type: 'button',
       title: r.text + '\n' + longWhen(r.at) + (ids.length ? ' · ' + plural(ids.length, 'note') : '') + '\nClick: the hive as it was then',
       on: {mouseenter: point(true), mouseleave: point(false), focus: point(true), blur: point(false), click: () => { pauseFeed(); replay(r.change); }}},
       el('span', {class: 'when', text: shortWhen(r.at)}), didChip(r) || el('span'), el('span', {class: 'what', text: r.text}), el('span', {class: 'by', text: r.by || ''}));
   });
   const end = feed.open && !feed.done ? el('div', {class: 'fmore', text: feed.loading ? 'Loading…' : ''}) : null;
-  const list = rows.length ? el('div', {class: 'flist' + (feed.open ? ' open' : '')}, ...rows, end) : null;
+  const list = ui.rows.length ? el('div', {class: 'flist' + (feed.open ? ' open' : '')}, ...ui.rows, end) : null;
   const top = box.querySelector('.flist') ? box.querySelector('.flist').scrollTop : 0;
-  if (now) moveHead();
-  box.replaceChildren(...[head, now ? feed.tl.box : null, list].filter(Boolean));
-  if (list) { list.scrollTop = top; const at = list.querySelector('.at'); if (at) at.scrollIntoView({block: 'nearest'}); }
+  box.replaceChildren(...[head, replaying() ? timeline().box : null, list].filter(Boolean));
+  if (list) list.scrollTop = top;
   if (feed.seen) feed.seen.disconnect();
   if (end) (feed.seen = new IntersectionObserver(seen => { if (seen.some(x => x.isIntersecting)) moreFeed(); }, {root: list})).observe(end);
+}
+function updateFeed() {
+  const ui = feed.ui, now = replaying() ? feed.rows[feed.at] : null;
+  if (!ui) return;
+  ui.rows.forEach((row, i) => row.classList.toggle('at', i === feed.at));
+  const at = ui.rows[feed.at];
+  if (at) at.scrollIntoView({block: 'nearest'});
+  if (!now) return;
+  const oldest = feed.at >= feed.rows.length - 1;
+  ui.first.disabled = ui.prev.disabled = oldest;
+  ui.next.disabled = feed.at === 0;
+  const playing = !!feed.timer, label = playing ? 'Pause (space)' : 'Play on (space)';
+  if (ui.play.title !== label) { ui.play.title = label; ui.play.setAttribute('aria-label', label); ui.play.replaceChildren(ic(playing ? 'pause' : 'play')); }
+  if (ui.now.dataset.change !== now.change) {
+    ui.now.dataset.change = now.change;
+    ui.now.replaceChildren(...[didChip(now), el('span', {class: 'what', text: now.text, title: now.text}), now.by ? el('span', {class: 'by', text: now.by}) : null].filter(Boolean));
+  }
+  ui.follow.classList.toggle('on', feed.follow);
+  ui.follow.title = feed.follow ? 'Following the changes: move the view to keep it still' : 'The view stays still: follow the changes again';
+  ui.follow.setAttribute('aria-pressed', feed.follow);
+  ui.speed.firstChild.textContent = feed.speed + '×';
+  moveHead();
 }
 // The whole history as a strip of bars, oldest on the left: each change one bar, as tall as the notes it touched,
 // in the colour of their topic; what is still to come faint. Drag or click to go there. Built once per history.
@@ -2726,6 +2773,7 @@ function moveHead() {
 function drawStamp() {
   const box = $('stamp'), now = replaying() && mode === 'hive' ? feed.rows[feed.at] : null;
   box.classList.toggle('hide', !now);
+  $('replayempty').classList.toggle('hide', !now || !cy || cy.nodes().not('.later').length > 0);
   if (!now) return;
   box.replaceChildren(ic('clock'), el('div', {class: 'sw'}, el('b', {text: longWhen(now.at)}),
     el('span', {text: 'The hive as it was then · ' + plural(feed.rows.length - 1 - feed.at, 'change') + ' in, ' + feed.at + ' to come'})),
