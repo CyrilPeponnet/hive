@@ -168,6 +168,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .feed .player{gap:2px;padding:2px 2px 4px}
 .feed .player .btn.big{width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--surface);margin:0 2px}
 .feed .player .btn.big:hover{filter:brightness(1.08)}
+.feed .player .btn.follow{color:var(--muted)}.feed .player .btn.follow.on{color:var(--accent);background:var(--accent-wash)}
 .feed .player .btn.speed{font-variant-numeric:tabular-nums;min-width:34px;color:var(--muted)}
 .feed .fnow{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:0 6px;color:var(--ink)}
 .feed .frow{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:8px;align-items:center;border:0;background:none;padding:4px 6px;border-radius:5px;text-align:left;cursor:pointer;color:var(--ink)}

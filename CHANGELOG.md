@@ -12,7 +12,9 @@
   the Map: at each change the hive is drawn as it was then (notes written later faint, the topics'
   areas around what existed), its notes pulse as they did live, and the inspector says what it did
   to each, what it said and says now. A timeline of every change, in the colours of their topics,
-  scrubs; ← → step, space plays or pauses (1×, 4×, 16×), Esc or Back to now ends it. A change in
+  scrubs; ← → step, space plays or pauses (1×, 4×, 16×), Esc or Back to now ends it. The view follows
+  the changes until you zoom, drag or fit it, then stays put (Follow takes it up again); every
+  animation of a step ends within it, so nothing lags at 16×. A change in
   the inspector's History opens it there too. A note moved since is followed to where it is now.
   `/api/history` takes `skip=` and says what each change did (`did`, `text`); `/api/change?commit=`
   tells what one did to each note.
