@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 — 2026-12-08
 
 ### Added
 - **Clones share a hive with no conflict to resolve.** `hive sync` fetches, merges what other clones
