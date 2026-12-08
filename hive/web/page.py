@@ -106,14 +106,16 @@ def history(root: Path, topic: str, limit: int = 50, item: str = "") -> list[dic
         made = []
         for record in out.split("\x1e")[1:]:
             stamp, subject, by, status = (record.split("\x1f") + ["", "", "", ""])[:4]
-            made.append((stamp, subject, by.strip()))
+            made.append((stamp, subject, by.strip(), "", []))
             if status.strip().startswith("C"):  # written as a copy of another item: its history is not this one's
                 break
     else:
         made = git.recent(root / topic if topic else root, limit)
     me = okf.actor(PERSON)
-    return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me)}
-            for stamp, subject, by in made if not subject.startswith("pin:")]
+    base = f"{topic}/" if topic else ""
+    return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me), "change": change,
+             "items": [base + f.removesuffix(".md") for f in files if f.endswith(".md")]}
+            for stamp, subject, by, change, files in made if not subject.startswith("pin:")]
 
 
 def person(who: str, me: str) -> str:

@@ -156,6 +156,13 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .zoomctl .btn{border:0}
 .legendbox{position:absolute;left:12px;bottom:12px;z-index:4;flex-direction:column;align-items:stretch;gap:0;padding:0;max-width:min(560px,calc(100% - 80px))}
 .legendbox>.btn{border:0;justify-content:flex-start}
+.feed{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;flex-direction:column;align-items:stretch;gap:0;padding:4px;width:min(460px,calc(100% - 360px));font-size:12px}
+.feed .fhead{display:flex;align-items:center;gap:6px;padding:2px 6px 4px;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.feed .fhead .dot{width:6px;height:6px;border-radius:50%;background:var(--good)}
+.feed .frow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:baseline;border:0;background:none;padding:4px 6px;border-radius:5px;text-align:left;cursor:pointer;color:var(--ink)}
+.feed .frow:hover,.feed .frow:focus-visible{background:var(--wash-2)}
+.feed .when{color:var(--muted);white-space:nowrap}.feed .by{color:var(--muted);white-space:nowrap}
+.feed .what{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .legend{display:flex;gap:6px 14px;flex-wrap:wrap;color:var(--ink-2);font-size:12px;align-items:center;padding:8px 10px 10px;border-top:1px solid var(--hairline)}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .legend svg{width:18px;height:18px;overflow:visible}
@@ -319,7 +326,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   .grip{display:none}
   .canvas{padding-bottom:64px}
   #brainwrap{padding:56px 10px 80px}
-  .legendbox{display:none}
+  .legendbox,.feed{display:none}
   .zoomctl{bottom:76px}
   input.field,textarea.field,select.field,.find input{font-size:16px}
 }

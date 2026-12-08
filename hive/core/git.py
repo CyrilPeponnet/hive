@@ -247,11 +247,12 @@ def since(cwd: str | Path, after: str, limit: int = 400) -> list[tuple[str, str,
     return [(r[0], r[1], r[2].strip(), r[3].split()) for r in rows if len(r) == 4]
 
 
-def recent(cwd: str | Path, limit: int = 10) -> list[tuple[str, str, str]]:
-    """The newest commits touching this folder: (date, subject, who)."""
+def recent(cwd: str | Path, limit: int = 10) -> list[tuple[str, str, str, str, list[str]]]:
+    """The newest commits touching this folder: (date, subject, who, commit, files under it)."""
     out = _run(
-        "log", f"-{limit}", "--format=%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1e",
-        "--", ".", cwd=cwd, check=False,
+        "log", f"-{limit}", "--relative", "--name-only",
+        "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f%h%x1f", "--", ".", cwd=cwd,
+        check=False,
     ).stdout
-    rows = [record.strip("\n").split("\x1f") for record in out.split("\x1e")]
-    return [(r[0], r[1], r[2].strip()) for r in rows if len(r) == 3 and r[0]]
+    rows = [record.split("\x1f") for record in out.split("\x1e")[1:]]
+    return [(r[0], r[1], r[2].strip(), r[3], r[4].split()) for r in rows if len(r) == 5]

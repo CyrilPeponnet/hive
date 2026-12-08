@@ -1496,6 +1496,7 @@ function showMain() {
   show('brainwrap', !list && !dash && mode === 'brain'); show('maptool', !list && !dash && mode === 'brain');
   show('hive', !list && mode === 'hive'); show('hivetool', !list && mode === 'hive');
   if (list) drawList(); else if (dash) drawDash();
+  drawFeed();
 }
 // A topic's own block, under its sentence: the newest decision, to-do, change and what is new, one line each
 function summaryBlock(n) {
@@ -2112,7 +2113,7 @@ const AREA = {includeLabels: false, virtualEdges: true, nodeR0: 14, nodeR1: 40, 
               interactive: false};
 const areaOf = new Map();
 let popped = null;
-function clearAreas() { areaOf.clear(); tagArea = null; if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
+function clearAreas() { areaOf.clear(); spotArea = null; if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
 function popArea(at) {
   popped = at;
   for (const [topic, svg] of areaOf) {
@@ -2145,28 +2146,28 @@ function drawAreas() {
   popArea(popped);
 }
 let pointed = null;
-// A tag pointed at in the sidebar: its notes outlined on the Map, the rest faded
-let tagPointed = null, tagArea = null;
-const taggedWith = t => cy.nodes().filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
-function pointTag(t) {
+// Some notes pointed at, a tag's or a change's: outlined on the Map in a colour, the rest faded
+let spot = null, spotArea = null;
+function spotlight(ids, colour) {
   if (mode !== 'hive' || !cy || !bubbles) return;
-  tagPointed = t;
-  if (tagArea) { bubbles.removePath(tagArea); tagArea = null; }
-  const mine = t ? taggedWith(t) : cy.collection();
-  if (mine.nonempty()) tagArea = bubbles.addPath(mine, cy.collection(), cy.nodes().not(mine),
-    {...AREA, style: {fill: tint(tagColour(t), 0.14), stroke: tagColour(t), strokeWidth: '2'}});
+  if (spotArea) { bubbles.removePath(spotArea); spotArea = null; }
+  const mine = cy.collection((ids || []).map(id => cy.getElementById(id)).filter(x => x.nonempty()));
+  spot = mine.nonempty() ? mine : null;
+  if (spot) spotArea = bubbles.addPath(spot, cy.collection(), cy.nodes().not(spot),
+    {...AREA, style: {fill: tint(colour, 0.14), stroke: colour, strokeWidth: '2'}});
   lightHive();
 }
+const taggedWith = t => cy.nodes().filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
+function pointTag(t) { if (cy) spotlight(t ? taggedWith(t).map(x => x.id()) : null, tagColour(t)); }
 function lightHive() {
   if (!cy) return;
   const at = pointed || state.hiveSel;
   const sel = at ? cy.getElementById(at) : cy.collection();
   cy.batch(() => {
     cy.elements().removeClass('faded hot sel');
-    if (tagPointed && !pointed) {
-      const mine = taggedWith(tagPointed);
-      cy.elements().not(mine).addClass('faded');
-      mine.addClass('sel');
+    if (spot && !pointed) {
+      cy.elements().not(spot).addClass('faded');
+      spot.addClass('sel');
     } else if (sel.nonempty()) {
       sel.addClass('sel');
       cy.elements().not(sel.closedNeighborhood()).addClass('faded');
@@ -2440,6 +2441,34 @@ const soft = text => text.replace(/([^\n])\n(?![\n\s>#|]|[-*+] |\d+\. )/g, '$1 '
 
 function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegend(); renderWelcome(); }
 
+// ── what changed lately, on the Map ──────────────────────────────────────────
+// The newest changes, live: three, or ten when asked; pointing at one shows what it touched, clicking opens it
+const feed = {rows: [], more: false};
+const FEED = 3, FEED_MORE = 10;
+const noteOf = id => byId.get(id) || topicNodes.find(t => t.path === id.replace(/\/README$/, ''));
+const touchedBy = r => (r.items || []).map(noteOf).filter(Boolean).map(n => n.id);
+async function loadFeed() {
+  if (!DATA.live) return;
+  try { feed.rows = await getJSON(BASE + '/api/history?limit=' + FEED_MORE); } catch (e) { return; }
+  drawFeed();
+}
+function drawFeed() {
+  const box = $('feed'), on = DATA.live && mode === 'hive' && !listing && feed.rows.length;
+  box.classList.toggle('hide', !on);
+  if (!on) return;
+  const rows = feed.rows.slice(0, feed.more ? FEED_MORE : FEED).map(r => {
+    const ids = touchedBy(r);
+    return el('button', {class: 'frow', type: 'button', title: whenOf(r.at) + (ids.length ? ' · ' + plural(ids.length, 'note') : ''),
+      on: {mouseenter: () => spotlight(ids, cssOf('--accent')), mouseleave: () => spotlight(null),
+           focus: () => spotlight(ids, cssOf('--accent')), blur: () => spotlight(null),
+           click: () => { spotlight(null); if (ids.length) select(ids[0]); }}},
+      el('span', {class: 'when', text: r.when}), el('span', {class: 'what', text: r.what}), r.by ? el('span', {class: 'by', text: r.by}) : null);
+  });
+  box.replaceChildren(el('div', {class: 'fhead'}, el('span', {class: 'dot'}), el('span', {text: 'Latest'}), el('span', {class: 'spacer'}),
+    feed.rows.length > FEED ? el('button', {class: 'btn ghost xs', type: 'button', text: feed.more ? 'Less' : 'More',
+      on: {click: () => { feed.more = !feed.more; drawFeed(); }}}) : null), ...rows);
+}
+
 // ── start ────────────────────────────────────────────────────────────────────
 // The address can say what to open on: #/p/<topic>[!map|!history], #node=<address>, #view=hive,
 // #layout=live|mindmap, #theme=dark, #tab=review|cleanup|open|read|pinned|files (that list)
@@ -2456,6 +2485,7 @@ if (hash.get('view') === 'hive' || (atTopic && atTopic[2] === 'map')) setMode('h
 const tab = hash.get('tab');
 if (LISTS[tab]) showList(tab);
 if (phone.matches) sheet(false);
+loadFeed();
 
 // ── live ─────────────────────────────────────────────────────────────────────
 // Served by `hive serve`, the page follows the hive: each commit, whoever made it, fetches the graph
@@ -2464,6 +2494,7 @@ function refresh(data, touched) {
   const before = current === null ? [] : ancestry(current);
   DATA = data; derive(); searched.clear();
   renderChrome();
+  loadFeed();
   for (let i = trail.length - 1; i >= 0; i--) if (nodeOf(trail[i]) === undefined) trail.splice(i, 1);
   if (current !== null) {
     if (nodeOf(current) === undefined) current = before.reverse().find(id => nodeOf(id) !== undefined) ?? '';

@@ -5,6 +5,9 @@
 ### Added
 - **A tag pointed at shows its notes on the Map.** Hovering a tag in the sidebar outlines its notes
   in the tag's colour and fades the rest, as long as the pointer stays on it.
+- **The latest changes, live, on the Map.** Served by `hive serve`, the Map shows the last three
+  changes at the bottom (More shows ten), each with when, what and who, kept up to date as they are
+  made. Pointing at one outlines the notes it touched and fades the rest; clicking it opens the first.
 
 ## 0.9.0 — 2026-12-07
 
