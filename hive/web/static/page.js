@@ -1482,7 +1482,8 @@ function drawDash() {
     el('header', {class: 'dhead'},
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
         pending ? null : el('span', {class: 'calm', text: 'All up to date'}))),
-      el('button', {class: 'btn sm', type: 'button', title: 'Every item at once', on: {click: () => setMode('hive')}}, ic('hive'), el('span', {text: 'Map'}))),
+    ),
+    miniFrame(),
     el('div', {class: 'tiles'},
       tile('To review', pending, pending ? 'a source changed, or getting old' : 'all up to date', () => showList('review'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
@@ -1499,10 +1500,72 @@ function drawDash() {
       w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': nothing open, nothing changed'}),
         el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
           el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null)));
+  mountMini();
 }
+// Home shows the Map small, live: the Map itself, laid over this frame (the graph is never moved: taken out of the
+// page it would stop listening), so it is drawn once and follows the hive. Here it is only looked at: pointing
+// shows, a click on a note opens it, anywhere else opens the Map; a wheel over it scrolls the page.
+let mapView = null;
+const isMini = () => $('hive').classList.contains('mini');
+function miniFrame() {
+  if (!DATA.nodes.length) return null;
+  const open = el('button', {class: 'btn sm', type: 'button', title: 'Every item at once, full size', on: {click: () => setMode('hive')}}, ic('fit'), el('span', {text: 'Open the Map'}));
+  return el('section', {class: 'dmap'}, el('div', {class: 'dmapframe', id: 'minimap'}),
+    el('div', {class: 'dmaphead'}, el('h3', {text: 'Your hive'}), el('span', {class: 'spacer'}), open));
+}
+function mountMini() {
+  if (!$('minimap')) return;
+  const hive = $('hive'), fresh = !isMini();
+  if (fresh && cy) mapView = {zoom: cy.zoom(), pan: {...cy.pan()}};
+  hive.classList.add('mini'); hive.classList.remove('hide');
+  placeMini();
+  requestAnimationFrame(() => {
+    if (!isMini()) return;
+    if (!cy) buildCy();
+    cy.userZoomingEnabled(false); cy.userPanningEnabled(false); cy.autoungrabify(true);
+    cy.resize(); fitMini();
+  });
+}
+// Small, the Map is read for its topics: their names and the notes as dots, at a size that reads whatever the zoom
+function fitMini() {
+  cy.fit(cy.elements(), 14);
+  const z = cy.zoom(), at = px => px / z;
+  state.hiveSel = null; pointed = null; lightHive();
+  cy.batch(() => {
+    cy.nodes().not('.topic').style({width: Math.max(16, at(5)), height: Math.max(16, at(5))});
+    cy.nodes('.topic').style({width: Math.max(26, at(9)), height: Math.max(26, at(9))});
+    cy.nodes('.topic').not('.nested').style({'font-size': at(13), 'text-margin-y': -at(5)});
+    cy.nodes('.topic.nested').style({'font-size': at(10), 'text-margin-y': -at(4)});
+  });
+}
+function placeMini() {
+  const frame = $('minimap');
+  if (!isMini() || !frame) return;
+  const f = frame.getBoundingClientRect(), c = $('canvas').getBoundingClientRect(), d = $('dash').getBoundingClientRect();
+  const hidden = [Math.max(0, d.top - f.top), Math.max(0, f.bottom - d.bottom)];  // the part scrolled out of the page
+  Object.assign($('hive').style, {left: f.left - c.left + 'px', top: f.top - c.top + 'px', width: f.width + 'px', height: f.height + 'px',
+    clipPath: `inset(${hidden[0]}px 0 ${hidden[1]}px 0 round 12px)`});
+  if (cy && (cy.width() !== Math.round(f.width) || cy.height() !== Math.round(f.height))) { cy.resize(); fitMini(); }
+}
+function unmountMini() {
+  if (!isMini()) return;
+  const hive = $('hive');
+  hive.classList.remove('mini'); hive.style.cssText = '';
+  if (!cy) return;
+  cy.userZoomingEnabled(true); cy.userPanningEnabled(true); cy.autoungrabify(false);
+  cy.nodes().removeStyle('width height');
+  labelZoom = 0;
+  cy.resize();
+  if (mapView) cy.viewport(mapView); else cy.fit(cy.elements(), 40);
+  fitLabels();
+}
+$('dash').addEventListener('scroll', () => requestAnimationFrame(placeMini), {passive: true});
+addEventListener('resize', () => requestAnimationFrame(placeMini));
+$('hive').addEventListener('wheel', ev => { if (isMini()) $('dash').scrollTop += ev.deltaY; }, {passive: true});
 // The main pane shows one thing: a list, the dashboard at Home, the map around an item, or everything
 function showMain() {
   const list = !!listing, dash = !list && mode === 'brain' && current === '';
+  if ((mode === 'hive' && !list) || !dash) unmountMini();
   const show = (id, on) => $(id).classList.toggle('hide', !on);
   show('listview', list); show('dash', dash);
   show('brainwrap', !list && !dash && mode === 'brain'); show('maptool', !list && !dash && mode === 'brain');
@@ -2226,7 +2289,7 @@ function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); fitLab
 // Zoomed out on a big hive, the topics' names keep a size you can read; the items' names wait until you zoom in
 let labelZoom = 0;
 function fitLabels() {
-  if (!cy || Math.abs(cy.zoom() - labelZoom) < 0.02) return;
+  if (!cy || isMini() || Math.abs(cy.zoom() - labelZoom) < 0.02) return;
   labelZoom = cy.zoom();
   const size = (min, screen, max) => Math.round(Math.min(max, Math.max(min, screen / labelZoom)));
   cy.batch(() => {
@@ -2280,16 +2343,17 @@ function buildCy(relayout = false) {
     if (window.CytoscapeBubbleSets && typeof cytoscape('core', 'bubbleSets') !== 'function') cytoscape.use(CytoscapeBubbleSets.default || CytoscapeBubbleSets);
     cy = cytoscape({container: cyBox, elements: els, style: cyStyle(), minZoom: 0.05, maxZoom: 4,
                     boxSelectionEnabled: false, selectionType: 'single'});
-    cy.on('tap', 'node', ev => { if (linking) { pickLink(ev.target.id()); return; } selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
+    cy.on('tap', 'node', ev => { if (isMini()) { hideTip(); go(ev.target.id()); return; } if (linking) { pickLink(ev.target.id()); return; } selectHive(ev.target.id()); inspect({kind: 'node', id: ev.target.id()}); sheet(true); });
     cy.on('tap', ev => {
       if (ev.target !== cy) return;
+      if (isMini()) { setMode('hive'); return; }
       const at = areasAt(ev.position)[0], p = at && topicNodes.find(x => x.path === at);
       if (p) { selectHive(p.id); inspect({kind: 'node', id: p.id}); sheet(true); } else { selectHive(null); inspect({kind: 'node', id: ''}); }
     });
     cy.on('mousemove', ev => { if (ev.target === cy) pointArea(ev); });
     cy.on('mouseover', 'node', () => { overArea = null; });
     cy.on('dbltap', 'node', ev => go(ev.target.id()));
-    cy.on('dbltap', ev => { if (ev.target === cy) fitAll(); });
+    cy.on('dbltap', ev => { if (ev.target === cy && !isMini()) fitAll(); });
     cy.on('mouseover', 'node', ev => {
       const n = byId.get(ev.target.id());
       if (n) { pointed = n.id; lightHive(); tip(n, ev.originalEvent); popArea(n.external ? null : topicOf(n)); }
@@ -2403,7 +2467,7 @@ function setMode(m, refresh = true) {
 }
 $('mode-brain').addEventListener('click', () => setMode('brain'));
 $('mode-hive').addEventListener('click', () => setMode('hive'));
-new ResizeObserver(() => { if (mode === 'brain' && current !== null) render(null, false); if (mode === 'hive' && cy) cy.resize(); }).observe($('canvas'));
+new ResizeObserver(() => { if (mode === 'brain' && current !== null) render(null, false); if (mode === 'hive' && cy) cy.resize(); placeMini(); }).observe($('canvas'));
 
 // ── tooltip, legend, theme ───────────────────────────────────────────────────
 const tipEl = $('tip');

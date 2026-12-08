@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **The Map, small, at the top of Home.** The Map itself in a frame under "Where we are": its topics by
+  name, the notes as dots, as the hive is now. Pointing at a note shows it, a click opens it, anywhere
+  else opens the Map full size (Open the Map), which keeps its own view.
 - **A tag pointed at shows its notes on the Map.** Hovering a tag in the sidebar outlines its notes
   in the tag's colour and fades the rest, as long as the pointer stays on it.
 - **The latest changes, live, on the Map, and a replay of how the hive grew.** Served by `hive serve`,
