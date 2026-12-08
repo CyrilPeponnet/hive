@@ -5,12 +5,17 @@
 ### Added
 - **A tag pointed at shows its notes on the Map.** Hovering a tag in the sidebar outlines its notes
   in the tag's colour and fades the rest, as long as the pointer stays on it.
-- **The latest changes, live, on the Map, and a replay.** Served by `hive serve`, the Map shows the
-  last three changes at the bottom, each with when, what and who, kept up to date as they are made;
-  All lists every change, older ones loading as you scroll. Pointing at one outlines the notes it
-  touched. Picking one replays the hive as it was then: notes written later drawn faint, its own
-  notes outlined and pulsing as they did live; ‹ › step, ▶ plays on to now, Now or Esc ends it.
-  `/api/history` takes `skip=`.
+- **The latest changes, live, on the Map, and a replay of how the hive grew.** Served by `hive serve`,
+  the Map shows the last three changes at the bottom, each in words (Added, Updated, Kept, Moved…),
+  with when and who, kept up to date as they are made; All lists every change, older ones loading as
+  you scroll, and pointing at one outlines the notes it touched. Replay plays the whole history on
+  the Map: at each change the hive is drawn as it was then (notes written later faint, the topics'
+  areas around what existed), its notes pulse as they did live, and the inspector says what it did
+  to each, what it said and says now. A timeline of every change, in the colours of their topics,
+  scrubs; ← → step, space plays or pauses (1×, 4×, 16×), Esc or Back to now ends it. A change in
+  the inspector's History opens it there too. A note moved since is followed to where it is now.
+  `/api/history` takes `skip=` and says what each change did (`did`, `text`); `/api/change?commit=`
+  tells what one did to each note.
 
 ## 0.9.0 — 2026-12-07
 
