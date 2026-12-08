@@ -18,8 +18,9 @@ from clones import Hives, environment, git, problems
 from hive.core.store import HiveError, iter_nodes
 from hive.model import verbs
 
+FIRST = int(os.environ.get("HIVE_FUZZ_FIRST", "0"))
 SEEDS = [int(os.environ["HIVE_FUZZ_SEED"])] if os.environ.get("HIVE_FUZZ_SEED") else range(
-    int(os.environ.get("HIVE_FUZZ_SEEDS", "3")))
+    FIRST, FIRST + int(os.environ.get("HIVE_FUZZ_SEEDS", "3")))
 STEPS = int(os.environ.get("HIVE_FUZZ_STEPS", "24"))
 
 
@@ -99,9 +100,11 @@ def _act(w: World, name: str) -> None:
                 verbs.edit(root, ref, f"Rewritten {tag}", trigger=who)
                 record.append((ref, f"Rewritten {tag}", "text"))
                 w.removals.append((ref, "rewrite", _head(root)))
+                w.removals.append((ref, "retitle", _head(root)))
             elif verb == "title":
                 verbs.edit(root, ref, title=f"Title {tag}", trigger=who)
                 record.append((ref, f"Title {tag}", "mark"))
+                w.removals.append((ref, "retitle", _head(root)))
             elif verb == "done":
                 verbs.done(root, ref, f"Result {tag}", ruled_out=rng.random() < 0.3, trigger=who)
                 record.append((ref, f"Result {tag}", "text"))
@@ -144,9 +147,12 @@ def _lost_on_purpose(w: World, fact: Fact, root: Path) -> bool:
     if fact.commits & w.undone:
         return True
     for handle, what, commit in w.removals:
-        if handle != fact.handle or not any(_is_ancestor(root, c, commit) for c in fact.commits):
+        if handle != fact.handle or commit in fact.commits or not any(
+                _is_ancestor(root, c, commit) for c in fact.commits):
             continue
         if what == "delete" or (what == "rewrite" and fact.kind == "text"):
+            return True
+        if what == "retitle" and fact.said.startswith("Title "):  # a later title, that had seen it
             return True
         if what == f"untag:{fact.said}" and fact.kind == "tag":
             return True

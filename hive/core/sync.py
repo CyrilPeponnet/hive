@@ -39,6 +39,10 @@ RULE = "*.md merge=hive"
 NAME = "hive: three-way merge of items"
 
 
+#: No folder moves guessed: an item moved is moved by itself, and a new one stays where it was written
+NO_GUESS = ("-c", "merge.directoryRenames=false")
+
+
 class SyncError(RuntimeError):
     pass
 
@@ -448,7 +452,7 @@ def merge_here(top: Path, prefix: str, theirs: str, message: str) -> Round:
     """Merge `theirs` into the working tree at `top`, resolve it, check it and commit it, or leave it as it was."""
     ours = _out(top, "rev-parse", "HEAD")
     theirs = _out(top, "rev-parse", theirs)
-    done = _git(top, "merge", "--no-ff", "--no-commit", "-q", theirs)
+    done = _git(top, *NO_GUESS, "merge", "--no-ff", "--no-commit", "-q", theirs)
     if done.returncode and not _unmerged(top):
         _git(top, "merge", "--abort")
         raise SyncError("git merge: " + (done.stderr or done.stdout).decode(errors="replace").strip())
@@ -551,7 +555,7 @@ def _busy(top: Path, prefix: str, remote: str, branch: str, theirs: str, message
 
 def _merge_tree(top: Path, prefix: str, head: str, theirs: str, message: str) -> tuple[str, list[str]] | None:
     """The merge in git's objects only: its commit, or None when it needs resolving."""
-    made = _git(top, "merge-tree", "--write-tree", head, theirs)
+    made = _git(top, *NO_GUESS, "merge-tree", "--write-tree", head, theirs)
     if made.returncode:
         return None
     tree_id = made.stdout.decode().split()[0]
