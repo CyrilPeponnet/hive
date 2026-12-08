@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- **Clones share a hive with no conflict to resolve.** `hive sync` fetches, merges what other clones
+  pushed, checks the result and pushes, again when another clone pushed first; `--busy` merges without
+  touching HEAD or the working tree. Items are merged by Hive's merge driver (`hive merge-driver`,
+  registered by `hive init` and `hive sync --setup` through `.gitattributes` and the git config): key
+  by key, tags and sources added up, the later review of a pin, both appended paragraphs, the
+  **Result.** last. What cannot be combined is kept, both versions, tagged `@merge-conflict`, and
+  `hive review` lists it until it is kept. A file edited and deleted keeps the edit; an item moved on
+  one side and changed on the other stays one item.
+- **Undo and history across clones.** `hive undo` takes back the last change made in this clone,
+  never a merge nor another clone's change under the same name; a change merged with another clone's
+  since is taken out of it, theirs kept. Merges are not listed as changes.
 - **The Map, small, at the top of Home.** The Map itself in a frame under "Where we are": its topics by
   name, the notes as dots, as the hive is now. Pointing at a note shows it, a click opens it, anywhere
   else opens the Map full size (Open the Map), which keeps its own view.

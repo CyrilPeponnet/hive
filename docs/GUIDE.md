@@ -1082,6 +1082,17 @@ The hive is a plain git repository. Add a remote and push, and Sam, and Sam's as
 from the same notebook. Or publish it, and someone else can plan on one of your notes the way you
 planned on Mika's.
 
+```bash
+git -C ~/.hive remote add origin git@example.com:you/trip-hive.git
+hive sync          # fetch, merge, check, push: run it whenever, or from a loop
+```
+
+Nobody resolves a conflict: Hive merges two versions of an item key by key (tags and sources added
+up, the later review of a pin, both appended paragraphs), and what it cannot combine it keeps, both
+versions, tagged `@merge-conflict`, which `hive review` lists until you keep it. A clone made with
+`git clone` runs `hive sync --setup` once (or just `hive sync`). The rules are in the
+[reference](REFERENCE.md#merging).
+
 ---
 
 ## What you used

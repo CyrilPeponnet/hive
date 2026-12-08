@@ -78,6 +78,7 @@ hive keep 13af --snapshot "that run's results"     # it was true then: never fla
 hive init                  # ~/.hive, or $HIVE_HOME, or --hive PATH
 hive use api/              # this folder's work goes to api/ (.hive.yaml); hive use --remove
 hive hives add mika ~/hive-mika             # your hives by name: --hive mika, mika:tokyo/x
+hive sync                  # with its git remote: merge, check, push; --busy, --setup, --check
 hive batch -m "together" < commands.txt     # several commands, one commit or none
 hive mcp                   # the server agents connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell

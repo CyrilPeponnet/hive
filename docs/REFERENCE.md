@@ -253,6 +253,21 @@ argument: the names and their paths, `*` on the one in use. `add` checks there i
 letters, digits, `-` and `_`. Then `--hive NAME`, `NAME:address` for an item there, and the
 browser's list of hives (`/h/NAME/`, the same token).
 
+#### `hive sync [--busy] [--remote NAME] [--setup] [--check]`
+
+Share the hive through its git remote, with no conflict for anyone to resolve: fetch, merge what other
+clones pushed, check the result, push; again when another clone pushed first. Items are merged by
+Hive's merge driver (below); a file edited on one side and deleted on the other keeps the edit; an item
+moved on one side and changed on the other is one item again where it was moved to. `--busy` leaves
+HEAD and the working tree alone (an agent mid-work): the merge is made in git's objects and pushed, and
+the clone catches up at its next idle sync. `--setup` only sets this clone up (`hive init` does it for a
+new hive); `--check` only checks: every file reads, no key twice, no conflict marker, no handle on two
+items. Exit 2 when the merge does not check (nothing is pushed) or git fails.
+
+What a merge could not combine is kept, both versions, and the item tagged `@merge-conflict`: `hive
+review` lists it as *two versions kept by a merge* until someone reads it and keeps it (`hive keep
+ITEM`, or `hive tag ITEM --remove @merge-conflict`).
+
 #### `hive batch [-m MESSAGE] [--evidence TEXT] < commands`
 
 Write commands, one per line as typed in a shell (without `hive`), in one commit or none. A quote
@@ -373,6 +388,30 @@ A hive written before the one vocabulary (`x-hive-relies`, `x-hive-for`, `stale_
 `python scripts/migrate_vocabulary.py [HIVE]`, from a checkout, in Hive's environment. Run again, it
 changes nothing.
 
+### Merging
+
+A hive's `.gitattributes` says `*.md merge=hive`, and each clone's git config names the driver
+(`merge.hive.driver`, set by `hive init` and `hive sync --setup`; without it git merges as it always
+does). The driver, `hive merge-driver %O %A %B %P`, merges an item three ways, key by key; a key only
+one side changed takes that side's value. When both changed it:
+
+| What | Merged |
+|---|---|
+| `tags` | what either side added is in, what either side removed is out; `@pinned`, `@done`, then the rest sorted |
+| `sources`, `x-hive-links`, `x-hive-evidence-files`, `x-hive-under`, `verified`, other lists | entries added on either side kept, removed on either side gone unless the other side changed them; a source is known by its `resource`, a link by `to` and `rel`, a cited file by `repo`, `path` and `section` |
+| a pin (`x-hive-based-on`, `x-hive-source`, a link's `seen`…) | the later `reviewed` |
+| `generated`, `x-hive-closed`, `x-hive-snapshot`, a cited file's version | the later `at` |
+| `x-hive-added-by`/`-at` | the earlier: who added that source first |
+| `x-hive-remind`, `x-hive-remind-at` | the earlier `remind-at` (it asks again the sooner); a date beats `ever` |
+| `x-hive-handle` · `okf_version` · any other timestamp | the smaller · the higher · the later |
+| removed on one side, changed on the other | the change |
+| any other value (`title`, `description`, `type`, keys Hive does not know) | ours, theirs recorded under `x-hive-merged`, tagged `@merge-conflict` |
+| the text | one side's change; both appended: both, upstream's first; one appended: the other's text and the paragraphs added; else `git merge-file`, and when that conflicts, both, under **Other version, kept by a merge:**, tagged; **Result.** stays last |
+
+A file without frontmatter is merged as text; a side whose frontmatter does not read is kept whole,
+fenced, under **Other version**. The driver always exits 0. The rules, and why, are in
+`hive/core/merge.py`.
+
 ### `.hive.yaml`
 
 Written by `hive use` in a folder (a repository, usually); the nearest one up from the current
@@ -399,5 +438,5 @@ hives:
 |---|---|
 | 0 | done |
 | 1 | `hive review`: something is to review |
-| 2 | refused or failed: the message says why, and what to do instead |
+| 2 | refused or failed: the message says why, and what to do instead (`hive sync`: nothing pushed) |
 | 130 | interrupted |
