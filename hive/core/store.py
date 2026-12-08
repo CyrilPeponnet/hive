@@ -149,6 +149,10 @@ def init_hive(root: Path, in_repo: bool = False) -> None:
         root.mkdir(parents=True, exist_ok=True)
         git.init(root)
     write_index(root)
+    from hive.core import sync
+
+    sync.write_attributes(root)  # clones merge items with hive's merge driver (hive.core.merge)
+    sync.configure(root)
     commit(root, format_commit("init", "new hive", trigger="operator"))
 
 

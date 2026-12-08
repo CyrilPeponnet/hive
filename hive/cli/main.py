@@ -56,13 +56,15 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("init", "create the hive"),
         ("use", "this folder's work goes to a topic (.hive.yaml)"),
         ("hives", "your hives by name: hives add NAME PATH, then --hive NAME, NAME:address"),
+        ("sync", "share it through its git remote: merge what others pushed, check, push (--setup, --check)"),
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server agents connect to"),
         ("reindex", "rebuild the cache index from the files"),
         ("completion", "print shell completion setup"),
     ]),
 ]
-HIDDEN = {"flush": "write a verified research record from JSON", "interpret": "refine captures into findings"}
+HIDDEN = {"flush": "write a verified research record from JSON", "interpret": "refine captures into findings",
+          "merge-driver": "git's merge driver for items: merge-driver %O %A %B %P"}
 HELP = {name: text for _, group in COMMANDS for name, text in group} | HIDDEN
 EXAMPLES = {
     "add": ['hive add "Gion is busiest 5-7pm" trip/kyoto/ --source japan-guide.com',
@@ -316,6 +318,41 @@ def cmd_init(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def cmd_sync(args: argparse.Namespace, root: Path) -> int:
+    from hive.core import sync
+
+    if args.check:
+        found = sync.check(root)
+        for problem in found:
+            err(problem)
+        if not found:
+            ok("Every file reads, no key twice, no conflict marker, no handle twice")
+        return 2 if found else 0
+    if sync.setup(root, args.trigger):
+        ok("This clone merges items with hive's merge driver (.gitattributes, merge.hive.driver)")
+    if args.setup:
+        return 0
+    try:
+        done = sync.sync(root, busy=args.busy, remote=args.remote, trigger=args.trigger)
+    except sync.SyncError as error:
+        raise HiveError(str(error)) from None
+    words = {"even": "Up to date with", "pulled": "Pulled from", "pushed": "Pushed to",
+             "behind": "Behind (busy: it catches up when idle)", "refused": "Not pushed to"}
+    ok(f"{words.get(done.state, done.state)} {args.remote}" + (" · merged" if done.merged else "")
+       + (f" · {done.said}" if done.said else ""), *(("✗", "red") if done.state == "refused" else ()))
+    for problem in done.problems:
+        err(problem)
+    for path in done.kept:
+        hint(f"two versions kept in {path}: read it, then hive keep it")
+    return 2 if done.state == "refused" else 0
+
+
+def cmd_merge_driver(args: argparse.Namespace, root: Path) -> int:
+    from hive.core import merge
+
+    return merge.main(args.files)
+
+
 def cmd_serve(args: argparse.Namespace, root: Path) -> int:
     import webbrowser
 
@@ -470,12 +507,12 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
 HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
-    "keep": cmd_keep, "undo": cmd_undo,
+    "keep": cmd_keep, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
     "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
-NO_HIVE = {"init", "completion", "mcp", "hives"}
+NO_HIVE = {"init", "completion", "mcp", "hives", "merge-driver"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
@@ -614,6 +651,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--uninstall", action="store_true", help="stop the one --install keeps running")
     p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # run by the service: the page can restart it
     completed(command("open").add_argument("topic", nargs="?", default="", help="open on this topic"))
+    p = writes(command("sync"))
+    p.add_argument("--setup", action="store_true", help="only set up this clone to merge items (hive init does it)")
+    p.add_argument("--check", action="store_true",
+                   help="only check: every file reads, no key twice, no conflict marker, no handle twice")
+    p.add_argument("--busy", action="store_true",
+                   help="leave HEAD and the working tree alone: merge in git's objects and push that")
+    p.add_argument("--remote", default="origin")
     p = writes(command("batch"))
     p.add_argument("-m", "--message", default="changes made together", help="the commit's summary")
     p.add_argument("--evidence", default="", help="why, in the commit")
@@ -626,7 +670,8 @@ def build_parser() -> argparse.ArgumentParser:
     command("reindex")
     p = command("completion")
     p.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"])
-    for name in HIDDEN:
+    command("merge-driver").add_argument("files", nargs="*", metavar="%O %A %B %P")
+    for name in ("flush", "interpret"):
         p = command(name)
         p.add_argument("--json", metavar="FILE")
         p.add_argument("--cwd", metavar="PATH")
