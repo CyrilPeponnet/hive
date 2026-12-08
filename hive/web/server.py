@@ -281,6 +281,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
         return answer(data)
 
+    def change(request: Request) -> Response:
+        return answer(lambda: web.change(pick(request), request.query_params.get("commit", "")))
+
     def one(request: Request) -> Response:
         return answer(lambda: web.item(pick(request), request.query_params.get("id", "")))
 
@@ -365,7 +368,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         return Response((STATIC / name).read_bytes(), media_type=OWN.get(name, "text/javascript"))
 
     hived = [("/", page, ["GET"]), ("/api/graph", graph, ["GET"]), ("/api/view", view, ["GET"]),
-             ("/api/history", history, ["GET"]), ("/api/item", one, ["GET"]), ("/api/preview", preview, ["GET"]),
+             ("/api/history", history, ["GET"]), ("/api/change", change, ["GET"]), ("/api/item", one, ["GET"]), ("/api/preview", preview, ["GET"]),
              ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"])]
     routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")
               for path, endpoint, methods in hived]

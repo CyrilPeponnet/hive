@@ -17,6 +17,7 @@ import html
 import json
 import re
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -114,9 +115,51 @@ def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int =
         made = git.recent(root / topic if topic else root, limit, skip)
     me = okf.actor(PERSON)
     base = f"{topic}/" if topic else ""
-    return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me), "change": change,
-             "items": [base + f.removesuffix(".md") for f in files if f.endswith(".md")]}
+    now = _moved(root, git.head(root) if made else "")
+    return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me), "change": change, **said(subject),
+             "items": [now.get(base + f, base + f).removesuffix(".md") for f in files if f.endswith(".md")]}
             for stamp, subject, by, change, files in made if not subject.startswith("pin:")]
+
+
+SHOWN = 8  # a change's notes shown with what changed in them; the rest are counted
+
+
+def change(root: Path, commit: str) -> dict[str, Any]:
+    """What one change did to each note it touched: added, updated, moved or deleted, and its text before and after."""
+    if not re.fullmatch(r"[0-9a-f]{4,40}", commit):
+        raise HiveError("name a change by its commit")
+    now = _moved(root, git.head(root))
+    import difflib
+
+    notes = []
+    for status, before, after in [t for t in git.touched(commit, root) if t[2].endswith(".md")]:
+        if len(notes) == SHOWN:
+            break
+        then = git.show(commit + "^", before, root) if status != "A" else ""
+        text = git.show(commit, after, root) if status != "D" else ""
+        diff = difflib.unified_diff(_body(then or ""), _body(text or ""), lineterm="", n=1)
+        notes.append({"id": now.get(after, after).removesuffix(".md"), "did": {"A": "added", "D": "deleted", "R": "moved"}.get(status, "updated"),
+                      "diff": "\n".join(diff)})
+    total = sum(t[2].endswith(".md") for t in git.touched(commit, root))
+    return {"notes": notes, "more": total - len(notes)}
+
+
+@lru_cache(maxsize=8)
+def _moved(root: Path, head: str) -> dict[str, str]:
+    return git.moved(root) if head else {}
+
+
+DID = {"add": "Added", "todo": "Added", "corroborate": "Seen again", "done": "Done", "ruled-out": "Ruled out",
+       "edit": "Updated", "summary": "Updated", "replace": "Replaced", "link": "Linked", "depend": "Linked",
+       "move": "Moved", "tag": "Tagged", "delete": "Deleted", "drop": "Deleted", "keep": "Kept", "confirm": "Kept",
+       "check": "Kept", "review": "Kept", "undo": "Undid", "note": "Added", "save": "Saved", "batch": "Changed",
+       "migrate": "Upgraded", "init": "Started"}
+
+
+def said(subject: str) -> dict[str, str]:
+    """A change in words: what was done (Added, Updated…) and to what; a commit not made by Hive, as it was written."""
+    kind, _, rest = subject.partition(": ")
+    return {"did": DID[kind], "text": rest} if kind in DID and rest else {"did": "", "text": subject}
 
 
 def person(who: str, me: str) -> str:

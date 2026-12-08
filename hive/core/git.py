@@ -247,6 +247,28 @@ def since(cwd: str | Path, after: str, limit: int = 400) -> list[tuple[str, str,
     return [(r[0], r[1], r[2].strip(), r[3].split()) for r in rows if len(r) == 4]
 
 
+def touched(commit: str, cwd: str | Path) -> list[tuple[str, str, str]]:
+    """What a commit did to the files of this folder: (A, M, D or R, path before, path after)."""
+    out = _run("show", "-M", "--format=", "--name-status", "--relative", commit, "--", ".", cwd=cwd, check=False).stdout
+    found = []
+    for line in out.splitlines():
+        status, *paths = line.split("\t")
+        if paths:
+            found.append((status[:1], paths[0], paths[-1]))
+    return found
+
+
+def moved(cwd: str | Path) -> dict[str, str]:
+    """Where each file of this folder that was ever renamed is now: {path then: path now}, through every move."""
+    out = _run("log", "-M", "--diff-filter=R", "--name-status", "--relative", "--format=", "--", ".", cwd=cwd, check=False).stdout
+    now: dict[str, str] = {}
+    for line in out.splitlines():  # newest first: a later move is known before the one that led to it
+        status, *paths = line.split("\t")
+        if status.startswith("R") and len(paths) == 2:
+            now.setdefault(paths[0], now.get(paths[1], paths[1]))
+    return now
+
+
 def recent(cwd: str | Path, limit: int = 10, skip: int = 0) -> list[tuple[str, str, str, str, list[str]]]:
     """The newest commits touching this folder, after the `skip` newest: (date, subject, who, commit, files under it)."""
     out = _run(

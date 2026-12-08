@@ -578,3 +578,17 @@ def test_undo_from_the_page_takes_back_the_change_its_toast_names(app: Any, root
     _act(app, "edit", item=fact["id"], text="Each key refills 120 tokens a minute.")
     status, said = _act(app, "undo", change=fact["change"])
     assert status == 400 and "has changed since" in said["error"] and "undo that first" in said["error"]
+
+
+def test_a_change_is_told_in_words_and_its_notes_followed_to_where_they_are_now(app: Any, root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    verbs.edit(root, "bursts", "Bursts of 30.")
+    verbs.move(root, "bursts", "quotas/")
+    rows = json.loads(_request(app, "/api/history", **auth)[2])
+    added = next(r for r in rows if r["did"] == "Added")
+    assert added["text"] == "Bursts of 20." and added["items"] == ["quotas/bursts-of-20"]  # written in limits/, now in quotas/
+    edited = next(r for r in rows if r["did"] == "Updated")
+    told = json.loads(_request(app, "/api/change", query=f"commit={edited['change']}", **auth)[2])
+    assert told["notes"][0]["id"] == "quotas/bursts-of-20" and told["notes"][0]["did"] == "updated"
+    assert "-Bursts of 20." in told["notes"][0]["diff"] and "+Bursts of 30." in told["notes"][0]["diff"]
+    assert _request(app, "/api/change", query="commit=HEAD;rm", **auth)[0] == 404  # only a commit, by its hash
