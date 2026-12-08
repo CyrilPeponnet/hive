@@ -19,6 +19,7 @@ mcp = ["mcp>=2.0"]
 web = ["starlette>=0.48", "uvicorn>=0.31"]
 dev = [
     "pytest>=8.0",
+    "pytest-xdist>=3.6",
     "ruff>=0.8",
 ]
 
