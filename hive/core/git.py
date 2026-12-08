@@ -247,10 +247,10 @@ def since(cwd: str | Path, after: str, limit: int = 400) -> list[tuple[str, str,
     return [(r[0], r[1], r[2].strip(), r[3].split()) for r in rows if len(r) == 4]
 
 
-def recent(cwd: str | Path, limit: int = 10) -> list[tuple[str, str, str, str, list[str]]]:
-    """The newest commits touching this folder: (date, subject, who, commit, files under it)."""
+def recent(cwd: str | Path, limit: int = 10, skip: int = 0) -> list[tuple[str, str, str, str, list[str]]]:
+    """The newest commits touching this folder, after the `skip` newest: (date, subject, who, commit, files under it)."""
     out = _run(
-        "log", f"-{limit}", "--relative", "--name-only",
+        "log", f"-{limit}", f"--skip={skip}", "--relative", "--name-only",
         "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f%h%x1f", "--", ".", cwd=cwd,
         check=False,
     ).stdout

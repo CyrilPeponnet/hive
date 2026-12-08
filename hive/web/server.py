@@ -269,9 +269,9 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
     def history(request: Request) -> Response:
         query = request.query_params
-        limit = query.get("limit", "")
-        return answer(lambda: web.history(pick(request), query.get("topic", ""), int(limit) if limit.isdigit() else 50,
-                                          query.get("item", "")))
+        number = lambda key, default: int(query[key]) if query.get(key, "").isdigit() else default
+        return answer(lambda: web.history(pick(request), query.get("topic", ""), number("limit", 50), query.get("item", ""),
+                                          number("skip", 0)))
 
     def graph(request: Request) -> Response:
         def data() -> dict[str, Any]:

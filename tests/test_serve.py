@@ -242,6 +242,10 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     assert json.loads(body)[0]["items"] == ["limits/bursts-of-20"]
     _, _, body = _request(app, "/api/history", query="limit=1", **auth)
     assert json.loads(body)[0]["items"] == ["limits/bursts-of-20"]
+    _, _, body = _request(app, "/api/history", query="limit=50", **auth)
+    newest = json.loads(body)
+    _, _, body = _request(app, "/api/history", query="limit=50&skip=1", **auth)
+    assert json.loads(body) == newest[1:] and newest[1:]
     _, _, body = _request(app, "/api/history", query="item=bursts", **auth)
     assert [row["what"] for row in json.loads(body)] == ["add: Bursts of 20."]
     _, _, body = _request(app, "/api/graph", **auth)

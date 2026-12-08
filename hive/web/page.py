@@ -96,8 +96,9 @@ def view(root: Path, at: str) -> dict[str, str]:
     return {"title": "Home", "topic": "", "html": to_html(home.home(root), known)}
 
 
-def history(root: Path, topic: str, limit: int = 50, item: str = "") -> list[dict[str, str]]:
-    """The newest commits touching a topic, or one item (followed through moves); version bookkeeping is left out."""
+def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int = 0) -> list[dict[str, str]]:
+    """The newest commits touching a topic after the `skip` newest, or one item (followed through moves); version
+    bookkeeping is left out."""
     if item:
         node = links.find_item(iter_nodes(root), _ref(item))
         path = node_path(root, node.address).relative_to(root).as_posix()
@@ -110,7 +111,7 @@ def history(root: Path, topic: str, limit: int = 50, item: str = "") -> list[dic
             if status.strip().startswith("C"):  # written as a copy of another item: its history is not this one's
                 break
     else:
-        made = git.recent(root / topic if topic else root, limit)
+        made = git.recent(root / topic if topic else root, limit, skip)
     me = okf.actor(PERSON)
     base = f"{topic}/" if topic else ""
     return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me), "change": change,
