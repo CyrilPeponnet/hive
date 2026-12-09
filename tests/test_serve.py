@@ -258,6 +258,37 @@ def test_the_page_follows_the_hive_from_the_commit_it_shows_and_shows_the_same_v
     assert _request(app, "/api/view", query="at=p/nowhere", **auth)[0] == 404
 
 
+def test_history_pages_count_visible_changes_and_cross_hidden_commits(root: Path) -> None:
+    topic = root / "limits"
+    topic.mkdir()
+    note = topic / "finding.md"
+    for i in range(35):
+        note.write_text(f"Finding {i}\n")
+        _git(root, "add", "--", "limits/finding.md")
+        _git(root, "commit", "-m", f"edit: Finding {i}")
+        note.write_text(f"Finding {i} with pin\n")
+        _git(root, "commit", "-am", f"pin: Finding {i}")
+    # Even a full scan batch of hidden commits is not the end of history.
+    for i in range(101):
+        note.write_text(f"Pin refresh {i}\n")
+        _git(root, "commit", "-am", f"pin: Refresh {i}")
+
+    app = server.application(root, TOKEN, PORT)
+
+    def history(skip: int, topic: str = "limits") -> list[dict[str, str]]:
+        status, _, body = _request(app, "/api/history", query=f"topic={topic}&limit=30&skip={skip}",
+                                   authorization=f"Bearer {TOKEN}")
+        assert status == 200
+        return json.loads(body)
+
+    first = history(0)
+    assert len(first) == 30
+    assert [row["change"] for row in history(0, topic="")] == [row["change"] for row in first]
+    second = history(len(first))
+    assert [row["what"] for row in first + second] == [f"edit: Finding {i}" for i in reversed(range(35))]
+    assert history(len(first) + len(second)) == []
+
+
 def test_home_is_where_we_are_and_opening_the_page_is_a_visit(app: Any, root: Path, tmp_path: Path) -> None:
     auth = {"authorization": f"Bearer {TOKEN}"}
     verbs.add(root, "Use a token bucket?", topic="limits/", tags=["@todo"])
