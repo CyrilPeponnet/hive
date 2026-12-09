@@ -10,6 +10,8 @@
   untagged, so `hive review` never showed it; it is tagged `@merge-conflict` now.
 
 ### Added
+- **⌘K goes to.** From anywhere on the page, ⌘K finds a note or a topic as you type, and with `/` first
+  another of your hives (`/res` and Enter opens research). Adding stays on A.
 - **Sync from the page.** With a remote, `hive serve` shows *Sync* at the top: one `hive sync` round now,
   or every 1 minute to 2 hours while it serves, with or without a page open (the menu next to it; this
   clone's choice, kept in its git config as `hive.syncEvery`). It says what the last one did (Up to

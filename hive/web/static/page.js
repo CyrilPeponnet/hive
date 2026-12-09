@@ -584,6 +584,30 @@ const searchOption = n => [markOf(n), el('span', {class: 't'}, el('span', {text:
 const qBox = $('q');
 suggest(qBox, text => searchNodes(text), n => { qBox.value = ''; qBox.blur(); openAt(n.id); closeSide(); }, searchOption, topicLabel);
 
+// ⌘K, from anywhere: a note or a topic as you type, or with / first, another of your hives
+const goto = {box: $('goto'), input: $('gotoq')};
+const yourHives = () => !DATA.live ? [] : [...(DATA.hive ? [] : [{name: DATA.name, path: DATA.path, here: true}]), ...(DATA.hives || [])];
+function gotoFind(text) {
+  if (!text.startsWith('/')) return searchNodes(text, 12);
+  const q = text.slice(1).trim().toLowerCase();
+  return yourHives().filter(h => !q || h.name.toLowerCase().includes(q) || h.path.toLowerCase().includes(q)).map(h => ({...h, hive: true}));
+}
+const hiveOption = h => [ic('hive'), el('span', {class: 't', text: h.name}), el('span', {class: 'ref mono', text: h.here ? 'this one' : shortPath(h.path)})];
+suggest(goto.input, gotoFind, x => { closeGoto(); if (!x.hive) { openAt(x.id); closeSide(); } else if (!x.here) location.href = hiveHref(x.name); },
+  x => x.hive ? hiveOption(x) : searchOption(x), x => x.hive ? 'Your hives' : topicLabel(x));
+function openGoto() {
+  if (!cmd.box.classList.contains('hide')) closeAdd();
+  const many = yourHives().length > 1;
+  $('gotohives').classList.toggle('hide', !many);
+  goto.input.placeholder = many ? 'Go to a note or a topic, or / for a hive…' : 'Go to a note or a topic…';
+  goto.box.classList.remove('hide');
+  goto.input.value = '';
+  goto.input.focus();
+}
+function closeGoto() { goto.box.classList.add('hide'); goto.input.blur(); }
+goto.input.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeGoto(); } });
+goto.input.addEventListener('blur', () => setTimeout(() => { if (!goto.box.contains(document.activeElement)) closeGoto(); }, 150));
+
 // ── the inspector ────────────────────────────────────────────────────────────
 // Whatever is selected, as one page: an item, a topic, a list, or home when nothing is.
 let shown = {kind: 'node', id: ''};
@@ -1269,7 +1293,7 @@ async function send(form, key, body) {
 }
 
 // ── adding ───────────────────────────────────────────────────────────────────
-// `a` or ⌘K: one line, as `hive add` takes it (a topic ends with /, tags start with @, @todo makes a
+// `a`: one line, as `hive add` takes it (a topic ends with /, tags start with @, @todo makes a
 // to-do, a URL saves a link). The hive reads it the same way the command does and says what it will be.
 const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), ask: el('div', {class: 'cmdask'}), seq: 0, timer: 0, back: null};
 cmd.msg.before(cmd.ask);
@@ -1819,7 +1843,7 @@ function banner(text, hint) {
 
 // ── keys ─────────────────────────────────────────────────────────────────────
 // a add · d close it · e edit · m move · t tags · l link · r review · / go to · Esc back · ? all of them
-const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Add, from anywhere'], ['/', 'Go to an item or a topic'],
+const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Go to a note or a topic; / first: another of your hives'], ['/', 'Go to an item or a topic'],
   ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
   ['R', 'Review what changed, one by one'], ['Y', 'Keep it, while reviewing'], ['U', 'Update it, while reviewing'],
   ['J K', 'Next and previous, while reviewing (or ↓ ↑)'],
@@ -2511,7 +2535,7 @@ function setTheme(t) {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => restyleCy());
 themeBtn.addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(themeBtn.dataset.t || 'auto') + 1) % 3]));
 addEventListener('keydown', ev => {
-  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); if (cmd.box.classList.contains('hide')) openAdd(); else closeAdd(); return; }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); if (goto.box.classList.contains('hide')) openGoto(); else closeGoto(); return; }
   if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (ev.key === 'a' && cmd.box.classList.contains('hide')) { ev.preventDefault(); openAdd(); return; }
   if (ev.key !== 'Escape') return;
