@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 — 2026-12-09
 
 ### Fixed
 - **A plain `git pull` still merges items once Hive's environment moved.** The merge driver runs the
   Python Hive was set up with while it is there, else `hive` on the PATH, instead of failing and leaving
-  git's conflict markers in notes.
+  git's conflict markers in notes. A clone takes it up at its next `hive sync` (or Sync on the page):
+  run it once in each.
 - **An item the merge driver failed on is listed for review.** It was kept whole, both versions, but
   untagged, so `hive review` never showed it; it is tagged `@merge-conflict` now.
 

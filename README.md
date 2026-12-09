@@ -188,7 +188,7 @@ left.
 
 ## Project status
 
-Hive is **alpha** (0.10, see the [changelog](CHANGELOG.md)). Topics, inferred kinds, change tracking, review, undo, the MCP server and the
+Hive is **alpha** (0.11, see the [changelog](CHANGELOG.md)). Topics, inferred kinds, change tracking, review, undo, the MCP server and the
 browser view are built and tested. The file format is OKF and stable; the commands may still
 change before 1.0.
 
