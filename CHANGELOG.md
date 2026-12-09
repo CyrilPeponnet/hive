@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 — 2026-12-09
+
+### Fixed
+- **The Map's changes load every older one, once.** All on the Map counts only the changes it shows,
+  so loading older ones no longer skips or repeats any past the version bookkeeping Hive keeps, however
+  long a run of it; a note's History leaves that bookkeeping out too.
+
 ## 0.10.0 — 2026-12-08
 
 ### Added
