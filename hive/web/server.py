@@ -2,8 +2,9 @@
 
 It serves the page (/), the whole hive as data (/api/graph), each view as HTML (/api/view), a topic's
 history (/api/history), one item to change (/api/item), the person's actions (POST /api/act/<verb>),
-the drawing libraries (/static/) and what happens to the hive as server-sent events (/api/events: a
-commit, whoever made it; reset when the history moved in a way that cannot be told). Each of the person's
+its Sync (/api/sync: one `hive sync` round now, or every few minutes), the drawing libraries (/static/)
+and what happens to the hive as server-sent events (/api/events: a commit, whoever made it; a sync, as it
+starts and ends; reset when the history moved in a way that cannot be told). Each of the person's
 listed hives (`hive hives`) is served the same way under /h/NAME/, with the same token.
 
 It can read everything in the hive, so it is guarded:
@@ -29,6 +30,7 @@ from hive.core.store import HiveError, require_hive
 from hive.model.verbs import ForceError, RepeatError
 from hive.web import page as web
 from hive.web import service
+from hive.web.sharing import Sharing
 
 INTERVAL = 1.0  # seconds between two looks at the hive
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
@@ -86,7 +88,9 @@ class Hub:
 
     def __init__(self, feed: Feed) -> None:
         self.feed = feed
+        self.sharing = Sharing(feed.root)
         self.listeners: set[asyncio.Queue[dict[str, Any]]] = set()
+        self.syncing: asyncio.Task[dict[str, Any]] | None = None
 
     def listen(self) -> "asyncio.Queue[dict[str, Any]]":
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=BACKLOG)
@@ -107,9 +111,23 @@ class Hub:
                     queue.put_nowait({"type": "reset", "head": self.feed.head})
                     break
 
+    async def share(self) -> dict[str, Any]:
+        """One sync round, told to every open page as it starts and once it is done."""
+        if self.syncing is None or self.syncing.done():
+            self.syncing = asyncio.create_task(self._share())
+        return await asyncio.shield(self.syncing)
+
+    async def _share(self) -> dict[str, Any]:
+        self.publish([{"type": "sync", **self.sharing.state(), "running": True}])
+        state = await asyncio.to_thread(self.sharing.run)
+        self.publish([{"type": "sync", **state}])
+        return state
+
     async def run(self, interval: float = INTERVAL) -> None:
-        """Look at the hive every `interval` seconds while the server runs."""
+        """Look at the hive every `interval` seconds while the server runs, and sync it when that is due."""
         while True:
+            if (self.syncing is None or self.syncing.done()) and self.sharing.due():
+                self.syncing = asyncio.create_task(self._share())
             try:
                 events = await asyncio.to_thread(self.feed.poll)
             except Exception:  # noqa: BLE001 - one failed look (a git lock, a file mid-write) is not the end
@@ -242,6 +260,10 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
     @contextlib.asynccontextmanager
     async def lifespan(_: Any) -> AsyncIterator[None]:
         watching.append(asyncio.create_task(hubs[root.resolve()].run(interval)))
+        for listed in hives.listed().values():  # a listed hive set to sync syncs with no page open
+            with contextlib.suppress(HiveError, git.GitError, OSError):
+                if Sharing(require_hive(listed)).every:
+                    hub_of(listed)
         try:
             yield
         finally:
@@ -352,6 +374,24 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"x-accel-buffering": "no"})
 
+    async def syncing(request: Request) -> Response:
+        try:
+            hub = hub_of(pick(request))
+        except HiveError as error:
+            return JSONResponse({"error": str(error)}, 404)
+        if request.method == "GET":
+            return JSONResponse(await run_in_threadpool(hub.sharing.state))
+        data = await fields(request)
+        if isinstance(data, Response):
+            return data
+        if "every" in data:
+            try:
+                await run_in_threadpool(hub.sharing.set_every, data["every"] if type(data["every"]) is int else -1)
+            except ValueError as error:
+                return JSONResponse({"error": str(error)}, 400)
+            hub.publish([{"type": "sync", **hub.sharing.state()}])
+        return JSONResponse(await hub.share() if data.get("now") else await run_in_threadpool(hub.sharing.state))
+
     def about(_: Request) -> Response:  # which code it runs, and whether the page can restart it
         return JSONResponse({"outdated": code.changed(), "service": restart is not None})
 
@@ -369,7 +409,8 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
     hived = [("/", page, ["GET"]), ("/api/graph", graph, ["GET"]), ("/api/view", view, ["GET"]),
              ("/api/history", history, ["GET"]), ("/api/change", change, ["GET"]), ("/api/item", one, ["GET"]), ("/api/preview", preview, ["GET"]),
-             ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"])]
+             ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"]),
+             ("/api/sync", syncing, ["GET", "POST"])]
     routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")
               for path, endpoint, methods in hived]
     routes.append(Route("/static/{name}", library))

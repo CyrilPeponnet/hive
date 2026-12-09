@@ -17,12 +17,12 @@ pytest.importorskip("starlette")
 pytest.importorskip("uvicorn")
 
 from hive.cli.main import batch_commands  # noqa: E402
-from hive.core import hives, okf  # noqa: E402
+from hive.core import git, hives, okf  # noqa: E402
 from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
 from hive.views import review  # noqa: E402
-from hive.web import page, server  # noqa: E402
+from hive.web import page, server, sharing  # noqa: E402
 
 PORT = 8765
 TOKEN = "s3cret-token"
@@ -623,3 +623,65 @@ def test_a_change_is_told_in_words_and_its_notes_followed_to_where_they_are_now(
     assert told["notes"][0]["id"] == "quotas/bursts-of-20" and told["notes"][0]["did"] == "updated"
     assert "-Bursts of 20." in told["notes"][0]["diff"] and "+Bursts of 30." in told["notes"][0]["diff"]
     assert _request(app, "/api/change", query="commit=HEAD;rm", **auth)[0] == 404  # only a commit, by its hash
+
+
+# ── Sync: hive sync from the page ─────────────────────────────────────────────
+
+
+def _sync(app: Any, **fields: Any) -> tuple[int, dict[str, Any]]:
+    status, _, body = _request(app, "/api/sync", method="POST" if fields else "GET", body=json.dumps(fields).encode(),
+                               authorization=f"Bearer {TOKEN}", content_type="application/json")
+    return status, json.loads(body)
+
+
+def test_a_hive_with_no_remote_is_not_shared_and_a_sync_does_nothing(app: Any, root: Path) -> None:
+    head = git.head(root)
+    assert _sync(app) == (200, {"shared": False, "every": 0, "choices": list(sharing.EVERY), "running": False,
+                                "last": None})
+    assert _sync(app, now=True)[1]["last"] is None
+    assert git.head(root) == head
+
+
+def test_sync_from_the_page_gets_what_others_shared_and_shares_what_was_written_here(tmp_path: Path) -> None:
+    from clones import Hives, environment
+
+    with environment():
+        h = Hives(tmp_path)
+        a, b = h["a"], h["b"]
+        app = server.application(a, TOKEN, PORT)
+        verbs.add(b, "The ferry leaves at nine", topic="trip/", sources=["timetable"], trigger=h.who("b"))
+        h.sync("b")
+
+        status, got = _sync(app, now=True)
+        assert status == 200 and got["last"]["state"] == "pulled" and got["last"]["got"] == 1
+        assert [n.title for n in iter_nodes(a) if n.title.startswith("The ferry")] == ["The ferry leaves at nine"]
+
+        verbs.add(a, "The bus runs hourly", topic="trip/", sources=["bus timetable"], trigger=h.who("a"))
+        sent = _sync(app, now=True)[1]["last"]
+        assert (sent["state"], sent["sent"]) == ("pushed", 1)
+        assert git.head(a) == subprocess.run(["git", "rev-parse", "main"], cwd=h.up, capture_output=True,
+                                             text=True, check=True).stdout.strip()
+        assert _sync(app, now=True)[1]["last"]["state"] == "even"
+
+
+def test_how_often_to_sync_is_this_clones_choice_kept_in_its_git_config(app: Any, root: Path) -> None:
+    assert _sync(app, every=300)[1]["every"] == 300
+    assert subprocess.run(["git", "config", sharing.KEY], cwd=root, capture_output=True, text=True).stdout.strip() == "300"
+    assert server.application(root, TOKEN, PORT) and sharing.Sharing(root).every == 300
+    assert _sync(app, every=7)[0] == 400
+    assert _sync(app, every="300")[0] == 400
+    assert _sync(app, every=0)[1]["every"] == 0
+    assert subprocess.run(["git", "config", sharing.KEY], cwd=root, capture_output=True).returncode == 1
+
+
+def test_a_sync_is_due_once_its_interval_has_passed_and_only_with_a_remote(root: Path) -> None:
+    shared = sharing.Sharing(root)
+    assert not shared.due()  # Off
+    shared.set_every(60)
+    assert not shared.due()  # no remote
+    _git(root, "remote", "add", "origin", str(root.parent / "nowhere.git"))
+    assert shared.due()
+    shared.started = 1000.0
+    assert not shared.due(now=1059.0) and shared.due(now=1060.0)
+    failed = shared.run()["last"]
+    assert failed["state"] == "refused" and "git fetch" in failed["said"]
