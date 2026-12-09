@@ -452,6 +452,18 @@ def merge_texts(base: str, ours: str, theirs: str) -> tuple[str, list[dict[str, 
     return ("﻿" if bom else "") + out, records
 
 
+def _kept_whole(ours: str, theirs: str, why: str) -> tuple[str, list[dict[str, Any]]]:
+    """Ours, theirs fenced under it, and the item tagged so review lists it: when the merge itself failed."""
+    records = [{"key": "file", "other": why}]
+    try:
+        parsed = _parse(ours)
+        if parsed and parsed[2]:
+            return dump(_flag(parsed[0], records), _join(parsed[1], OTHER, _fenced(theirs)) + "\n"), records
+    except Exception:  # noqa: BLE001, S110 - kept as text below
+        pass
+    return _join(ours, OTHER, _fenced(theirs)) + "\n", records
+
+
 def _read(path: str) -> str:
     try:
         return Path(path).read_bytes().decode("utf-8", errors="surrogateescape")
@@ -465,7 +477,7 @@ def driver(base: str, ours: str, theirs: str, path: str = "") -> int:
     try:
         out, records = merge_texts(_read(base), o, t)
     except Exception as error:  # noqa: BLE001 - a merge must never stop on a file
-        out, records = _join(o, OTHER, _fenced(t)) + "\n", [{"key": "file", "other": str(error)}]
+        out, records = _kept_whole(o, t, str(error))
     if records:
         with contextlib.suppress(OSError, ValueError):
             print(f"hive merge {path}: kept both for " + ", ".join(str(r.get("key")) for r in records), file=sys.stderr)

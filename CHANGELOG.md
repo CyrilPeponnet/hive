@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+- **A plain `git pull` still merges items once Hive's environment moved.** The merge driver runs the
+  Python Hive was set up with while it is there, else `hive` on the PATH, instead of failing and leaving
+  git's conflict markers in notes.
+- **An item the merge driver failed on is listed for review.** It was kept whole, both versions, but
+  untagged, so `hive review` never showed it; it is tagged `@merge-conflict` now.
+
 ### Added
 - **Sync from the page.** With a remote, `hive serve` shows *Sync* at the top: one `hive sync` round now,
   or every 1 minute to 2 hours while it serves, with or without a page open (the menu next to it; this

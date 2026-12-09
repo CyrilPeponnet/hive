@@ -74,9 +74,11 @@ def _who(top: Path) -> list[str]:
 # --- set up -----------------------------------------------------------------
 
 
-def command() -> str:
-    """The driver as git runs it: this Python, so it is found whatever git's PATH."""
-    return f"{shlex.quote(sys.executable)} -m hive merge-driver %O %A %B %P"
+def command(python: str = "") -> str:
+    """The driver as git runs it: this Python, so it is found whatever git's PATH; once that Python is gone
+    (its environment moved or made again), `hive` on the PATH, so a plain `git pull` still merges items."""
+    exe, args = shlex.quote(python or sys.executable), "merge-driver %O %A %B %P"
+    return f"if [ -x {exe} ]; then {exe} -m hive {args}; else hive {args}; fi"
 
 
 def write_attributes(root: Path) -> bool:

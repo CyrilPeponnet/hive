@@ -399,7 +399,9 @@ changes nothing.
 
 A hive's `.gitattributes` says `*.md merge=hive`, and each clone's git config names the driver
 (`merge.hive.driver`, set by `hive init` and `hive sync --setup`; without it git merges as it always
-does). The driver, `hive merge-driver %O %A %B %P`, merges an item three ways, key by key; a key only
+does). It runs the Python Hive was set up with, or `hive` on the PATH once that one is gone; `hive sync`
+points it at the current one again. An item the driver itself fails on is kept whole, both versions, and
+tagged `@merge-conflict` like any other. The driver, `hive merge-driver %O %A %B %P`, merges an item three ways, key by key; a key only
 one side changed takes that side's value. When both changed it:
 
 | What | Merged |

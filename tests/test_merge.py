@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from hive.core import merge
+from hive.core import merge, sync
 from hive.core.frontmatter import parse_node
 from hive.core.merge import CONFLICT, MISSING, OTHER, RECORD, Merge, merge_body, merge_texts
 from hive.core.store import Node
@@ -464,3 +464,30 @@ def test_the_driver_never_stops_a_merge(tmp_path: Path, monkeypatch: pytest.Monk
     assert "mine" in out and "yours" in out and OTHER in out
     assert merge.driver(str(tmp_path / "missing"), str(tmp_path / "a"), str(tmp_path / "gone"), "x.md") == 0
     assert merge.main([]) == 2
+
+
+def test_an_item_the_driver_could_not_merge_is_tagged_for_review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*_: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(merge, "merge_body", boom)
+    item = "---\ntitle: Ferry\ntags:\n- '@todo'\n---\nFerry\n\n"
+    for name, text in (("o", item + "base\n"), ("a", item + "mine\n"), ("b", item + "yours\n")):
+        (tmp_path / name).write_text(text)
+    assert merge.driver(*(str(tmp_path / n) for n in "oab"), "x.md") == 0
+    fm, body = parse_node((tmp_path / "a").read_text())
+    assert CONFLICT in fm["tags"] and "@todo" in fm["tags"]
+    assert fm[merge.RECORD] == [{"key": "file", "other": "boom"}]
+    assert "mine" in body and "yours" in body and OTHER in body
+
+
+def test_once_the_python_it_was_set_up_with_is_gone_the_driver_is_hive_on_the_path(tmp_path: Path) -> None:
+    shim = tmp_path / "bin" / "hive"
+    shim.parent.mkdir()
+    shim.write_text(f'#!/bin/sh\necho "$@" > {tmp_path / "called"}\n')
+    shim.chmod(0o755)
+    line = sync.command(str(tmp_path / "gone" / "python"))
+    for key, value in {"%O": "o", "%A": "a", "%B": "b", "%P": "x.md"}.items():
+        line = line.replace(key, value)
+    assert subprocess.run(["sh", "-c", line], env={"PATH": f"{shim.parent}:/usr/bin:/bin"}, check=False).returncode == 0
+    assert (tmp_path / "called").read_text() == "merge-driver o a b x.md\n"
