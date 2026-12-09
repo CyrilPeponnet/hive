@@ -97,9 +97,28 @@ def view(root: Path, at: str) -> dict[str, str]:
     return {"title": "Home", "topic": "", "html": to_html(home.home(root), known)}
 
 
+def _history_page(cwd: Path, limit: int, skip: int) -> list[tuple[str, str, str, str, list[str]]]:
+    """Apply the browser's offset to visible changes, not to raw Git commits."""
+    head = git.head(cwd)  # keep the raw offsets on one history during this request
+    if not head or limit <= 0:
+        return []
+    size = 100
+    offset = 0
+    made = []
+    while len(made) < limit:
+        batch = git.recent(cwd, size, offset, ref=head)
+        visible = [row for row in batch if not row[1].startswith("pin:")]
+        made.extend(visible[skip:skip + limit - len(made)])
+        skip = max(0, skip - len(visible))
+        if len(batch) < size:
+            break
+        offset += len(batch)
+    return made
+
+
 def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int = 0) -> list[dict[str, str]]:
-    """The newest commits touching a topic after the `skip` newest, or one item (followed through moves); version
-    bookkeeping is left out."""
+    """The newest visible commits touching a topic after skipping `skip` visible changes, or one item
+    (followed through moves)."""
     if item:
         node = links.find_item(iter_nodes(root), _ref(item))
         path = node_path(root, node.address).relative_to(root).as_posix()
@@ -108,17 +127,18 @@ def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int =
         made = []
         for record in out.split("\x1e")[1:]:
             stamp, subject, by, status = (record.split("\x1f") + ["", "", "", ""])[:4]
-            made.append((stamp, subject, by.strip(), "", []))
+            if not subject.startswith("pin:"):
+                made.append((stamp, subject, by.strip(), "", []))
             if status.strip().startswith("C"):  # written as a copy of another item: its history is not this one's
                 break
     else:
-        made = git.recent(root / topic if topic else root, limit, skip)
+        made = _history_page(root / topic if topic else root, limit, skip)
     me = okf.actor(PERSON)
     base = f"{topic}/" if topic else ""
     now = _moved(root, git.head(root) if made else "")
     return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me), "change": change, **said(subject),
              "items": [now.get(base + f, base + f).removesuffix(".md") for f in files if f.endswith(".md")]}
-            for stamp, subject, by, change, files in made if not subject.startswith("pin:")]
+            for stamp, subject, by, change, files in made]
 
 
 SHOWN = 8  # a change's notes shown with what changed in them; the rest are counted

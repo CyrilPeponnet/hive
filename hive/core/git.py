@@ -293,11 +293,11 @@ def moved(cwd: str | Path) -> dict[str, str]:
     return now
 
 
-def recent(cwd: str | Path, limit: int = 10, skip: int = 0) -> list[tuple[str, str, str, str, list[str]]]:
-    """The newest commits touching this folder, after the `skip` newest: (date, subject, who, commit, files under it)."""
+def recent(cwd: str | Path, limit: int = 10, skip: int = 0, *, ref: str = "HEAD") -> list[tuple[str, str, str, str, list[str]]]:
+    """The commits touching this folder from `ref`, after the `skip` newest: (date, subject, who, commit, files)."""
     out = _run(
         "log", f"-{limit}", f"--skip={skip}", "--no-merges", "--relative", "--name-only",
-        "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f%h%x1f", "--", ".", cwd=cwd,
+        "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)%x1f%h%x1f", ref, "--", ".", cwd=cwd,
         check=False,
     ).stdout
     rows = [record.split("\x1f") for record in out.split("\x1e")[1:]]
