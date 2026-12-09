@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Sync from the page.** With a remote, `hive serve` shows *Sync* at the top: one `hive sync` round now,
+  or every 1 minute to 2 hours while it serves, with or without a page open (the menu next to it; this
+  clone's choice, kept in its git config as `hive.syncEvery`). It says what the last one did (Up to
+  date, Got 3 changes, Shared 2, Not shared and why) and when, and a note kept in two versions has a
+  button to review it; what it got is drawn as it arrives. With no remote, *Add a git remote to share it*
+  takes its address there and then and pushes the hive to it; one that cannot be reached is taken off
+  again, with why. *Reload* reads the hive again and draws it all, with no sync. `/api/sync` serves it.
+
 ## 0.10.1 — 2026-12-09
 
 ### Fixed

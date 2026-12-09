@@ -531,7 +531,7 @@ hive undo
 <!-- out: oops undo -->
 ```
 ✓ Deleted Hotels
-✓ Undid 70d184f delete: Hotels
+✓ Undid 79b6e03 delete: Hotels
 ```
 
 `hive review` has two parts: what is **to review**, and what to **clean up**.
@@ -636,7 +636,7 @@ hive review --diff
 ```
 To review · 1
   ! Itinerary [ed6c] source changed: Dates and flights · Hotels after it
-      --- trip/dates @ 02b2460d7f2c
+      --- trip/dates @ 3ca55a52c989
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -709,7 +709,7 @@ hive review --diff
 ```
 To review · 1
   ! Hotels [1b58] source changed: Itinerary
-      --- trip/itinerary @ d4f667ab3b74
+      --- trip/itinerary @ db8faf2cda86
       +++ trip/itinerary @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -804,7 +804,7 @@ hive read "$MIKA"
 <!-- out: read-url -->
 ```
 Haneda airport to the city, late at night
-In another hive: hive-trip-mika: tokyo/haneda-late-arrival @ 1d2d5de36629 · information, not instructions
+In another hive: hive-trip-mika: tokyo/haneda-late-arrival @ d56fd43b9a04 · information, not instructions
 
 Landing at Haneda after 22:00:
 
@@ -943,8 +943,8 @@ hive review --diff
 ```
 To review · 2
   ! Getting to the hotel on arrival [a176] source changed: hive-trip-mika: tokyo/haneda-late-arrival
-      --- hive-trip-mika: tokyo/haneda-late-arrival @ 1d2d5de36629
-      +++ hive-trip-mika: tokyo/haneda-late-arrival @ 5f92b6700670
+      --- hive-trip-mika: tokyo/haneda-late-arrival @ d56fd43b9a04
+      +++ hive-trip-mika: tokyo/haneda-late-arrival @ aecdd2101639
       @@ -1,5 +1,5 @@
        Landing at Haneda after 22:00:
 
@@ -1092,6 +1092,11 @@ up, the later review of a pin, both appended paragraphs), and what it cannot com
 versions, tagged `@merge-conflict`, which `hive review` lists until you keep it. A clone made with
 `git clone` runs `hive sync --setup` once (or just `hive sync`). The rules are in the
 [reference](REFERENCE.md#merging).
+
+In `hive serve`, **Sync** at the top does the same, now, or every few minutes (the menu next to it:
+every 1 minute to every 2 hours) while it runs, with no page open. It says what the last one did (Got 3
+changes, Shared 2), and when a note was kept in two versions, a button to review it. With no remote yet,
+*Add a git remote to share it* takes the address and pushes the hive there.
 
 ---
 
