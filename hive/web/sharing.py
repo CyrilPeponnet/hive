@@ -40,6 +40,21 @@ class Sharing:
             git._run("config", "--unset", KEY, cwd=self.root, check=False)
         self.every = seconds
 
+    def connect(self, url: str) -> dict[str, Any]:
+        """Share the hive through the remote at `url`: added, then synced; taken off again if it cannot be reached."""
+        url = url.strip()
+        if not url or url.startswith("-") or any(c.isspace() for c in url) or "::" in url:
+            raise ValueError("Give the address of a git remote, such as git@github.com:you/hive.git")
+        if self.shared():
+            raise ValueError(f"This hive is shared already, through {REMOTE}")
+        git._run("remote", "add", REMOTE, url, cwd=self.root)
+        state = self.run()
+        if state["last"] and state["last"]["said"].startswith("git fetch"):
+            git._run("remote", "remove", REMOTE, cwd=self.root, check=False)
+            said, self.last = state["last"]["said"].removeprefix("git fetch: ").splitlines()[0].removeprefix("fatal: "), None
+            raise ValueError(f"It could not be reached: {said}")
+        return state
+
     def due(self, now: float | None = None) -> bool:
         return bool(self.every) and not self.lock.locked() and (now or time.monotonic()) - self.started >= self.every \
             and self.shared()

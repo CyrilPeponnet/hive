@@ -2941,7 +2941,6 @@ follow();
 // ── Sync ─────────────────────────────────────────────────────────────────────
 // hive sync from the page: now, or every few minutes (hive serve keeps it, for this clone); what the
 // last one did; Reload reads the hive again and draws it all from scratch, with no sync
-const SHARE_IT = 'https://github.com/CyrilPeponnet/hive/blob/main/docs/GUIDE.md#share-it';
 const EVERY = {0: 'Off', 60: 'Every 1 min', 300: 'Every 5 min', 600: 'Every 10 min', 3600: 'Every 1 hour', 7200: 'Every 2 hours'};
 const sync = {state: null, bar: null};
 function since(stamp) {
@@ -2949,6 +2948,7 @@ function since(stamp) {
   return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : agoOf(stamp);
 }
 function syncSaid(last) {
+  if (last.state === 'pushed' && !last.sent) return 'Shared';
   if (last.state === 'refused') return 'Not shared: ' + (last.problems[0] || last.said || 'the merge does not check');
   const {got, sent} = last;
   return got && sent ? `Got ${got}, shared ${sent}` : got ? 'Got ' + plural(got, 'change') : sent ? 'Shared ' + plural(sent, 'change') : 'Up to date';
@@ -2965,11 +2965,33 @@ function syncBar() {
     'aria-haspopup': 'true', on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide'));
       list.classList.toggle('hide'); }}}, el('span', {class: 'everyon'}), ic('down'));
   const group = el('div', {class: 'menuwrap syncgrp'}, now, pick, list);
-  const away = el('span', {class: 'syncsaid'}, 'Not shared · ', el('a', {href: SHARE_IT, target: '_blank', rel: 'noopener', text: 'How to share it'}));
+  const away = shareForm();
   const reload = el('button', {class: 'btn ghost icon', type: 'button', title: 'Read the hive again and redraw it', 'aria-label': 'Reload',
     on: {click: reloadHive}}, ic('reload'));
   $('syncbar').append(said, when, kept, group, away, reload);
   return {said, when, kept, now, list, group, away, reload, pick};
+}
+// No remote yet: one to add, there and then, and the hive pushed to it
+function shareForm() {
+  const input = el('input', {class: 'field', type: 'text', placeholder: 'git@github.com:you/hive.git', autocomplete: 'off', spellcheck: 'false',
+    'aria-label': 'The address of a git remote'});
+  const said = el('div', {class: 'hint'}, 'It pushes this hive there, and from then on gets what others push.');
+  const go = el('button', {class: 'btn sm primary', type: 'submit', text: 'Share'});
+  const form = el('form', {class: 'menu shareform hide', on: {click: ev => ev.stopPropagation(), submit: async ev => {
+    ev.preventDefault();
+    if (!input.value.trim()) { input.focus(); return; }
+    go.disabled = true; go.textContent = 'Sharing…';
+    const done = await postTo(BASE + '/api/sync', {remote: input.value.trim()});
+    go.disabled = false; go.textContent = 'Share';
+    if (!done.ok) { said.textContent = done.said.error; said.classList.add('bad'); return; }
+    form.classList.add('hide'); input.value = '';
+    showSync(done.said);
+    toast('Shared: ' + syncSaid(done.said.last));
+  }}}, el('label', {class: 'shead', text: 'Share this hive through a git remote'}), input, said, el('div', {class: 'row'}, go));
+  const open = el('button', {class: 'btn sm', type: 'button', 'aria-haspopup': 'true', on: {click: ev => {
+    ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== form && m.classList.add('hide'));
+    form.classList.toggle('hide'); if (!form.classList.contains('hide')) input.focus(); }}}, ic('sync'), 'Add a git remote to share it');
+  return el('div', {class: 'menuwrap sharewrap'}, el('span', {class: 'syncsaid', text: 'Not shared'}), open, form);
 }
 function showSync(state) {
   sync.state = state;

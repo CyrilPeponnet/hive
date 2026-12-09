@@ -685,3 +685,19 @@ def test_a_sync_is_due_once_its_interval_has_passed_and_only_with_a_remote(root:
     assert not shared.due(now=1059.0) and shared.due(now=1060.0)
     failed = shared.run()["last"]
     assert failed["state"] == "refused" and "git fetch" in failed["said"]
+
+
+def test_a_remote_added_from_the_page_shares_the_hive_and_one_out_of_reach_is_taken_off(app: Any, root: Path,
+                                                                                         tmp_path: Path) -> None:
+    for wrong in ("", "-uhack", "ext::sh -c touch% /tmp/x", "two words"):
+        assert _sync(app, remote=wrong)[0] == 400
+    status, said = _sync(app, remote=str(tmp_path / "nowhere.git"))
+    assert status == 400 and "could not be reached" in said["error"]
+    assert not sharing.Sharing(root).shared()
+
+    up = tmp_path / "up.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(up))
+    status, said = _sync(app, remote=str(up))
+    assert status == 200 and said["shared"] and said["last"]["state"] == "pushed"
+    assert subprocess.run(["git", "rev-parse", "main"], cwd=up, capture_output=True, text=True).stdout.strip() == git.head(root)
+    assert _sync(app, remote=str(up))[0] == 400  # shared already

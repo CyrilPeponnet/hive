@@ -384,6 +384,13 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         data = await fields(request)
         if isinstance(data, Response):
             return data
+        if "remote" in data:
+            try:
+                state = await run_in_threadpool(hub.sharing.connect, str(data["remote"]))
+            except ValueError as error:
+                return JSONResponse({"error": str(error)}, 400)
+            hub.publish([{"type": "sync", **state}])
+            return JSONResponse(state)
         if "every" in data:
             try:
                 await run_in_threadpool(hub.sharing.set_every, data["every"] if type(data["every"]) is int else -1)

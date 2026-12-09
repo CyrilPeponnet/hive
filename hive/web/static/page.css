@@ -94,7 +94,10 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .livestate.on{color:var(--good)}.livestate.wait{color:var(--warning)}.livestate.off{color:var(--offline)}
 .syncbar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);white-space:nowrap;min-width:0}
 .syncbar .syncsaid{overflow:hidden;text-overflow:ellipsis;max-width:280px;color:var(--ink-2)}.syncbar .syncsaid.bad{color:var(--del)}
-.syncbar .syncsaid a{color:var(--accent)}.syncbar .syncwhen:empty{display:none}
+.sharewrap{display:inline-flex;align-items:center;gap:8px}
+.shareform{left:auto;right:0;width:340px;padding:12px;display:grid;gap:8px;white-space:normal}
+.shareform .shead{margin:0;padding:0}.shareform .field{width:100%}.shareform .hint{font-size:12px;color:var(--muted)}
+.shareform .hint.bad{color:var(--del)}.shareform .row{display:flex;justify-content:flex-end}.syncbar .syncwhen:empty{display:none}
 .syncbar .warnbtn{color:var(--warning);border-color:currentColor;background:none}
 .syncgrp{display:inline-flex}.syncgrp>.btn{border-radius:6px 0 0 6px}.syncgrp>.syncpick{width:auto;border-radius:0 6px 6px 0;margin-left:-1px;gap:3px;padding:0 6px}
 .syncpick .everyon:empty{display:none}.syncpick.on{color:var(--accent)}
