@@ -89,6 +89,8 @@ const ICONS = {
   target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/>',
+  sync: '<path d="M20 11A8 8 0 0 0 6.3 6.3L4 8.5M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 13.7 4.7l2.3-2.2M20 20v-4.5h-4.5"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>',
 };
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
@@ -2932,8 +2934,85 @@ function follow() {
   source.addEventListener('hello', ev => { say('on', 'Live'); checkCode(); const d = JSON.parse(ev.data); if (d.head && d.head !== head) soon([]); });
   source.addEventListener('commit', ev => soon(JSON.parse(ev.data).touched || []));
   source.addEventListener('reset', () => soon([]));
+  source.addEventListener('sync', ev => showSync(JSON.parse(ev.data)));
 }
 follow();
+
+// ── Sync ─────────────────────────────────────────────────────────────────────
+// hive sync from the page: now, or every few minutes (hive serve keeps it, for this clone); what the
+// last one did; Reload reads the hive again and draws it all from scratch, with no sync
+const SHARE_IT = 'https://github.com/CyrilPeponnet/hive/blob/main/docs/GUIDE.md#share-it';
+const EVERY = {0: 'Off', 60: 'Every 1 min', 300: 'Every 5 min', 600: 'Every 10 min', 3600: 'Every 1 hour', 7200: 'Every 2 hours'};
+const sync = {state: null, bar: null};
+function since(stamp) {
+  const s = (Date.now() - new Date(stamp)) / 1000;
+  return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : agoOf(stamp);
+}
+function syncSaid(last) {
+  if (last.state === 'refused') return 'Not shared: ' + (last.problems[0] || last.said || 'the merge does not check');
+  const {got, sent} = last;
+  return got && sent ? `Got ${got}, shared ${sent}` : got ? 'Got ' + plural(got, 'change') : sent ? 'Shared ' + plural(sent, 'change') : 'Up to date';
+}
+function syncBar() {
+  const said = el('span', {class: 'syncsaid'}), when = el('span', {class: 'syncwhen'});
+  const kept = el('button', {class: 'btn sm warnbtn hide', type: 'button', on: {click: () => showList('review')}});
+  const now = el('button', {class: 'btn sm syncnow', type: 'button', title: 'Get the changes others shared, and share yours',
+    on: {click: syncNow}}, ic('sync'), 'Sync');
+  const list = el('div', {class: 'menu every hide', role: 'menu'}, el('div', {class: 'msep first'}, el('span', {text: 'Sync'})),
+    ...Object.entries(EVERY).map(([every, label]) => el('button', {type: 'button', role: 'menuitemradio', 'data-every': every,
+      on: {click: () => { list.classList.add('hide'); syncEvery(+every); }}}, ic('check'), el('span', {class: 'ml', text: label}))));
+  const pick = el('button', {class: 'btn sm icon syncpick', type: 'button', title: 'How often to sync', 'aria-label': 'How often to sync',
+    'aria-haspopup': 'true', on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide'));
+      list.classList.toggle('hide'); }}}, el('span', {class: 'everyon'}), ic('down'));
+  const group = el('div', {class: 'menuwrap syncgrp'}, now, pick, list);
+  const away = el('span', {class: 'syncsaid'}, 'Not shared · ', el('a', {href: SHARE_IT, target: '_blank', rel: 'noopener', text: 'How to share it'}));
+  const reload = el('button', {class: 'btn ghost icon', type: 'button', title: 'Read the hive again and redraw it', 'aria-label': 'Reload',
+    on: {click: reloadHive}}, ic('reload'));
+  $('syncbar').append(said, when, kept, group, away, reload);
+  return {said, when, kept, now, list, group, away, reload, pick};
+}
+function showSync(state) {
+  sync.state = state;
+  const b = sync.bar ||= syncBar(), last = state.last, n = last ? last.kept.length : 0;
+  $('syncbar').classList.remove('hide');
+  b.group.classList.toggle('hide', !state.shared);
+  b.away.classList.toggle('hide', state.shared);
+  b.said.classList.toggle('hide', !state.shared || (!state.running && !last));
+  b.said.classList.toggle('bad', !!last && last.state === 'refused' && !state.running);
+  b.said.textContent = state.running ? 'Syncing…' : last ? syncSaid(last) : '';
+  b.said.title = last && last.said ? last.said : '';
+  b.when.textContent = state.shared && last && !state.running ? 'synced ' + since(last.at) : '';
+  b.kept.classList.toggle('hide', !n || state.running);
+  b.kept.textContent = `${n} ${n === 1 ? 'note has' : 'notes have'} two versions: review them`;
+  b.now.classList.toggle('busy', state.running);
+  b.now.disabled = state.running;
+  b.pick.querySelector('.everyon').textContent = state.every ? EVERY[state.every].replace('Every ', '') : '';
+  b.pick.classList.toggle('on', !!state.every);
+  for (const item of b.list.querySelectorAll('[data-every]')) item.setAttribute('aria-checked', String(+item.dataset.every === state.every));
+}
+async function syncNow() {
+  showSync({...sync.state, running: true});
+  const done = await postTo(BASE + '/api/sync', {now: true});
+  if (!done.ok) { toast(done.said.error || 'It could not sync.', 'err'); showSync({...sync.state, running: false}); return; }
+  showSync(done.said);
+  if (done.said.last && done.said.last.state === 'refused') toast(syncSaid(done.said.last), 'err');
+}
+async function syncEvery(every) {
+  const done = await postTo(BASE + '/api/sync', {every});
+  if (!done.ok) { toast(done.said.error || 'It could not be changed.', 'err'); return; }
+  showSync(done.said);
+}
+async function reloadHive() {
+  const b = sync.bar;
+  b.reload.classList.add('busy');
+  try { await fetchGraph([]); }
+  catch (e) { toast('The hive could not be read again: ' + e.message, 'err'); }
+  finally { b.reload.classList.remove('busy'); }
+}
+if (DATA.live) {
+  getJSON(BASE + '/api/sync').then(showSync).catch(() => {});
+  setInterval(() => sync.state && showSync(sync.state), 30000);
+}
 
 // A server runs the code it started with: once Hive's code changed, the page says so, and the
 // service can be restarted from here (it stops; launchd or systemd starts it on the new code)
