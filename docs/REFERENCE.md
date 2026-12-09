@@ -166,7 +166,8 @@ The same pages in the browser, with links, a History for each topic, and the gra
 source changed, or that is getting old, *Still true?*: Keep it (`hive keep`), Keep all for a
 change several notes are based on, or Update it (an edit, which keeps it); *It was true then* makes
 it a snapshot (`--snapshot`), *Remind me in…* sets `--remind`. Each action's note has *Undo*
-(`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. Listens on
+(`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K goes to a
+note or a topic as you type, and with `/` first to another of your hives; A adds. Listens on
 127.0.0.1, on any free port, with a token in the address; `--host` opens it to your network
 (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=review` what is to review
 and `#tab=cleanup` what to clean up.

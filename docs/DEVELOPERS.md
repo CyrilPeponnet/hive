@@ -555,7 +555,7 @@ hive_review(diff=true)
     ! Rate limits changed · 2 notes based on it
         The API page shows requests left from the RateLimit header, and says bursts of… [63d3]
         Rate-limit the public API: which scheme, how much? [4394]
-        --- rate-limits/rate-limits @ 7a0c2e6f9f98
+        --- rate-limits/rate-limits @ 5d80bdb81001
         +++ rate-limits/rate-limits @ now
         @@ -1,5 +1,6 @@
          Rate limits for the public API
@@ -565,7 +565,7 @@ hive_review(diff=true)
         +- Bursts were 20 until 3 November: too small for a batch client starting at full speed.
          - Buckets live in Redis, so every pod sees the same one.
          - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
-        --- rate-limits/rate-limits @ 0431208d212d
+        --- rate-limits/rate-limits @ a1331a23eab5
         +++ rate-limits/rate-limits @ now
         @@ -1,5 +1,6 @@
          Rate limits for the public API
