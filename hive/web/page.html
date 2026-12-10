@@ -10,30 +10,33 @@
 <div class="app" id="app">
 <header class="top">
   <button class="btn ghost icon" id="menu" aria-label="Topics and tags"></button>
-  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"><path d="M357.4 116 458 44M128.8 248 55 204M248 356v106"/><circle cx="458" cy="44" r="24" fill="currentColor" stroke="none"/><circle cx="55" cy="204" r="24" fill="currentColor" stroke="none"/><circle cx="248" cy="462" r="24" fill="currentColor" stroke="none"/><polygon points="357.4,204.0 433.6,248.0 433.6,336.0 357.4,380.0 281.2,336.0 281.2,248.0" fill="#E0A030"/><polygon points="281.2,72.0 357.4,116.0 357.4,204.0 281.2,248.0 205.0,204.0 205.0,116.0"/><polygon points="205.0,204.0 281.2,248.0 281.2,336.0 205.0,380.0 128.8,336.0 128.8,248.0"/><path d="M322 296l25 24 46-46" stroke="#fff" stroke-width="22"/></svg></span>Hive</div>
+  <button class="brand" id="brand" type="button"><span class="logo" aria-hidden="true"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"><path d="M357.4 116 458 44M128.8 248 55 204M248 356v106"/><circle cx="458" cy="44" r="24" fill="currentColor" stroke="none"/><circle cx="55" cy="204" r="24" fill="currentColor" stroke="none"/><circle cx="248" cy="462" r="24" fill="currentColor" stroke="none"/><polygon points="357.4,204.0 433.6,248.0 433.6,336.0 357.4,380.0 281.2,336.0 281.2,248.0" fill="#E0A030"/><polygon points="281.2,72.0 357.4,116.0 357.4,204.0 281.2,248.0 205.0,204.0 205.0,116.0"/><polygon points="205.0,204.0 281.2,248.0 281.2,336.0 205.0,380.0 128.8,336.0 128.8,248.0"/><path d="M322 296l25 24 46-46" stroke="#fff" stroke-width="22"/></svg></span><span class="bname">Hive</span></button>
   <div class="menuwrap hivepick"><button class="path mono" id="path" type="button" aria-haspopup="true" title="Your hives"></button></div>
-  <span class="livestate hide" id="livestate" role="status" aria-live="polite"></span>
-  <nav class="counts" id="counts" aria-label="The hive in numbers"></nav>
   <span class="spacer"></span>
-  <div class="syncbar hide" id="syncbar" role="status" aria-live="polite"></div>
   <button class="btn sm addbtn" id="addbtn" title="Add to the hive (A)"></button>
   <div class="seg" role="tablist" aria-label="View">
     <button id="mode-brain" role="tab" title="One item at a time, with everything around it"></button>
     <button id="mode-hive" role="tab" title="Every item at once"></button>
   </div>
-  <button class="btn ghost icon" id="theme" aria-label="Theme"></button>
   <button class="btn ghost icon" id="insptoggle" aria-label="Show or hide the inspector" title="Show or hide the inspector"></button>
 </header>
 <div class="notice hide" id="notice" role="status"></div>
 <aside class="side" id="side" aria-label="Topics and tags">
-  <div class="find" id="find"><input id="q" placeholder="Go to…" autocomplete="off" spellcheck="false" aria-label="Go to an item or a topic"><span class="kbd">/</span></div>
+  <div class="sscroll">
+  <button class="find" id="find" type="button" aria-label="Go to a note or a topic" aria-haspopup="dialog"><span class="fl">Go to…</span><span class="kbd">⌘K</span></button>
   <nav class="nav" id="nav"></nav>
   <div class="shead">Topics<button id="showall" class="hide" title="Show every topic and tag">Show all</button></div>
   <div class="tree" id="topics"></div>
   <div class="shead" id="tagshead">Tags</div>
   <div class="tree" id="tags"></div>
   <div class="tree" id="files"></div>
-  <button class="sfoot" id="keys" type="button"><span class="kbd">?</span> Keys and gestures</button>
+  </div>
+  <div class="dock" id="dock">
+    <div class="dockrow"><span class="livestate hide" id="livestate" role="status" aria-live="polite"></span><span class="spacer"></span>
+      <button class="btn ghost icon" id="theme" aria-label="Theme"></button>
+      <button class="btn ghost icon" id="keys" type="button" title="Keys and gestures (?)" aria-label="Keys and gestures"><span class="kbd">?</span></button></div>
+    <div class="syncbar hide" id="syncbar" role="status" aria-live="polite"></div>
+  </div>
 </aside>
 <main class="canvas" id="canvas">
   <div class="welcome hide" id="welcome" role="region" aria-label="Start your hive"></div>

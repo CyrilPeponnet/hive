@@ -291,7 +291,7 @@ Pinned: every agent sees these
 
 Topics
 Trip · trip/ · 3 weeks ago
-  Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are… (written before 1 change)
+  Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are…
   ○ 9 open
   next: Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089]
 Getting around · trip/getting-around/ · 4 weeks ago

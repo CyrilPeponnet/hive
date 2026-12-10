@@ -209,8 +209,7 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
         return {"path": s.path, "id": topics.page_address(s.path), "name": s.name, "sentence": s.sentence,
                 "marks": s.marks(200), "last": age(s.last), "weeks": s.weeks, "size": s.size, "rank": s.rank,
                 "decided": first(s.decided), "decisions": len(s.decided), "next": first([s.next] if s.next else []),
-                "open": len(s.open), "review": len(s.review), "old": len(s.old), "new": len(s.new),
-                "since_summary": s.since_summary}
+                "open": len(s.open), "review": len(s.review), "old": len(s.old), "new": len(s.new)}
 
     blocks = {}
     for path in topics.all_topics(nodes):

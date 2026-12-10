@@ -223,11 +223,11 @@ def test_what_came_of_the_work_leads_with_what_was_recorded(trip: Path, monkeypa
     assert added.text == "claude-code added “Jet ferries take 2h” in trip/" and added.outcome is False
 
 
-def test_a_topic_says_what_is_next_how_old_its_summary_is_and_comes_first_when_it_needs_you(trip: Path) -> None:
+def test_a_topic_says_what_is_next_and_comes_first_when_it_needs_you(trip: Path) -> None:
     verbs.add(trip, "Pack the car", topic="move/", tags=["@todo"])
     found = {s.path: s for s in _where(trip).topics + _where(trip).quiet}
     kyoto = found["trip/kyoto"]
     assert kyoto.next is not None and kyoto.next.title == "Nara or Uji on day 3?"
-    assert kyoto.since_summary >= 5 and kyoto.rank == 0
+    assert kyoto.rank == 0
     assert found["move"].rank == 2 and [s.path for s in _where(trip).topics].index("trip/kyoto") < \
         [s.path for s in _where(trip).topics].index("move")

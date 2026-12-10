@@ -84,7 +84,6 @@ class Status:
     last: str = ""
     weeks: list[int] = field(default_factory=list)
     size: int = 0
-    since_summary: int = 0  # items changed after its summary was written
 
     @property
     def quiet(self) -> bool:
@@ -134,7 +133,7 @@ def status(root: Path, topic: str, nodes: list[Node], state: Review, since: str,
         new=[n for n in newest if str(n.metadata.get("created") or "") > since and n.metadata.get("by") != me],
         last=max([written, *(stamp(n) for n in current)]),
         weeks=[sum(1 for n in current if week(n, back)) for back in reversed(range(WEEKS))],
-        size=len(current), since_summary=sum(1 for n in current if written and stamp(n) > written))
+        size=len(current))
 
 
 # What an entry to review rests under, most to look at first: the order is what rests on it, never a score

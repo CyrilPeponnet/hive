@@ -418,19 +418,8 @@ const cleanupNode = t => (t.address ? byId.get(t.address) : t.topic ? topicNodes
 const listCount = key => (key === 'review' ? reviewCount() : key === 'cleanup' ? cleanupRows().length : listOf(key).of().length);
 const listOf = key => (key.startsWith('@') ? {title: key, icon: null, of: () => DATA.nodes.filter(n => n.tags.includes(key.slice(1)))} : LISTS[key]);
 
-function renderCounts() {
-  const count = (n, word, key, alert) => n ? el('button', {class: alert ? 'alert' : '', type: 'button', on: {click: () => showList(key)}},
-    el('b', {text: String(n)}), ' ' + word) : null;
-  const known = ['Decisions', 'Findings', 'Notes'].map(g => inGroup(g).length);
-  $('counts').replaceChildren(...[
-    count(reviewCount(), 'to review', 'review', true), count(inGroup('To do').length, 'to do', 'open'),
-    count(LISTS.read.of().length, 'to read', 'read'),
-    el('span', {class: 'muted', text: [[known[0], 'decision'], [known[1], 'finding'], [known[2], 'note'], [topicNodes.length, 'topic']]
-      .filter(([n]) => n).map(([n, word]) => plural(n, word)).join(' · ')}),
-  ].filter(Boolean));
-}
 function renderNav() {
-  const row = (key, label, icon, n, alert, title) => el('button', {type: 'button', 'data-key': key, title, on: {click: () => (key === 'home' ? goHome() : showList(key))}},
+  const row = (key, label, icon, n, alert, title) => el('button', {type: 'button', 'data-key': key, title: title || (n ? `${label}: ${n}` : label), on: {click: () => (key === 'home' ? goHome() : showList(key))}},
     ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
   const pinned = LISTS.pinned.of().length;
   $('nav').replaceChildren(row('home', 'Home', 'home'), row('review', 'To review', 'alert', reviewCount(), true),
@@ -582,8 +571,6 @@ function snippet(text, q) {
 }
 const searchOption = n => [markOf(n), el('span', {class: 't'}, el('span', {text: isTopic(n) ? n.path + '/' : n.title}),
   n.hit ? snippet(saysOf(n), n.hit) : null), el('span', {class: 'ref mono', text: refOf(n)})];
-const qBox = $('q');
-suggest(qBox, text => searchNodes(text), n => { qBox.value = ''; qBox.blur(); openAt(n.id); closeSide(); }, searchOption, topicLabel);
 
 // ⌘K, from anywhere: a note or a topic as you type, or with / first, another of your hives
 const goto = {box: $('goto'), input: $('gotoq')};
@@ -605,6 +592,7 @@ function openGoto() {
   goto.input.value = '';
   goto.input.focus();
 }
+$('find').addEventListener('click', () => { closeSide(); openGoto(); });
 function closeGoto() { goto.box.classList.add('hide'); goto.input.blur(); }
 goto.input.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeGoto(); } });
 goto.input.addEventListener('blur', () => setTimeout(() => { if (!goto.box.contains(document.activeElement)) closeGoto(); }, 150));
@@ -905,6 +893,13 @@ function sheet(up) { if (phone.matches) insp.classList.toggle('up', up); }
 insp.addEventListener('click', ev => { if (phone.matches && !insp.classList.contains('up') && !ev.target.closest('.x')) sheet(true); });
 function closeSide() { $('side').classList.remove('open'); }
 $('menu').addEventListener('click', ev => { ev.stopPropagation(); $('side').classList.toggle('open'); });
+// The logo folds the side panel to its icons, with their counts; again unfolds it
+function foldSide(on) {
+  $('app').classList.toggle('folded', on); store.set('hive-folded', on);
+  $('brand').title = on ? 'Unfold the side panel' : 'Fold the side panel';
+}
+$('brand').addEventListener('click', () => foldSide(!$('app').classList.contains('folded')));
+foldSide(store.get('hive-folded', false));
 $('canvas').addEventListener('pointerdown', closeSide);
 
 // One way to select, whichever drawing is shown
@@ -1478,8 +1473,8 @@ function tile(label, n, hint, on, tone) {
 }
 // Where things stand: a topic a row: what is next (or what it says), what needs you, when it last moved
 function topicRow(t) {
-  const flags = [t.review ? plural(t.review, 'to review', 'to review') : '', t.old ? plural(t.old, 'getting old', 'getting old') : '',
-    t.sentence && t.since_summary ? 'summary out of date' : ''].filter(Boolean);
+  const flags = [t.review ? plural(t.review, 'to review', 'to review') : '', t.old ? plural(t.old, 'getting old', 'getting old') : '']
+    .filter(Boolean);
   const say = t.next ? el('span', {}, el('b', {text: 'Next '}), t.next.text) : el('span', {class: 'muted', text: t.sentence || 'No summary yet.'});
   return el('button', {class: 'trow', type: 'button', title: t.sentence || '', on: {click: goTo(t.id)}},
     el('span', {class: 'tname'}, el('span', {text: t.name}), el('span', {class: 'tpath mono', text: t.path + '/'})),
@@ -1506,7 +1501,7 @@ const leaveReview = () => shown.from === 'home' ? inspect({kind: 'node', id: ''}
 function attentionRow(e) {
   const others = e.affects.filter(a => a !== e.address), [said] = e.why.split(' · ');
   const affects = others.length ? 'affects ' + titleOf(others[0]) + (others.length > 1 ? ` +${others.length - 1}` : '') : '';
-  return el('button', {class: 'drow', type: 'button', title: 'Review', on: {click: () => reviewFromHome(e)}},
+  return el('button', {class: 'drow', type: 'button', on: {click: () => reviewFromHome(e)}},
     el('b', {class: 'mk ' + (e.concern === 'old' ? 'old' : 'changed'), text: e.concern === 'old' ? '⏱' : '!'}),
     el('span', {class: 'dw'}, el('span', {class: 'dt', text: unref(e.what)}),
       el('span', {class: 'ds', text: [topicName(e.affects[0] || e.address), said, affects].filter(Boolean).join(' · ')})),
@@ -1568,10 +1563,7 @@ function drawDash() {
   box.replaceChildren(el('div', {class: 'dbox'},
     el('header', {class: 'dhead'},
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
-        pending ? null : el('span', {class: 'calm', text: 'All up to date'}))),
-      el('div', {class: 'dacts'},
-        el('button', {class: 'btn sm', type: 'button', on: {click: openGoto}}, ic('search'), 'Go to', el('span', {class: 'kbd', text: '⌘K'})),
-        el('button', {class: 'btn sm', type: 'button', on: {click: () => openAdd()}}, ic('plus'), 'Add', el('span', {class: 'kbd', text: 'A'})))),
+        pending ? null : el('span', {class: 'calm', text: 'All up to date'})))),
     el('div', {id: 'dsync'}, dashSync()),
     miniFrame(),
     el('div', {class: 'tiles'},
@@ -1598,9 +1590,8 @@ let mapView = null;
 const isMini = () => $('hive').classList.contains('mini');
 function miniFrame() {
   if (!DATA.nodes.length) return null;
-  const open = el('button', {class: 'btn sm', type: 'button', title: 'Every item at once, full size', on: {click: () => setMode('hive')}}, ic('fit'), el('span', {text: 'Open the Map'}));
   return el('section', {class: 'dmap'}, el('div', {class: 'dmapframe', id: 'minimap'}),
-    el('div', {class: 'dmaphead'}, el('h3', {text: 'Your hive'}), el('span', {class: 'spacer'}), open));
+    el('div', {class: 'dmaphead'}, el('h3', {text: 'Your hive'})));
 }
 function mountMini() {
   if (!$('minimap')) return;
@@ -1626,6 +1617,14 @@ function fitMini() {
     cy.nodes('.topic').not('.nested').style({'font-size': at(13), 'text-margin-y': -at(5)});
     cy.nodes('.topic.nested').style({'font-size': at(10), 'text-margin-y': -at(4)});
   });
+  const head = document.querySelector('.dmaphead');
+  frameIn(cy.elements(), 14, head ? head.offsetHeight - 12 : 0);
+}
+// Fit and centre in what the frame leaves under its title, labels and all
+function frameIn(eles, pad, top) {
+  const bb = eles.boundingBox(), w = cy.width(), h = cy.height() - top;
+  const z = Math.min((w - 2 * pad) / bb.w, (h - 2 * pad) / bb.h, cy.maxZoom());
+  cy.viewport({zoom: z, pan: {x: (w - bb.w * z) / 2 - bb.x1 * z, y: top + (h - bb.h * z) / 2 - bb.y1 * z}});
 }
 function placeMini() {
   const frame = $('minimap');
@@ -1908,7 +1907,7 @@ function banner(text, hint) {
 
 // ── keys ─────────────────────────────────────────────────────────────────────
 // a add · d close it · e edit · m move · t tags · l link · r review · / go to · Esc back · ? all of them
-const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Go to a note or a topic; / first: another of your hives'], ['/', 'Go to an item or a topic'],
+const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Go to a note or a topic; / first: another of your hives'], ['/', 'Go to, as ⌘K'],
   ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
   ['R', 'Review what changed, one by one'], ['Y', 'Keep it, while reviewing'], ['U', 'Update it, while reviewing'],
   ['J K', 'Next and previous, while reviewing (or ↓ ↑)'],
@@ -1941,7 +1940,7 @@ addEventListener('keydown', ev => {
   const open = key => { if (n && PANELS[key] && PANELS[key].when(n)) { ev.preventDefault(); openPanel(n, key); } };
   if (k === '?') { ev.preventDefault(); helpEl.classList.toggle('hide'); }
   else if (!helpEl.classList.contains('hide')) return;
-  else if (k === '/') { ev.preventDefault(); if (phone.matches) $('side').classList.add('open'); qBox.focus(); }
+  else if (k === '/') { ev.preventDefault(); openGoto(); }
   else if (k === 'r') { ev.preventDefault(); reviewAt(0); }
   else if (k === 'd') open(n && n.unread ? 'said' : 'done');
   else if (k === 'e' && n) { ev.preventDefault(); openPanel(n, 'edit'); }
@@ -2612,7 +2611,7 @@ addEventListener('keydown', ev => {
 // Markdown's soft line breaks read as spaces; blank lines, lists and quotes keep theirs
 const soft = text => text.replace(/([^\n])\n(?![\n\s>#|]|[-*+] |\d+\. )/g, '$1 ');
 
-function renderChrome() { renderCounts(); renderNav(); renderTree(); renderLegend(); renderWelcome(); }
+function renderChrome() { renderNav(); renderTree(); renderLegend(); renderWelcome(); }
 
 // ── what changed lately, on the Map, and its replay ──────────────────────────
 // The newest changes, live: three, or all of them in a list that loads more as it scrolls. Pointing at one
@@ -2998,10 +2997,11 @@ async function fetchGraph(touched = []) {
   refresh({...data, live: true}, touched);
   return data;
 }
+const LIVE = {on: 'This page shows each change as it is made', wait: 'Reaching hive serve again', off: 'Sign in again to follow the changes'};
 function follow() {
   if (!DATA.live || !window.EventSource || new URLSearchParams(location.search).has('still')) return;
   const pill = $('livestate');
-  const say = (cls, text) => { pill.className = 'livestate ' + cls; pill.textContent = text; };
+  const say = (cls, text) => { pill.className = 'livestate ' + cls; pill.textContent = text; pill.title = LIVE[cls]; };
   let head = DATA.head || '', timer = 0, fetching = false, waiting = new Set();
   say('wait', 'Connecting');
   const source = new EventSource(BASE + '/api/events');
@@ -3029,7 +3029,7 @@ follow();
 
 // ── Sync ─────────────────────────────────────────────────────────────────────
 // hive sync from the page: now, or every few minutes (hive serve keeps it, for this clone); what the
-// last one did; Reload reads the hive again and draws it all from scratch, with no sync
+// last one did; the page then reads the hive again, so Sync is the one refresh
 const EVERY = {0: 'Off', 60: 'Every 1 min', 300: 'Every 5 min', 600: 'Every 10 min', 3600: 'Every 1 hour', 7200: 'Every 2 hours'};
 function since(stamp) {
   const s = (Date.now() - new Date(stamp)) / 1000;
@@ -3054,10 +3054,8 @@ function syncBar() {
       list.classList.toggle('hide'); }}}, el('span', {class: 'everyon'}), ic('down'));
   const group = el('div', {class: 'menuwrap syncgrp'}, now, pick, list);
   const away = shareForm();
-  const reload = el('button', {class: 'btn ghost icon', type: 'button', title: 'Read the hive again and redraw it', 'aria-label': 'Reload',
-    on: {click: reloadHive}}, ic('reload'));
-  $('syncbar').append(said, when, kept, group, away, reload);
-  return {said, when, kept, now, list, group, away, reload, pick};
+  $('syncbar').append(kept, group, away, el('span', {class: 'syncstate'}, said, when));
+  return {said, when, kept, now, list, group, away, pick};
 }
 // No remote yet: one to add, there and then, and the hive pushed to it
 function shareForm() {
@@ -3080,7 +3078,7 @@ function shareForm() {
     ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== form && m.classList.add('hide'));
     form.classList.toggle('hide'); if (!form.classList.contains('hide')) input.focus(); }}, title: 'Add a git remote to share it'},
     ic('sync'), el('span', {class: 'lbl', text: 'Add a git remote to share it'}));
-  return el('div', {class: 'menuwrap sharewrap'}, el('span', {class: 'syncsaid', text: 'Not shared'}), open, form);
+  return el('div', {class: 'menuwrap sharewrap'}, open, form);
 }
 function showSync(state) {
   sync.state = state;
@@ -3088,11 +3086,11 @@ function showSync(state) {
   $('syncbar').classList.remove('hide');
   b.group.classList.toggle('hide', !state.shared);
   b.away.classList.toggle('hide', state.shared);
-  b.said.classList.toggle('hide', !state.shared || (!state.running && !last));
   b.said.classList.toggle('bad', !!last && last.state === 'refused' && !state.running);
-  b.said.textContent = state.running ? 'Syncing…' : last ? syncSaid(last) : '';
+  b.said.textContent = !state.shared ? '' : state.running ? 'Syncing…' : last ? syncSaid(last) : '';
   b.said.title = last && last.said ? last.said : '';
-  b.when.textContent = state.shared && last && !state.running ? 'synced ' + since(last.at) : '';
+  b.when.textContent = state.shared && last && !state.running ? since(last.at) : '';
+  b.when.title = b.when.textContent ? 'Last synced ' + new Date(last.at).toLocaleString() : '';
   b.kept.classList.toggle('hide', !n || state.running);
   b.kept.textContent = `${n} ${n === 1 ? 'note has' : 'notes have'} two versions: review them`;
   b.now.classList.toggle('busy', state.running);
@@ -3108,18 +3106,12 @@ async function syncNow() {
   if (!done.ok) { toast(done.said.error || 'It could not sync.', 'err'); showSync({...sync.state, running: false}); return; }
   showSync(done.said);
   if (done.said.last && done.said.last.state === 'refused') toast(syncSaid(done.said.last), 'err');
+  fetchGraph([]).catch(e => toast('The hive could not be read again: ' + e.message, 'err'));
 }
 async function syncEvery(every) {
   const done = await postTo(BASE + '/api/sync', {every});
   if (!done.ok) { toast(done.said.error || 'It could not be changed.', 'err'); return; }
   showSync(done.said);
-}
-async function reloadHive() {
-  const b = sync.bar;
-  b.reload.classList.add('busy');
-  try { await fetchGraph([]); }
-  catch (e) { toast('The hive could not be read again: ' + e.message, 'err'); }
-  finally { b.reload.classList.remove('busy'); }
 }
 if (DATA.live) {
   getJSON(BASE + '/api/sync').then(showSync).catch(() => {});

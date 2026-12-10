@@ -95,9 +95,7 @@ def topic_rows(topic: where.Status, names: Names) -> list[str]:
     """A topic: its name, path and age; its summary; what it holds and what is next, by id."""
     rows = [f"{topic.name} · {topic.path}/ · {age(topic.last)}"]
     if topic.sentence:
-        count = topic.since_summary
-        stale = f" (written before {count} change{'s' * (count != 1)})" if count else ""
-        rows.append(f"  {short(topic.sentence, 100)}{stale}")
+        rows.append(f"  {short(topic.sentence, 100)}")
     rows.append(f"  {topic.line(100)}")
     if topic.next is not None:
         rows.append(f"  next: {short(topic.next.title, 80)} {names.ref(topic.next.address)}")

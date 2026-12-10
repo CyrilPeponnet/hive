@@ -186,12 +186,13 @@ hive given at install (`--hive`, `$HIVE_HOME`, else `~/.hive`) and every listed 
 `/h/NAME/`. Once Hive's code changed under it, the page offers *Restart*. `--uninstall` takes it
 away.
 
-With a remote, *Sync* at the top of the page runs `hive sync` now, or every 1 minute to 2 hours while it
+With a remote, *Sync* at the bottom of the side panel runs `hive sync` now, or every 1 minute to 2 hours while it
 serves (the menu next to it), with or without a page open; how often is this clone's choice, kept in its
 git config (`hive.syncEvery`, in seconds), not in the hive. It says what the last one did, and a note kept
 in two versions by a merge has a button to review it. With no remote, *Add a git remote to share it* adds
-one as `origin` and pushes the hive to it; one that cannot be reached is taken off again. *Reload* reads the hive again and draws it all,
-with no sync.
+one as `origin` and pushes the hive to it; one that cannot be reached is taken off again. After a sync the
+page reads the hive again; without one it follows each change as it is made (*Live*). The logo folds the
+side panel to its icons and their counts.
 
 #### `hive open [topic]`
 

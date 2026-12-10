@@ -3,14 +3,16 @@
 ## Unreleased
 
 ### Changed
-- **Home is a briefing.** *Where we are* opens on what needs your attention, what came of the work since you
-  were here, and where things stand. One entry per change, under what rests on it (a decision first, then
-  open work, then two versions kept), with what changed in words and what it affects; Review opens it in
-  the inspector and Home stays where it was. What came of the work leads with what was recorded: a
-  decision, a to-do done and its result, a lead ruled out and why; the rest folds. Changes made while you
-  read wait under "2 new changes · Show them". Each topic says what was decided and what is next, and
-  when its summary was written before later changes. Go to, Add and the Map are at the top; the small Map
-  moved to the bottom; the counters went (the sidebar has them).
+- **Home is a briefing.** *Where we are* shows the Map, the counts, then what needs your attention beside
+  what came of the work since you were here, and where each topic stands. One line per change, under what
+  rests on it (a decision first, then open work, then two versions kept), with what it affects; Review
+  opens it in the inspector and Home stays where it was. What came of the work leads with what was
+  recorded: a decision, a to-do done and its result, a lead ruled out and why; the rest folds. Changes
+  made while you read wait under "2 new changes · Show them". Each topic is a row: what is next, what
+  needs you, when it last changed.
+- **A quieter top bar.** The counts left it (the side panel has them); Live, Sync, the theme and the keys
+  moved to the bottom of the side panel. Sync is the one refresh: Reload went. The logo folds the side
+  panel to its icons, each with its count.
 - **Agents get their own overview.** `hive context`, `hive_list` with nothing and `hive` run by an agent
   say what not to build on until it is reviewed and what rests on it, by id; each topic's next step; and
   what others did since that agent's own last change in the hive. A person's visits are theirs alone.
