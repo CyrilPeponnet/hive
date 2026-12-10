@@ -100,6 +100,11 @@ def test_a_text_reason_becomes_a_note(hive: Path) -> None:
     assert any("(a new note" in line for line in made.lines)
 
 
+def test_a_web_address_given_as_text_is_a_page_to_read(hive: Path) -> None:
+    made = verbs.add(hive, " https://www.japan-guide.com/e/e2361.html ", topic="trip/")
+    assert items.to_read(made.node) and made.node.metadata["resource"] == "https://www.japan-guide.com/e/e2361.html"
+
+
 def test_a_long_todo_has_a_short_title_and_keeps_its_text(hive: Path) -> None:
     text = ("Book the four shinkansen legs on smartEX one month before each, Tokyo to Kyoto first, "
             "then Kyoto to Hiroshima, then back")

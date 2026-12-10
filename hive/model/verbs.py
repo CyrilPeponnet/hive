@@ -337,6 +337,8 @@ def add(
     sources, based_on = list(sources or []), list(based_on or [])
     if not text.strip() and not url:
         raise HiveError("nothing to add: give text or a URL")
+    if not url and links.is_url(text.strip()):  # a web address alone is a page to read, however it is given
+        text, url = "", text.strip()
     if url and not links.is_url(url):
         raise HiveError(f"not a URL: {url!r}")
     if also:
