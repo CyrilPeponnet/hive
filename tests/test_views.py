@@ -30,7 +30,7 @@ def labels(text: str) -> list[str]:
 def test_a_topic_reads_in_the_order_to_act(trip: Path) -> None:
     text = page.topic_text(trip, "kyoto/")
     first, said, *_ = text.splitlines()
-    assert first.startswith("trip/kyoto/ ") and "updated just now · " in first and first.endswith("changes since")
+    assert first.startswith("trip/kyoto/ ") and first.endswith("updated just now")
     assert said == "Ryokan booked; Nara undecided"
     assert labels(text)[-7:] == ["To", "To", "To", "Decisions", "Findings", "Ruled", "Topics"]
     assert "\nTo review    ! Ryokan Kikunoya" in text

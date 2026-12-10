@@ -9,7 +9,7 @@ from hive.model import items, topics
 from hive.tracking import evidence
 from hive.tracking.review import Review, review
 from hive.views.home import UP_TO_DATE
-from hive.views.lines import Names, age, short
+from hive.views.lines import Names, short
 from hive.views.page import CAP, TO_REVIEW, entries, group_of, review_lines, target_name
 
 # A date in what an item says, and a file it cites changed: a run's results, what was built, true then
@@ -37,9 +37,8 @@ def quiet_lines(addresses: list[str], names: Names, state: Review, diff: bool = 
 
 @dataclass
 class Cleanup:
-    """One thing to clean up: an item whose source is unknown (`address`), a topic whose summary is behind
-    (`topic`, `count` changes since `said`), a group that overflows (`topic`, `group`, `count`), or pins over
-    the budget (`count`)."""
+    """One thing to clean up: an item whose source is unknown (`address`, why in `said`), a group that
+    overflows (`topic`, `group`, `count`), or pins over the budget (`count`)."""
     kind: str
     address: str = ""
     topic: str = ""
@@ -60,15 +59,6 @@ def cleanup(root: Path, nodes: list, state: Review, budget: int = 0) -> list[Cle
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     out = [Cleanup("source", address=a, said=why) for a, why in state.unknown_source.items()]
     for work in topics.all_topics(nodes):
-        page = topics.page(root, work)
-        if page is None or not page.content.strip():
-            continue
-        stamp = str(page.metadata.get("created") or "")
-        later = sum(1 for n in current if topics.under(n.address, work)
-                    and max(str(n.metadata.get("created") or ""), str(n.metadata.get("done") or "")) > stamp)
-        if later >= 5:
-            out.append(Cleanup("summary", topic=work, count=later, said=stamp))
-    for work in topics.all_topics(nodes):
         groups: dict[str, int] = {}
         for node in current:
             if topics.inside(node.address, work):
@@ -85,8 +75,6 @@ def cleanup(root: Path, nodes: list, state: Review, budget: int = 0) -> list[Cle
 def cleanup_line(c: Cleanup, names: Names) -> str:
     if c.kind == "source":
         return f"· {short(names.title(c.address))} {names.ref(c.address)} source unknown · {c.said}"
-    if c.kind == "summary":
-        return f"· {c.topic}/ summary written {age(c.said)}, {c.count} changes since: hive edit {c.topic}/ \"…\""
     if c.kind == "overflow":
         return f"· {c.topic}/ {c.count} {c.group.lower()}: too many to read in one go, split some into a sub-topic"
     return f"· {c.count} pinned: every agent reads them in full first, and they no longer fit; unpin the ones not true everywhere"

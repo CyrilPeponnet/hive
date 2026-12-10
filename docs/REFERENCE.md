@@ -225,7 +225,7 @@ the lines or the heading read (`agent.py:120-160`, `agent.py#a-heading`), so onl
 flags it. Nothing to review says **All up to date**.
 
 **Clean up**: notes whose *source unknown* that something is based on or that an agent wrote
-("source unknown · 1 note based on it"), a topic's *summary* with five or more changes since, groups
+("source unknown · 1 note based on it"), groups
 too long to show, pins that no longer fit the context. What is done or ruled out is never to review;
 a decided to-do is. In a folder with `.hive.yaml`, its topic comes first.
 

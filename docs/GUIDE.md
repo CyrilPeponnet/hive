@@ -549,13 +549,11 @@ All up to date
 
 Clean up
   · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
-  · trip/ summary written 1 month ago, 17 changes since: hive edit trip/ "…"
 ```
 
 All up to date. To clean up: the food note's source is unknown, and a decision is based on it (fine
-for a wish list; it is said so you know what nothing backs), and the trip's summary is a month
-old, with many changes since. In the browser, *Clean up* lists the same, each with what to do
-about it: add a source, update the summary.
+for a wish list; it is said so you know what nothing backs). In the browser, *Clean up* lists the
+same, each with what to do about it: add a source.
 
 The booking confirmation is a file. A file is a source too, pinned to its content:
 
@@ -651,7 +649,6 @@ To review · 1
 Clean up
   · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
   · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
-  · trip/ summary written 1 month ago, 20 changes since: hive edit trip/ "…"
 ```
 
 - The itinerary **to review**: its source changed, with the diff.
@@ -671,7 +668,6 @@ hive_review()
   Clean up
     · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
     · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
-    · trip/ summary written 1 month ago, 20 changes since: hive edit trip/ "…"
 
 hive_edit(item="itinerary", source="dates changed: we now land on Sun 4 April at 22:50",
           text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
@@ -731,7 +727,6 @@ To review · 1
 Clean up
   · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
   · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
-  · trip/ summary written 1 month ago, 20 changes since: hive edit trip/ "…"
 ```
 
 Cancel the Saturday night: updating the hotels keeps them. Then read the itinerary through, and
@@ -901,7 +896,7 @@ hive list trip/
 ```
 <!-- out: since-today topic-today -->
 ```
-trip/                                    updated 2 months ago · 21 changes since
+trip/                                                       updated 2 months ago
 Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
 ✓ Decided    Getting to the hotel on arrival   +4 more
 ○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
@@ -915,7 +910,7 @@ Topics       getting-around/ No rail pass: single tickets on smartEX, about ¥5�
              kyoto/       (6, 1 to review)
              tokyo/       (4)
 
-trip/                                    updated 2 months ago · 21 changes since
+trip/                                                       updated 2 months ago
 Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
 ✓ Decided    Getting to the hotel on arrival   +4 more
 ○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
@@ -961,11 +956,7 @@ To review · 2
 Clean up
   · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
   · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
-  · trip/ summary written 2 months ago, 21 changes since: hive edit trip/ "…"
 ```
-
-The last line of Clean up is still there: the trip's summary was written in September.
-`hive edit trip/ "…"` writes it again.
 
 Your assistant, starting a new session on the trip, gets all of this in one call, within a budget
 (16,000 characters by default), cut from the bottom when it must be, never what is to review:
@@ -993,7 +984,7 @@ Pinned: every agent sees these
   - Home: Saturday 17 April 2027 from Haneda at 11:20.
   - Booked with Sky Airways, reference KX7Q2P.
 
-trip/                                    updated 2 months ago · 21 changes since
+trip/                                                       updated 2 months ago
 Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
 ✓ Decided    Getting to the hotel on arrival   +4 more
 ○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
@@ -1037,7 +1028,7 @@ topic's page, as `hive list` shows it:
 asks if it is still true: **✓** keeps it in one click (a note says what you checked), **✗** updates it,
 with the change in view, and it counts as kept; *Stop watching*, beside them, makes it a snapshot. One that is
 getting old can also *Remind me in…* a month, three months, a year, or never. *Clean up*, beside
-it, lists each source unknown and each summary out of date. Every change made there has an **Undo** in its toast:
+it, lists each note with no source, and each topic too big to read in one go. Every change made there has an **Undo** in its toast:
 
 ![To review](img/to-review.png)
 

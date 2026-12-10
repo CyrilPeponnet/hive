@@ -21,7 +21,6 @@ from hive.core import git, hives, okf  # noqa: E402
 from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
-from hive.views import review  # noqa: E402
 from hive.web import page, server, sharing  # noqa: E402
 
 PORT = 8765
@@ -513,9 +512,7 @@ def test_the_page_lists_what_hive_review_says_to_clean_up_and_a_pin_comes_off(
     graph = page.graph_data(root)
     cleanup = {(t["kind"], t["address"] or t["topic"]): t for t in graph["cleanup"]}
     assert cleanup[("source", dates)]["said"] == "5 notes based on it"
-    behind = cleanup[("summary", "limits")]
-    assert behind["count"] >= 7 and behind["said"].startswith("2026-01-01")
-    assert f"{behind['count']} changes since" in review.listing(root).text  # as `hive review` says it
+    assert not any(kind == "summary" for kind, _ in cleanup)  # a summary written before is not behind: it says what it says
     assert _act(app, "tag", item=pinned, remove=["@pinned"])[0] == 200
     assert not load(root, pinned).pinned
 

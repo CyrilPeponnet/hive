@@ -42,7 +42,7 @@ tag, move, link, edit.
   `superseded_by`, `okf_version`.
 - **The terminal says what the page says**: "To review · 2", "All up to date", "pricing.py
   changed · 2 notes based on it", "source changed: src/pricing.py", "getting old: written 3 months
-  ago", "after X", "Clean up", "source unknown · 1 note based on it", "summary", "Pinned: every
+  ago", "after X", "Clean up", "source unknown · 1 note based on it", "Pinned: every
   agent sees these".
 - **Agents read the same words**: `hive context` and the MCP instructions say `source=`,
   `based_on=`, `hive_review`, `hive_keep`, to review.
@@ -846,8 +846,8 @@ list` shows it, the other topics, what changed this week, and the quiet topics.
   is a topic: hive context trip/").
 - **Other topics** are three lines each, as on the home: the sentence about where each stands and
   its counts, so what needs the person reaches them through whichever agent they talk to.
-- **Recently done** is the place's *Done* group; "where things stand" shows its age ("3 weeks
-  ago, 6 changes since"), so an agent can offer to update it.
+- **Recently done** is the place's *Done* group; "where things stand" shows when it was written
+  ("3 weeks ago").
 
 **Pins are hive-wide, with no limit.** A pin is a rule or a fact that holds everywhere ("metric
 units", "the repo uses uv"); the state of a line of work is its "where things stand". Pins show in

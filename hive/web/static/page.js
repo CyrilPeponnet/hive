@@ -794,7 +794,6 @@ function listPage(key) {
 const doIt = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: ev => { ev.stopPropagation(); run(); }}});
 const plainCount = (n, group) => n + ' ' + (n === 1 ? group.toLowerCase().replace(/s$/, '') : group.toLowerCase());
 function cleanupSaid(t) {
-  if (t.kind === 'summary') return plural(t.count, 'change') + ' since its summary was written, ' + dayOf(t.said) + ': update it.';
   if (t.kind === 'overflow') return plainCount(t.count, t.group) + ', too many to read in one go: split some into a sub-topic.';
   return '';
 }
@@ -814,14 +813,11 @@ function cleanupBody() {
   return [
     part('source', 'No source', 'Nothing says where these came from, yet other notes are based on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
-    part('summary', 'Summaries out of date', "A topic's summary is the few lines at its top. These were written before the latest changes: read them again and update them.",
-      (t, n) => [el('span', {class: 'sub', text: plural(t.count, 'change') + ' since ' + dayOf(t.said)}),
-        live('Update the summary…', () => openPanel(n, 'edit'))]),
     part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the notes that belong together into a sub-topic (⋯ › Move to a topic…).',
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
     pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned notes in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
       rowsOf(LISTS.pinned.of(), n => [live('Unpin', () => unpin(n))])) : null,
-    cleanupRows().length ? null : empty('All clean', 'Every note says where it came from, and every summary is up to date.')];
+    cleanupRows().length ? null : empty('All clean', 'Every note says where it came from, and every topic reads in one go.')];
 }
 // The list itself, in the main pane
 // In a list, a to-do is done and a page read in one click, and the page opens from its row
@@ -1636,7 +1632,7 @@ function drawDash() {
       tile('To review', pending, pending ? 'needs your attention' : 'all up to date', () => showList('review'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
       tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
-      tile('Clean up', clean, 'no source, or out of date', () => showList('cleanup')),
+      tile('Clean up', clean, 'no source, or too big', () => showList('cleanup')),
       w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
     el('div', {class: 'dpair'},
       card('Needs your attention', pending, needsYou(w), 'dattention'),

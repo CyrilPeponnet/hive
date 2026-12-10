@@ -38,7 +38,7 @@ hive list hive/
 ```
 <!-- out: b-about -->
 ```
-hive/                                  updated 19 minutes ago · 14 changes since
+hive/                                                     updated 19 minutes ago
 Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan is based on changes.
 ✓ Decided    A choice is a to-do too: read it all, or start with the basics? → Read it all: closed wit…   +1 more
 ○ Open       A tag groups items across topics: this to-do is also tagged @try-it.   +2 more
@@ -82,9 +82,6 @@ To review · 1
   ! Fact: this page has five topics. changed · 2 notes based on it
       A choice is a to-do too: read it all, or start with the basics? [d41f]
       Plan: read all four topics. It is based on the fact above. [e3af]
-
-Clean up
-  · hive/ summary written 22 minutes ago, 15 changes since: hive edit hive/ "…"
 ```
 
 That is Hive in one move: when something your notes are based on changes, you hear about it. Read

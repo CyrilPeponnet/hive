@@ -76,7 +76,6 @@ class Page:
     topic: str
     summary: str = ""
     summary_age: str = ""
-    changes_since: int = 0
     block: list[str] = field(default_factory=list)  # under the summary: decided, open, to review, new
     review: list[str] = field(default_factory=list)
     groups: dict[str, list[str]] = field(default_factory=dict)
@@ -86,9 +85,7 @@ class Page:
     def sections(self) -> list[tuple[str, list[str]]]:
         head: list[str] = []
         if self.topic:
-            count = self.changes_since
-            since = f" · {count} change{'s' * (count != 1)} since" if count else ""
-            when = f"updated {self.summary_age}{since}" if self.summary_age else ""
+            when = f"updated {self.summary_age}" if self.summary_age else ""
             head = [f"{self.topic}/" + (f"{' ' * max(2, 80 - len(self.topic) - 1 - len(when))}{when}" if when else "")]
         head += [row for row in self.summary.splitlines() if row.strip()] + self.block
         out = [("", head)] if head else []
@@ -200,7 +197,6 @@ def build(
         if node and page.summary:
             stamp = str(node.metadata.get("created") or "")
             page.summary_age = age(stamp)
-            page.changes_since = sum(1 for n in current if topics.under(n.address, topic) and _stamp(n) > stamp)
     if topic and (page.summary or topics.parts_of(topic, nodes)):  # it says more than its groups below
         visit = visits.previous(root, who())
         found = where.status(root, topic, nodes, state, where.cutoff_of(visit), who())
