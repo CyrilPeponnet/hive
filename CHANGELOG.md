@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 — 2026-12-10
 
 ### Changed
 - **Home is a briefing.** *Where we are* shows the Map, the counts, then what needs your attention beside
