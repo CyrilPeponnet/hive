@@ -76,7 +76,7 @@ def write_record(doc: dict, root: Path, cwd: Path, *, dry_run: bool = False) -> 
 def flush(args, root: Path) -> int:
     """Verify and write a record (checkpoint + findings) from JSON.
 
-    The compaction-flush write path (docs/RECORD-PROTOCOL.md): the harness captures the
+    The compaction-flush write path (docs/design/RECORD-PROTOCOL.md): the harness captures the
     working set, the model shapes it into a record, `verify` checks it, and what passes is
     written. Findings that fail verification are reported, not written.
     """
@@ -95,7 +95,7 @@ def flush(args, root: Path) -> int:
 
 
 def interpret_records(args, root: Path) -> int:
-    """Tier 2b INTERPRET (docs/RECORD-PROTOCOL.md): the model refines captures into
+    """Tier 2b INTERPRET (docs/design/RECORD-PROTOCOL.md): the model refines captures into
     checkable findings, then the same verify + write path stores what passes.
 
     Reads a record of deterministic captures (the ones the harness flushes) on stdin or

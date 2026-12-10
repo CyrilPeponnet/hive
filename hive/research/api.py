@@ -57,7 +57,7 @@ __all__ = [
     # write
     "save_checkpoint",
     "add",
-    # the checkable record (forced-record protocol, docs/RECORD-PROTOCOL.md)
+    # the checkable record (forced-record protocol, docs/design/RECORD-PROTOCOL.md)
     "verify",
     # index
     "warm",

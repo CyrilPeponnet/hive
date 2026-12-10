@@ -1,4 +1,4 @@
-"""Tier 2b INTERPRET (docs/RECORD-PROTOCOL.md): the model refines deterministic
+"""Tier 2b INTERPRET (docs/design/RECORD-PROTOCOL.md): the model refines deterministic
 captures into checkable findings; the same verify + write path then stores what passes.
 
 The deterministic capture is the *floor* (a resolvable file reference — always

@@ -1,4 +1,4 @@
-"""Tests for Tier 2b INTERPRET (docs/RECORD-PROTOCOL.md).
+"""Tests for Tier 2b INTERPRET (docs/design/RECORD-PROTOCOL.md).
 
 These are deterministic: the model is stubbed (`call_model` is injected), so no live
 provider is needed. The live small-model call (local llama-swap `flint`) is exercised

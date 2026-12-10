@@ -1,6 +1,6 @@
 # What remains
 
-In order. Where the build differs from the design is recorded in docs/VERBS.md, "As built".
+In order. Where the build differs from the design is recorded in docs/design/VERBS.md, "As built".
 
 1. [x] **Needs you you can trust, one card per change.** Pins follow a file git renamed or moved
    (the same lines: silently; changed: to check, with the diff there; deleted: the commit that
@@ -39,7 +39,7 @@ Next, in this order:
     until…* (`hive edit --for`).
 12. [x] **Plain words in the browser** (To review, Still true?, Keep / Update).
 13. [x] **One vocabulary in the page, the commands, the agents and the code**: one word per concept
-    (docs/VERBS.md, "Words"), the stored keys with it, and scripts/migrate_vocabulary.py to move a
+    (docs/design/VERBS.md, "Words"), the stored keys with it, and scripts/migrate_vocabulary.py to move a
     hive over in one commit.
 14. [x] **Undo**: `hive undo [CHANGE]`, `hive_undo` and the page's Undo take a change back as a new
     commit, or say which later change is in the way.

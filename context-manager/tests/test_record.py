@@ -3,7 +3,7 @@
 Honest scope: `verify` catches the *mechanical* failures — a missing slot, dangling
 evidence, a value that doesn't match its source. It does NOT catch a
 confidently-wrong claim with valid evidence (the semantic limit, noted in
-docs/RECORD-PROTOCOL.md). These tests pin the mechanical contract.
+docs/design/RECORD-PROTOCOL.md). These tests pin the mechanical contract.
 
 `verify` lives in hive (it validates *hive* records); the context manager consumes it.
 """

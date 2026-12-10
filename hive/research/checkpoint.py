@@ -8,7 +8,7 @@ project; writing a new one replaces the old, and git keeps the history of each.
 
 It is the thing a disposable agent reads to resume cold, so its schema is rigid:
 a weaker model must be able to pick the work up with no judgment about what
-mattered. That is the checkpoint-as-API idea from docs/VISION.md made concrete.
+mattered. That is the checkpoint-as-API idea from docs/design/VISION.md made concrete.
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The checkable kernel of the forced-record protocol (docs/RECORD-PROTOCOL.md).
+"""The checkable kernel of the forced-record protocol (docs/design/RECORD-PROTOCOL.md).
 
 The whole context layer depends on the record being good, and a model cannot be
 trusted to self-report that. `verify` makes a record *checkable*: it returns the

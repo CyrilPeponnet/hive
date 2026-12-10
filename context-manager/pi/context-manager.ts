@@ -42,7 +42,7 @@ const state = {
   log: [] as [number, "load" | "evict", string][],
   step: 0,
   lastEmitted: "",        // for the stability assertion below
-  // the forced-record captures (docs/RECORD-PROTOCOL.md): evidence that is resolvable,
+  // the forced-record captures (docs/design/RECORD-PROTOCOL.md): evidence that is resolvable,
   // so `verify` can check it. Populated deterministically by the tool hooks.
   captures: [] as { key: string; claim: string; evidence: string[]; values: { key: string; value: string; source: string }[] }[],
   argMap: new Map<string, Record<string, unknown>>(),  // toolCallId -> args (from start, used at end)
@@ -63,7 +63,7 @@ async function hive(args: string[]): Promise<string> {
   );
 }
 
-// The record write path (docs/RECORD-PROTOCOL.md): pipe a record to hive, which
+// The record write path (docs/design/RECORD-PROTOCOL.md): pipe a record to hive, which
 // verifies it and writes what passes, returning a JSON report. Two backends take the
 // same record and report: `flush` (Tier 1, deterministic — the floor) and `interpret`
 // (Tier 2b, the model refines the captures first — the ceiling). `HIVE_CM_INTERPRET`
@@ -86,7 +86,7 @@ async function hiveFlush(record: unknown): Promise<string> {
   });
 }
 
-// Tier 1 consolidation (docs/RECORD-PROTOCOL.md): drain the captures and verify +
+// Tier 1 consolidation (docs/design/RECORD-PROTOCOL.md): drain the captures and verify +
 // write them via `hive flush`. Deterministic — no model (the model is Tier 2). Drains
 // synchronously so a concurrent compaction flush sees only the tail, not the batch.
 async function consolidate(): Promise<void> {
@@ -133,7 +133,7 @@ export default function contextManager(pi: ExtensionAPI) {
       ? await hive(["read", `_checkpoints/${project}`]).catch(() => "")
       : "";
     state.index = await hive(["about"]).catch(() => ""); // the resident page table
-    // Timer backstop (docs/RECORD-PROTOCOL.md): sweep captures that never hit the
+    // Timer backstop (docs/design/RECORD-PROTOCOL.md): sweep captures that never hit the
     // capture-count or size-signal trigger (slow sessions). `consolidate()` is a no-op
     // when idle, so this is cheap. `unref()` keeps it from holding the process open.
     state.timer = setInterval(() => { void consolidate(); }, CONSOLIDATE_INTERVAL_MS);
@@ -176,7 +176,7 @@ export default function contextManager(pi: ExtensionAPI) {
     const handle = `call:${event.toolName}:${event.toolCallId}`;
     state.touches.push(handle);
     state.log.push([++state.step, "load", handle]);
-    // CAPTURE (deterministic, docs/RECORD-PROTOCOL.md): a read/write/edit names a file,
+    // CAPTURE (deterministic, docs/design/RECORD-PROTOCOL.md): a read/write/edit names a file,
     // and that file is resolvable evidence for a finding, so it passes `verify`. The
     // INTERPRET step (the exact value, the claim) is the model's job — a refinement. The
     // capture here is the part that cannot be skipped.
@@ -199,7 +199,7 @@ export default function contextManager(pi: ExtensionAPI) {
     }
   });
 
-  // The size-signal trigger (docs/RECORD-PROTOCOL.md): when the context is filling up,
+  // The size-signal trigger (docs/design/RECORD-PROTOCOL.md): when the context is filling up,
   // consolidate ahead of the compaction that would follow. `agent_settled` is a clean,
   // once-per-turn sampling point; `getContextUsage().percent` is the live gauge.
   pi.on("agent_settled", async (_event, ctx) => {
@@ -223,7 +223,7 @@ export default function contextManager(pi: ExtensionAPI) {
         state.log.push([++state.step, "evict", entry.handle]);
       }
     }
-    // FLUSH — the safety net (docs/RECORD-PROTOCOL.md). Tier 1 consolidation already
+    // FLUSH — the safety net (docs/design/RECORD-PROTOCOL.md). Tier 1 consolidation already
     // drained most captures as-we-go; this writes the remaining tail + the checkpoint
     // right when detail would be lost, so nothing is lost to compaction.
     const workingSet = working.filter((e) => !e.text.startsWith("[")).map((e) => e.handle);
