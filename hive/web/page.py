@@ -205,8 +205,12 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
     names = Names(nodes)
 
     def topic(s: where.Status) -> dict[str, object]:
+        first = lambda found: {"id": found[0].address, "text": where.decision_text(found[0], 120)} if found else None  # noqa: E731
         return {"path": s.path, "id": topics.page_address(s.path), "name": s.name, "sentence": s.sentence,
-                "marks": s.marks(200), "last": age(s.last), "weeks": s.weeks, "size": s.size}
+                "marks": s.marks(200), "last": age(s.last), "weeks": s.weeks, "size": s.size, "rank": s.rank,
+                "decided": first(s.decided), "decisions": len(s.decided), "next": first([s.next] if s.next else []),
+                "open": len(s.open), "review": len(s.review), "old": len(s.old), "new": len(s.new),
+                "since_summary": s.since_summary}
 
     blocks = {}
     for path in topics.all_topics(nodes):

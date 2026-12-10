@@ -1,8 +1,9 @@
-"""The home, "Where we are", as text: the same for the terminal and an agent (hive/views/where.py builds it)."""
+"""The home, "Where we are", as a person reads it in the terminal (hive/views/where.py builds it; an agent's
+overview is hive/views/context.py)."""
 
 from pathlib import Path
 
-from hive.core import visits
+from hive.core import okf, visits
 from hive.core.store import Node, iter_nodes, who
 from hive.tracking.review import Review, review
 from hive.views import where
@@ -28,7 +29,7 @@ def look(root: Path, visit: bool = False, nodes: list[Node] | None = None, state
     state = review(root, nodes) if state is None else state
     me = me or who()
     seen = (visits.record(root, me, where.elsewhere(state, nodes)) if visit else visits.previous(root, me))
-    return where.build(root, nodes, state, me, seen)
+    return where.build(root, nodes, state, me, seen, "" if okf.is_human(me) else where.last_change(root, me))
 
 
 UP_TO_DATE = "All up to date"

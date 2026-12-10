@@ -271,6 +271,13 @@ def since(cwd: str | Path, after: str, limit: int = 400) -> list[tuple[str, str,
     return [(r[0], r[1], r[2].strip(), r[3].split()) for r in rows if len(r) == 4]
 
 
+def written_by(cwd: str | Path, limit: int = 2000) -> list[tuple[str, str]]:
+    """Who made the commits touching this folder, newest first: (date, who)."""
+    out = _run("log", f"-{limit}", "--no-merges", "--relative",
+               "--format=%cI%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)", "--", ".", cwd=cwd, check=False).stdout
+    return [(when, who.strip()) for when, _, who in (line.partition("\x1f") for line in out.splitlines()) if when]
+
+
 def touched(commit: str, cwd: str | Path) -> list[tuple[str, str, str]]:
     """What a commit did to the files of this folder: (A, M, D or R, path before, path after)."""
     out = _run("show", "-M", "--format=", "--name-status", "--relative", commit, "--", ".", cwd=cwd, check=False).stdout

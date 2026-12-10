@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.text import Text
 
 from hive import __version__
-from hive.core import hives
+from hive.core import hives, okf
 from hive.core.store import (
     Changes,
     HiveError,
@@ -25,6 +25,7 @@ from hive.core.store import (
     init_hive,
     iter_nodes,
     require_hive,
+    who,
 )
 from hive.model import folder, items, links, topics, verbs
 from hive.model.words import read_words
@@ -229,12 +230,18 @@ def _listed(root: Path, args: argparse.Namespace) -> tuple[str, list[str], list[
     return topic, tags, words
 
 
+def _home(root: Path) -> str:
+    """Where we are: a person's home, which counts as their visit; an agent's overview, from its last change."""
+    me = who()
+    return home.home(root, visit=True) if okf.is_human(me) else context.context(root, me=me)
+
+
 def cmd_list(args: argparse.Namespace, root: Path) -> int:
     topic, tags, words = _listed(root, args)
     if args.json:
         return _json_list(root, topic, tags, words, args.since)
     if not (topic or tags or words or args.since):
-        return show_home(home.home(root, visit=True))
+        return show_home(_home(root))
     return show(page.build(root, topic, tags, words, args.since, args.whole).text())
 
 
@@ -709,7 +716,7 @@ def run(args: argparse.Namespace) -> int:
     root = hive_root(args.hive)
     if not args.command:
         require_hive(root)
-        return show_home(home.home(root, visit=True))
+        return show_home(_home(root))
     if args.command not in NO_HIVE:
         require_hive(root)
     return HANDLERS[args.command](args, root)

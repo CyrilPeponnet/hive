@@ -18,7 +18,7 @@ from typing import Any
 from hive.core import code, hives, okf
 from hive.core.store import HiveError, iter_nodes, require_hive
 from hive.model import folder, items, topics, verbs
-from hive.views import context, home, page, review
+from hive.views import context, page, review
 from hive.views import item as one
 from hive.views.lines import Names
 
@@ -132,14 +132,14 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     def hive_context(topic: str = "", about: str = "", budget: int = 0) -> str:
         """Call it first. What is pinned, what is to review, the topic as hive_list shows it, and the other
         lines of work in one line. topic="trip/" (default: the folder's); about="words" adds what is about them."""
-        return guarded(lambda: context.context(root, topic or used(), about, int(budget or 0)))
+        return guarded(lambda: context.context(root, topic or used(), about, int(budget or 0), me=caller()))
 
     @tool(READS)
     def hive_list(topic: str = "", tags: str = "", words: str = "", since: str = "", all: bool = False,  # noqa: A002
                   hive: str = "") -> str:
         """topic="trip/": its summary, to review, pinned, to do, to read, decisions, findings, notes, done,
         ruled out, sub-topics.
-        tags="@sam" filters; tags="@todo": every open to-do; words=, since="7d". Nothing: the home.
+        tags="@sam" filters; tags="@todo": every open to-do; words=, since="7d". Nothing: the overview, as hive_context.
         all=true: every line, where a group is cut. hive="research": another of the person's hives, read only."""
 
         def run() -> str:
@@ -148,7 +148,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             typed = topic
             where = topics.resolve(nodes, typed).path if typed else ""
             if not (where or tags or words or since):
-                return home.home(root)
+                return context.context(root, me=caller())
             return page.build(root, where, _tags(tags), words.split(), since, bool(all), nodes=nodes).text()
 
         return guarded(run)

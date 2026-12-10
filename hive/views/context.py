@@ -1,4 +1,6 @@
-"""hive context: what an agent gets first, built like the home and ranked to fit a budget."""
+"""hive context: what an agent gets first, from the same facts as a person's home (hive/views/where.py) but said for
+an agent: what not to build on until it is reviewed and what rests on it, by id; what came of the work since its
+own last change here; each topic with what is next. Ranked to fit a budget."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,8 +12,8 @@ from hive.model import items, topics
 from hive.tracking import deps
 from hive.tracking.review import review
 from hive.views import where
-from hive.views.home import FIRST, changes_rows, look, quiet_row, review_rows, topic_rows
-from hive.views.lines import Names, line
+from hive.views.home import FIRST, UP_TO_DATE, look, quiet_row
+from hive.views.lines import Names, age, line, short
 from hive.views.page import NEVER_CUT, TO_REVIEW, build
 
 BUDGET = 16_000
@@ -59,6 +61,49 @@ class Part:
     command: str = ""
 
 
+AFFECTS = 3  # items named under an entry to review: then "+N more"
+
+
+def review_rows(found: where.Where, names: Names) -> list[str]:
+    """What is to review, most rested on first, each with the items that rest on it: not to build on until kept."""
+    if not found.review:
+        return [UP_TO_DATE]
+    rows = [f"To review · {len(found.review)}: do not build on these until they are kept or updated"]
+    for entry in found.review[:where.SHOWN]:
+        rows.append(f"  {entry.mark} {short(entry.what, 50)}: {short(entry.why, 60)}")
+        if entry.now:
+            rows.append(f"      now: {short(entry.now, 90)}")
+        shown = [names.named(a) for a in entry.affects[:AFFECTS] if a != entry.address]
+        if shown:
+            more = len(entry.affects) - AFFECTS
+            rows.append("      rests on it: " + ", ".join(shown) + (f" +{more} more" if more > 0 else ""))
+    more = len(found.review) - where.SHOWN
+    return rows + ([f"  +{more} more: hive_review"] if more > 0 else [])
+
+
+def changes_rows(found: where.Where, names: Names) -> list[str]:
+    """What others did since this agent's last change, outcomes first, each by id."""
+    rows = [found.since]
+    for change in found.changes[:where.SHOWN]:
+        ref = f" {names.ref(change.items[0])}" if len(change.items) == 1 else ""
+        rows.append(f"  {change.mark} {short(change.text, 90)}{ref}")
+    more = len(found.changes) - where.SHOWN
+    return rows + ([f"  +{more} more: hive_list since={found.cutoff[:10]}"] if more > 0 else [])
+
+
+def topic_rows(topic: where.Status, names: Names) -> list[str]:
+    """A topic: its name, path and age; its summary; what it holds and what is next, by id."""
+    rows = [f"{topic.name} · {topic.path}/ · {age(topic.last)}"]
+    if topic.sentence:
+        count = topic.since_summary
+        stale = f" (written before {count} change{'s' * (count != 1)})" if count else ""
+        rows.append(f"  {short(topic.sentence, 100)}{stale}")
+    rows.append(f"  {topic.line(100)}")
+    if topic.next is not None:
+        rows.append(f"  next: {short(topic.next.title, 80)} {names.ref(topic.next.address)}")
+    return rows
+
+
 def _based_on(current: list[Node]) -> list[tuple[str, str]]:
     """(what is based on it, what it is based on): an item's sources and what it is based on, inside this hive."""
     return [(n.address, link.to) for n in current for link in n.links if link.rel in deps.TRACKED]
@@ -95,7 +140,8 @@ def _fit(parts: list[Part], room: int) -> str:
 TOPIC = "hive context TOPIC/"
 
 
-def context(root: Path, topic: str = "", about: str = "", budget: int = 0) -> str:
+def context(root: Path, topic: str = "", about: str = "", budget: int = 0, me: str = "") -> str:
+    """`me`: the agent asking; what is new to it is what came after its own last change here."""
     nodes = iter_nodes(root)
     if not nodes:
         return HOW.format(topic="notes") + "\n\n" + FIRST
@@ -105,10 +151,10 @@ def context(root: Path, topic: str = "", about: str = "", budget: int = 0) -> st
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     topic = topics.resolve(nodes, topic).path if topic else ""
     work = topic.split("/")[0]
-    found = look(root, nodes=nodes, state=state)
+    found = look(root, nodes=nodes, state=state, me=me)
     shown = found.topics + found.quiet
     busiest = max(shown, key=lambda s: s.size).path if shown else "notes"
-    parts = [Part(HOW.format(topic=topic or busiest).splitlines()), Part(["", *review_rows(found)])]
+    parts = [Part(HOW.format(topic=topic or busiest).splitlines()), Part(["", *review_rows(found, names)])]
     pins = sorted((n for n in current if n.pinned), key=lambda n: str(n.metadata.get("created") or ""), reverse=True)
     pins.sort(key=lambda n: not (work and topics.under(n.address, work)))
     if pins:
@@ -130,9 +176,9 @@ def context(root: Path, topic: str = "", about: str = "", budget: int = 0) -> st
     ranked = sorted(others, key=lambda s: weight(s, edges, work), reverse=True)
     for order, status in enumerate(ranked):
         head = ["", "Other topics" if topic else "Topics"] if order == 0 else []  # goes with the last one cut
-        parts.append(Part(head + topic_rows(status, path=True), (3, order), status.path + "/", TOPIC))
+        parts.append(Part(head + topic_rows(status, names), (3, order), status.path + "/", TOPIC))
     if found.changes:
-        parts.append(Part(["", *changes_rows(found)], (4, 0), found.since, "hive"))
+        parts.append(Part(["", *changes_rows(found, names)], (4, 0), found.since, "hive_list"))
     if found.quiet:
         parts.append(Part(["", quiet_row(found)], (5, 0), "Quiet topics", "hive"))
     return _fit(parts, room)

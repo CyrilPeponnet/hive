@@ -1,10 +1,14 @@
-"""Where we are: what is to review, what changed since you were here, and each topic as it stands.
+"""Where we are, as facts: what is to review and what it affects, what came of the work since a moment, and each
+topic as it stands.
 
-Built from the items only, nothing invented: a topic's line is its latest decision, what is open, what is
-to review or getting old and what is new. The terminal, the browser and an agent read the same.
+Built from the items and their history only, nothing invented: an entry to review ranks by what rests on it
+(a decision, then open work, then two versions kept, then the rest); an outcome's headline is what was
+recorded (a decision's or a to-do's result, why a lead was ruled out). A person's briefing and an agent's
+overview say them each their own way.
 """
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -80,10 +84,22 @@ class Status:
     last: str = ""
     weeks: list[int] = field(default_factory=list)
     size: int = 0
+    since_summary: int = 0  # items changed after its summary was written
 
     @property
     def quiet(self) -> bool:
         return not (self.open or self.review or self.old or self.new)
+
+    @property
+    def next(self) -> Node | None:
+        """What is next: the newest to-do still open, before a page still to read."""
+        return next((n for n in self.open if not items.to_read(n)), self.open[0] if self.open else None)
+
+    @property
+    def rank(self) -> int:
+        """Where it comes among the topics: something to review, something new, open work, the rest; why it is first
+        is what it shows."""
+        return 0 if self.review or self.old else 1 if self.new else 2 if self.open else 3
 
     def marks(self, width: int = 78) -> list[tuple[str, str]]:
         """The built line: (mark, words); the latest decision takes the room the counts leave."""
@@ -118,16 +134,49 @@ def status(root: Path, topic: str, nodes: list[Node], state: Review, since: str,
         new=[n for n in newest if str(n.metadata.get("created") or "") > since and n.metadata.get("by") != me],
         last=max([written, *(stamp(n) for n in current)]),
         weeks=[sum(1 for n in current if week(n, back)) for back in reversed(range(WEEKS))],
-        size=len(current))
+        size=len(current), since_summary=sum(1 for n in current if written and stamp(n) > written))
+
+
+# What an entry to review rests under, most to look at first: the order is what rests on it, never a score
+CONCERNS = ("decision", "open", "merged", "check", "old")
 
 
 @dataclass
 class Entry:
-    """One line of To review: a change, or an item, and why."""
+    """One line of To review: a change, or an item, and why; what is to review because of it, and what it rests
+    under (`CONCERNS`); the first line the change took out and put in, when it is a change of text."""
     mark: str
     what: str
     why: str
     address: str
+    concern: str = "check"
+    affects: list[str] = field(default_factory=list)
+    was: str = ""
+    now: str = ""
+
+
+def concern_of(nodes: list[Node | None], flag: str = "") -> str:
+    """What rests on it, as `CONCERNS` names it: a current decision first, then open work."""
+    if flag == MERGED:
+        return "merged"
+    found = [n for n in nodes if n is not None]
+    if any(items.kind(n) in (items.DECISION, items.DECIDED) and not items.is_ruled_out(n) for n in found):
+        return "decision"
+    if any(items.is_open(n) for n in found):
+        return "open"
+    return "old" if flag == OLD else "check"
+
+
+def first_change(diffs: list[str]) -> tuple[str, str]:
+    """The first line a change took out and the first it put in: what a person reads first of it."""
+    lines = [line for diff in diffs for line in diff.splitlines() if not line.startswith(("---", "+++", "@@"))]
+    pick = lambda mark: next((line[1:].strip(" -*•") for line in lines if line.startswith(mark) and line[1:].strip()), "")  # noqa: E731
+    return _plain(pick("-")), _plain(pick("+"))
+
+
+def _plain(text: str) -> str:
+    """A line of markdown as words: its emphasis and code marks off."""
+    return re.sub(r"\*\*|__|`", "", text)
 
 
 def said(name: str, dep: deps.Dependency) -> str:
@@ -163,19 +212,27 @@ def why(names: Names, state: Review, address: str, name: Callable[[Names, str], 
 
 
 def to_review(selected: list[Node], names: Names, state: Review) -> list[Entry]:
-    """What is to review, one line each: a change several items are based on is one."""
+    """What is to review, one line each: a change several items are based on is one, with all of them; the ones
+    a decision rests on first, then open work, then two versions kept; more of them first, within each."""
     shown = state.causes([n.address for n in selected])
     groups = state.groups(shown)
+    node = names.by_address.get
     out: list[Entry] = []
     for cause, roots in groups.items():
         found = [dep for a in roots for dep in state.what_changed(a) if state.cause_of(dep) == cause]
         label = found[0].label() if found else deps.LABEL[deps.CHANGED]
-        out.append(Entry("!", named(names, cause), f"{label} · {based_on_it(len(roots))}", cause))
+        affects = [*roots, *sorted({w for a in roots for w in state.behind(a)} - set(roots))]
+        out.append(Entry("!", named(names, cause), f"{label} · {based_on_it(len(roots))}", cause,
+                         concern_of([node(a) for a in affects]), affects, *first_change([d.diff for d in found])))
     grouped = {a for roots in groups.values() for a in roots}
     for address in shown:
         if address not in grouped:
-            mark = "⏱" if state.flagged(address) == OLD else "!"
-            out.append(Entry(mark, names.title(address), why(names, state, address), address))
+            flag = state.flagged(address)
+            affects = [address, *state.behind(address)]
+            out.append(Entry("⏱" if flag == OLD else "!", names.title(address), why(names, state, address), address,
+                             concern_of([node(a) for a in affects], flag), affects,
+                             *first_change([d.diff for d in state.what_changed(address)])))
+    out.sort(key=lambda e: (CONCERNS.index(e.concern), -len(e.affects)))
     return out
 
 
@@ -194,11 +251,25 @@ def named(names: Names, target: str) -> str:
 
 @dataclass
 class Change:
+    """One thing that came of the work: its line, the items it is about, and what was recorded of it."""
     mark: str
     text: str
     topic: str = ""
     address: str = ""
     when: str = ""
+    action: str = ""
+    who: str = ""
+    items: list[str] = field(default_factory=list)
+    result: str = ""
+
+    @property
+    def outcome(self) -> bool:
+        """A decision, a to-do done or a lead ruled out: what the work came to, not what it touched."""
+        return self.action in OUTCOMES
+
+
+OUTCOMES = ("decided", "closed", "ruled out")
+ORDER = (*OUTCOMES, "added", "kept", "changed")  # what came of it first, what it touched after
 
 
 _DONE = {"added": "+", "decided": "✓", "closed": "✓", "ruled out": "✗", "kept": "✓", "changed": "·"}
@@ -248,7 +319,7 @@ def changes(root: Path, nodes: list[Node], names: Names, state: Review, cutoff: 
             node = by_address.get(address)
             action = _action(subject, node, cutoff)
             by = str(node.metadata.get("by") or who) if node and action == "added" else who  # who wrote it
-            if action and (by != me or action == "decided"):
+            if action and (actor(by) != actor(me) or action == "decided"):  # me in any version of it
                 seen.setdefault((by, address), (action, when))  # the newest commit says what came of it
     groups: dict[tuple[str, str, str], list[tuple[str, str]]] = {}
     for (who, address), (action, when) in seen.items():
@@ -262,20 +333,33 @@ def changes(root: Path, nodes: list[Node], names: Names, state: Review, cutoff: 
         latest = max(when for _, when in found)
         if action == "decided":
             person = "You" if who == me else actor(who)
-            out.append(Change("✓", f"{person} decided: {short(str(by_address[where].metadata.get('result') or by_address[where].title), 60)}",
-                              topics.topic_of(where), where, latest))
+            result = str(by_address[where].metadata.get("result") or by_address[where].title)
+            out.append(Change("✓", f"{person} decided: {short(result, 60)}", topics.topic_of(where), where, latest,
+                              action, who, [where], result))
             continue
         members = [by_address[a] for a, _ in found]
+        told = [m for m in members if action in OUTCOMES and m.metadata.get("result")]
+        for one in told:  # a to-do done or a lead ruled out says what came of it, each its own line
+            result = str(one.metadata["result"])
+            verb = "finished" if action == "closed" else action
+            out.append(Change(_DONE[action], f"{actor(who)} {verb} “{short(one.title, 40)}”: {short(result, 50)}",
+                              topics.topic_of(one.address), one.address,
+                              max(when for a, when in found if a == one.address), action, who, [one.address], result))
+        members = [m for m in members if m not in told]
+        if not members:
+            continue
         what = f"“{short(members[0].title, 50)}”" if len(members) == 1 else _kinds(members)
         place = f" in {where}/" if where else ""
         out.append(Change(_DONE[action], f"{actor(who)} {action} {what}{place}", where,
-                          members[0].address if len(members) == 1 else "", latest))
+                          members[0].address if len(members) == 1 else "", latest, action, who,
+                          [m.address for m in members]))
     out.sort(key=lambda c: c.when, reverse=True)
+    out.sort(key=lambda c: ORDER.index(c.action))
     before = set(visit.causes) if visit else set()
     for cause, roots in _elsewhere(state, nodes).items():
         if cause not in before:
             out.append(Change("!", f"Another hive changed {short(named(names, cause), 50)} · {based_on_it(len(roots))}",
-                              "", cause))
+                              "", cause, action="elsewhere", items=sorted(roots)))
     return out
 
 
@@ -308,19 +392,30 @@ class Where:
     visit: Visit | None = None
 
 
+def last_change(root: Path, who: str) -> str:
+    """When this agent (any version of it) last changed the hive: what is new to it is what came after."""
+    name = actor(who)
+    return next((_at(when).astimezone(UTC).isoformat().replace("+00:00", "Z")
+                 for when, by in git.written_by(root) if by and actor(by) == name), "")
+
+
 def cutoff_of(visit: Visit | None) -> str:
     """What is new is what came after this: the visit before this one, else a week ago."""
     return visit.at if visit else (_at(now()) - timedelta(weeks=1)).isoformat().replace("+00:00", "Z")
 
 
-def build(root: Path, nodes: list[Node], state: Review, me: str, visit: Visit | None) -> Where:
+def build(root: Path, nodes: list[Node], state: Review, me: str, visit: Visit | None, since: str = "") -> Where:
+    """Where we are for `me`: what is new since their visit (a person), or since `since` (an agent's last change)."""
     names = Names(nodes)
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     pages = [n for n in nodes if topics.is_page(n)]
-    cutoff = cutoff_of(visit)
-    label = f"Since you were here · {day_of(visit.at)}" if visit else "This week"
+    cutoff = since or cutoff_of(visit)
+    label = (f"Since your last change here · {day_of(since)}" if since
+             else f"Since you were here · {day_of(visit.at)}" if visit else "This week")
     work = [w for w in topics.lines_of_work(nodes) if w != topics.INBOX]
-    newest = lambda found: sorted(found, key=lambda s: (s.last, s.path), reverse=True)  # noqa: E731
+    def newest(found: Iterable[Status]) -> list[Status]:  # what needs you, then the newest
+        return sorted(sorted(found, key=lambda s: (s.last, s.path), reverse=True), key=lambda s: s.rank)
+
     statuses = newest(status(root, w, nodes, state, cutoff, me) for w in work)
     if len(work) < 3:  # few lines of work: each with its parts, which are what to see
         statuses = [s for line in statuses for s in

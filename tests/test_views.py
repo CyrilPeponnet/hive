@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from hive.core.store import init_hive
+from hive.core.store import init_hive, iter_nodes
 from hive.model import verbs
 from hive.views import context, home, item, page, review, where
 
@@ -111,7 +111,24 @@ def test_since_you_were_here_tells_what_others_did_and_your_decisions(trip: Path
     at("2030-11-20T09:30:00Z")  # a reload: still compared with yesterday
     assert "Since you were here · yesterday" in home.home(trip, visit=True)
     monkeypatch.setenv("HIVE_TRIGGER", "claude-code/2.1")  # an agent reading the home records no visit
-    assert "This week" in home.home(trip, visit=True)
+    home.home(trip, visit=True)
+    monkeypatch.setenv("HIVE_TRIGGER", "human:you")
+    assert "Since you were here · yesterday" in home.home(trip, visit=True)
+
+
+def test_an_agent_is_told_what_came_after_its_own_last_change_by_id(trip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("HIVE_NOW", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(name, "2030-11-20T09:00:00Z")
+    verbs.add(trip, "Gion is busiest 5-7pm", topic="trip/kyoto/", sources=["japan-guide"], trigger="claude-code/2.1")
+    for name in ("HIVE_NOW", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(name, "2030-11-21T09:00:00Z")
+    verbs.done(trip, "Nara or Uji", "Uji, for the tea", trigger="human:you")
+    text = context.context(trip, me="claude-code/2.2")
+    since = text.split("Since your last change here · yesterday\n")[1].split("\n\n")[0].splitlines()
+    assert len(since) == 1 and since[0].startswith("  ✓ ") and since[0].endswith("finished “Nara or Uji on day 3?”: Uji, for the tea ["
+                                                                               + since[0].rsplit("[", 1)[1])
+    assert "      rests on it: " not in text  # the decision is the one to review: nothing else rests on it
+    assert "  next: Read: example.com/nara.html [" in text
 
 
 def test_read_shows_what_it_is_based_on_and_what_uses_it(trip: Path) -> None:
@@ -162,3 +179,55 @@ def test_what_comes_after_is_named_when_one_or_two_and_counted_beyond() -> None:
     assert page.after_it(names, ["t/hotels"]) == " · Hotels after it"
     assert page.after_it(names, ["t/hotels", "t/trains"]) == " · Hotels and Trains after it"
     assert page.after_it(names, ["t/hotels", "t/trains", "t/food"]) == " · 3 more after it"
+
+
+def _where(root: Path) -> where.Where:
+    return home.look(root)
+
+
+def test_one_change_is_one_entry_with_all_it_affects_and_what_it_changed(trip: Path) -> None:
+    verbs.add(trip, "Book Kikunoya for 3 nights", topic="trip/kyoto/", tags=["@todo"], based_on=["12k cheaper"])
+    verbs.add(trip, "Kyoto costs 40k a night", topic="trip/kyoto/", based_on=["12k cheaper"])
+    verbs.edit(trip, "12k cheaper", "Kikunoya is 10k cheaper")
+    (entry,) = _where(trip).review
+    assert entry.what.startswith("Kikunoya is 10k cheaper") and entry.concern == "decision"
+    titles = [n.title for n in iter_nodes(trip) if n.address in entry.affects]
+    assert sorted(titles) == ["Book Kikunoya for 3 nights", "Kyoto costs 40k a night", "Ryokan Kikunoya, not the Hilton"]
+    assert entry.now == "Kikunoya is 10k cheaper" and entry.was in ("Kikunoya is 12k cheaper", "Kikunoya is 15k cheaper")
+
+
+def test_what_a_decision_rests_on_comes_before_what_open_work_or_nothing_rests_on(trip: Path) -> None:
+    tip = verbs.add(trip, "The Gion walk takes 2h", topic="trip/kyoto/", sources=["guide"]).node
+    verbs.add(trip, "Plan the Gion walk", topic="trip/kyoto/", tags=["@todo"], based_on=[tip.address])
+    lone = verbs.add(trip, "Tea is 3k", topic="trip/kyoto/", sources=["menu"]).node
+    verbs.add(trip, "Tea budget noted", topic="trip/kyoto/", sources=[lone.address])
+    verbs.edit(trip, tip.address, "The Gion walk takes 3h")
+    verbs.edit(trip, lone.address, "Tea is 4k")
+    assert [e.concern for e in _where(trip).review] == ["decision", "open", "check"]
+
+
+def test_what_came_of_the_work_leads_with_what_was_recorded(trip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HIVE_TRIGGER", "human:you")
+    agent = "claude-code/2.1"
+    task = verbs.add(trip, "Compare the ferry companies", topic="trip/", tags=["@todo"], trigger=agent).node
+    verbs.add(trip, "Jet ferries take 2h", topic="trip/", sources=["timetable"], trigger=agent)
+    verbs.done(trip, task.address, "Jet ferries: cheapest and fastest", trigger=agent)
+    lead = verbs.add(trip, "Fly to Hiroshima?", topic="trip/", tags=["@todo"], trigger=agent).node
+    verbs.done(trip, lead.address, "no direct flight", ruled_out=True, trigger=agent)
+    changes = _where(trip).changes
+    assert [c.action for c in changes][:2] == ["closed", "ruled out"] and changes[-1].action == "added"
+    assert changes[0].text == "claude-code finished “Compare the ferry companies”: Jet ferries: cheapest and fastest"
+    assert changes[0].result == "Jet ferries: cheapest and fastest" and changes[0].items == [task.address]
+    assert changes[1].text == "claude-code ruled out “Fly to Hiroshima?”: no direct flight"
+    (added,) = [c for c in changes if c.who == agent and c.action == "added"]
+    assert added.text == "claude-code added “Jet ferries take 2h” in trip/" and added.outcome is False
+
+
+def test_a_topic_says_what_is_next_how_old_its_summary_is_and_comes_first_when_it_needs_you(trip: Path) -> None:
+    verbs.add(trip, "Pack the car", topic="move/", tags=["@todo"])
+    found = {s.path: s for s in _where(trip).topics + _where(trip).quiet}
+    kyoto = found["trip/kyoto"]
+    assert kyoto.next is not None and kyoto.next.title == "Nara or Uji on day 3?"
+    assert kyoto.since_summary >= 5 and kyoto.rank == 0
+    assert found["move"].rank == 2 and [s.path for s in _where(trip).topics].index("trip/kyoto") < \
+        [s.path for s in _where(trip).topics].index("move")
