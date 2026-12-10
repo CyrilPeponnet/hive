@@ -130,8 +130,9 @@ To review · 2
 
 ## In the browser
 
-`hive serve` shows the same hive, live as you and your agents write. It opens on *Where we are*: a
-dashboard of what is to review, what changed since you were here, and a card per topic. *To review*
+`hive serve` shows the same hive, live as you and your agents write. It opens on *Where we are*: what
+needs your attention (one entry per change, with what it affects), what came of the work since you were
+here (decisions, finished to-dos and their results, leads ruled out), and where each topic stands. *To review*
 lists each note whose source changed or that is getting old, with why under it, and asks *Still
 true?*: **Keep** it in one click, or **Update** it, with the change in view. Each topic has its
 summary and its history; *Focus* shows one item with its source, what it is based on and what uses

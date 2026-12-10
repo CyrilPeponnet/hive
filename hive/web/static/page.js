@@ -95,6 +95,7 @@ const ICONS = {
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
 const BASE = DATA.base || '';
+const sync = {state: null, bar: null};  // the last hive sync, as hive serve tells it (── Sync)
 async function getJSON(url) {
   const res = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
   const data = await res.json();
@@ -1482,50 +1483,118 @@ function weeksBar(weeks) {
   weeks.forEach(k => bars.append(el('i', {style: `height:${k ? Math.max(4, Math.round(18 * k / top)) : 1}px`, class: k ? '' : 'none'})));
   return bars;
 }
+// Where things stand: a topic as a line of work, what it says, what was decided, what is next, what needs you
 function topicCard(t) {
+  const line = (label, it) => it ? el('div', {class: 'tline'}, el('b', {text: label}), el('span', {text: it.text})) : null;
+  const flags = [t.review ? plural(t.review, 'to review', 'to review') : '', t.old ? plural(t.old, 'getting old', 'getting old') : '']
+    .filter(Boolean);
   return el('button', {class: 'tcard', type: 'button', on: {click: goTo(t.id)}},
     el('div', {class: 'tct'}, el('span', {class: 'tname', text: t.name}), el('span', {class: 'tpath mono', text: t.path + '/'})),
-    t.sentence ? el('div', {class: 'tsay', text: t.sentence}) : el('div', {class: 'tsay dim', text: 'No summary yet.'}),
-    el('div', {class: 'tmarks'}, t.marks.map(([m, w]) => markChip(m, w))),
-    el('div', {class: 'tfoot'}, el('span', {text: t.last ? 'Last change ' + t.last : ''}), weeksBar(t.weeks)));
+    t.sentence ? el('div', {class: 'tsay', text: t.sentence}) : null,
+    t.sentence && t.since_summary ? el('div', {class: 'tstale', text: `Summary written before ${plural(t.since_summary, 'change')}`}) : null,
+    line('Decided:', t.decided), line('Next:', t.next),
+    el('div', {class: 'tfoot'}, el('span', {class: 'tflags'}, flags.map(f => el('span', {class: 'chip warn', text: f}))),
+      el('span', {text: t.last ? 'Last change ' + t.last : ''})));
+}
+// Needs your attention: one entry a change, under what rests on it; Review opens it in the inspector, Home stays
+const CONCERN = {decision: 'Affects a decision', open: 'Affects open work', merged: 'Two versions kept', check: 'To check', old: 'Getting old'};
+const ATTENTION = 5, SINCE = 6;
+const unref = text => text.replace(/\s\[[^\]]+\]$/, '');
+function topicName(id) {
+  const n = nodeOf(id), path = n ? (isTopic(n) ? n.path : n.topic || '') : '';
+  const w = DATA.where, t = [...w.topics, ...w.quiet].find(t => t.path === path);
+  return t ? t.name : path ? path.split('/').pop() : '';
+}
+function reviewFromHome(e) {
+  const n = nodeOf(e.address);
+  inspect({kind: 'review', key: e.address, id: n ? n.id : null, i: 0, from: 'home'});
+  sheet(true);
+}
+// Reviewing from Home stays on Home: the list is not opened, and Esc goes back to Home's own page
+const leaveReview = () => shown.from === 'home' ? inspect({kind: 'node', id: ''}) : showList('review');
+function attentionEntry(e) {
+  const grouped = !e.affects.includes(e.address), where = topicName(e.affects[0] || e.address);
+  const [said] = e.why.split(' · ');
+  const others = e.affects.filter(a => a !== e.address), names = others.slice(0, 3).map(a => titleOf(a));
+  return el('div', {class: 'att'},
+    el('div', {class: 'atxt'},
+      el('div', {class: 'ahead'}, where ? el('span', {class: 'atopic', text: where}) : null,
+        el('span', {class: 'awhat', text: unref(e.what) + (grouped ? '' : ':')}), el('span', {class: 'awhy', text: grouped ? said : e.why})),
+      e.now ? el('div', {class: 'anow'}, 'Now: “', el('span', {text: e.now}), '”', e.was ? el('span', {class: 'awas', text: ` · was: “${e.was}”`}) : null) : null,
+      names.length ? el('div', {class: 'aaff', text: 'Affects: ' + names.join(', ') + (others.length > 3 ? ` +${others.length - 3} more` : '')}) : null),
+    el('button', {class: 'btn sm', type: 'button', text: 'Review', on: {click: () => reviewFromHome(e)}}));
+}
+function needsYou(w) {
+  if (!w.review.length) return el('p', {class: 'calm', text: 'Nothing needs reviewing right now.'});
+  const shown = w.review.slice(0, ATTENTION), out = [];
+  shown.forEach((e, i) => {
+    if (!i || shown[i - 1].concern !== e.concern) out.push(el('div', {class: 'agroup', text: CONCERN[e.concern] || ''}));
+    out.push(attentionEntry(e));
+  });
+  if (w.review.length > ATTENTION) out.push(el('button', {class: 'dmore', type: 'button', text: `All ${w.review.length} to review`,
+    on: {click: () => showList('review')}}));
+  return el('div', {class: 'atts'}, out);
+}
+// Since you were here: what came of the work first, what it touched after; new ones wait until asked for
+const home_ = {changes: null};
+const changeKey = c => c.when + c.text;
+function changeRow(c) {
+  const one = c.items.length === 1 ? c.items[0] : '';
+  const row = el('li', {class: one && nodeOf(one) !== undefined ? 'go' : '', on: {click: () => { if (one && nodeOf(one) !== undefined) inspect({kind: 'node', id: one}); }}},
+    el('b', {class: 'mk ' + (MARK_CLASS[c.mark] || ''), text: c.mark}), el('span', {text: c.text}));
+  if (c.items.length < 2) return row;
+  return el('li', {class: 'many'}, el('details', {}, el('summary', {}, el('b', {class: 'mk ' + (MARK_CLASS[c.mark] || ''), text: c.mark}), el('span', {text: c.text})),
+    el('ul', {class: 'sitems'}, c.items.map(id => el('li', {}, el('button', {type: 'button', class: 'link', text: titleOf(id),
+      on: {click: () => inspect({kind: 'node', id})}}))))));
+}
+function sinceHere(w) {
+  const fresh = home_.changes === null;
+  const list = fresh ? w.changes : home_.changes;
+  if (fresh) home_.changes = w.changes;
+  const known = new Set(list.map(changeKey)), waiting = w.changes.filter(c => !known.has(changeKey(c))).length;
+  const day = w.since.split(' · ')[1];
+  const big = list.filter(c => c.action !== 'kept' && c.action !== 'changed'), small = list.filter(c => !big.includes(c));
+  return [
+    waiting ? el('button', {class: 'btn sm waiting', type: 'button', text: `${plural(waiting, 'new change')} · Show them`,
+      on: {click: () => { home_.changes = null; drawDash(); }}}) : null,
+    !list.length ? el('p', {class: 'calm', text: day ? `Nothing new since ${day}.` : 'Nothing new this week.'}) : null,
+    big.length ? el('ol', {class: 'tl'}, big.slice(0, SINCE).map(changeRow)) : null,
+    big.length > SINCE || small.length ? el('details', {class: 'dquiet'},
+      el('summary', {text: plural(big.slice(SINCE).length + small.length, 'smaller change') + ' · Show'}),
+      el('ol', {class: 'tl'}, [...big.slice(SINCE), ...small].map(changeRow))) : null,
+    DATA.live ? el('button', {class: 'dmore', type: 'button', text: 'Every change, on the Map', on: {click: () => { feed.open = true; setMode('hive'); }}}) : null];
+}
+function dashSync() {
+  const s = sync.state, last = s && s.last;
+  return last && last.state === 'refused' && !s.running
+    ? el('div', {class: 'dsync', role: 'status'}, ic('alert'), el('span', {text: 'Not up to date: the last sync failed.'}),
+        el('button', {class: 'link', type: 'button', text: 'Why', on: {click: () => toast(syncSaid(last), 'err')}})) : null;
 }
 function drawDash() {
   const w = DATA.where;
   if (!w) return;
-  const pending = reviewCount(), topicsShown = w.topics.length + w.quiet.length;
+  const box = $('dash'), top = box.scrollTop;
+  const section = (title, body, id) => el('section', {class: 'dsec', id}, el('h2', {text: title}), body);
   const inbox = topicNodes.find(t => t.path === 'inbox');
-  const card = (title, count, body, more) => el('section', {class: 'dcard'},
-    el('h3', {}, el('span', {text: title}), count !== null ? el('span', {class: 'n', text: String(count)}) : null, more || null), body);
-  const rows = entries().slice(0, 6).map(({cause: c, node: n}) => el('button', {class: 'drow', type: 'button', on: {click: c ? () => showList('review') : goTo(n.id)}},
-    el('b', {class: 'mk ' + (n && !n.changed ? 'old' : 'changed'), text: n && !n.changed ? '⏱' : '!'}), el('span', {class: 'dw'},
-      el('span', {class: 'dt', text: c ? c.name + ' ' + c.said : n.title}),
-      el('span', {class: 'ds', text: c ? basedOnIt(c.items.length) : whyOf(n)}))));
-  const changes = w.changes.slice(0, 6).map(c => el('li', {class: nodeOf(c.address) !== undefined && c.address ? 'go' : '',
-    on: {click: goTo(c.address || (c.topic ? c.topic + '/README' : ''))}},
-    el('b', {class: 'mk ' + (MARK_CLASS[c.mark] || ''), text: c.mark}), el('span', {text: c.text})));
-  const more = (n, text, on) => n > 0 ? el('button', {class: 'dmore', type: 'button', text, on: {click: on}}) : null;
-  $('dash').replaceChildren(el('div', {class: 'dbox'},
+  box.replaceChildren(el('div', {class: 'dbox brief'},
     el('header', {class: 'dhead'},
-      el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
-        pending ? null : el('span', {class: 'calm', text: 'All up to date'}))),
-    ),
-    miniFrame(),
-    el('div', {class: 'tiles'},
-      tile('To review', pending, pending ? 'a source changed, or getting old' : 'all up to date', () => showList('review'), 'alert'),
-      tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
-      tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
-      tile('Topics', topicsShown, w.quiet.length ? w.quiet.length + ' quiet' : 'all active', () => $('dtopics').scrollIntoView({behavior: 'smooth', block: 'start'})),
-      cleanupRows().length ? tile('Clean up', cleanupRows().length, 'source unknown, summaries out of date', () => showList('cleanup')) : null,
-      w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
-    pending || w.changes.length ? el('div', {class: 'dpair' + (pending && w.changes.length ? '' : ' one')},
-      pending ? card('To review', pending, el('div', {class: 'drows'}, rows), more(pending - 6, 'All ' + pending, () => showList('review'))) : null,
-      w.changes.length ? card(w.since, null, el('ol', {class: 'tl'}, changes),
-        w.changes.length > 6 ? el('span', {class: 'dmore static', text: '+' + (w.changes.length - 6) + ' more'}) : null) : null) : null,
-    el('div', {class: 'dsec', id: 'dtopics'}, el('h3', {}, el('span', {text: 'Topics'}), el('span', {class: 'n', text: String(w.topics.length)})),
-      el('div', {class: 'tgrid'}, w.topics.map(topicCard)),
-      w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': nothing open, nothing changed'}),
+      el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}))),
+      el('div', {class: 'dacts'},
+        el('button', {class: 'btn sm', type: 'button', on: {click: openGoto}}, ic('search'), 'Go to', el('span', {class: 'kbd', text: '⌘K'})),
+        el('button', {class: 'btn sm', type: 'button', on: {click: () => openAdd()}}, ic('plus'), 'Add', el('span', {class: 'kbd', text: 'A'})),
+        DATA.nodes.length ? el('button', {class: 'btn sm', type: 'button', on: {click: () => setMode('hive')}}, ic('hive'), 'Open the Map') : null)),
+    el('div', {id: 'dsync'}, dashSync()),
+    section('Needs your attention', needsYou(w), 'dattention'),
+    section(w.since === 'This week' ? 'This week' : 'Since you were here' + (w.since.includes(' · ') ? ' · ' + w.since.split(' · ')[1] : ''), sinceHere(w), 'dsince'),
+    section('Where things stand', [
+      w.topics.length ? el('div', {class: 'tgrid'}, w.topics.map(topicCard)) : el('p', {class: 'calm', text: 'No open work in any topic.'}),
+      w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': ' + w.quiet.slice(0, 4).map(t => t.path + '/').join(', ') + (w.quiet.length > 4 ? ' …' : '')}),
         el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
-          el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null)));
+          el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null,
+      w.inbox ? el('button', {class: 'dmore', type: 'button', text: `Inbox · ${w.inbox} to sort into topics`, on: {click: inbox ? goTo(inbox.id) : () => {}}}) : null],
+      'dtopics'),
+    miniFrame()));
+  box.scrollTop = top;
   mountMini();
 }
 // Home shows the Map small, live: the Map itself, laid over this frame (the graph is never moved: taken out of the
@@ -1592,6 +1661,7 @@ $('hive').addEventListener('wheel', ev => { if (isMini()) $('dash').scrollTop +=
 function showMain() {
   const list = !!listing, dash = !list && mode === 'brain' && current === '';
   if ((mode === 'hive' && !list) || !dash) unmountMini();
+  if (dash && $('dash').classList.contains('hide')) home_.changes = null;  // back at Home: everything new is shown
   const show = (id, on) => $(id).classList.toggle('hide', !on);
   show('listview', list); show('dash', dash);
   show('brainwrap', !list && !dash && mode === 'brain'); show('maptool', !list && !dash && mode === 'brain');
@@ -1637,11 +1707,12 @@ function steps() {
 }
 function reviewAt(i) {
   const list = steps();
-  if (!listing) { listing = 'review'; showMain(); }
-  if (!list.length) { inspect({kind: 'review', key: null, id: null, i: 0}); return; }
+  const from = shown.kind === 'review' ? shown.from : undefined;
+  if (!listing && from !== 'home') { listing = 'review'; showMain(); }
+  if (!list.length) { inspect({kind: 'review', key: null, id: null, i: 0, from}); return; }
   i = Math.max(0, Math.min(i, list.length - 1));
   const at = list[i];
-  inspect({kind: 'review', key: at.key, id: at.node ? at.node.id : null, i});
+  inspect({kind: 'review', key: at.key, id: at.node ? at.node.id : null, i, from});
   document.querySelector('#listview .on')?.scrollIntoView({block: 'nearest'});
   sheet(true);
 }
@@ -1667,9 +1738,9 @@ function reviewPage() {
   const bar = el('div', {class: 'qbar'},
     el('span', {class: 'qtitle'}, ic('check'), 'Review'), why ? chip('warn', why) : null, el('span', {class: 'spacer'}),
     el('span', {class: 'qpos', text: (i + 1) + ' of ' + list.length}), step(-1), step(1),
-    el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: () => showList('review')}}, ic('x')));
+    el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: leaveReview}}, ic('x')));
   const hint = el('div', {class: 'qhint'}, keyHints([['Y', n ? 'keep' : 'keep all'], ['U', n ? 'update' : 'go through them'],
-    ['J K', 'next, previous'], ['Esc', 'back to the list']]));
+    ['J K', 'next, previous'], ['Esc', shown.from === 'home' ? 'back to Home' : 'back to the list']]));
   if (!n) return [bar, head(null, at.cause.name + ' ' + at.cause.said, [chip('warn', 'Source changed')]), el('div', {class: 'ibody'}, causeCard(at.cause, true)), hint];
   return [bar, ...itemPage(n), act.panel ? null : hint];
 }
@@ -1680,7 +1751,7 @@ addEventListener('keydown', ev => {
   if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); reviewAt(shown.i + 1); }
   else if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); reviewAt(shown.i - 1); }
   else if ((ev.key === 'y' || ev.key === 'u') && asked) { ev.preventDefault(); asked[ev.key === 'y' ? 'keep' : 'update'](); }
-  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); showList('review'); }
+  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); leaveReview(); }
 }, true);
 // ── gestures ─────────────────────────────────────────────────────────────────
 // On the whole hive: an item dropped on another topic's hub or area offers to move it there; a
@@ -2966,7 +3037,6 @@ follow();
 // hive sync from the page: now, or every few minutes (hive serve keeps it, for this clone); what the
 // last one did; Reload reads the hive again and draws it all from scratch, with no sync
 const EVERY = {0: 'Off', 60: 'Every 1 min', 300: 'Every 5 min', 600: 'Every 10 min', 3600: 'Every 1 hour', 7200: 'Every 2 hours'};
-const sync = {state: null, bar: null};
 function since(stamp) {
   const s = (Date.now() - new Date(stamp)) / 1000;
   return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : agoOf(stamp);
@@ -2981,7 +3051,7 @@ function syncBar() {
   const said = el('span', {class: 'syncsaid'}), when = el('span', {class: 'syncwhen'});
   const kept = el('button', {class: 'btn sm warnbtn hide', type: 'button', on: {click: () => showList('review')}});
   const now = el('button', {class: 'btn sm syncnow', type: 'button', title: 'Get the changes others shared, and share yours',
-    on: {click: syncNow}}, ic('sync'), 'Sync');
+    on: {click: syncNow}}, ic('sync'), el('span', {class: 'lbl', text: 'Sync'}));
   const list = el('div', {class: 'menu every hide', role: 'menu'}, el('div', {class: 'msep first'}, el('span', {text: 'Sync'})),
     ...Object.entries(EVERY).map(([every, label]) => el('button', {type: 'button', role: 'menuitemradio', 'data-every': every,
       on: {click: () => { list.classList.add('hide'); syncEvery(+every); }}}, ic('check'), el('span', {class: 'ml', text: label}))));
@@ -3014,7 +3084,8 @@ function shareForm() {
   }}}, el('label', {class: 'shead', text: 'Share this hive through a git remote'}), input, said, el('div', {class: 'row'}, go));
   const open = el('button', {class: 'btn sm', type: 'button', 'aria-haspopup': 'true', on: {click: ev => {
     ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== form && m.classList.add('hide'));
-    form.classList.toggle('hide'); if (!form.classList.contains('hide')) input.focus(); }}}, ic('sync'), 'Add a git remote to share it');
+    form.classList.toggle('hide'); if (!form.classList.contains('hide')) input.focus(); }}, title: 'Add a git remote to share it'},
+    ic('sync'), el('span', {class: 'lbl', text: 'Add a git remote to share it'}));
   return el('div', {class: 'menuwrap sharewrap'}, el('span', {class: 'syncsaid', text: 'Not shared'}), open, form);
 }
 function showSync(state) {
@@ -3035,6 +3106,7 @@ function showSync(state) {
   b.pick.querySelector('.everyon').textContent = state.every ? EVERY[state.every].replace('Every ', '') : '';
   b.pick.classList.toggle('on', !!state.every);
   for (const item of b.list.querySelectorAll('[data-every]')) item.setAttribute('aria-checked', String(+item.dataset.every === state.every));
+  $('dsync')?.replaceChildren(...[dashSync()].filter(Boolean));
 }
 async function syncNow() {
   showSync({...sync.state, running: true});

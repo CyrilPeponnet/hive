@@ -133,8 +133,10 @@ too. Run again, it takes back the change before.
 
 A topic as one page, starting with its summary (your sentence, then the newest decision,
 to-do, change and what is new, one line each); with tags or words, what they pick across topics;
-with nothing, the home, *Where we are*: To review, Since you were here (against your last visit,
-kept in `visits.json` beside `hives.yaml`), then each topic in a line or two, quiet ones folded.
+with nothing, the home, *Where we are*: To review (one entry per change, what rests on a decision first, then
+open work), Since you were here (against your last visit, kept in `visits.json` beside `hives.yaml`; what came of
+the work first: decisions, to-dos done and their results, leads ruled out), then each topic, the ones that need you
+first, quiet ones folded. Run by an agent, `hive` and `hive list` with nothing give its overview, as `hive context`.
 
 | Option | |
 |---|---|
@@ -154,7 +156,9 @@ asks again), what replaced it or it replaces, what mentions it, its tags. `topic
 #### `hive context [topic/] [--about WORDS] [--budget CHARS]`
 
 What an agent gets first: the instructions, what is pinned ("Pinned: every agent sees these"),
-what is to review, the topic as `list` shows it, the other lines of work. Cut from the bottom to the
+what is to review (not to build on until kept, each with what changed and what rests on it, by id), the topic as
+`list` shows it, the other lines of work with what is next in each, and what others did since this agent's own
+last change here (from git; agents have no visits). Cut from the bottom to the
 budget (default 16000, or `context_budget` in `index.md`); the header, To review and Ruled out are
 never cut. No topic: the
 folder's.
