@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 — 2026-12-10
 
 ### Added
 - **Switch hives by name.** `hive hives switch kev` makes kev the hive every command uses, until you switch
