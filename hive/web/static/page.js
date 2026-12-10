@@ -1476,25 +1476,16 @@ function tile(label, n, hint, on, tone) {
   return el('button', {class: 'tile' + (n && tone ? ' ' + tone : '') + (n ? '' : ' zero'), type: 'button', on: {click: on}},
     el('span', {class: 'tl', text: label}), el('span', {class: 'tn', text: String(n)}), el('span', {class: 'th', text: hint}));
 }
-function weeksBar(weeks) {
-  if (!weeks || !weeks.some(Boolean)) return null;
-  const top = Math.max(...weeks), bars = el('span', {class: 'weeks', title: 'Items changed each week, the last four: ' + weeks.join(', '),
-                                                     'aria-label': 'Items changed each week, the last four: ' + weeks.join(', ')});
-  weeks.forEach(k => bars.append(el('i', {style: `height:${k ? Math.max(4, Math.round(18 * k / top)) : 1}px`, class: k ? '' : 'none'})));
-  return bars;
-}
-// Where things stand: a topic as a line of work, what it says, what was decided, what is next, what needs you
-function topicCard(t) {
-  const line = (label, it) => it ? el('div', {class: 'tline'}, el('b', {text: label}), el('span', {text: it.text})) : null;
-  const flags = [t.review ? plural(t.review, 'to review', 'to review') : '', t.old ? plural(t.old, 'getting old', 'getting old') : '']
-    .filter(Boolean);
-  return el('button', {class: 'tcard', type: 'button', on: {click: goTo(t.id)}},
-    el('div', {class: 'tct'}, el('span', {class: 'tname', text: t.name}), el('span', {class: 'tpath mono', text: t.path + '/'})),
-    t.sentence ? el('div', {class: 'tsay', text: t.sentence}) : null,
-    t.sentence && t.since_summary ? el('div', {class: 'tstale', text: `Summary written before ${plural(t.since_summary, 'change')}`}) : null,
-    line('Decided:', t.decided), line('Next:', t.next),
-    el('div', {class: 'tfoot'}, el('span', {class: 'tflags'}, flags.map(f => el('span', {class: 'chip warn', text: f}))),
-      el('span', {text: t.last ? 'Last change ' + t.last : ''})));
+// Where things stand: a topic a row: what is next (or what it says), what needs you, when it last moved
+function topicRow(t) {
+  const flags = [t.review ? plural(t.review, 'to review', 'to review') : '', t.old ? plural(t.old, 'getting old', 'getting old') : '',
+    t.sentence && t.since_summary ? 'summary out of date' : ''].filter(Boolean);
+  const say = t.next ? el('span', {}, el('b', {text: 'Next '}), t.next.text) : el('span', {class: 'muted', text: t.sentence || 'No summary yet.'});
+  return el('button', {class: 'trow', type: 'button', title: t.sentence || '', on: {click: goTo(t.id)}},
+    el('span', {class: 'tname'}, el('span', {text: t.name}), el('span', {class: 'tpath mono', text: t.path + '/'})),
+    el('span', {class: 'tmain'}, el('span', {class: 'tnext'}, say),
+      flags.length ? el('span', {class: 'tflags'}, flags.map(f => el('span', {class: 'chip warn', text: f}))) : null),
+    el('span', {class: 'tlast', text: t.last || ''}));
 }
 // Needs your attention: one entry a change, under what rests on it; Review opens it in the inspector, Home stays
 const CONCERN = {decision: 'Affects a decision', open: 'Affects open work', merged: 'Two versions kept', check: 'To check', old: 'Getting old'};
@@ -1512,32 +1503,25 @@ function reviewFromHome(e) {
 }
 // Reviewing from Home stays on Home: the list is not opened, and Esc goes back to Home's own page
 const leaveReview = () => shown.from === 'home' ? inspect({kind: 'node', id: ''}) : showList('review');
-function attentionEntry(e) {
-  const grouped = !e.affects.includes(e.address), where = topicName(e.affects[0] || e.address);
-  const [said] = e.why.split(' · ');
-  const others = e.affects.filter(a => a !== e.address);
-  return el('div', {class: 'att'},
-    el('div', {class: 'atxt'},
-      el('div', {class: 'ahead'}, where ? el('span', {class: 'atopic', text: where}) : null,
-        el('span', {class: 'awhat', text: unref(e.what) + (grouped ? '' : ':')}), el('span', {class: 'awhy', text: grouped ? said : e.why})),
-      e.was ? el('div', {class: 'adiff was'}, el('b', {text: 'was'}), el('span', {text: e.was})) : null,
-      e.now ? el('div', {class: 'adiff now'}, el('b', {text: 'now'}), el('span', {text: e.now})) : null,
-      others.length ? el('div', {class: 'aaff'}, el('span', {text: 'Affects'}),
-        ...others.slice(0, 3).map(a => el('button', {class: 'achip', type: 'button', text: titleOf(a), title: titleOf(a),
-          on: {click: ev => { ev.stopPropagation(); inspect({kind: 'node', id: a}); }}})),
-        others.length > 3 ? el('span', {class: 'muted', text: `+${others.length - 3} more`}) : null) : null),
-    el('button', {class: 'btn sm', type: 'button', text: 'Review', on: {click: () => reviewFromHome(e)}}));
+function attentionRow(e) {
+  const others = e.affects.filter(a => a !== e.address), [said] = e.why.split(' · ');
+  const affects = others.length ? 'affects ' + titleOf(others[0]) + (others.length > 1 ? ` +${others.length - 1}` : '') : '';
+  return el('button', {class: 'drow', type: 'button', title: 'Review', on: {click: () => reviewFromHome(e)}},
+    el('b', {class: 'mk ' + (e.concern === 'old' ? 'old' : 'changed'), text: e.concern === 'old' ? '⏱' : '!'}),
+    el('span', {class: 'dw'}, el('span', {class: 'dt', text: unref(e.what)}),
+      el('span', {class: 'ds', text: [topicName(e.affects[0] || e.address), said, affects].filter(Boolean).join(' · ')})),
+    el('span', {class: 'dgo', text: 'Review'}));
 }
 function needsYou(w) {
   if (!w.review.length) return el('p', {class: 'calm', text: 'Nothing needs reviewing right now.'});
   const shown = w.review.slice(0, ATTENTION), out = [];
   shown.forEach((e, i) => {
     if (!i || shown[i - 1].concern !== e.concern) out.push(el('div', {class: 'agroup', text: CONCERN[e.concern] || ''}));
-    out.push(attentionEntry(e));
+    out.push(attentionRow(e));
   });
   if (w.review.length > ATTENTION) out.push(el('button', {class: 'dmore', type: 'button', text: `All ${w.review.length} to review`,
     on: {click: () => showList('review')}}));
-  return el('div', {class: 'atts'}, out);
+  return el('div', {class: 'drows'}, out);
 }
 // Since you were here: what came of the work first, what it touched after; new ones wait until asked for
 const home_ = {changes: null};
@@ -1577,27 +1561,33 @@ function dashSync() {
 function drawDash() {
   const w = DATA.where;
   if (!w) return;
-  const box = $('dash'), top = box.scrollTop;
-  const section = (title, body, id) => el('section', {class: 'dsec', id}, el('h2', {text: title}), body);
-  const inbox = topicNodes.find(t => t.path === 'inbox');
-  box.replaceChildren(el('div', {class: 'dbox brief'},
+  const box = $('dash'), top = box.scrollTop, pending = w.review.length, clean = cleanupRows().length;
+  const inbox = topicNodes.find(t => t.path === 'inbox'), day = w.since.split(' · ')[1];
+  const card = (title, count, body, id) => el('section', {class: 'dcard', id},
+    el('h3', {}, el('span', {text: title}), count ? el('span', {class: 'n', text: String(count)}) : null), body);
+  box.replaceChildren(el('div', {class: 'dbox'},
     el('header', {class: 'dhead'},
-      el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}))),
+      el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
+        pending ? null : el('span', {class: 'calm', text: 'All up to date'}))),
       el('div', {class: 'dacts'},
         el('button', {class: 'btn sm', type: 'button', on: {click: openGoto}}, ic('search'), 'Go to', el('span', {class: 'kbd', text: '⌘K'})),
         el('button', {class: 'btn sm', type: 'button', on: {click: () => openAdd()}}, ic('plus'), 'Add', el('span', {class: 'kbd', text: 'A'})))),
     el('div', {id: 'dsync'}, dashSync()),
     miniFrame(),
-    el('div', {class: 'dcols'},
-      section('Needs your attention', needsYou(w), 'dattention'),
-      section(w.since === 'This week' ? 'This week' : 'Since you were here' + (w.since.includes(' · ') ? ' · ' + w.since.split(' · ')[1] : ''), sinceHere(w), 'dsince')),
-    section('Where things stand', [
-      w.topics.length ? el('div', {class: 'tgrid'}, w.topics.map(topicCard)) : el('p', {class: 'calm', text: 'No open work in any topic.'}),
-      w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': ' + w.quiet.slice(0, 4).map(t => t.path + '/').join(', ') + (w.quiet.length > 4 ? ' …' : '')}),
+    el('div', {class: 'tiles'},
+      tile('To review', pending, pending ? 'needs your attention' : 'all up to date', () => showList('review'), 'alert'),
+      tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
+      tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
+      tile('Clean up', clean, 'no source, or out of date', () => showList('cleanup')),
+      w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
+    el('div', {class: 'dpair'},
+      card('Needs your attention', pending, needsYou(w), 'dattention'),
+      card(day ? 'Since you were here · ' + day : 'This week', w.changes.length, sinceHere(w), 'dsince')),
+    card('Where things stand', w.topics.length, [
+      w.topics.length ? el('div', {class: 'trows'}, w.topics.map(topicRow)) : el('p', {class: 'calm', text: 'No open work in any topic.'}),
+      w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': nothing open, nothing changed'}),
         el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
-          el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null,
-      w.inbox ? el('button', {class: 'dmore', type: 'button', text: `Inbox · ${w.inbox} to sort into topics`, on: {click: inbox ? goTo(inbox.id) : () => {}}}) : null],
-      'dtopics')));
+          el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null], 'dtopics')));
   box.scrollTop = top;
   mountMini();
 }
