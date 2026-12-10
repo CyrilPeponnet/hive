@@ -78,7 +78,7 @@ def is_target(name: str) -> bool:
 
 def whole(name: str) -> str:
     """The file a target names, without the part: `file:doc.md#cost` is `file:doc.md`."""
-    return re.sub(r"(#[\w-]+|:\d+-\d+)$", "", name)
+    return re.sub(r"(#[\w-]+|:\d+(-\d+)?)$", "", name)
 
 
 def shown(name: str) -> str:
@@ -89,13 +89,13 @@ def shown(name: str) -> str:
 def cited(text: str) -> list[tuple[str, str, str]]:
     """The files a source names, in order, once each: (path, part, version given after it).
 
-    The part is `#heading` or `:14-20`, '' for the whole file; the version '' when none is given.
+    The part is `#heading`, `:14-20` or `:14`, '' for the whole file; the version '' when none is given.
     """
     text = _URL.sub(" ", text)
     found: dict[tuple[str, str], str] = {}
     for match in _WORD.finditer(text):
         path, first, last, heading = match.groups()
-        part = f"#{heading.lower()}" if heading else (f":{first}-{last}" if last else "")
+        part = f"#{heading.lower()}" if heading else f":{first}-{last}" if last else f":{first}" if first else ""
         at = _AT.match(text, match.end())
         found.setdefault((path, part), at.group(1) if at else "")
     return [(path, part, version) for (path, part), version in found.items()]
@@ -121,7 +121,8 @@ def span(lines: list[str], part: str) -> tuple[int, int] | None:
     subsections; a heading inside a fenced code block is not one.
     """
     if part.startswith(":"):
-        first, last = sorted(int(n) for n in part[1:].split("-"))
+        lines_ = [int(n) for n in part[1:].split("-")]
+        first, last = min(lines_), max(lines_)
         return (first - 1, min(last, len(lines))) if 1 <= first <= len(lines) else None
     want, start, level, fence = part.lstrip("#"), -1, 0, ""
     for i, line in enumerate(lines):

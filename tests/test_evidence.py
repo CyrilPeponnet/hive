@@ -46,7 +46,7 @@ def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repo
 
 
-def _note(root: Path, text: str = "Free shipping starts at $50.", source: str = "src/pricing.py:1") -> str:
+def _note(root: Path, text: str = "Free shipping starts at $50.", source: str = "src/pricing.py") -> str:
     return verbs.add(root, text, topic="shop/", sources=[source], new=True).node.address
 
 
@@ -79,7 +79,7 @@ def test_a_repository_has_the_same_name_however_its_origin_is_written(tmp_path: 
 
 
 def test_a_note_pins_the_files_its_evidence_names(root: Path, shop: Path) -> None:
-    address = _note(root, source="src/pricing.py:1, the ticket, and nothing.txt")
+    address = _note(root, source="src/pricing.py, the ticket, and nothing.txt")
     node = load(root, address)
     pins = evidence.pins_of(node)
     assert [(p["path"], p["repo"]) for p in pins] == [("src/pricing.py", "local/shop")]  # not a file: left alone
@@ -89,7 +89,7 @@ def test_a_note_pins_the_files_its_evidence_names(root: Path, shop: Path) -> Non
     assert "x-hive-evidence-files" in node_path(root, address).read_text()  # kept in the note's frontmatter
     assert _states(root, address) == {"file:src/pricing.py": deps.SAME}
     assert address not in review.review(root).changed
-    assert "Source       src/pricing.py:1, the ticket, and nothing.txt" in item.item_text(root, address)
+    assert "Source       src/pricing.py, the ticket, and nothing.txt" in item.item_text(root, address)
 
 
 def test_a_changed_file_makes_the_note_need_review_and_reading_it_shows_the_diff(root: Path, shop: Path) -> None:
@@ -185,7 +185,7 @@ def test_the_repository_is_found_from_elsewhere_and_unchecked_when_not_on_this_m
     monkeypatch.setenv("HIVE_CACHE", str(tmp_path / "another-machine"))
     assert _states(root, address) == {}  # cannot be checked here: not counted as a change
     assert address not in review.review(root).changed
-    assert "src/pricing.py:1 (can't check here)" in item.item_text(root, address)
+    assert "src/pricing.py (can't check here)" in item.item_text(root, address)
 
 
 def test_a_new_source_pins_its_files_and_sources_add_up(root: Path, shop: Path) -> None:
@@ -193,7 +193,7 @@ def test_a_new_source_pins_its_files_and_sources_add_up(root: Path, shop: Path) 
     address = _note(root)
     verbs.edit(root, address, sources=["src/rates.py"])
     assert sorted(p["path"] for p in evidence.pins_of(load(root, address))) == ["src/pricing.py", "src/rates.py"]
-    verbs.add(root, "Free shipping starts at $50.", sources=["also docs, src/pricing.py:2"], also=True)
+    verbs.add(root, "Free shipping starts at $50.", sources=["also docs, src/pricing.py"], also=True)
     assert sorted(evidence.label(p) for p in evidence.pins_of(load(root, address))) == [
         "src/pricing.py", "src/rates.py"]
 
@@ -251,11 +251,11 @@ def test_a_record_is_pinned_at_the_version_it_says_it_read(root: Path, shop: Pat
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))  # changed before it is recorded
     write.upsert(root, "shop/free-shipping", "Free shipping", "Free shipping starts at $50.",
                   "Free shipping starts at $50.", evidence=f"src/pricing.py:1 @ {read_at[:9]}", start=shop)
-    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py": deps.CHANGED}  # read at that version
+    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py:1": deps.CHANGED}  # read at that version
 
     write.upsert(root, "shop/free-shipping", "Free shipping", "Free shipping starts at $75.",
                   "Free shipping starts at $75.", evidence="src/pricing.py:1", start=shop)
-    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py": deps.SAME}  # refined: read again now
+    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py:1": deps.SAME}  # refined: read again now
 
 
 def test_flush_pins_the_files_of_what_it_writes(root: Path, shop: Path, tmp_path: Path,
@@ -265,7 +265,7 @@ def test_flush_pins_the_files_of_what_it_writes(root: Path, shop: Path, tmp_path
     from hive.cli.main import main
 
     record = {"project": "shop", "findings": [{"key": "captures/shop/minimum", "claim": "Free shipping from 50.",
-                                              "evidence": ["src/pricing.py:1"]}]}
+                                              "evidence": ["src/pricing.py"]}]}
     path = tmp_path / "record.json"
     path.write_text(json.dumps(record))
     monkeypatch.chdir(tmp_path)  # the codebase is given, not where it runs
@@ -345,7 +345,7 @@ def _design(shop: Path) -> Path:
 
 def test_the_part_of_a_file_a_source_names() -> None:
     assert evidence.cited("docs/design.md#costs, src/pricing.py:14-20 @ 3f2a9c1 and src/pricing.py:14") == [
-        ("docs/design.md", "#costs", ""), ("src/pricing.py", ":14-20", "3f2a9c1"), ("src/pricing.py", "", ""),
+        ("docs/design.md", "#costs", ""), ("src/pricing.py", ":14-20", "3f2a9c1"), ("src/pricing.py", ":14", ""),
     ]
     lines = DESIGN.splitlines()
     start, end = evidence.span(lines, "#costs")  # type: ignore[misc]
@@ -395,9 +395,17 @@ def test_a_part_the_file_does_not_have_pins_the_whole_file(root: Path, shop: Pat
     assert _states(root, address) == {"file:docs/design.md": deps.SAME}
 
 
+def test_a_line_cited_alone_is_checked_alone(root: Path, shop: Path) -> None:
+    address = _note(root, "VAT is 20%.", "src/pricing.py:2")
+    (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))  # line 1, not line 2
+    assert _states(root, address) == {"file:src/pricing.py:2": deps.SAME}
+    (shop / "src" / "pricing.py").write_text(PRICING.replace("0.2", "0.25"))
+    assert _states(root, address) == {"file:src/pricing.py:2": deps.CHANGED}
+
+
 def test_a_change_two_notes_are_based_on_is_one_entry_kept_at_once(root: Path, shop: Path) -> None:
     first = _note(root)
-    second = _note(root, "VAT is 20%.", "src/pricing.py:2")
+    second = _note(root, "VAT is 20%.", "src/pricing.py")
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
     found = listing(root, diff=True)
     assert found.count == 1

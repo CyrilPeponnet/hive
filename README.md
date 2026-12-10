@@ -176,7 +176,7 @@ left.
 | Topics | Folders with a summary; shortcuts (`t/k/`), near misses refused, the inbox for the rest |
 | Inferred kinds | Note, finding, decision, to-do: from what you wrote, never declared |
 | Source and based on | Pinned to the version read; a change puts what is based on it to review, and what comes after that is folded under it |
-| Files as sources | A note citing `src/pricing.py:14` is to review when that file changes |
+| Files as sources | A note citing `src/pricing.py:14` is to review when that line changes; `src/pricing.py` alone, when the file does |
 | Review | `hive review`: *To review*, then *Clean up*; `hive keep ITEM "note"` keeps it, `--snapshot` makes it true then; exit 1 while something is to review |
 | Undo | `hive undo` takes back your last change, or the one named, as a new commit; refused while a later change holds its files |
 | Agents over MCP | Fourteen tools, the same verbs; every write signed with the agent's name, "New from" it until a person keeps it |
