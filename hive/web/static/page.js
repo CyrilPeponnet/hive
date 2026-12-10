@@ -511,9 +511,9 @@ function suggest(input, find, pick, show = nodeOption, group = null) {
     }));
     list.classList.toggle('hide', !shown_.length);
     const r = input.getBoundingClientRect(), below = innerHeight - r.bottom - 16, above = r.top - 16;
-    if (group) {  // grouped results are wide: over the canvas, under the box, wherever its column ends
+    if (group) {  // grouped results are wide: over the canvas, under the box, wherever its column ends, and never narrower than the box
       Object.assign(list.style, {position: 'fixed', left: r.left + 'px', right: 'auto', top: r.bottom + 6 + 'px',
-        width: Math.min(520, innerWidth - r.left - 16) + 'px', maxHeight: Math.max(160, below) + 'px'});
+        width: Math.min(Math.max(520, r.width), innerWidth - r.left - 16) + 'px', maxHeight: Math.max(160, below) + 'px'});
     } else {  // on the screen, always: above the box when there is no room under it
       const up = below < 180 && above > below;
       list.classList.toggle('up', up);
@@ -870,13 +870,14 @@ function drawList() {
 }
 // A change several notes are based on: said once, what changed in view, kept for all of them at once; `alone`
 // in the review, under its own head, with a note to say what you checked
+const causeSaid = c => '“' + c.name.replace(/\.$/, '') + '” ' + c.said;
 function causeCard(c, alone = false) {
   const keepAll = async note => {
     const {ok, said} = await post('keep', {item: c.keep, note});
     if (!ok) return toast(said.error || 'It did not work', 'err');
     answered([], 'Kept all ' + plural(c.items.length, 'note') + ' based on ' + cut(c.name, 50), said);
   };
-  return el('div', {class: 'isec cause', 'data-id': c.id}, alone ? null : el('h4', {text: c.name + ' ' + c.said}),
+  return el('div', {class: 'isec cause', 'data-id': c.id}, alone ? null : el('h4', {text: causeSaid(c)}),
     el('div', {class: 'hint', text: basedOnIt(c.items.length)}), rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)),
     c.diff ? el('div', {class: 'diffs'}, diffBlock(c.diff, {of: c.id})) : null,
     DATA.live ? ask({keep: keepAll, update: () => reviewTo(c.id), note: alone,
@@ -996,7 +997,8 @@ function remindChooser(now, pick) {
   const chips = REMIND.map(([k, label]) => el('button', {class: 'rchip', type: 'button', 'data-k': k, text: label, on: {click: () => choose(k)}}));
   const num = el('input', {class: 'field rnum', type: 'number', min: '1', max: '999', value: '2', 'aria-label': 'How many'});
   const unit = el('select', {class: 'field runit', 'aria-label': 'Days, weeks, months or years'}, UNIT_WORDS.map(([v, t]) => el('option', {value: v, text: t})));
-  unit.value = 'w';
+  const set = DURATION.exec(now || '');  // the custom fields say the one it has, when no chip does
+  if (set && !REMIND.some(([k]) => k === now)) { num.value = set[1]; unit.value = set[2]; } else unit.value = 'w';
   const custom = () => Math.max(1, Math.min(999, parseInt(num.value, 10) || 1)) + unit.value;
   const choose = k => { box.value = k; chips.forEach(c => c.classList.toggle('on', c.dataset.k === k)); tell(k); pick(k); };
   for (const field of [num, unit]) field.addEventListener('input', () => tell(custom()));
@@ -1803,7 +1805,7 @@ function reviewPage() {
     el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: leaveReview}}, ic('x')));
   const hint = el('div', {class: 'qhint'}, keyHints([['Y', n ? 'keep' : 'keep all'], ['U', n ? 'update' : 'go through them'],
     ['J K', 'next, previous'], ['Esc', shown.from === 'home' ? 'back to Home' : 'back to the list']]));
-  if (!n) return [bar, head(null, at.cause.name + ' ' + at.cause.said, [chip('warn', 'Source changed')]), el('div', {class: 'ibody'}, causeCard(at.cause, true)), hint];
+  if (!n) return [bar, head(null, causeSaid(at.cause), [chip('warn', 'Source changed')]), el('div', {class: 'ibody'}, causeCard(at.cause, true)), hint];
   return [bar, ...itemPage(n), act.panel ? null : hint];
 }
 addEventListener('keydown', ev => {

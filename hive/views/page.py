@@ -117,8 +117,21 @@ def why_text(names: Names, state: Review, address: str) -> str:
     return where.why(names, state, address, target_name)
 
 
+def _hunks(diff: str) -> str:
+    """A diff without its header: two notes pinned at different versions may still see the same change."""
+    return "\n".join(line for line in diff.splitlines() if not line.startswith(("--- ", "+++ ")))
+
+
+def _once(diffs: list[str]) -> list[str]:
+    """Each change once, however many notes saw it."""
+    seen: dict[str, str] = {}
+    for diff in filter(None, diffs):
+        seen.setdefault(_hunks(diff), diff)
+    return list(seen.values())
+
+
 def _diffs(deps_: list[deps.Dependency]) -> list[str]:
-    seen = dict.fromkeys(dep.diff for dep in deps_ if dep.state != deps.SAME and dep.diff)
+    seen = _once([dep.diff for dep in deps_ if dep.state != deps.SAME])
     return [f"    {text}" for diff in seen for text in diff.splitlines()]
 
 
@@ -128,7 +141,7 @@ def cause_of(cause: str, roots: list[str], names: Names, state: Review) -> dict[
     return {"id": cause, "name": target_name(names, cause), "said": found[0].label(), "items": roots,
             "after": sorted({w for a in roots for w in state.behind(a)} - set(roots)),
             "keep": cause[len(evidence.PREFIX):] if evidence.is_target(cause) else cause,
-            "diff": "\n".join(dict.fromkeys(dep.diff for dep in found if dep.diff))}
+            "diff": "\n".join(_once([dep.diff for dep in found]))}
 
 
 def _cause_rows(cause: str, roots: list[str], names: Names, state: Review, diff: bool) -> list[str]:
