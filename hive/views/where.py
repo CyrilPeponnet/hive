@@ -446,7 +446,7 @@ def block(found: Status, names: Names, state: Review, visit: Visit | None) -> li
         rows.append(Row("✓", "Decided", decision_text(found.decided[0], 90), found.decided[0].address,
                         len(found.decided) - 1))
     if found.open:
-        rows.append(Row("○", "Open", short(found.open[0].title, 90), found.open[0].address, len(found.open) - 1))
+        rows.append(Row("○", "To do", short(found.open[0].title, 90), found.open[0].address, len(found.open) - 1))
     if found.review:
         first = found.review[0]
         changes = "; ".join(sorted({said(named(names, d.target), d) for d in state.what_changed(first)}))

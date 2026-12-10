@@ -298,7 +298,7 @@ def test_home_is_where_we_are_and_opening_the_page_is_a_visit(app: Any, root: Pa
     [limits] = found["topics"]
     assert (limits["name"], limits["id"], limits["marks"]) == ("Limits", "limits/README", [["○", "1 open"]])
     assert found["since"] == "This week" and found["todo"] == 1 and found["review"] == []
-    assert found["blocks"]["limits"][0] == {"mark": "○", "label": "Open", "text": "Use a token bucket?",
+    assert found["blocks"]["limits"][0] == {"mark": "○", "label": "To do", "text": "Use a token bucket?",
                                             "address": "limits/use-a-token-bucket", "more": 0}
     _request(app, **auth)
     assert str(root.resolve()) in (tmp_path / "visits.json").read_text()

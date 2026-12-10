@@ -46,7 +46,7 @@ def test_a_topic_says_where_it_stands_under_its_sentence_one_line_a_kind(trip: P
     verbs.add(trip, "Gion is busiest 5-7pm", topic="trip/kyoto/", sources=["japan-guide"], trigger="claude-code/2.1")
     rows = page.topic_text(trip, "kyoto/").splitlines()[2:7]
     assert rows == ["✓ Decided    Ryokan Kikunoya, not the Hilton",
-                    "○ Open       Book the tea ceremony   +2 more",
+                    "○ To do      Book the tea ceremony   +2 more",
                     "! Source changed Ryokan Kikunoya, not the Hilton: Kikunoya is 12k cheaper",
                     "+ New        Gion is busiest 5-7pm, this week",
                     "To review    ! Ryokan Kikunoya, not the Hilton [" + rows[4].split("[")[1]]

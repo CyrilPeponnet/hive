@@ -313,7 +313,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .irow .chip{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .irow.on{background:var(--accent-wash)}
 .irow.static{cursor:default}.irow.static:hover{background:none}
-.irow .sub{color:var(--muted);font-size:12px;flex:0 1 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.irow .sub{color:var(--muted);font-size:12px;flex:0 0 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .props{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 10px;font-size:12.5px}
 .props dt{color:var(--muted)}.props dd{margin:0;overflow-wrap:anywhere}
 .hist{display:grid;gap:2px;font-size:12.5px}

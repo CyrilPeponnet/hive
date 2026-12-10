@@ -409,11 +409,11 @@ $('find').prepend(ic('search'));
 
 const LISTS = {
   review: {title: 'To review', icon: 'alert', of: toReview},
-  open: {title: 'To do', icon: 'circle', of: () => inGroup('To do')},
-  read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread)},
+  open: {title: 'To do', icon: 'circle', of: () => inGroup('To do'), says: 'to do', none: ['Nothing to do', 'Add one with A: write it, with @todo.']},
+  read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
   cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean)},
-  pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned)},
-  files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file')},
+  pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned), says: 'pinned', none: ['Nothing pinned', 'Tag a note @pinned and every agent reads it first.']},
+  files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file'), says: 'cited', none: ['No cited files', 'A note that cites a file, like src/pricing.py:14, is to review when the file changes.']},
 };
 // What `hive check` lists under Tidy up, from the server: an item with no source, a topic whose where
 // things stand is behind, a group longer than a screen, pins that no longer fit
@@ -764,7 +764,7 @@ function itemPage(n) {
       canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source…', () => openPanel(n, 'source'))) : null) : null,
     section('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', dayOf(n.when)], ['By', n.by],
-      ['Remind', n.remind ? 'in ' + span(n.remind) + (n.remind_at ? (n.old ? ': getting old since ' : ': it asks again on ') + dayOf(n.remind_at) : '') : ''],
+      ['Remind', n.remind ? 'Set for ' + span(n.remind) + (n.remind_at ? (n.old ? ', asking since ' : ', asks again on ') + dayOf(n.remind_at) : '') : ''],
       ['Watched', n.snapshot ? 'No: Hive stopped watching what it is based on' + (n.snapshot === 'unknown' ? '' : ', ' + dayOf(n.snapshot)) : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
@@ -774,7 +774,7 @@ const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text
 function listHead(key) {
   const count = listCount(key);
   if (key === 'cleanup') return [chip(count ? 'warn' : 'good', count ? count + ' to clean up' : 'All clean')];
-  if (key !== 'review') return [chip('kind', plural(count, 'item'))];
+  if (key !== 'review') return [chip('kind', listOf(key).says ? count + ' ' + listOf(key).says : plural(count, 'item'))];
   return [chip(count ? 'warn' : 'good', count ? count + ' to review' : 'All up to date')];
 }
 function listActions(key) {
@@ -789,7 +789,7 @@ function listPage(key) {
 const doIt = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: ev => { ev.stopPropagation(); run(); }}});
 const plainCount = (n, group) => n + ' ' + (n === 1 ? group.toLowerCase().replace(/s$/, '') : group.toLowerCase());
 function cleanupSaid(t) {
-  if (t.kind === 'summary') return 'Its summary was written ' + dayOf(t.said) + ', ' + plural(t.count, 'change') + ' ago: update it.';
+  if (t.kind === 'summary') return plural(t.count, 'change') + ' since its summary was written, ' + dayOf(t.said) + ': update it.';
   if (t.kind === 'overflow') return plainCount(t.count, t.group) + ', too many to read in one go: split some into a sub-topic.';
   return '';
 }
@@ -807,10 +807,10 @@ function cleanupBody() {
   const live = (label, run) => (DATA.live ? doIt(label, run) : null);
   const pins = cleanupRows().find(t => t.kind === 'pins');
   return [
-    part('source', 'Where did these come from?', 'Nothing says where these came from, yet other notes are based on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
+    part('source', 'No source', 'Nothing says where these came from, yet other notes are based on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
     part('summary', 'Summaries out of date', "A topic's summary is the few lines at its top. These were written before the latest changes: read them again and update them.",
-      (t, n) => [el('span', {class: 'sub', text: 'written ' + dayOf(t.said) + ' · ' + plural(t.count, 'change') + ' since'}),
+      (t, n) => [el('span', {class: 'sub', text: plural(t.count, 'change') + ' since ' + dayOf(t.said)}),
         live('Update the summary…', () => openPanel(n, 'edit'))]),
     part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the items that belong together into a sub-topic (⋯ › Move to a topic…).',
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
@@ -852,7 +852,7 @@ function listBody(key) {
   const byTopic = new Map();
   sortKids(list).forEach(n => { const p = n.topic || ''; if (!byTopic.has(p)) byTopic.set(p, []); byTopic.get(p).push(n); });
   return list.length ? [key === 'pinned' ? el('p', {class: 'intro', text: 'Every agent sees these, in full, before anything else.'}) : null, ...[...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2), quickActs)))]
-    : [empty('Nothing here', '')];
+    : [empty(...(listOf(key).none || ['Nothing here', '']))];
 }
 function drawList() {
   const key = listing, def = listOf(key);
@@ -1534,7 +1534,7 @@ function tile(label, n, hint, on, tone) {
 }
 // Where things stand: a topic a row: what is next (or what it says), what needs you, when it last moved
 function topicRow(t) {
-  const flags = [t.review ? plural(t.review, 'to review', 'to review') : '', t.old ? plural(t.old, 'getting old', 'getting old') : '']
+  const flags = [t.review ? plural(t.review, 'note') + ' to review' : '', t.old ? plural(t.old, 'note') + ' getting old' : '']
     .filter(Boolean);
   const say = t.next ? el('span', {}, el('b', {text: 'Next '}), t.next.text) : el('span', {class: 'muted', text: t.sentence || 'No summary yet.'});
   return el('button', {class: 'trow', type: 'button', title: t.sentence || '', on: {click: goTo(t.id)}},
@@ -1855,7 +1855,7 @@ function topicTip(at, ev) {
   const inside = items().filter(n => within(n.topic, at)), open = inside.filter(n => n.open).length;
   const pending = toReview().filter(n => within(isTopic(n) ? n.path : n.topic, at)).length;
   tipEl.replaceChildren(...[el('div', {class: 't', text: at + '/'}),
-    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', pending ? pending + ' to review' : ''].filter(Boolean).join(' · ')}),
+    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', pending ? plural(pending, 'note') + ' to review' : ''].filter(Boolean).join(' · ')}),
     p.description && p.description !== p.title ? el('div', {class: 'd', text: cut(p.description, 140)}) : null].filter(Boolean));
   tipEl.style.display = 'block';
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
@@ -2027,7 +2027,7 @@ function fillCard(c, n, role, rel) {
     if (desc) parts.push(el('div', {class: 'd', text: desc}));
     if (n.result) parts.push(el('div', {class: 'res', text: '→ ' + n.result}));
     const meta = n.id === '' ? []
-      : [KIND_LABEL[n.kind], n.ref, isTopic(n) ? n.path + '/' : n.topic ? n.topic + '/' : '', dayOf(n.when), n.agent ? 'by ' + n.by : ''].filter(Boolean);
+      : [KIND_LABEL[n.kind], isTopic(n) ? n.path + '/' : n.topic ? n.topic + '/' : '', dayOf(n.when), n.agent ? 'by ' + n.by : ''].filter(Boolean);
     if (meta.length) parts.push(metaLine(meta));
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [
@@ -2038,7 +2038,7 @@ function fillCard(c, n, role, rel) {
   } else {
     const meta = n.id === '' ? [plural(tops, 'topic')]
       : isTopic(n) ? holds(n.path).split(' · ')
-      : [n.external ? KIND_LABEL[n.kind] : n.ref, n.external ? '' : KIND_LABEL[n.kind], below ? below + ' in it' : ''].filter(Boolean);
+      : [KIND_LABEL[n.kind], n.external ? '' : dayOf(n.when), below ? below + ' in it' : ''].filter(Boolean);
     parts.push(metaLine(meta));
     const chips = [];
     const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
@@ -2624,7 +2624,7 @@ new ResizeObserver(() => { if (mode === 'brain' && current !== null) render(null
 const tipEl = $('tip');
 function tip(n, ev) {
   tipEl.replaceChildren(...[el('div', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}),
-    el('div', {class: 'k mono', text: KIND_LABEL[n.kind] + (n.ref ? ' · ' + n.ref : '')}),
+    el('div', {class: 'k mono', text: KIND_LABEL[n.kind] + (n.when && !isTopic(n) ? ' · ' + dayOf(n.when) : '')}),
     n.description && n.description !== n.title ? el('div', {class: 'd', text: cut(n.description, 160)}) : null,
     stateChips(n, true)[0]].filter(Boolean));
   tipEl.style.display = 'block';
