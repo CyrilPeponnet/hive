@@ -23,7 +23,7 @@ def read_words(words: list[str]) -> Typed:
             typed.tags.append(word)
         elif links.is_url(word):
             if typed.url:
-                raise HiveError(f"two URLs: {typed.url} and {word}; one item takes one, the other goes after --source")
+                raise HiveError(f"two URLs: {typed.url} and {word}; one note takes one, the other goes after --source")
             typed.url = word
         elif word.endswith("/") and len(word) > 1:
             if typed.topic:

@@ -448,7 +448,7 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
     else:
         ref = _ref(text("item"))
         if not ref:
-            raise HiveError("act on what? Select an item first")
+            raise HiveError("act on what? Select a note first")
         _unchanged_since(root, ref, text("version"))
         if action == "done":
             made = verbs.done(root, ref, text("result"), based_on=many("based_on"), ruled_out=bool(data.get("ruled_out")),

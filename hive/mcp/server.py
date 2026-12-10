@@ -25,14 +25,14 @@ from hive.views.lines import Names
 INSTRUCTIONS = """\
 Hive is a notebook shared with the person and other agents; it outlives your context.
 - Call hive_context first: what is pinned, what is to review, the topic you work in.
-- Write one thing per item, in a topic (trip/kyoto/): hive_add with source= (where it came from: a page, \
-a file, a person) or based_on= (the items it follows from). An item with neither shows "source unknown". \
-A file you read: name the lines or heading (a.py:120-160, notes.md#Prices), so only a change there flags it.
+- Write one thing per note, in a topic (trip/kyoto/): hive_add with source= (where it came from: a page, \
+a file, a person) or based_on= (the notes it follows from). A note with neither shows "source unknown". \
+A file you read: name the line, lines or heading (a.py:120, a.py:120-160, notes.md#Prices), so only a change there flags it.
 - Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. \
 Not what the code or a page already says, nor routine steps.
 - A URL alone is a to-do to read it; hive_done on it with what it said makes it a finding from that URL.
 - Close with hive_done and what came of it; based_on= makes it a decision; ruled_out=true rules a lead out, with why.
-- Name items by [id], address or a few words; topics end with / (trip/kyoto/, or kyoto/).
+- Name notes by [id], address or a few words; topics end with / (trip/kyoto/, or kyoto/).
 - A change you made by mistake: hive_undo takes it back, as a new commit.
 - hive_review: what is to review, a note whose source changed or that is getting old. Look, then \
 hive_keep(item, note=what you checked) if it is still true (a record that you looked, not proof), or hive_edit it.
@@ -155,7 +155,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(READS)
     def hive_read(item: str, diff: bool = False, hive: str = "") -> str:
-        """One item in full: what it is, where it lives, its source and what it is based on, with whether they
+        """One note in full: what it is, where it lives, its source and what it is based on, with whether they
         changed (diff=true: how), what uses it, what replaced it. item="trip/" reads a topic's page;
         item="research:x" or hive="research": an item in another of the person's hives."""
         return guarded(lambda: one.item_text(named(hive), item, bool(diff)))
@@ -168,7 +168,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     ) -> str:
         """Write one thing, in a topic (required). text: a note. url alone: a to-do to read it; url and text: a
         finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person): a finding.
-        based_on=: the items it follows from: a decision. replaces=: a new version of the same kind, with its own
+        based_on=: the notes it follows from: a decision. replaces=: a new version of the same kind, with its own
         links. remind="3m": to review again then. title=: a short name when the text is long (else its first line, cut).
         A repeat is refused: corroborate=true adds your source to it."""
 
@@ -190,7 +190,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_edit(item: str, text: str = "", source: list[str] | str | None = None, append: str = "",
                   title: str = "", remind: str = "") -> str:
-        """Replace an item's whole text, or append= a paragraph (source= says why it changed; sources add
+        """Replace a note's whole text, or append= a paragraph (source= says why it changed; sources add
         up), or a topic's summary: item="trip/", text="Two weeks in Japan; flights booked". An edit of a note
         to review keeps it. remind="3m": to review again then."""
         return guarded(lambda: answer(verbs.edit(root, item, text, sources=_many(source), append=append,
@@ -198,19 +198,19 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES)
     def hive_link(item: str, rel: str, to: list[str] | str, remove: bool = False) -> str:
-        """Give an item a source or what it is based on afterwards: rel="source" or "based-on", to= the items, pages,
+        """Give a note a source or what it is based on afterwards: rel="source" or "based-on", to= the notes, pages,
         files or words. remove=true takes them off."""
         return guarded(lambda: answer(verbs.link(root, item, rel, _many(to), bool(remove), caller())))
 
     @tool(WRITES)
     def hive_move(item: str, to: str) -> str:
-        """Move an item, or a topic with everything in it, to a topic: to="trip/kyoto/". Filing the inbox is
+        """Move a note, or a topic with everything in it, to a topic: to="trip/kyoto/". Filing the inbox is
         moving its items. Ids and links follow."""
         return guarded(lambda: answer(verbs.move(root, item, to, caller())))
 
     @tool(WRITES)
     def hive_tag(item: str, tags: str = "", remove: str = "") -> str:
-        """Add @tags to an item (or to every item carrying a @tag), or remove= them. Tags group items;
+        """Add @tags to a note (or to every note carrying a @tag), or remove= them. Tags group notes;
         @pinned pins a rule that holds everywhere. States (done, ruled out) are set by hive_done."""
         return guarded(lambda: answer(verbs.tag(root, item, _tags(tags), _tags(remove), caller())))
 
@@ -224,7 +224,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(DELETES)
     def hive_delete(item: str, force: bool = False) -> str:
-        """Delete an item or a topic (a commit: hive_undo takes it back). force=true: also what a topic holds and the
+        """Delete a note or a topic (a commit: hive_undo takes it back). force=true: also what a topic holds and the
         links to it."""
         return guarded(lambda: answer(verbs.delete(root, item, bool(force), caller())))
 
@@ -252,7 +252,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     def hive_batch(commands: str, message: str = "changes made together") -> str:
         """Several changes as one commit, or none if one fails: hive commands, one per line, as typed in a
         shell (add "..." trip/ --name rail --source smartex; add "..." trip/ --based-on trip/rail). A quote
-        may span lines; --name gives an item an address a later line can use."""
+        may span lines; --name gives a note an address a later line can use."""
 
         def run() -> str:
             from hive.cli.main import batch_commands, run_batch

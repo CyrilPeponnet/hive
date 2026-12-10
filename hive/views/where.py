@@ -286,13 +286,13 @@ def _action(subject: str, node: Node | None, cutoff: str) -> str:
 
 
 def _kinds(nodes: list[Node]) -> str:
-    """How many of what: "a finding", "3 findings and 2 notes", "8 items"."""
+    """How many of what: "a finding", "3 findings and 2 notes", "8 notes"."""
     counts: dict[str, int] = {}
     for node in nodes:
-        word = KINDS.get(items.kind(node), "item")
+        word = KINDS.get(items.kind(node), "note")
         counts[word] = counts.get(word, 0) + 1
     if len(counts) > 2:
-        return f"{len(nodes)} items"
+        return f"{len(nodes)} notes"
     return " and ".join(f"{n} {word}s" if n != 1 else f"a {word}" for word, n in sorted(counts.items(), key=lambda p: -p[1]))
 
 

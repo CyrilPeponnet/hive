@@ -214,6 +214,8 @@ const alsoOf = id => [...downstream(id)].map(x => byId.get(x)).filter(x => x && 
 const reviewCount = () => entries().length;
 const KIND_LABEL = {topic: 'Topic', note: 'Note', finding: 'Finding', decision: 'Decision', 'to-do': 'To-do', decided: 'Decided',
                     source: 'Page', external: 'In another hive', file: 'Cited file', home: 'Hive'};
+const KIND_TIP = {note: 'A note that does not say where it came from', finding: 'A note that says where it came from',
+                  decision: 'A note based on other notes', decided: 'A question, closed with a decision', 'to-do': 'A note to act on'};
 const GROUPS = ['Pinned', 'To do', 'To read', 'Decisions', 'Findings', 'Notes', 'Done', 'Ruled out'];
 const home = {id: '', title: 'Your hive', description: '', kind: 'home', group: 'home', tags: [], ref: '', content: '', when: '', topic: ''};
 const nodeOf = id => (id === '' ? home : byId.get(id));
@@ -456,13 +458,13 @@ function renderTree() {
            mouseenter: () => pointTag(t), mouseleave: () => pointTag(null)}},
       el('span', {class: 'dot', style: 'background:' + tagColour(t)}), el('span', {class: 't', text: '@' + t}),
       el('span', {class: 'n', text: String(DATA.nodes.filter(n => n.tags.includes(t)).length)}),
-      toggleButton(outlined, 'outline', outlined ? 'Stop outlining it' : 'Outline its items on the Map',
+      toggleButton(outlined, 'outline', outlined ? 'Stop outlining it' : 'Outline its notes on the Map',
         () => { if (outlined) outlinedTags.delete(t); else outlinedTags.add(t); applyTags(); }, ' outl'),
-      toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show its items' : 'Hide its items',
+      toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show its notes' : 'Hide its notes',
         () => { if (hidden) hiddenTags.delete(t); else hiddenTags.add(t); applyTags(); }));
   }));
   const files = fileCount(), on = filesShown();
-  $('files').replaceChildren(...(files ? [el('div', {class: 'row' + (on ? '' : ' off'), role: 'button', tabindex: '0', title: 'Files items cite as sources',
+  $('files').replaceChildren(...(files ? [el('div', {class: 'row' + (on ? '' : ' off'), role: 'button', tabindex: '0', title: 'Files notes cite as sources',
     'data-key': 'files', on: {click: () => showList('files'), keydown: ev => { if (ev.key === 'Enter') showList('files'); }}},
     ic('file'), el('span', {class: 't', text: 'Cited files'}), el('span', {class: 'n', text: String(files)}),
     toggleButton(!on, on ? 'eye' : 'eyeOff', on ? 'Hide them on the Map' : 'Show them on the Map', () => { store.set('hive-files', !on); applyTags(); }))] : []));
@@ -707,13 +709,15 @@ function renderInspector() {
     page = n.id === '' ? homePage() : isTopic(n) ? topicPage(n) : itemPage(n);
   }
   inspBody.replaceChildren(...page.filter(Boolean));
+  // on a phone, no sheet that only repeats the page under it: Home, or a list with nothing picked
+  insp.classList.toggle('idle', shown.kind === 'list' || (shown.kind === 'node' && shown.id === '' && mode === 'brain' && current === ''));
   insp.scrollTop = keep;
   sayTitle();
 }
 function homePage() {
   // the dashboard in the middle says where things stand; beside it, what was done, newest first
   const recent = DATA.nodes.filter(n => !isTopic(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
-  return [head(null, 'Your hive', [chip('kind', plural(items().length, 'item')), chip('kind', plural(topicNodes.length, 'topic'))]), el('div', {class: 'ibody'},
+  return [head(null, 'Your hive', [chip('kind', plural(items().length, 'note')), chip('kind', plural(topicNodes.length, 'topic'))]), el('div', {class: 'ibody'},
     section('Latest', rowsOf(recent)),
     historyBlock('', BASE + '/api/history?limit=12'))];
 }
@@ -743,9 +747,10 @@ function itemPage(n) {
   })) : null;
   const linked = new Set(out('source').map(e => (byId.get(e.t) || {}).title));
   const said = (n.sources || []).filter(s => !linked.has(s));
-  const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
+  const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
-  const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
+  const text = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
+  const body = text.trim() === n.title ? '' : text;  // a one-line note is its title: not said twice
   const updating = act.id === n.id && act.panel === 'update';
   return [head(n, cut(n.title, 90), chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     updating ? null : changedBlock(n),
@@ -774,7 +779,7 @@ const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text
 function listHead(key) {
   const count = listCount(key);
   if (key === 'cleanup') return [chip(count ? 'warn' : 'good', count ? count + ' to clean up' : 'All clean')];
-  if (key !== 'review') return [chip('kind', listOf(key).says ? count + ' ' + listOf(key).says : plural(count, 'item'))];
+  if (key !== 'review') return [chip('kind', listOf(key).says ? count + ' ' + listOf(key).says : plural(count, 'note'))];
   return [chip(count ? 'warn' : 'good', count ? count + ' to review' : 'All up to date')];
 }
 function listActions(key) {
@@ -812,11 +817,11 @@ function cleanupBody() {
     part('summary', 'Summaries out of date', "A topic's summary is the few lines at its top. These were written before the latest changes: read them again and update them.",
       (t, n) => [el('span', {class: 'sub', text: plural(t.count, 'change') + ' since ' + dayOf(t.said)}),
         live('Update the summary…', () => openPanel(n, 'edit'))]),
-    part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the items that belong together into a sub-topic (⋯ › Move to a topic…).',
+    part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the notes that belong together into a sub-topic (⋯ › Move to a topic…).',
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
-    pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned items in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
+    pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned notes in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
       rowsOf(LISTS.pinned.of(), n => [live('Unpin', () => unpin(n))])) : null,
-    cleanupRows().length ? null : empty('All clean', 'Every item says where it came from, and every summary is up to date.')];
+    cleanupRows().length ? null : empty('All clean', 'Every note says where it came from, and every summary is up to date.')];
 }
 // The list itself, in the main pane
 // In a list, a to-do is done and a page read in one click, and the page opens from its row
@@ -950,7 +955,7 @@ const PANELS = {
   tag: {label: 'Tags…', hint: 'group it with others, pin it for every agent', group: 'Organise', when: n => !isTopic(n)},
   source: {label: 'Add a source…', hint: 'where it came from: a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
   basedOn: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
-  pick: {label: 'Link to another item…', hint: 'then pick it, in Focus or on the Map', group: 'Links', when: n => !isTopic(n) || n.page},
+  pick: {label: 'Link to another note…', hint: 'then pick it, in Focus or on the Map', group: 'Links', when: n => !isTopic(n) || n.page},
   replace: {label: 'Write a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
   remind: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
   snapshot: {label: 'Stop watching it…', hint: 'true then: Hive does not ask about it again', group: 'Over time',
@@ -1239,7 +1244,7 @@ async function buildPanel(n, key) {
     if (isTopic(n)) {  // a new path renames it; an existing topic takes everything in it
       const to = topicField(n.path + '/');
       return panel('Rename or move it, and everything in it', [labelled('New path', to), el('div', {class: 'hint',
-        text: 'A new name renames it; an existing topic takes everything in it. What is based on its items stays as it was.'})],
+        text: 'A new name renames it; an existing topic takes everything in it. What is based on its notes stays as it was.'})],
         f => send(f, 'move', {item: ref, to: to.read()}), 'Rename or move');
     }
     const to = topicField('');
@@ -1257,13 +1262,13 @@ async function buildPanel(n, key) {
     act.preset = null;
     let rel = key === 'basedOn' || (preset && preset.kind !== 'source') ? 'based-on' : 'source';
     const how = key === 'basedOn' ? null : seg([['source', 'Source: where it came from'], ['based-on', 'Based on: what it follows from']], rel, k => { rel = k; });
-    const targets = pickList('a few words of an item, its [id], a URL or a file');
+    const targets = pickList('a few words of a note, its [id], a URL or a file');
     if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
     return panel(key === 'basedOn' ? 'What it is based on' : 'Link', [how, targets], f => { const to = targets.read();
       send(f, 'link', {item: ref, rel, targets: to}); }, 'Link');
   }
   if (key === 'source') {
-    const from = pickList('an item, a URL, a file, or where it came from');
+    const from = pickList('a note, a URL, a file, or where it came from');
     return panel('Source: where it came from', [from], f => { const to = from.read();
       send(f, 'edit', {item: ref, source: to}); }, 'Add');
   }
@@ -1301,7 +1306,7 @@ function remindField(n) {
 async function replacePanel(n) {
   const loaded = await loadItem(n);
   if (!loaded) return null;
-  const from = pickList('an item, a URL, or where it came from'), because = pickList('what it is based on: a few words, or its [id]', canBaseOn);
+  const from = pickList('a note, a URL, or where it came from'), because = pickList('what it is based on: a few words, or its [id]', canBaseOn);
   const linked = rel => depEdges.filter(e => e.s === n.id && e.rel === rel).map(e => [e.t, byId.get(e.t)]).filter(([, x]) => x && x.kind !== 'file');
   linked('source').forEach(([id, x]) => from.add(id, x.title, x));
   const titles = new Set(linked('source').map(([, x]) => x.title));
@@ -1855,7 +1860,7 @@ function topicTip(at, ev) {
   const inside = items().filter(n => within(n.topic, at)), open = inside.filter(n => n.open).length;
   const pending = toReview().filter(n => within(isTopic(n) ? n.path : n.topic, at)).length;
   tipEl.replaceChildren(...[el('div', {class: 't', text: at + '/'}),
-    el('div', {class: 'k', text: [plural(inside.length, 'item'), open ? open + ' to do' : '', pending ? plural(pending, 'note') + ' to review' : ''].filter(Boolean).join(' · ')}),
+    el('div', {class: 'k', text: [plural(inside.length, 'note'), open ? open + ' to do' : '', pending ? plural(pending, 'note') + ' to review' : ''].filter(Boolean).join(' · ')}),
     p.description && p.description !== p.title ? el('div', {class: 'd', text: cut(p.description, 140)}) : null].filter(Boolean));
   tipEl.style.display = 'block';
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
@@ -1972,9 +1977,9 @@ const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Go to a note or 
   ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
   ['R', 'Review what changed, one by one'], ['Y', 'Keep it, while reviewing'], ['U', 'Update it, while reviewing'],
   ['J K', 'Next and previous, while reviewing (or ↓ ↑)'],
-  ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the item before in Focus'], ['?', 'This list']];
-const GESTURES = [['Drag an item onto a topic', 'Move it there (on the Map)'], ['Shift-drag from one item to another', 'Link them (on the Map)'],
-  ['Double-click an item', 'Open it in Focus'], ['Double-click the background', 'Fit everything in view']];
+  ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the note before in Focus'], ['?', 'This list']];
+const GESTURES = [['Drag a note onto a topic', 'Move it there (on the Map)'], ['Shift-drag from one note to another', 'Link them (on the Map)'],
+  ['Double-click a note', 'Open it in Focus'], ['Double-click the background', 'Fit everything in view']];
 const helpEl = el('div', {class: 'cmdk hide', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Keys and gestures',
   on: {pointerdown: ev => { if (ev.target === helpEl) helpEl.classList.add('hide'); }}},
   el('div', {class: 'cmdbox helpbox'}, el('div', {class: 'hhead'}, el('b', {text: 'Keys and gestures'}),
@@ -2021,13 +2026,13 @@ function fillCard(c, n, role, rel) {
   const parts = [el('div', {class: 't'}, markOf(n), el('span', {text: isTopic(n) ? n.path.split('/').pop() + '/' : cut(n.title, 90)}))];
   if (role === 'center') {
     const count = items().length;
-    const desc = n.id === '' ? plural(count, 'item') + ' in ' + plural(topicNodes.length, 'topic')
+    const desc = n.id === '' ? plural(count, 'note') + ' in ' + plural(topicNodes.length, 'topic')
       : isTopic(n) ? (n.summary ? n.summary.split('\n')[0] : holds(n.path))
       : (n.description && n.description !== n.title ? n.description : '');
     if (desc) parts.push(el('div', {class: 'd', text: desc}));
     if (n.result) parts.push(el('div', {class: 'res', text: '→ ' + n.result}));
     const meta = n.id === '' ? []
-      : [KIND_LABEL[n.kind], isTopic(n) ? n.path + '/' : n.topic ? n.topic + '/' : '', dayOf(n.when), n.agent ? 'by ' + n.by : ''].filter(Boolean);
+      : [KIND_LABEL[n.kind], isTopic(n) ? '' : n.topic ? n.topic + '/' : '', dayOf(n.when), n.agent ? 'by ' + n.by : ''].filter(Boolean);
     if (meta.length) parts.push(metaLine(meta));
     const open = inGroup('To do').length, read = LISTS.read.of().length;
     const chips = n.id === '' ? [

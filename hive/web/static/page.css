@@ -379,6 +379,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   .insp.up{height:72vh;height:72dvh}
   .insp::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--axis);z-index:3}
   .insp:not(.up){overflow:hidden}
+  .insp.idle:not(.up){display:none}
   .insp:not(.up) .ihead{border:0}
   .insp:not(.up) .ihead .chips,.insp:not(.up) .ihead .where,.insp:not(.up) .ihead .iback{display:none}
   .ihead h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

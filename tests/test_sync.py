@@ -379,7 +379,7 @@ def test_the_check_finds_what_must_not_be_pushed(tmp_path: Path) -> None:
     two = (root / "t/two.md").read_text()
     handle = load(root, "t/two").metadata["handle"]
     one.write_text(two.replace("title: Two", "title: Three"))
-    assert any(f"[{handle}] is the handle of 2 items" in p for p in sync.check(root))
+    assert any(f"[{handle}] is the handle of 2 notes" in p for p in sync.check(root))
     assert sync.check(root, ["t/two.md"]) and not sync.check(root, ["index.md"])
 
 

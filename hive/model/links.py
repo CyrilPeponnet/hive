@@ -91,7 +91,7 @@ def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
         return found[0]
     if found:
         listed = "; ".join(f"{node.title} [{handles(nodes)[node.address]}]" for node in found[:5])
-        raise HiveError(f"{raw!r} matches {len(found)} items: {listed}")
+        raise HiveError(f"{raw!r} matches {len(found)} notes: {listed}")
     raise HiveError(f"nothing matches {raw!r}")
 
 

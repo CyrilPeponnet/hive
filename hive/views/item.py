@@ -90,7 +90,7 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     olds = [n for n in nodes if n.metadata.get("superseded_by") == node.address]
     out += block("Replaces", [names.named(n.address) for n in olds])
     if node.metadata.get(items.REMIND):
-        out += block("Remind", [f"in {node.metadata[items.REMIND]}: it asks again on "
+        out += block("Remind", [f"set for {node.metadata[items.REMIND]}, asks again on "
                                 f"{str(node.metadata.get(items.REMIND_AT))[:10]}"])
     mentioned = [n for n in nodes if n is not node and node.address in {link.to for link in n.links if link.via}]
     out += block("Mentioned in", [names.named(n.address) for n in mentioned])

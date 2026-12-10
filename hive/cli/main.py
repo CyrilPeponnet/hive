@@ -34,17 +34,17 @@ from hive.views import context, home, item, page, review
 COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Write", [
         ("add", "add a note, a to-do (@todo) or a URL to read, in a topic, with its source or what it is based on"),
-        ("edit", "change an item's text, or a topic's summary (edit topic/ '…'); a note to review is kept"),
-        ("link", "give an item a source or what it is based on afterwards: link ITEM source|based-on ITEM…"),
-        ("move", "move an item or a topic: move ITEM topic/"),
-        ("tag", "add @tags to an item, or --remove them; @pinned pins it"),
+        ("edit", "change a note's text, or a topic's summary (edit topic/ '…'); a note to review is kept"),
+        ("link", "give a note a source or what it is based on afterwards: link NOTE source|based-on NOTE…"),
+        ("move", "move a note or a topic: move NOTE topic/"),
+        ("tag", "add @tags to a note, or --remove them; @pinned pins it"),
         ("done", "close a to-do with what came of it; --based-on decides; --ruled-out rules it out"),
-        ("delete", "delete an item or a topic (a commit: hive undo takes it back)"),
+        ("delete", "delete a note or a topic (a commit: hive undo takes it back)"),
         ("undo", "take back your last change, or the CHANGE given, as a new commit"),
     ]),
     ("Look", [
         ("list", "a topic as one page, or what some @tags, words or --since pick; nothing: the home"),
-        ("read", "one item in full: its source, what it is based on, and what uses it"),
+        ("read", "one note in full: its source, what it is based on, and what uses it"),
         ("context", "what an agent gets first: the pins, the topic, what is to review"),
         ("serve", "the hive in the browser, on this machine only; --install keeps it running"),
         ("open", "open the browser on the hive serve that runs"),
@@ -428,7 +428,7 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
 def cmd_reindex(args: argparse.Namespace, root: Path) -> int:
     from hive.core import index
 
-    ok(f"Index rebuilt: {index.rebuild(root)} items")
+    ok(f"Index rebuilt: {index.rebuild(root)} notes")
     return 0
 
 
@@ -590,14 +590,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = writes(command("add"))
     completed(p.add_argument("words", nargs="*", metavar="TEXT | URL | topic/ | @TAG"))
-    several(p, "--source", "where it came from: a URL, a file, an item, topic/ or words (repeatable)")
-    several(p, "--based-on", "what it is based on: an item, topic/, @tag (its notes now) or words (a new note)")
-    several(p, "--replaces", "the item of the same kind it replaces")
+    several(p, "--source", "where it came from: a URL, a file, a note, topic/ or words (repeatable)")
+    several(p, "--based-on", "what it is based on: a note, topic/, @tag (its notes now) or words (a new note)")
+    several(p, "--replaces", "the note of the same kind it replaces")
     p.add_argument("--remind", default="", metavar="2h|3d|1w|3m|1y|ever", help="remind me in, to look again")
     p.add_argument("--title", default="")
     p.add_argument("--name", default="", help="its file name in its topic")
-    p.add_argument("--new", action="store_true", help="add it even if it looks like an existing item")
-    p.add_argument("--corroborate", action="store_true", help="add your source to the existing item that says it")
+    p.add_argument("--new", action="store_true", help="add it even if it looks like an existing note")
+    p.add_argument("--corroborate", action="store_true", help="add your source to the existing note that says it")
 
     p = named(command("edit"), "TEXT")
     several(p, "--source", "why the text changed (sources add up)")
@@ -623,7 +623,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = command("list")
     completed(p.add_argument("words", nargs="*", metavar="topic/ | @TAG | WORD"))
-    p.add_argument("--since", default="", metavar="WHEN", help="7d, a date, or an item")
+    p.add_argument("--since", default="", metavar="WHEN", help="7d, a date, or a note")
     p.add_argument("--all", dest="whole", action="store_true", help="every line, where a group is cut")
     p.add_argument("--json", action="store_true")
     p = command("read")

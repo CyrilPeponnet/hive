@@ -269,7 +269,7 @@ def problems(tree: Tree, changed: list[str] | None = None) -> list[str]:
             out += problems_in(_rel(tree, path), text)
     for handle, where in _handles(tree, paths).items():
         if len(where) > 1 and (changed is None or set(where) & set(changed)):
-            out.append(f"[{handle}] is the handle of {len(where)} items: " + ", ".join(_rel(tree, w) for w in where))
+            out.append(f"[{handle}] is the handle of {len(where)} notes: " + ", ".join(_rel(tree, w) for w in where))
     return out
 
 

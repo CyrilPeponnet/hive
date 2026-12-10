@@ -214,7 +214,7 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
     for raw in raws:
         value = links.read(_without(iter_nodes(root), skip), raw, node.address, prefer=_page)
         if value.kind == links.GROUP:
-            raise HiveError("a tag groups items; it is not where something came from")
+            raise HiveError("a tag groups notes; it is not where something came from")
         saved = _saved(iter_nodes(root), value.target) if value.kind == links.PAGE else None
         named = load(root, value.target) if value.kind == links.ITEM else saved
         if named is not None and items.is_todo(named) and named.metadata.get("resource"):  # a page to read: now read
@@ -409,7 +409,7 @@ def closable(nodes: list[Node], ref: str) -> Node:
     if len(found) == 1:
         return found[0]
     if found:
-        raise HiveError(f"{ref!r} matches {len(found)} open items: " + "; ".join(n.title for n in found[:5]))
+        raise HiveError(f"{ref!r} matches {len(found)} open notes: " + "; ".join(n.title for n in found[:5]))
     node = links.find_item(nodes, ref)
     raise HiveError(f"{node.title} is {'already done' if items.is_done(node) else 'not a to-do'}")
 
@@ -531,7 +531,7 @@ LINKS = ("source", "based-on")
 
 def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = False, trigger: str = "") -> Result:
     if rel not in LINKS:
-        raise HiveError(f"link {rel}? An item has a source, or is based on another: hive link ITEM source|based-on ITEM")
+        raise HiveError(f"link {rel}? A note has a source, or is based on another: hive link NOTE source|based-on NOTE")
     nodes = iter_nodes(root)
     node = links.find_item(nodes, ref)
     result = Result()
@@ -588,7 +588,7 @@ def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
     spot = topics.resolve(nodes, to, create=True)
     result = Result(lines=[f"New topic {spot.path}/"] if spot.new else [])
     picked = _picked(nodes, ref)
-    with batch(root, f"{f'{len(picked)} items' if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
+    with batch(root, f"{f'{len(picked)} notes' if len(picked) > 1 else picked[0].title} to {spot.path}/", trigger,
                kind="move"):
         for node in picked:
             if node.kind == "topic":
@@ -644,7 +644,7 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     nodes = iter_nodes(root)
     picked = _picked(nodes, ref)
     result = Result()
-    with batch(root, f"{len(picked)} items" if len(picked) > 1 else picked[0].title, trigger, kind="tag"):
+    with batch(root, f"{len(picked)} notes" if len(picked) > 1 else picked[0].title, trigger, kind="tag"):
         for node in picked:
             node.labels = (node.labels | added) - taken
             if MERGED in taken:
@@ -654,7 +654,7 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
             result.moved.append(node)
     shown = " ".join([*(f"+@{t}" for t in sorted(added)), *(f"-@{t}" for t in sorted(taken)),
                       *(["+@pinned"] if pin else []), *(["-@pinned"] if unpin else [])])
-    result.lines.append(f"Tagged {len(picked)} item{'s' * (len(picked) != 1)}: {shown}")
+    result.lines.append(f"Tagged {len(picked)} note{'s' * (len(picked) != 1)}: {shown}")
     result.node = picked[0] if len(picked) == 1 else None
     return result
 
@@ -665,7 +665,7 @@ def delete(root: Path, ref: str, force: bool = False, trigger: str = "") -> Resu
         topic = topics.resolve(nodes, ref).path
         inside = [n for n in nodes if topics.under(n.address, topic) and n.kind != "topic"]
         if inside and not force:
-            raise ForceError(f"{topic}/ holds {len(inside)} item(s)", "move them first, or --force to delete them too")
+            raise ForceError(f"{topic}/ holds {len(inside)} note(s)", "move them first, or --force to delete them too")
         picked = [n for n in nodes if topics.under(n.address, topic)]
         label = f"{topic}/"
     else:
@@ -675,7 +675,7 @@ def delete(root: Path, ref: str, force: bool = False, trigger: str = "") -> Resu
     inbound = [n for n in nodes if n.address not in gone and any(link.to in gone for link in n.links)]
     if inbound and not force:
         listed = ", ".join(n.title for n in inbound[:5])
-        raise ForceError(f"{len(inbound)} item(s) link to it ({listed})", "--force to cut those links")
+        raise ForceError(f"{len(inbound)} note(s) link to it ({listed})", "--force to cut those links")
     with batch(root, label, trigger, kind="delete"):
         for other in inbound:
             other.links = [link for link in other.links if link.to not in gone]

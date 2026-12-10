@@ -259,7 +259,7 @@ def test_tag_only_changes_tags(hive: Path) -> None:
 
 def test_dropping_a_topic_with_items_needs_force(hive: Path) -> None:
     verbs.add(hive, "Dotonbori", topic="trip/osaka/")
-    with pytest.raises(HiveError, match="holds 1 item"):
+    with pytest.raises(HiveError, match="holds 1 note"):
         verbs.delete(hive, "trip/osaka/")
     verbs.delete(hive, "trip/osaka/", force=True)
     assert not (hive / "trip").exists()
