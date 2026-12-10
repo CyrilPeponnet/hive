@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+- **Switch hives by name.** `hive hives switch kev` makes kev the hive every command uses, until you switch
+  again; `hive hives` stars it. `--hive` and `$HIVE_HOME` still come first. `hive use kev` with a hive's
+  name says so, rather than sending the folder's work to a topic called kev.
+
 ### Fixed
 - **A decision says Decided once**, not as its kind and again as its state; its text no longer repeats
   what came of it, which has its own section.

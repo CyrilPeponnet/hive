@@ -53,7 +53,7 @@ States are set by commands and filtered by, never typed: `@done`, `@ruled-out` a
 
 `hive [--hive PATH|NAME] <command> …` · `hive --version` · `hive <command> --help`
 
-`--hive PATH` names the hive, or its name in `hive hives` (else `$HIVE_HOME`, else `~/.hive`). With no command, `hive` shows
+`--hive PATH` names the hive, or its name in `hive hives` (else `$HIVE_HOME`, else the one `hive hives switch` chose, else `~/.hive`). With no command, `hive` shows
 the home. A command that takes `-` reads it from stdin.
 
 ### Write
@@ -258,11 +258,12 @@ Write `.hive.yaml` in this folder: work started here goes to that topic (`add`, 
 `review`, and the agent's tools). No topic: show which one this folder uses. `--remove` deletes
 the nearest `.hive.yaml`.
 
-#### `hive hives [add NAME PATH | remove NAME]`
+#### `hive hives [add NAME PATH | switch NAME | remove NAME]`
 
 Your hives by name, in `~/.config/hive/hives.yaml` (`$HIVE_CONFIG`), not in any hive. No
 argument: the names and their paths, `*` on the one in use. `add` checks there is a hive there;
-`remove` takes the name off the list and leaves the hive as it is. A name is a letter, then
+`switch` makes it the one every command uses, without `--hive` or `$HIVE_HOME` (agents already running keep
+theirs); `remove` takes the name off the list and leaves the hive as it is. A name is a letter, then
 letters, digits, `-` and `_`. Then `--hive NAME`, `NAME:address` for an item there, and the
 browser's list of hives (`/h/NAME/`, the same token).
 
@@ -439,12 +440,14 @@ id: b61b          # the topic's page id: the folder follows the topic when it mo
 
 ### `hives.yaml`
 
-Your list of hives, written by `hive hives add`; a path may start with `~/`.
+Your list of hives, written by `hive hives add`; a path may start with `~/`. `current`, written by
+`hive hives switch`, is the one in use.
 
 ```yaml
 hives:
   research: ~/Dev/hive-research/notebook
   mika: ~/hive-mika
+current: research
 ```
 
 ## Exit codes

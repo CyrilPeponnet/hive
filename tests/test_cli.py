@@ -165,7 +165,8 @@ def test_completion_offers_your_hives_and_what_is_in_them(hive: Path, tmp_path: 
     assert complete_hive("m") == ["mika"]
     assert complete("mi", asked) == ["mika:"]
     assert complete("mika:", asked) == ["mika:last-bus-at-22-45", "mika:tokyo/"]
-    assert complete_hives("", argparse.Namespace(what=[])) == ["add", "remove"]
+    assert complete_hives("", argparse.Namespace(what=[])) == ["add", "switch", "remove"]
+    assert complete_hives("", argparse.Namespace(what=["switch"])) == ["mika"]
     assert complete_hives("", argparse.Namespace(what=["remove"])) == ["mika"]
 
 
@@ -193,6 +194,28 @@ def test_hives_are_listed_by_name_and_used_with_hive(hive: Path, tmp_path: Path,
     assert "not touched" in out and other.is_dir()
     code, out = run(capsys, "hives", "remove", "friend")
     assert code == 2 and "no hive named 'friend' (yours: mine)" in out
+
+
+def test_switching_hives_by_name(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    other = tmp_path / "other"
+    assert main(["--hive", str(other), "init"]) == 0
+    run(capsys, "--hive", str(other), "add", "Sam wants a ryokan", "trip/")
+    run(capsys, "hives", "add", "mine", str(hive))
+    run(capsys, "hives", "add", "friend", str(other))
+    code, out = run(capsys, "hives", "switch", "friend")
+    assert code == 0 and "HIVE_HOME is set" in out  # it comes first
+    monkeypatch.delenv("HIVE_HOME")
+    assert run(capsys, "hives")[1].splitlines() == [f"  mine    {hive}", f"* friend  {other}"]
+    assert "Sam wants a ryokan" in run(capsys, "list", "trip/")[1]
+    assert run(capsys, "hives", "add", "third", str(hive))[0] == 0  # the switch stays
+    assert "* friend" in run(capsys, "hives")[1]
+    assert run(capsys, "hives", "switch", "nobody")[0] == 2
+    monkeypatch.setenv("HIVE_HOME", str(hive))  # never the person's own ~/.hive, once the switch is gone
+    run(capsys, "hives", "remove", "friend")
+    assert "Sam wants a ryokan" not in run(capsys, "hives")[1]
+    code, out = run(capsys, "use", "mine")
+    assert code == 2 and "hive hives switch mine" in out and not (Path.cwd() / ".hive.yaml").exists()
 
 
 def test_an_item_in_a_listed_hive_is_named_by_it(hive: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

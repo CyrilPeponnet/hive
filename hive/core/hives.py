@@ -22,22 +22,33 @@ def config_file() -> Path:
     return Path(os.environ.get("HIVE_CONFIG") or Path.home() / ".config" / "hive" / "hives.yaml").expanduser()
 
 
-def listed() -> dict[str, Path]:
-    """Name → where, in the order written."""
+def _read() -> dict:
     file = config_file()
     try:
-        data = yaml.safe_load(file.read_text()) or {}
+        return yaml.safe_load(file.read_text()) or {}
     except FileNotFoundError:
         return {}
     except (OSError, yaml.YAMLError) as error:
         raise HiveError(f"{file} cannot be read: {error}") from None
-    return {str(name): Path(str(path)).expanduser() for name, path in (data.get("hives") or {}).items()}
 
 
-def _save(hives: dict[str, Path]) -> None:
+def listed() -> dict[str, Path]:
+    """Name → where, in the order written."""
+    return {str(name): Path(str(path)).expanduser() for name, path in (_read().get("hives") or {}).items()}
+
+
+def current() -> Path | None:
+    """The hive switched to (`hive hives switch NAME`), when it is still listed."""
+    return listed().get(str(_read().get("current") or ""))
+
+
+def _save(hives: dict[str, Path], now: str | None = None) -> None:
     file = config_file()
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(yaml.safe_dump({"hives": {name: _shown(path) for name, path in hives.items()}}, sort_keys=False))
+    data: dict = {"hives": {name: _shown(path) for name, path in hives.items()}}
+    if now in hives:
+        data["current"] = now
+    file.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
 def _shown(path: Path) -> str:
@@ -61,8 +72,17 @@ def add(name: str, path: str) -> Path:
         raise HiveError(f"{where} is not a hive" + (f": the hive in it is {inside}" if inside else ""))
     hives = listed()
     hives[name] = where
-    _save(hives)
+    _save(hives, _read().get("current"))
     return where
+
+
+def switch(name: str) -> Path:
+    """Every command without --hive or $HIVE_HOME uses this one, from now on."""
+    hives = listed()
+    if name not in hives:
+        raise HiveError(unknown(name))
+    _save(hives, name)
+    return hives[name]
 
 
 def remove(name: str) -> Path:
@@ -70,7 +90,7 @@ def remove(name: str) -> Path:
     if name not in hives:
         raise HiveError(unknown(name))
     where = hives.pop(name)
-    _save(hives)
+    _save(hives, _read().get("current"))
     return where
 
 

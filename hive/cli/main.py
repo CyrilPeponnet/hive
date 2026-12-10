@@ -56,7 +56,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Set up", [
         ("init", "create the hive"),
         ("use", "this folder's work goes to a topic (.hive.yaml)"),
-        ("hives", "your hives by name: hives add NAME PATH, then --hive NAME, NAME:address"),
+        ("hives", "your hives by name: hives add NAME PATH, hives switch NAME, --hive NAME, NAME:address"),
         ("sync", "share it through its git remote: merge what others pushed, check, push (--setup, --check)"),
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server agents connect to"),
@@ -81,7 +81,7 @@ EXAMPLES = {
              'hive keep 13af --snapshot "the results of that run"'],
     "undo": ["hive undo", "hive undo 3f2a1c9"],
     "use": ["hive use dev/billing/", "hive use --remove"],
-    "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive --hive research list",
+    "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive hives switch research", "hive --hive research list",
               "hive read research:literature/token-cost/", "hive hives remove research"],
 }
 console = Console(highlight=False, soft_wrap=True)
@@ -295,6 +295,9 @@ def cmd_use(args: argparse.Namespace, root: Path) -> int:
         found = folder.used(root, Path.cwd())
         print(f"{found.topic}/ (from {found.file})" if found else "No topic: this folder has no .hive.yaml")
         return 0
+    if not args.topic.endswith("/") and hives.path_of(args.topic):
+        raise HiveError(f"{args.topic} is one of your hives: hive hives switch {args.topic} works in it; "
+                        f"for a topic of that name, write {args.topic}/")
     used = folder.use(root, Path.cwd(), args.topic)
     if used.new:
         ok(f"New topic {used.topic}/")
@@ -308,8 +311,13 @@ def cmd_hives(args: argparse.Namespace, root: Path) -> int:
         ok(f"{rest[0]}: {hives.add(*rest)}")
     elif verb == "remove" and len(rest) == 1:
         ok(f"Removed {rest[0]} from your list: {hives.remove(rest[0])} is not touched")
+    elif verb == "switch" and len(rest) == 1:
+        ok(f"Switched to {rest[0]}: {hives.switch(rest[0])}")
+        if os.environ.get("HIVE_HOME"):
+            hint(f"HIVE_HOME is set ({os.environ['HIVE_HOME']}) and comes first: unset HIVE_HOME to use {rest[0]}")
+        hint("Agents already running keep the hive they started with")
     elif verb != "list" or rest:
-        raise HiveError("hive hives, hive hives add NAME PATH, or hive hives remove NAME")
+        raise HiveError("hive hives, hive hives add NAME PATH, hive hives switch NAME, or hive hives remove NAME")
     else:
         listed, here = hives.listed(), root.resolve()
         width = max(map(len, listed), default=0)
@@ -553,7 +561,7 @@ def complete_hives(prefix: str, parsed_args: argparse.Namespace, **_: object) ->
         from argcomplete.completers import DirectoriesCompleter
 
         return list(DirectoriesCompleter()(prefix))
-    choices = ["add", "remove"] if not said else list(hives.listed()) if said == ["remove"] else []
+    choices = ["add", "switch", "remove"] if not said else list(hives.listed()) if said in (["remove"], ["switch"]) else []
     return [choice for choice in choices if choice.startswith(prefix)]
 
 
@@ -644,7 +652,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("use")
     completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
-    command("hives").add_argument("what", nargs="*", metavar="add NAME PATH | remove NAME"
+    command("hives").add_argument("what", nargs="*", metavar="add NAME PATH | switch NAME | remove NAME"
                                   ).completer = complete_hives  # type: ignore[attr-defined]
 
     p = command("init")

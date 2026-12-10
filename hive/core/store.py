@@ -58,14 +58,15 @@ class HiveError(Exception):
 
 
 def hive_root(explicit: str | Path | None = None) -> Path:
-    """Where the hive lives: explicit path or listed name (`hive hives`), then $HIVE_HOME, then ~/.hive."""
-    if explicit and not Path(explicit).expanduser().exists():
-        from hive.core import hives
+    """Where the hive lives: explicit path or listed name (`hive hives`), then $HIVE_HOME, then the one switched to,
+    then ~/.hive."""
+    from hive.core import hives
 
+    if explicit and not Path(explicit).expanduser().exists():
         named = hives.path_of(str(explicit))
         if named is not None:
             return named
-    return Path(explicit or os.environ.get("HIVE_HOME") or Path.home() / ".hive").expanduser()
+    return Path(explicit or os.environ.get("HIVE_HOME") or hives.current() or Path.home() / ".hive").expanduser()
 
 
 def _is_index(path: Path) -> bool:
