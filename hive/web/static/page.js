@@ -17,7 +17,7 @@ function el(tag, attrs, ...kids) {
 }
 function sv(tag, attrs) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; }
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
-const cut = (t, k) => (t.length > k ? t.slice(0, k - 1).trimEnd() + '…' : t);
+const cut = (t, k) => (t.length > k ? t.slice(0, k - 1).replace(/\s+\S*$/, '').replace(/[\s,;:]+$/, '') + '…' : t);
 // Every date in the reader's own time: "5 Nov", with the year when it is not this one
 function dayOf(stamp) {
   const d = stamp ? new Date(stamp.length === 10 ? stamp + 'T12:00:00' : stamp) : null;
@@ -747,7 +747,7 @@ function itemPage(n) {
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
   const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
   const updating = act.id === n.id && act.panel === 'update';
-  return [head(n, n.title, chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
+  return [head(n, cut(n.title, 90), chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     updating ? null : changedBlock(n),
     n.hive ? section('In another hive', el('a', {href: hiveHref(n.hive[0], n.hive[1]), class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
@@ -2018,7 +2018,7 @@ function fillCard(c, n, role, rel) {
   c.className = 'bc ' + role + (n.changed ? ' changed' : '') + (n.external ? ' external' : '');
   const tops = topicNodes.filter(p => !p.topic).length;
   const below = n.id === '' ? tops : (kidsOf.get(n.id) || []).length;
-  const parts = [el('div', {class: 't'}, markOf(n), el('span', {text: isTopic(n) ? n.path.split('/').pop() + '/' : n.title}))];
+  const parts = [el('div', {class: 't'}, markOf(n), el('span', {text: isTopic(n) ? n.path.split('/').pop() + '/' : cut(n.title, 90)}))];
   if (role === 'center') {
     const count = items().length;
     const desc = n.id === '' ? plural(count, 'item') + ' in ' + plural(topicNodes.length, 'topic')

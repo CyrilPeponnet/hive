@@ -100,6 +100,14 @@ def test_a_text_reason_becomes_a_note(hive: Path) -> None:
     assert any("(a new note" in line for line in made.lines)
 
 
+def test_a_long_todo_has_a_short_title_and_keeps_its_text(hive: Path) -> None:
+    text = ("Book the four shinkansen legs on smartEX one month before each, Tokyo to Kyoto first, "
+            "then Kyoto to Hiroshima, then back")
+    made = verbs.add(hive, text, topic="trip/", tags=["@todo"])
+    assert made.node.title == "Book the four shinkansen legs on smartEX one month before each, Tokyo to Kyoto…"
+    assert made.node.content.strip() == text
+
+
 def test_an_open_todo_is_refused_as_a_reason(hive: Path) -> None:
     verbs.add(hive, "Skip Hiroshima to save a day?", topic="trip/", tags=["@todo"])
     with pytest.raises(HiveError, match="still open"):

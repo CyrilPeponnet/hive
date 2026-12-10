@@ -169,7 +169,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         """Write one thing, in a topic (required). text: a note. url alone: a to-do to read it; url and text: a
         finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person): a finding.
         based_on=: the items it follows from: a decision. replaces=: a new version of the same kind, with its own
-        links. remind="3m": to review again then. A repeat is refused: corroborate=true adds your source to it."""
+        links. remind="3m": to review again then. title=: a short name when the text is long (else its first line, cut).
+        A repeat is refused: corroborate=true adds your source to it."""
 
         def run() -> str:
             where = topic or used()

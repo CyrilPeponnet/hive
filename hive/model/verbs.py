@@ -84,7 +84,10 @@ class ForceError(HiveError):
 
 def _short(text: str, limit: int) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    return (cut.rsplit(" ", 1)[0] if " " in cut[limit // 2:] else cut).rstrip(" ,;:") + "…"
 
 
 def _first_line(text: str) -> str:
@@ -282,7 +285,7 @@ def _write(
     if resource:
         metadata["resource"] = resource
     node = Node(
-        address=address, title=_short(head, 200 if todo else 80),
+        address=address, title=_short(head, 80),
         description=_short(title or _first_line(text), 200), content=text.strip(),
         labels=tags or set(), pinned=pinned, metadata=metadata,
     )
