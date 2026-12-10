@@ -66,6 +66,12 @@ NAV = ".nav button[data-key={}]"
 REVIEW, TODO, CLEANUP, PINNED, HOME = (NAV.format(k) for k in ("review", "open", "cleanup", "pinned", "home"))
 TOPIC = "#topics .row:has-text('{}') >> nth=0"
 GO_THROUGH, NO, LATER = ".lhead .btn", "#insp .yn.no >> nth=0", "#insp .yn.later >> nth=0"
+TAG = "#tags .row:has-text('{}') >> nth=0"
+
+
+def opened(words: str) -> tuple[str, ...]:
+    """A note opened as a reader would: ⌘K, a few words of it, Enter."""
+    return ("key Meta+k", f"type {words}", "wait 400", "key Enter")
 
 
 @dataclass
@@ -97,19 +103,29 @@ GUIDES = {
                          Shot("learn-summary", (f"click {TOPIC.format('move/')}",))), after="3-based-on"),
     "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "source changed: hive-trip-mika: tokyo/haneda-late-arrival",
                   (Shot("hero", framed=True),  # the README's picture
+                   Shot("guide-collect", (f"click {TOPIC.format('getting-around/')}",), snap="collected"),
+                   Shot("guide-tag", (f"click {TAG.format('@ask-sam')}",), snap="tidied"),
+                   Shot("guide-assistant", snap="assisted"),
+                   Shot("guide-decision", opened("rail pass or single"), snap="assisted"),
+                   Shot("guide-todo", (f"click {TODO}",), snap="decided"),
+                   Shot("guide-flight", (f"click {REVIEW}",), snap="moved"),
+                   Shot("guide-update", (f"click {REVIEW}", f"click {GO_THROUGH}", f"click {NO}"), snap="updated"),
                    Shot("guide-home"),
                    Shot("guide-to-review", (f"click {REVIEW}",)),
                    Shot("guide-review", (f"click {REVIEW}", f"click {GO_THROUGH}")),
-                   Shot("guide-update", (f"click {REVIEW}", f"click {GO_THROUGH}", f"click {NO}")),
                    Shot("guide-remind", (f"click {REVIEW}", f"click {GO_THROUGH}", "key j", f"click {LATER}")),
-                   Shot("guide-topic", (f"click {TOPIC.format('kyoto/')}",)),
+                   Shot("guide-topic", (f"click {TOPIC.format('trip/')}",)),
                    Shot("guide-map", ("click #mode-hive", "wait 1500")),
                    Shot("guide-goto", ("key Meta+k", "type ryokan")),
                    Shot("guide-add", ("key a", "type Book the onsen in Kyoto @todo")),
                    Shot("guide-phone", size=(400, 860)),
                    Shot("guide-dark", (f"click {REVIEW}",), dark=True))),
     "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "All up to date",
-                 (Shot("dev-home"), Shot("dev-topic", (f"click {TOPIC.format('rate-limits/')}",)))),
+                 (Shot("dev-decision", opened("Rate limits"), snap="researched"),
+                  Shot("dev-map", ("click #mode-hive", "wait 1500"), snap="built"),
+                  Shot("dev-to-review", (f"click {REVIEW}",), snap="bugged"),
+                  Shot("dev-home"),
+                  Shot("dev-topic", (f"click {TOPIC.format('rate-limits/')}",)))),
 }
 
 MARKER = re.compile(r"<!-- (out|agent|typealong|run): ([^>]*?) -->\n(```[a-z]*\n)(.*?)```", re.S)

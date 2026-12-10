@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A decision says Decided once**, not as its kind and again as its state; its text no longer repeats
+  what came of it, which has its own section.
+- **The agents' first lines say note**, as everything else does.
+
+### Docs
+- **The guide and the developers' guide show the browser at every chapter**, each picture taken at that
+  moment in the story: what you collected, a tag, your assistant's turn and its decision, what is left
+  to do, the flight change and the hotels to update, today; the research, the Map across repositories,
+  and what the bug put to review. The long outputs an agent reads fold away.
+
 ## 0.12.0 — 2026-12-10
 
 ### Changed

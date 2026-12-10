@@ -26,6 +26,7 @@ show() { python3 "$HERE/_capture.py" show "$@" </dev/null; }   # a person reads
 seen() { python3 "$HERE/_capture.py" seen "$@" </dev/null; }   # an agent reads, through the CLI
 agent() { python3 "$HERE/_capture.py" agent "$@" </dev/null; } # an agent calls one of its tools
 sh_() { python3 "$HERE/_capture.py" sh "$@" </dev/null; }      # a person types a shell command
+snap() { python3 "$HERE/_capture.py" snap "$1"; }              # the hive at this moment, for the pictures
 # at <date> <who>: when the next steps happen, and who takes them
 at() {
   export HIVE_NOW="$1T09:00:00Z" GIT_AUTHOR_DATE="$1T09:00:00Z" GIT_COMMITTER_DATE="$1T09:00:00Z"
@@ -70,6 +71,7 @@ do_ food add "Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a c
 do_ skip add "Maybe skip Hiroshima to save a day?" @todo trip/
 do_ inbox add "Tell the bank we are travelling" @todo
 show topic-getting-around list getting-around/
+snap collected
 
 # ── 2. The next day: you clean up ────────────────────────────────────────────
 at 2026-09-07 human:you
@@ -83,6 +85,7 @@ show ask list @ask-sam
 show home
 show search list onsen
 show topic-kyoto list kyoto/
+snap tidied
 
 # ── 3. October: your assistant takes a turn ──────────────────────────────────
 # You ask: "Look at getting around in my hive. Read the links and answer the
@@ -136,6 +139,7 @@ agent a-ryokan hive_add topic=kyoto/ tags=@todo based_on="sam prefers a ryokan" 
 at 2026-10-04 human:you
 do_ standing edit getting-around/ "No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000. Book each leg a month ahead."
 show topic-after list getting-around/
+snap assisted
 
 # ── 4. A week later: you review and decide ──────────────────────────────────
 at 2026-10-11 human:you
@@ -158,6 +162,7 @@ do_ settle done "maybe skip hiroshima" "Keep Hiroshima: one night on Mon 12 Apri
 do_ ruled-out done nara "No free day: Kyoto's four days are full, and the ryokan night is fixed." --ruled-out
 do_ asked tag @ask-sam --remove @ask-sam
 show todo list @todo
+snap decided
 
 # ── 5. November: the airline moves your flight ───────────────────────────────
 at 2026-11-02 human:you
@@ -168,6 +173,7 @@ do_ edit-dates edit dates --source "Sky Airways email, 2 November: flight retime
 MD
 show read-dates read dates
 show review-chain review --diff
+snap moved
 
 # You ask: "The airline moved our flight. Update the itinerary."
 at 2026-11-02 claude-code/2.1
@@ -191,6 +197,7 @@ MD
 # The hotels are yours: you update them, and keep the itinerary
 at 2026-11-02 human:you
 show review-hotels review --diff
+snap updated
 do_ edit-hotels edit hotels --content - <<'MD'
 Thirteen nights, to book by 31 January (free cancellation until then).
 
@@ -231,6 +238,6 @@ show topic-today list trip/
 show review-today review --diff
 seen context-today context trip/
 
-python3 "$HERE/_capture.py" snap final   # the hive as it ends, for the pictures
+snap final
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER
 echo "Example hive created at $DEST (and the friend's at $FRIEND)"

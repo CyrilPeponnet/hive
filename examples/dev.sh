@@ -25,6 +25,7 @@ export HIVE_HOME="$DEST/hive"
 do_() { python3 "$HERE/_capture.py" do "$@"; }                 # a person writes
 show() { python3 "$HERE/_capture.py" show "$@" </dev/null; }   # a person reads
 seen() { python3 "$HERE/_capture.py" seen "$@" </dev/null; }   # an agent reads, through the CLI
+snap() { python3 "$HERE/_capture.py" snap "$1"; }              # the hive at this moment, for the pictures
 agent() { python3 "$HERE/_capture.py" agent "$@" </dev/null; } # an agent calls one of its tools
 refused() { python3 "$HERE/_capture.py" agent! "$@" </dev/null; } # an agent call Hive refuses
 # at <date> <who>: when the next steps happen, and who takes them
@@ -91,6 +92,7 @@ agent a-done hive_done item="rate-limit the public api" based_on="rate limits" \
   result="A token bucket per API key, kept in Redis; the numbers are in Rate limits."
 agent a-todo-api hive_add tags=@todo based_on="rate limits" text="Build it into the api middleware, with the headers"
 agent a-todo-web hive_add topic=web/ tags=@todo based_on="rate limits" text="Show requests left on the dashboard's API page"
+snap researched
 
 # ── 2. The feature, in two repositories ──────────────────────────────────────
 # In the api repository: "Build the rate limiting."
@@ -130,6 +132,7 @@ agent c-page hive_add based_on="rate limits" source=src/ApiPage.tsx \
   text="The API page shows requests left from the RateLimit header, and says bursts of up to 20."
 agent c-done hive_done item="show requests left" \
   result="PR #88: the API page shows requests left and when the bucket refills."
+snap built
 
 # ── 3. A bug changes the decision ────────────────────────────────────────────
 at 2026-11-03 human:you
@@ -152,6 +155,7 @@ MD
 )"
 sed -i.bak 's/^burst: 20/burst: 60/' config/ratelimit.yaml && rm config/ratelimit.yaml.bak
 commit "Burst 60 for batch clients (#231)"
+snap bugged
 agent d-status hive_review
 agent d-fix hive_edit item="middleware reads its limits" \
   text="The middleware reads its limits from config/ratelimit.yaml: 100 a minute per API key, bursts of 60, buckets in Redis."
@@ -181,6 +185,6 @@ cd "$DEST"
 show about list rate-limits/
 show status review
 
-python3 "$HERE/_capture.py" snap final   # the hive as it ends, for the pictures
+snap final
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER
 echo "Example hive created at $DEST/hive, with the repositories $DEST/api and $DEST/web"
