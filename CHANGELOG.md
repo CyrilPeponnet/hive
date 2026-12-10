@@ -18,6 +18,19 @@
 - **Agents get their own overview.** `hive context`, `hive_list` with nothing and `hive` run by an agent
   say what not to build on until it is reviewed and what rests on it, by id; each topic's next step; and
   what others did since that agent's own last change in the hive. A person's visits are theirs alone.
+- **One word, note.** The page, the terminal and the agents' tools call what you write a note; a finding
+  (it says where it came from), a decision (based on other notes) and a to-do are kinds of note, each
+  kind saying so on hover. Lists count what they hold: "5 to do", "3 to review · 5 notes".
+- **A line cited alone is checked alone.** `src/pricing.py:14` flags a note when line 14 changes, not
+  when anything in the file does; `src/pricing.py` cites the whole file. Notes pinned before keep theirs.
+- **A summary is never out of date.** Clean up, the topic panel and `hive list` no longer count the
+  changes since a topic's summary was written: it says what it says.
+- **A long to-do has a short title.** Cut at 80 characters at a word, like a note's; its whole text is
+  kept. A web address given as text is a page to read, whoever sends it.
+
+### Fixed
+- **A new hive's welcome is the whole page**: Home no longer drew over it. Until an agent writes, Home
+  says how to give your agents the tools.
 
 ## 0.11.0 — 2026-12-09
 

@@ -320,6 +320,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .hist div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;padding:2px 0}
 .hist .when{color:var(--muted);white-space:nowrap}
 .hist .by{color:var(--muted)}
+.about{margin:12px 0 0;color:var(--ink-2);line-height:1.5}
 .empty{padding:28px 8px;text-align:center;color:var(--muted)}
 .empty b{display:block;color:var(--ink);font-size:14px;font-weight:600;margin-bottom:4px}
 .empty p{margin:0 auto;max-width:40ch;line-height:1.5}
@@ -545,7 +546,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .app.first{grid-template-columns:minmax(0,1fr)}
 .app.first .canvas{grid-column:1/-1}
 .app.first .side,.app.first .insp,.app.first .top .seg,.app.first #addbtn,.app.first #insptoggle,
-.app.first #menu,.app.first #brainwrap,.app.first #hive,.app.first #maptool,.app.first #hivetool{display:none}
+.app.first #menu,.app.first #brainwrap,.app.first #hive,.app.first #maptool,.app.first #hivetool,.app.first #dash,.app.first #listview{display:none}
 .welcome{position:absolute;inset:0;overflow:auto;display:grid;place-items:center;padding:32px 16px}
 .wbox{width:min(560px,100%);display:grid;gap:12px}
 .wbox h1{margin:0;font-size:26px;line-height:1.2;font-weight:650;letter-spacing:-.01em}
@@ -561,6 +562,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .wtopic .wskip{margin-left:4px}
 .wmsg:empty{display:none}
 .wagent{margin-top:28px;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--panel);display:grid;gap:8px;font-size:12.5px}
+.dash .wagent{margin-top:0}
 .wlabel{font-weight:600;color:var(--ink)}
 .wcmd{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border-radius:6px;background:var(--wash);border:1px solid var(--hairline)}
 .wcmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;color:var(--ink)}

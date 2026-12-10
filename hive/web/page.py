@@ -5,7 +5,7 @@ In the middle, two drawings of the same hive:
 - **Map**: one item at a time. The item in the middle, its topic above, what it is based on and its sources
   to the left, what is based on it to the right, what a topic holds below. A click moves there.
 - **Whole hive**: every topic a hub inside an area (a bubble set), its items around it. *Live* lays it
-  out with forces (fcose), positions kept per hive; *Mind maps* draws a tree per top topic (dagre).
+  out with forces (fcose), positions kept per hive; *Trees* draws a tree per top topic (dagre).
 
 On the left the topics and tags (each shown or hidden in the drawing), on the right an inspector for
 whatever is selected: an item, a topic, a list (what is to review, what is open), or home. Served, the

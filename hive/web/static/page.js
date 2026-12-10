@@ -93,6 +93,8 @@ const ICONS = {
   file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/>',
   sync: '<path d="M20 11A8 8 0 0 0 6.3 6.3L4 8.5M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 13.7 4.7l2.3-2.2M20 20v-4.5h-4.5"/>',
   reload: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>',
+  free: '<circle cx="6" cy="7" r="2"/><circle cx="17" cy="5" r="2"/><circle cx="11" cy="13" r="2"/><circle cx="18" cy="17" r="2"/><circle cx="5" cy="18" r="2"/>',
+  trees: '<circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7.2 12H17M7 10.8l10-5M7 13.2l10 5"/>',
 };
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
@@ -403,6 +405,7 @@ hiveMenu();
 $('menu').append(ic('menu'));
 $('mode-brain').append(ic('map'), el('span', {class: 'lbl', text: 'Focus'}));
 $('mode-hive').append(ic('hive'), el('span', {class: 'lbl', text: 'Map'}));
+$('layout-live').append(ic('free')); $('layout-mindmap').append(ic('trees')); $('relayout').append(ic('reload'));
 $('insptoggle').append(ic('panel'));
 $('back').append(ic('back'));
 $('zoom-in').append(ic('plus')); $('zoom-out').append(ic('minus')); $('zoom-fit').append(ic('fit'));
@@ -410,12 +413,12 @@ $('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
 $('find').prepend(ic('search'));
 
 const LISTS = {
-  review: {title: 'To review', icon: 'alert', of: toReview},
-  open: {title: 'To do', icon: 'circle', of: () => inGroup('To do'), says: 'to do', none: ['Nothing to do', 'Add one with A: write it, with @todo.']},
-  read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
-  cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean)},
-  pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned), says: 'pinned', none: ['Nothing pinned', 'Tag a note @pinned and every agent reads it first.']},
-  files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file'), says: 'cited', none: ['No cited files', 'A note that cites a file, like src/pricing.py:14, is to review when the file changes.']},
+  review: {title: 'To review', icon: 'alert', of: toReview, about: ['✓ says a note is still true and keeps it. ✗ updates it, with what changed in view. ⏰ asks again later.', 'R goes through them one by one.']},
+  open: {title: 'To do', icon: 'circle', of: () => inGroup('To do'), about: ['To-dos still open, by topic.', '✓ marks one done. Pick one to close it with what came of it, decided or ruled out (D).'], says: 'to do', none: ['Nothing to do', 'Add one with A: write it, with @todo.']},
+  read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), about: ['Pages saved to read later.', '↗ opens the page, ✓ marks it read. Pick one to say what it said: that becomes a finding.'], says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
+  cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean), about: ['Hive can only watch what a note says it came from.', 'Add a source and Hive tells you when it changes. Split a topic too big to read in one go.']},
+  pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned), about: ['Every agent reads these first, in full, in every session.', 'Keep them short, and true everywhere.'], says: 'pinned', none: ['Nothing pinned', 'Tag a note @pinned and every agent reads it first.']},
+  files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file'), about: ['The files your notes cite.', 'When one changes, the notes that cite it are to review.'], says: 'cited', none: ['No cited files', 'A note that cites a file, like src/pricing.py:14, is to review when the file changes.']},
 };
 // What `hive check` lists under Tidy up, from the server: an item with no source, a topic whose where
 // things stand is behind, a group longer than a screen, pins that no longer fit
@@ -780,7 +783,8 @@ function listHead(key) {
   const count = listCount(key);
   if (key === 'cleanup') return [chip(count ? 'warn' : 'good', count ? count + ' to clean up' : 'All clean')];
   if (key !== 'review') return [chip('kind', listOf(key).says ? count + ' ' + listOf(key).says : plural(count, 'note'))];
-  return [chip(count ? 'warn' : 'good', count ? count + ' to review' : 'All up to date')];
+  const notes = toReview().length;
+  return [chip(count ? 'warn' : 'good', count ? count + ' to review' + (notes > count ? ' · ' + plural(notes, 'note') : '') : 'All up to date')];
 }
 function listActions(key) {
   if (key !== 'review' || !reviewCount()) return null;
@@ -789,6 +793,7 @@ function listActions(key) {
 }
 function listPage(key) {
   return [head(null, listOf(key).title, listHead(key)), el('div', {class: 'ibody'},
+    ...(listOf(key).about || []).map(text => el('p', {class: 'about', text})),
     empty('', listCount(key) ? 'Pick one in the list to see it here.' : ''))];
 }
 const doIt = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: ev => { ev.stopPropagation(); run(); }}});
@@ -1516,11 +1521,12 @@ function drawWelcome() {
          told(said);
        }), msg];
   $('welcome').replaceChildren(el('div', {class: 'wbox'}, ...step,
-    el('div', {class: 'wagent'},
-      el('div', {class: 'wlabel', text: 'Give your agents the tools'}),
-      el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: MCP_LINE}), copyButton(MCP_LINE)),
-      el('div', {class: 'muted', text: 'Any MCP client works with hive mcp. Your agents then read and write this same hive, as you do here.'}))));
+    agentsCard()));
 }
+const agentsCard = () => el('div', {class: 'wagent'},
+  el('div', {class: 'wlabel', text: 'Give your agents the tools'}),
+  el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: MCP_LINE}), copyButton(MCP_LINE)),
+  el('div', {class: 'muted', text: 'Any MCP client works with hive mcp. Your agents then read and write this same hive, as you do here.'}));
 
 // ── where we are ─────────────────────────────────────────────────────────────
 // Home is a dashboard of DATA.where, which the server builds as the terminal's `hive` does: what needs
@@ -1602,7 +1608,7 @@ function sinceHere(w) {
   return [
     waiting ? el('button', {class: 'btn sm waiting', type: 'button', text: `${plural(waiting, 'new change')} · Show them`,
       on: {click: () => { home_.changes = null; drawDash(); }}}) : null,
-    !list.length ? el('p', {class: 'calm', text: day ? `Nothing new since ${day}.` : 'Nothing new this week.'}) : null,
+    !list.length ? el('p', {class: 'calm', text: day ? `Nothing new from others since ${day}.` : 'Nothing new from others this week.'}) : null,
     big.length ? el('ol', {class: 'tl'}, big.slice(0, SINCE).map(changeRow)) : null,
     big.length > SINCE || small.length ? el('details', {class: 'dquiet'},
       el('summary', {text: plural(big.slice(SINCE).length + small.length, 'smaller change') + ' · Show'}),
@@ -1627,6 +1633,7 @@ function drawDash() {
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
         pending ? null : el('span', {class: 'calm', text: 'All up to date'})))),
     el('div', {id: 'dsync'}, dashSync()),
+    DATA.nodes.some(n => n.agent) ? null : agentsCard(),  // until an agent has written here
     miniFrame(),
     el('div', {class: 'tiles'},
       tile('To review', pending, pending ? 'needs your attention' : 'all up to date', () => showList('review'), 'alert'),
@@ -1685,7 +1692,7 @@ function fitMini() {
 // Fit and centre in what the frame leaves under its title, labels and all
 function frameIn(eles, pad, top) {
   const bb = eles.boundingBox(), w = cy.width(), h = cy.height() - top;
-  const z = Math.min((w - 2 * pad) / bb.w, (h - 2 * pad) / bb.h, cy.maxZoom());
+  const z = Math.min((w - 2 * pad) / bb.w, (h - 2 * pad) / bb.h, 1);  // a small hive is not blown up
   cy.viewport({zoom: z, pan: {x: (w - bb.w * z) / 2 - bb.x1 * z, y: top + (h - bb.h * z) / 2 - bb.y1 * z}});
 }
 function placeMini() {
@@ -2240,7 +2247,7 @@ function back() { if (trail.length) go(trail.pop(), null, false); }
 $('back').addEventListener('click', back);
 
 // ── the whole hive ───────────────────────────────────────────────────────────
-// Every item at once, drawn with Cytoscape.js. Live lays it out with forces (fcose), Mind maps as a
+// Every item at once, drawn with Cytoscape.js. Free lays it out with forces (fcose), Trees as a
 // tree per top topic (dagre). A topic's area is a bubble set around its items only.
 const cyBox = $('graph');
 const hv = {q: ''};
