@@ -15,7 +15,7 @@ and told when what they are based on changes.
 
 <br>
 
-<img src="docs/img/hero.png" alt="Hive in the browser: every topic as a bubble, and a decision to review because a friend's note it is based on changed">
+<img src="docs/img/hero.png" alt="Hive in the browser, on Where we are: the hive as one bubble per topic, what is to review, to do and to read, and what needs your attention: a decision whose source, a friend's note, changed">
 
 </div>
 
@@ -134,13 +134,15 @@ To review · 2
 needs your attention (one entry per change, with what it affects), what came of the work since you were
 here (decisions, finished to-dos and their results, leads ruled out), and where each topic stands. *To review*
 lists each note whose source changed or that is getting old, with why under it, and asks *Still
-true?*: **Keep** it in one click, or **Update** it, with the change in view. Each topic has its
+true?*: ✓ keeps it in one click, ✗ updates it with the change in view, ⏰ asks again later. Each topic has its
 summary and its history; *Focus* shows one item with its source, what it is based on and what uses
 it; the *Map*, the whole hive, one bubble per topic. Add, close, link and delete from the page, and
 undo any of it from the note it leaves; with `hive hives`, switch between your hives from its top
 left.
 
-<img src="docs/img/to-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each asking Still true?">
+<img src="docs/img/guide-to-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each with ✓ and ✗">
+
+The [guide](docs/GUIDE.md#see-it-in-the-browser) shows every screen.
 
 ## How it works
 
@@ -214,7 +216,9 @@ python3 docs/build_guide.py --check   # every guide's output regenerated from it
 ```
 
 The commands in the guides are written by hand; everything they print is generated from the
-examples in `examples/`, so the guides cannot drift from what Hive does.
+examples in `examples/`, so the guides cannot drift from what Hive does. `--screenshots` retakes
+their pictures from the same examples. Design notes, the history of how Hive came to be as it is,
+are in [docs/design/](docs/design/).
 
 ## License
 

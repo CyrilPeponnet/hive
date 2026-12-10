@@ -9,6 +9,8 @@ Kinds:
     seen    a read by an agent through the CLI: runs only when recording
     agent   an agent tool call (`<tool> name=value...`): always runs; fails on "error:"
     sh      a shell command a person types (one argument): runs only when recording
+    snap    a copy of the hive as it is now, for the guide's pictures: only with $HIVE_GUIDE_SNAPS,
+            into <it>/<label>/<the hive's folder name>, with the time it is then in <it>/<label>/now
 
 A kind ending in "!" (do!, agent!) is a step Hive should refuse: it fails unless refused, and is
 recorded with "refused": true.
@@ -21,6 +23,7 @@ expects. An agent's tool takes a list as the same name given twice (source=a sou
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +33,12 @@ def main() -> int:
     kind, label, *args = sys.argv[1:]
     refused = kind.endswith("!")
     kind = kind.rstrip("!")
+    if kind == "snap":
+        if snaps := os.environ.get("HIVE_GUIDE_SNAPS"):
+            hive = Path(os.environ["HIVE_HOME"])
+            shutil.copytree(hive, Path(snaps) / label / hive.name, symlinks=True)
+            (Path(snaps) / label / "now").write_text(os.environ.get("HIVE_NOW", ""), encoding="utf-8")
+        return 0
     out_file = os.environ.get("HIVE_GUIDE_OUT")
     if kind in ("show", "seen", "sh") and not out_file:
         return 0

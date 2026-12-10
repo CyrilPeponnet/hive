@@ -4,8 +4,8 @@
     python3 docs/build_guide.py                  # every guide: rebuild its example, rewrite its output
     python3 docs/build_guide.py dev --check      # one guide, then type every command of it into an
                                                  # empty home and compare them with the example
-    python3 docs/build_guide.py --screenshots    # also retake its pictures, from the example built
-                                                 # in your home (examples/trip.sh ~/hive-trip, …)
+    python3 docs/build_guide.py --screenshots    # also retake its pictures, each from its example as
+                                                 # it was at one moment (`snap` in the example)
 
 The guides, each with its example (see GUIDES): the beginner series in
 docs/learn/ from examples/learn/, docs/GUIDE.md from examples/trip.sh, and
@@ -35,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +44,28 @@ IMAGES = ROOT / "docs" / "img"
 WORK = Path(os.environ.get("HIVE_GUIDE_WORK", "/tmp/hvgde"))  # several builds at once: /tmp/hvgd1, /tmp/hvgd2…
 assert len(str(WORK)) == len("/Users/you"), "HIVE_GUIDE_WORK must be as long as /Users/you, or lines wrap elsewhere"
 SHOWN_HOME = "/Users/you"
+SNAPS = WORK / "snaps"  # the example's hive at the moments its pictures show (examples/_capture.py snap)
+
+
+@dataclass(frozen=True)
+class Shot:
+    """A picture in a guide: the page at one of its example's snaps, after a reader's steps.
+
+    Steps: "click SELECTOR", "key KEY", "type WORDS", "hover SELECTOR", "scroll SELECTOR PIXELS", "wait MS".
+    """
+    name: str  # docs/img/<name>.png
+    steps: tuple[str, ...] = ()
+    snap: str = "final"  # which moment of the example: `snap <name>` in its script
+    size: tuple[int, int] = (1440, 900)
+    dark: bool = False
+    framed: bool = False  # in a window, on a soft background: the README's
+
+
+# What a reader clicks, by name
+NAV = ".nav button[data-key={}]"
+REVIEW, TODO, CLEANUP, PINNED, HOME = (NAV.format(k) for k in ("review", "open", "cleanup", "pinned", "home"))
+TOPIC = "#topics .row:has-text('{}') >> nth=0"
+GO_THROUGH, NO, LATER = ".lhead .btn", "#insp .yn.no >> nth=0", "#insp .yn.later >> nth=0"
 
 
 @dataclass
@@ -52,29 +75,41 @@ class Guide:
     dest: str  # where the example is built: under WORK, and under your home for pictures
     hive: str  # the example's hive, inside dest ("" when dest is the hive)
     final: str  # what typing the whole guide must end up printing
-    # pictures: (file name, `hive serve` arguments, a tab to open: "", "!map" or "!history")
-    shots: tuple[tuple[str, tuple[str, ...], str], ...] = ()
+    shots: tuple["Shot", ...] = ()  # its pictures
     after: str = ""  # the page before it in a series: typed first, into the same home
 
 
 GUIDES = {
     "hive-by-hive": Guide("HIVE-BY-HIVE.md", "hive-by-hive.sh", "hive-by-hive", "", "based on it",
-                          (("hive-by-hive", ("hive",), "!map"),)),
+                          (Shot("hive-by-hive", (f"click {TOPIC.format('hive/')}",)),)),
     # The beginner series: four short pages, one story and one notebook
-    "1-start": Guide("learn/1-start.md", "learn/move.sh", "hive-move", "", 'Ruled out "Borrow a van from a friend"'),
+    "1-start": Guide("learn/1-start.md", "learn/move.sh", "hive-move", "", 'Ruled out "Borrow a van from a friend"',
+                     (Shot("learn-welcome", snap="empty"),
+                      Shot("learn-topic", (f"click {TOPIC.format('move/')}",), snap="written"),
+                      Shot("learn-home", snap="closed"))),
     "2-assistant": Guide("learn/2-assistant.md", "learn/move.sh", "hive-move", "", "Swift Movers is cheapest",
-                         after="1-start"),
+                         (Shot("learn-agent", snap="quotes"),), after="1-start"),
     "3-based-on": Guide("learn/3-based-on.md", "learn/move.sh", "hive-move", "",
-                        "All up to date", after="2-assistant"),
+                        "All up to date", (Shot("learn-to-review", (f"click {REVIEW}",), snap="changed"),
+                                           Shot("learn-up-to-date", snap="reviewed")), after="2-assistant"),
     "4-clean-up": Guide("learn/4-clean-up.md", "learn/move.sh", "hive-move", "", "Pinned       Moving day: Saturday 21 March.",
-                        after="3-based-on"),
+                        (Shot("learn-pinned", (f"click {PINNED}",)),
+                         Shot("learn-summary", (f"click {TOPIC.format('move/')}",))), after="3-based-on"),
     "trip": Guide("GUIDE.md", "trip.sh", "hive-trip", "", "source changed: hive-trip-mika: tokyo/haneda-late-arrival",
-                  (("notebook", ("trip/getting-around",), ""),
-                   ("to-review", (), "#tab=review"),
-                   ("whole-hive", ("trip",), "!map"),
-                   ("hero", (), "#node=trip/arrival&view=hive"))),  # the README's picture
+                  (Shot("hero", framed=True),  # the README's picture
+                   Shot("guide-home"),
+                   Shot("guide-to-review", (f"click {REVIEW}",)),
+                   Shot("guide-review", (f"click {REVIEW}", f"click {GO_THROUGH}")),
+                   Shot("guide-update", (f"click {REVIEW}", f"click {GO_THROUGH}", f"click {NO}")),
+                   Shot("guide-remind", (f"click {REVIEW}", f"click {GO_THROUGH}", "key j", f"click {LATER}")),
+                   Shot("guide-topic", (f"click {TOPIC.format('kyoto/')}",)),
+                   Shot("guide-map", ("click #mode-hive", "wait 1500")),
+                   Shot("guide-goto", ("key Meta+k", "type ryokan")),
+                   Shot("guide-add", ("key a", "type Book the onsen in Kyoto @todo")),
+                   Shot("guide-phone", size=(400, 860)),
+                   Shot("guide-dark", (f"click {REVIEW}",), dark=True))),
     "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "All up to date",
-                 (("dev-map", ("rate-limits",), "!map"),)),
+                 (Shot("dev-home"), Shot("dev-topic", (f"click {TOPIC.format('rate-limits/')}",)))),
 }
 
 MARKER = re.compile(r"<!-- (out|agent|typealong|run): ([^>]*?) -->\n(```[a-z]*\n)(.*?)```", re.S)
@@ -97,7 +132,7 @@ def build(guide: Guide) -> dict[str, dict]:
     """Run the guide's example with recording on; every step's record, by label."""
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir()
-    env = {**os.environ, **GIT, "HIVE_CACHE": str(WORK / "cache"), "HIVE_CONFIG": str(WORK / "hives.yaml"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl")}
+    env = {**os.environ, **GIT, "HIVE_CACHE": str(WORK / "cache"), "HIVE_CONFIG": str(WORK / "hives.yaml"), "HIVE_GUIDE_OUT": str(WORK / "steps.jsonl"), "HIVE_GUIDE_SNAPS": str(SNAPS)}
     env.pop("HIVE_HOME", None)
     subprocess.run([str(ROOT / "examples" / guide.script), str(WORK / guide.dest)], env=env, check=True,
                    stdout=subprocess.DEVNULL, cwd=WORK)
@@ -343,10 +378,10 @@ def check(spec_guide: Guide, guide: str, shows: dict[int, list[str]], records: d
 # ── pictures ─────────────────────────────────────────────────────────────────
 
 
-# A picture of the page once it is drawn: Playwright's Chromium, given time for the layout to settle
-# (Chrome's own --screenshot waits for the page to be idle, which a drawing that keeps rendering never is)
+# A picture of the page as a reader sees it: Playwright's Chromium on `hive serve`, its clock at the
+# example's moment, then the steps a reader takes (a click, a key, words typed), given time to settle
 SHOOT = """
-import asyncio, base64, sys
+import asyncio, base64, datetime, json, sys
 from playwright.async_api import async_playwright
 FRAME = '''<body style="margin:0;background:linear-gradient(#fff6de,#ecf0fa)"><div id="w" style="display:inline-block;
 padding:48px"><div style="border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 18px 50px rgba(40,40,60,.28)">
@@ -354,65 +389,86 @@ padding:48px"><div style="border-radius:14px;overflow:hidden;background:#fff;box
 padding-left:16px"><i style="width:10px;height:10px;border-radius:50%;background:#ff5f57"></i><i style="width:10px;
 height:10px;border-radius:50%;background:#febc2e"></i><i style="width:10px;height:10px;border-radius:50%;
 background:#28c840"></i></div><img src="data:image/png;base64,SHOT" style="display:block;width:WIDTHpx"></div></div>'''
-async def main(url, out, framed):
+async def step(page, line):
+    verb, _, arg = line.partition(" ")
+    if verb == "click": await page.click(arg)
+    elif verb == "key": await page.keyboard.press(arg)
+    elif verb == "type": await page.keyboard.type(arg, delay=20)
+    elif verb == "hover": await page.hover(arg)
+    elif verb == "scroll": await page.evaluate("([s, y]) => { document.querySelector(s).scrollTop = +y; }", arg.rsplit(" ", 1))
+    elif verb == "wait": await page.wait_for_timeout(int(arg))
+    else: raise SystemExit(f"no such step: {line}")
+    await page.wait_for_timeout(700)
+async def main(job):
+    now = datetime.datetime.fromisoformat(job["now"].replace("Z", "+00:00"))
     async with async_playwright() as p:
         browser = await p.chromium.launch(args=["--use-mock-keychain", "--password-store=basic"])
-        size = {"width": 1600, "height": 960} if framed else {"width": 1440, "height": 980}
-        page = await browser.new_page(viewport=size, device_scale_factor=2 if framed else 1)
-        await page.goto(url)
-        await page.wait_for_timeout(6000)
-        await page.mouse.move(2, 2)
-        if not framed:
-            await page.screenshot(path=out, full_page=True)
-        else:  # the README's picture: sharp, in a window, on a soft background
-            shot = base64.b64encode(await page.screenshot()).decode()
-            await page.set_viewport_size({"width": 1700, "height": 1100})
-            await page.set_content(FRAME.replace("SHOT", shot).replace("WIDTH", str(size["width"])))
-            await page.locator("#w").screenshot(path=out)
+        for shot in job["shots"]:
+            width, height = shot["size"]
+            page = await browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2,
+                                          color_scheme="dark" if shot["dark"] else "light")
+            await page.clock.install(time=now)
+            await page.goto(job["url"])
+            await page.wait_for_timeout(3500)
+            await page.mouse.move(2, height - 2)
+            for line in shot["steps"]:
+                await step(page, line)
+            await page.wait_for_timeout(1200)
+            if not shot["framed"]:
+                await page.screenshot(path=shot["out"])
+            else:  # the README's picture: in a window, on a soft background
+                picture = base64.b64encode(await page.screenshot()).decode()
+                await page.set_viewport_size({"width": width + 100, "height": height + 140})
+                await page.set_content(FRAME.replace("SHOT", picture).replace("WIDTH", str(width)))
+                await page.locator("#w").screenshot(path=shot["out"])
+            await page.close()
         await browser.close()
-asyncio.run(main(sys.argv[1], sys.argv[2], sys.argv[3] == "framed"))
+asyncio.run(main(json.load(sys.stdin)))
 """
 
 
 PLAYWRIGHT = "playwright==1.58.0"  # draws with Chromium 1208: `playwright install chromium` fetches it once
 
 
-def shoot(url: str, out: Path, framed: bool = False) -> None:
-    done = subprocess.run(["uv", "run", "--quiet", "--with", PLAYWRIGHT, "python", "-c", SHOOT, url, str(out),
-                           "framed" if framed else "plain"],
-                          capture_output=True, text=True, timeout=180)
-    if done.returncode:
-        raise SystemExit(f"no picture of {url}:\n{done.stderr.strip()[-2000:]}")
-
-
 def screenshots(guide: Guide) -> None:
-    """The guide's pictures, from its example built in your home, as a reader's would be."""
-    built = Path.home() / guide.dest
-    hive = built / guide.hive
-    if not (hive / ".git").exists():
-        raise SystemExit(f"no example at {built}: build it first with examples/{guide.script} ~/{guide.dest}")
-    with tempfile.TemporaryDirectory() as tmp:
-        for name, extra, fragment in guide.shots:
-            # The page is served, with the libraries it draws the whole hive with: hive serve, as a reader runs it
-            serving = subprocess.Popen(["hive", "--hive", str(hive), "serve", *extra, "--no-open"], cwd=tmp,
-                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            try:
-                address = ""
-                while not address and (line := serving.stdout.readline() if serving.stdout else ""):
-                    address = (re.findall(r"http://127\.0\.0\.1:\d+/\S+", line) or [""])[0]
-                if not address:
-                    raise SystemExit("hive serve did not say where it listens")
-                shoot(address + fragment, IMAGES / (name + ".png"), framed=name == "hero")  # a tab follows its topic: #/p/trip!map
-            finally:
-                serving.terminate()
-            print(f"retook {IMAGES / (name + '.png')}")
+    """The guide's pictures, each from its example as it was at one moment, as a reader would see it."""
+    for snap in dict.fromkeys(shot.snap for shot in guide.shots):
+        moment = SNAPS / snap
+        hive = moment / Path(guide.dest, guide.hive).name
+        if not hive.is_dir():
+            raise SystemExit(f"no picture from {snap!r}: examples/{guide.script} takes no such snap")
+        at = (moment / "now").read_text(encoding="utf-8").strip() or "2026-01-01T09:00:00Z"
+        later = (datetime.fromisoformat(at.replace("Z", "+00:00")) + timedelta(hours=1)).isoformat()
+        env = {**os.environ, **GIT, "HIVE_CACHE": str(moment / "cache"), "HIVE_CONFIG": str(WORK / "hives.yaml"),
+               "HIVE_NOW": later.replace("+00:00", "Z"), "HIVE_TRIGGER": "human:you"}
+        env.pop("HIVE_HOME", None)
+        serving = subprocess.Popen(["hive", "--hive", str(hive), "serve", "--port", "0", "--no-open"], cwd=moment, env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            address = ""
+            while not address and (line := serving.stdout.readline() if serving.stdout else ""):
+                address = (re.findall(r"http://127\.0\.0\.1:\d+/\S+", line) or [""])[0]
+            if not address:
+                raise SystemExit("hive serve did not say where it listens")
+            shots = [shot for shot in guide.shots if shot.snap == snap]
+            job = {"url": address, "now": later, "shots": [
+                {"out": str(IMAGES / f"{shot.name}.png"), "steps": shot.steps, "framed": shot.framed,
+                 "size": shot.size, "dark": shot.dark} for shot in shots]}
+            done = subprocess.run(["uv", "run", "--quiet", "--with", PLAYWRIGHT, "python", "-c", SHOOT],
+                                  input=json.dumps(job), capture_output=True, text=True, timeout=600)
+            if done.returncode:
+                raise SystemExit(f"no pictures from {snap!r}:\n{done.stderr.strip()[-2000:]}")
+            for shot in shots:
+                print(f"retook {IMAGES / (shot.name + '.png')}")
+        finally:
+            serving.terminate()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("guides", nargs="*", choices=[*GUIDES, []], help="which guides (default: all)")
     parser.add_argument("--check", action="store_true", help="type the guide's commands and compare")
-    parser.add_argument("--screenshots", action="store_true", help="retake the pictures from the example in your home")
+    parser.add_argument("--screenshots", action="store_true", help="retake the pictures, from the example just built")
     args = parser.parse_args()
 
     failed = False

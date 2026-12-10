@@ -23,6 +23,8 @@ You can also start in the browser: `hive serve` opens it, and an empty notebook 
 are working on, then takes your first line. `hive serve --install` keeps it running, at login and
 whenever it stops; `hive open` then opens it.
 
+![An empty notebook in the browser asks what you are working on](../img/learn-welcome.png)
+
 ---
 
 ## Write things down
@@ -87,6 +89,10 @@ What is still open comes first, then what was found, then what is left to read. 
 shows what is to review and where you left off; `hive list @todo` shows every open to-do, in every
 topic.
 
+In the browser, the topic is the same list, with the note you pick in the panel beside it:
+
+![The move/ topic in the browser](../img/learn-topic.png)
+
 ---
 
 ## Close what's done
@@ -103,6 +109,10 @@ hive done "borrow a van" "Nobody has one big enough for a sofa" --ruled-out
 ✓ Done "Tell the bank the new address" [19aa] → Done online; new cards arrive in a week
 ✓ Ruled out "Borrow a van from a friend" [97bd] → Nobody has one big enough for a sofa
 ```
+
+The browser opens on *Where we are*: what is to review, to do and to read, and where each topic stands.
+
+![Where we are, after the first day](../img/learn-home.png)
 
 ## Next
 

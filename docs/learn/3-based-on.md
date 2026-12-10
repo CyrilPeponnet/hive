@@ -49,6 +49,11 @@ To review · 1
 so their source changed, and they are listed together under the change they are based on.
 `hive review --diff` also shows what changed, line by line.
 
+In the browser, *To review* shows the change once, with the notes based on it, and asks if they are
+still true: ✓ keeps them all, ✗ goes through them one by one.
+
+![To review: moving day changed, two notes based on it](../img/learn-to-review.png)
+
 ---
 
 ## Update it, or keep it
@@ -107,6 +112,8 @@ All up to date
 All up to date. Hive only flags what was recorded: something that never said it is based on
 moving day can't be flagged, so say it when you write it. And a change you did not mean,
 `hive undo` takes back.
+
+![Where we are, all up to date](../img/learn-up-to-date.png)
 
 ## Next
 

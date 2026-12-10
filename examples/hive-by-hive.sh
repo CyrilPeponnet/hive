@@ -48,5 +48,6 @@ step; do_ b-try add "Try it: start with docs/learn, four short pages." @todo hiv
 step; do_ b-change edit parts-count "Fact: this page has five topics." --source "counted again"
 step; show b-status review
 
+python3 "$HERE/_capture.py" snap final   # the hive as it ends, for the pictures
 unset HIVE_NOW GIT_AUTHOR_DATE GIT_COMMITTER_DATE HIVE_TRIGGER
 echo "Example hive created at $DEST"

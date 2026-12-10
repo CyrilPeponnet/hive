@@ -15,11 +15,13 @@ hive tag moving-day @pinned
 ```
 <!-- out: t-pin -->
 ```
-✓ Tagged 1 item: +@pinned
+✓ Tagged 1 note: +@pinned
 ```
 
 Keep pins few: `hive review` says under Clean up when they no longer fit. `hive tag moving-day --remove @pinned`
 unpins it.
+
+![Pinned, in the browser](../img/learn-pinned.png)
 
 ---
 
@@ -50,7 +52,7 @@ hive tag booking @this-week
 ```
 <!-- out: t-tag -->
 ```
-✓ Tagged 1 item: +@this-week
+✓ Tagged 1 note: +@this-week
 ```
 
 `--remove` takes a tag off again.
@@ -69,7 +71,7 @@ hive add "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100
 ```
 <!-- out: t-fold -->
 ```
-✓ Finding "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swi…" [b8e5] in move/ · sources: swiftmovers.example.com, price calculator, boxandco.example.com, quote form, vango.example.com, price list · replaces Swift Movers: £850 for a two-bedroom flat, packing included. [eede], Box & Co: £990, packing £150 extra. [e473], VanGo: £1,100, insurance included. [0142]
+✓ Finding "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked…" [b8e5] in move/ · sources: swiftmovers.example.com, price calculator, boxandco.example.com, quote form, vango.example.com, price list · replaces Swift Movers: £850 for a two-bedroom flat, packing included. [eede], Box & Co: £990, packing £150 extra. [e473], VanGo: £1,100, insurance included. [0142]
 ```
 
 The old findings leave every list, but they're not deleted: `hive read vango` still shows them,
@@ -93,14 +95,14 @@ hive list move/
 move/                                                           updated just now
 Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet.
 ✓ Decided    Swift Movers booked for Saturday 21 March, 8am.   +1 more
-○ Open       Cancel the internet   +2 more
+○ To do      Cancel the internet   +2 more
 Pinned       Moving day: Saturday 21 March. [8703] ← the sale contract, the buyers asked for one more week
 To do        ○ Cancel the internet [f04b]
              ○ Pack the kitchen [f66c]
 To read      ↗ Read: A checklist to go through [8ecb]
 Decisions    Swift Movers booked for Saturday 21 March, 8am. [d292] ← Moving day: Saturday 21 March. [8703]
              Parking permit for the van on moving day. [4660] ← Moving day: Saturday 21 March. [8703]
-Findings     Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swi… [b8e5] ← swiftmovers.example.com, price calculat…, boxandco.example.com, quote form +1
+Findings     Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked… [b8e5] ← swiftmovers.example.com, price calculat…, boxandco.example.com, quote form +1
 Done         ✓ Book Swift Movers for moving day [9e76] → Booked for the 14th, 8am
              ✓ Get quotes from removal companies [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
              ✓ Tell the bank the new address [19aa] → Done online; new cards arrive in a week
@@ -109,6 +111,10 @@ Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough
 
 What is pinned comes first, then what is open, what is done (✓) or ruled out (✗) with what came of
 it, the decisions with what they are based on, and the findings with where they came from.
+
+In the browser, the topic's panel opens on its summary:
+
+![The move/ topic, with its summary](../img/learn-summary.png)
 
 ---
 

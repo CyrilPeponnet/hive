@@ -139,7 +139,7 @@ finding from it is no longer "to read". Then it finds a second page, keeps it, a
 hive_add(topic="rate-limits/", source="ratelimit header fields",
          text="Every response should carry RateLimit-Policy (the quota and its window) and R…")
 → Done "Read: RateLimit header fields (IETF draft)" [5854]: a finding came from it
-  Finding "Every response should carry RateLimit-Policy (the quota and its window) and Rat…" [37d8] in rate-limits/ · source: datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers
+  Finding "Every response should carry RateLimit-Policy (the quota and its window) and…" [37d8] in rate-limits/ · source: datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers
 
 hive_add(topic="rate-limits/", url="https://en.wikipedia.org/wiki/Token_bucket",
          title="Token bucket (Wikipedia)")
@@ -148,7 +148,7 @@ hive_add(topic="rate-limits/", url="https://en.wikipedia.org/wiki/Token_bucket",
 hive_add(topic="rate-limits/", source="token bucket",
          text="A token bucket allows a burst up to its size, then a steady rate; a fixed win…")
 → Done "Read: Token bucket (Wikipedia)" [09e6]: a finding came from it
-  Finding "A token bucket allows a burst up to its size, then a steady rate; a fixed windo…" [d94d] in rate-limits/ · source: en.wikipedia.org/wiki/Token_bucket
+  Finding "A token bucket allows a burst up to its size, then a steady rate; a fixed…" [d94d] in rate-limits/ · source: en.wikipedia.org/wiki/Token_bucket
 ```
 
 **A third page says what it already wrote down.** Hive refuses the repeat and names the item it
@@ -163,11 +163,11 @@ hive_add(topic="rate-limits/", url="https://stripe.com/blog/rate-limiters",
 
 hive_add(topic="rate-limits/", source="scaling your api",
          text="A token bucket lets a client burst up to its size, then a steady rate; a fixe…")
-→ error: this looks like [d94d] "A token bucket allows a burst up to its size, then a steady rate; a fixed windo…". Pass new=true if it says something else, or corroborate=true to add your source to it.
+→ error: this looks like [d94d] "A token bucket allows a burst up to its size, then a steady rate; a fixed…". Pass new=true if it says something else, or corroborate=true to add your source to it.
 
 hive_add(source="scaling your api", corroborate=true,
          text="A token bucket lets a client burst up to its size, then a steady rate; a fixe…")
-→ Corroborated A token bucket allows a burst up to its size, then a steady rate; a fixed windo… [d94d]
+→ Corroborated A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d]
   Done "Read: Scaling your API with rate limiters (Stripe)" [b614]: a finding came from it
 ```
 
@@ -188,7 +188,7 @@ each repository's topic:
 hive_add(topic="rate-limits/", name="rate-limits", title="Rate limits",
          based_on="token bucket allows", based_on="every response should carry", based_on="redis",
          text="Rate limits for the public API …")
-→ Decision "Rate limits" [300e] in rate-limits/ · based on: A token bucket allows a burst up to its size, then a steady rate; a fixed windo… [d94d], Every response should carry RateLimit-Policy (the quota and its window) and Rat… [37d8], The API runs one Redis, shared by every pod; it holds sessions today. [ad63]
+→ Decision "Rate limits" [300e] in rate-limits/ · based on: A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d], Every response should carry RateLimit-Policy (the quota and its window) and… [37d8], The API runs one Redis, shared by every pod; it holds sessions today. [ad63]
 
 hive_done(item="rate-limit the public api", based_on="rate limits",
           result="A token bucket per API key, kept in Redis; the numbers are in Rate limits.")
@@ -267,8 +267,8 @@ hive_read(item="rate limits")
   - Buckets live in Redis, so every pod sees the same one.
   - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
 
-  Based on     A token bucket allows a burst up to its size, then a steady rate; a fixed windo… [d94d] · same, kept by claude-code/2.1, 6 Oct
-               Every response should carry RateLimit-Policy (the quota and its window) and Rat… [37d8] · same, kept by claude-code/2.1, 6 Oct
+  Based on     A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d] · same, kept by claude-code/2.1, 6 Oct
+               Every response should carry RateLimit-Policy (the quota and its window) and… [37d8] · same, kept by claude-code/2.1, 6 Oct
                The API runs one Redis, shared by every pod; it holds sessions today. [ad63] · same, kept by claude-code/2.1, 6 Oct
   Used by      ○ Build it into the api middleware, with the headers [2216]
                Rate-limit the public API: which scheme, how much? [4394] → A token bucket per API key, kept in Redis; the numbers are in Rate li…
@@ -283,7 +283,7 @@ when the file changes. A note that is also based on the decision is listed with 
 ```
 hive_add(based_on="rate limits", source="config/ratelimit.yaml",
          text="The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…")
-→ Decision "The middleware reads its limits from config/ratelimit.yaml: 100 a minute per AP…" [5f9a] in api/ · source: config/ratelimit.yaml · based on: Rate limits [300e]
+→ Decision "The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…" [5f9a] in api/ · source: config/ratelimit.yaml · based on: Rate limits [300e]
 
 hive_add(source="loadtest/ratelimit.txt",
          text="Load test: 2,000 keys at 100 requests a minute each, no 429s, p99 up 1.8 ms.")
@@ -393,11 +393,11 @@ hive_move(item="northwind", to="rate-limits/")
 
 hive_add(topic="rate-limits/", source="gateway logs, 3 November, 02:00 to 02:03",
          text="The Northwind import sends 60 requests in its first second: a burst of 20 emp…")
-→ Finding "The Northwind import sends 60 requests in its first second: a burst of 20 empti…" [65c6] in rate-limits/ · source: gateway logs, 3 November, 02:00 to 02:03
+→ Finding "The Northwind import sends 60 requests in its first second: a burst of 20…" [65c6] in rate-limits/ · source: gateway logs, 3 November, 02:00 to 02:03
 
 hive_edit(item="rate limits", source="northwind import sends 60",
           text="Rate limits for the public API …")
-→ Edited "Rate limits" [300e] · source: The Northwind import sends 60 requests in its first second: a burst of 20 empti… [65c6]
+→ Edited "Rate limits" [300e] · source: The Northwind import sends 60 requests in its first second: a burst of 20… [65c6]
 ```
 
 It raises the burst in `config/ratelimit.yaml` and commits (PR #231). **Then it asks what may be
@@ -409,7 +409,7 @@ decided to-do and the web note have one each:
 hive_review()
 → To review · 1
     ! Rate limits changed · 3 notes based on it
-        The middleware reads its limits from config/ratelimit.yaml: 100 a minute per AP… [5f9a] · also config/ratelimit.yaml
+        The middleware reads its limits from config/ratelimit.yaml: 100 a minute per… [5f9a] · also config/ratelimit.yaml
         Rate-limit the public API: which scheme, how much? [4394]
         The API page shows requests left from the RateLimit header, and says bursts of… [63d3]
 ```
@@ -422,7 +422,7 @@ looked (editing a note to review keeps it too). Then it closes the bug and rewri
 ```
 hive_edit(item="middleware reads its limits",
           text="The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…")
-→ Updated "The middleware reads its limits from config/ratelimit.yaml: 100 a minute per AP…" [5f9a] · kept
+→ Updated "The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…" [5f9a] · kept
 
 hive_done(item="northwind",
           result="Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November.")
@@ -451,12 +451,12 @@ Rate limits for the public API
 - Buckets live in Redis, so every pod sees the same one.
 - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
 
-Based on     A token bucket allows a burst up to its size, then a steady rate; a fixed windo… [d94d] · same, kept by claude-code/2.1, 6 Oct
-             Every response should carry RateLimit-Policy (the quota and its window) and Rat… [37d8] · same, kept by claude-code/2.1, 6 Oct
+Based on     A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d] · same, kept by claude-code/2.1, 6 Oct
+             Every response should carry RateLimit-Policy (the quota and its window) and… [37d8] · same, kept by claude-code/2.1, 6 Oct
              The API runs one Redis, shared by every pod; it holds sessions today. [ad63] · same, kept by claude-code/2.1, 6 Oct
-Source       The Northwind import sends 60 requests in its first second: a burst of 20 empti… [65c6] · same, kept by claude-code/2.1, 3 Nov
+Source       The Northwind import sends 60 requests in its first second: a burst of 20… [65c6] · same, kept by claude-code/2.1, 3 Nov
 Used by      ✓ Build it into the api middleware, with the headers [2216] → PR #214: token-bucket middleware and the RateLimit headers; deployed…
-             The middleware reads its limits from config/ratelimit.yaml: 100 a minute per AP… [5f9a]
+             The middleware reads its limits from config/ratelimit.yaml: 100 a minute per… [5f9a]
              ! Rate-limit the public API: which scheme, how much? [4394] → A token bucket per API key, kept in Redis; the numbers are in Rate li…
              ✓ Show requests left on the dashboard's API page [d9d0] → PR #88: the API page shows requests left and when the bucket refills.
              ! The API page shows requests left from the RateLimit header, and says bursts of… [63d3]
@@ -549,7 +549,7 @@ hive_list(topic="rate-limits/", since="2026-10-14")
   Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88).
   ✓ Decided    Rate-limit the public API: which scheme, how much? → A token bucket per API key, kept in…   +1 more
   ! Source changed Rate-limit the public API: which scheme, how much?: Rate limits
-  Findings     The Northwind import sends 60 requests in its first second: a burst of 20 empti… [65c6] ← gateway logs, 3 November, 02:00 to 02:03
+  Findings     The Northwind import sends 60 requests in its first second: a burst of 20… [65c6] ← gateway logs, 3 November, 02:00 to 02:03
   Done         ✓ Bug: Northwind's nightly import fails with 429 after 20 requests [43b6] → Burst raised to 60 (PR #231); Northwind's import ran clean on 4 Novem…
 
 hive_review(diff=true)
@@ -557,17 +557,7 @@ hive_review(diff=true)
     ! Rate limits changed · 2 notes based on it
         The API page shows requests left from the RateLimit header, and says bursts of… [63d3]
         Rate-limit the public API: which scheme, how much? [4394]
-        --- rate-limits/rate-limits @ 5d80bdb81001
-        +++ rate-limits/rate-limits @ now
-        @@ -1,5 +1,6 @@
-         Rate limits for the public API
-
-        -- A token bucket per API key: 100 requests a minute, bursts of up to 20.
-        +- A token bucket per API key: 100 requests a minute, bursts of up to 60.
-        +- Bursts were 20 until 3 November: too small for a batch client starting at full speed.
-         - Buckets live in Redis, so every pod sees the same one.
-         - Every response carries RateLimit-Policy and RateLimit; a 429 carries Retry-After.
-        --- rate-limits/rate-limits @ a1331a23eab5
+        --- rate-limits/rate-limits @ 71107b553e1b
         +++ rate-limits/rate-limits @ now
         @@ -1,5 +1,6 @@
          Rate limits for the public API
@@ -644,10 +634,10 @@ rate-limits/                                                 updated 2 weeks ago
 Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88).
 ✓ Decided    Rate-limit the public API: which scheme, how much? → A token bucket per API key, kept in…   +1 more
 Decisions    Rate-limit the public API: which scheme, how much? [4394] ← Rate limits [300e] → A token bucket per API key, kept in Redis; the numbers are in Rate li…
-             Rate limits [300e] ← A token bucket allows a burst up to its size, then a steady rate; a fixed windo… [d94d], Every response should carry RateLimit-Policy (the quota and its window) and Rat… [37d8] +1
-Findings     The Northwind import sends 60 requests in its first second: a burst of 20 empti… [65c6] ← gateway logs, 3 November, 02:00 to 02:03
-             A token bucket allows a burst up to its size, then a steady rate; a fixed windo… [d94d] ← en.wikipedia.org/wiki/Token_bucket, stripe.com/blog/rate-limiters
-             Every response should carry RateLimit-Policy (the quota and its window) and Rat… [37d8] ← datatracker.ietf.org/doc/draft-ietf-htt…
+             Rate limits [300e] ← A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d], Every response should carry RateLimit-Policy (the quota and its window) and… [37d8] +1
+Findings     The Northwind import sends 60 requests in its first second: a burst of 20… [65c6] ← gateway logs, 3 November, 02:00 to 02:03
+             A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d] ← en.wikipedia.org/wiki/Token_bucket, stripe.com/blog/rate-limiters
+             Every response should carry RateLimit-Policy (the quota and its window) and… [37d8] ← datatracker.ietf.org/doc/draft-ietf-htt…
 Done         ✓ Bug: Northwind's nightly import fails with 429 after 20 requests [43b6] → Burst raised to 60 (PR #231); Northwind's import ran clean on 4 Novem…
              ✓ Read: RateLimit header fields (IETF draft) [5854] → found: Every response should carry RateLimit-Policy (the quota and it…
              ✓ Read: Scaling your API with rate limiters (Stripe) [b614] → found: A token bucket allows a burst up to its size, then a steady ra…
@@ -660,10 +650,16 @@ All up to date
 
 ## In the browser
 
-`hive serve rate-limits` opens the same pages in a browser, with links, a History of each topic
-and the graph of what is based on what (the *Map*):
+`hive serve` opens the same hive in a browser. *Where we are* shows the three topics as bubbles,
+what needs your attention (nothing: the session reviewed what the bug changed), and what the
+agent did this week:
 
-![The Map, around rate-limits/: the decision in the middle, the findings it is based on, the notes in each repository based on it](img/dev-map.png)
+![Where we are: api/, rate-limits/ and web/, all up to date](img/dev-home.png)
+
+A topic shows what is in it, with its summary, decisions, findings and history in the panel; the
+*Map* draws what is based on what, across the repositories:
+
+![The rate-limits/ topic: the decisions, the findings and the reads it is based on](img/dev-topic.png)
 
 ## What the agent was told
 

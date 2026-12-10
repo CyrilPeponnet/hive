@@ -22,9 +22,9 @@ months. Every answer below is real output from the example that ships with Hive
 | [2. Clean up](#2-the-next-day-you-clean-up) | You file things and mark what to ask Sam | `move` `tag` · groups · the home |
 | [3. Hand it over](#3-october-your-assistant-takes-a-turn) | Your assistant reads the links, decides, drafts a plan | the assistant's tools · sources and what it is based on |
 | [4. Review](#4-a-week-later-you-review-and-decide) | You review its work and plan the hotels on it | `read` `link` `review` `undo` · decided · ruled out |
-| [5. Something changes](#5-november-the-airline-moves-your-flight) | The airline moves your flight | to review · Update · `keep ITEM "note"` |
+| [5. Something changes](#5-november-the-airline-moves-your-flight) | The airline moves your flight | to review · ✓ and ✗ · `keep ITEM "note"` |
 | [6. A friend's notes](#6-a-friends-notes) | You plan on a note in a friend's hive | based on another hive's item |
-| [7. Today](#7-today) | You look at the whole thing | `--since` · `context` · `serve` · history |
+| [7. Today](#7-today) | You look at the whole thing | `--since` · `context` · the browser · history |
 
 > Prices, timetables and opening days in this story are illustrative, not travel advice.
 
@@ -154,7 +154,7 @@ hive add "Tell the bank we are travelling" @todo
 ✓ To read "Read: Kyoto official travel guide" [27fc] in trip/kyoto/
 ✓ Note "I would love one night in a ryokan with an onsen, somewhere near Kyoto." [e09e] in trip/kyoto/
 ✓ To do "A day trip to Nara, to see the deer?" [f446] in trip/kyoto/
-✓ Note "Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st…" [60e2] in trip/
+✓ Note "Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a…" [60e2] in trip/
 ✓ To do "Maybe skip Hiroshima to save a day?" [ebdc] in trip/
 ✓ To do "Tell the bank we are travelling" [427a] in inbox/
   in inbox · move it: hive move 427a topic/
@@ -207,9 +207,9 @@ hive add "Sam prefers a ryokan to a hotel for the Kyoto nights" kyoto/ --source 
 ```
 ✓ Moved "Tell the bank we are travelling" to trip/
 ✓ Already saved: Visit the Ghibli Museum: Sam really wants it [506e] in trip/tokyo/
-✓ Tagged 1 item: +@ask-sam
-✓ Tagged 1 item: +@ask-sam
-✓ Tagged 1 item: +@ask-sam
+✓ Tagged 1 note: +@ask-sam
+✓ Tagged 1 note: +@ask-sam
+✓ Tagged 1 note: +@ask-sam
 ✓ Finding "Sam prefers a ryokan to a hotel for the Kyoto nights" [22a6] in trip/kyoto/ · source: Sam, at dinner
 ```
 
@@ -320,16 +320,16 @@ hive_list(topic="getting-around/")
 hive_add(topic="getting-around/", source="japan rail pass",
          text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…")
 → Done "Read: Japan Rail Pass (official)" [10b2]: a finding came from it
-  Finding "A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s…" [404f] in trip/getting-around/ · source: japanrailpass.net/en
+  Finding "A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…" [404f] in trip/getting-around/ · source: japanrailpass.net/en
 
 hive_add(topic="getting-around/", source="smartex",
          text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…")
 → Done "Read: smartEX: shinkansen tickets online" [8bd6]: a finding came from it
-  Finding "smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one mo…" [2c26] in trip/getting-around/ · source: smart-ex.jp/en
+  Finding "smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…" [2c26] in trip/getting-around/ · source: smart-ex.jp/en
 
 hive_add(source="japan-guide", corroborate=true,
          text="A 14-day Japan Rail Pass costs ¥80,000 per adult and a 7-day one ¥50,000, sin…")
-→ Corroborated A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [404f]
+→ Corroborated A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices… [404f]
   Done "Read: japan-guide.com" [2a3e]: a finding came from it
 ```
 
@@ -345,11 +345,11 @@ Then it answers, and decides:
 ```
 hive_add(topic="getting-around/", tags="@rail", source="smartex", source="japan rail pass",
          text="Single tickets for our route cost about ¥51,000 each; the pass we would need…")
-→ Finding "Single tickets for our route cost about ¥51,000 each; the pass we would need co…" [b804] in trip/getting-around/ · sources: smart-ex.jp/en, japanrailpass.net/en
+→ Finding "Single tickets for our route cost about ¥51,000 each; the pass we would need…" [b804] in trip/getting-around/ · sources: smart-ex.jp/en, japanrailpass.net/en
 
 hive_done(item="rail pass or single", based_on="@rail",
           result="Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our da…")
-→ Decided "Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo?" [e089] → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our date… · based on: Single tickets for our route cost about ¥51,000 each; the pass we would need co… [b804]
+→ Decided "Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo?" [e089] → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our… · based on: Single tickets for our route cost about ¥51,000 each; the pass we would need… [b804]
 
 hive_add(topic="getting-around/", tags="@todo", based_on="rail pass or single",
          text="Book the four shinkansen legs on smartEX, each one month before")
@@ -382,12 +382,12 @@ hive_add(topic="tokyo/", tags="@todo", based_on="ghibli tickets go on sale",
 hive_add(topic="kyoto/", source="kyoto official travel guide",
          text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama P…")
 → Done "Read: Kyoto official travel guide" [27fc]: a finding came from it
-  Finding "In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama Par…" [47f4] in trip/kyoto/ · source: kyoto.travel/en
+  Finding "In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama…" [47f4] in trip/kyoto/ · source: kyoto.travel/en
 
 hive_add(topic="trip/", title="Itinerary", name="itinerary", based_on="dates",
          based_on="closed on tuesdays", based_on="sam prefers a ryokan", based_on="must eat",
          text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
-→ Decision "Itinerary" [ed6c] in trip/ · based on: Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27], Sam prefers a ryokan to a hotel for the Kyoto nights [22a6], Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2]
+→ Decision "Itinerary" [ed6c] in trip/ · based on: Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27], Sam prefers a ryokan to a hotel for the Kyoto nights [22a6], Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
 
 hive_add(topic="kyoto/", tags="@todo", based_on="sam prefers a ryokan",
          text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two")
@@ -459,13 +459,13 @@ hive list getting-around/
 trip/getting-around/                                            updated just now
 No rail pass: single tickets on smartEX, about ¥51,000 each against ¥80,000. Book each leg a month ahead.
 ✓ Decided    Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? → Single tick…
-○ Open       Book the four shinkansen legs on smartEX, each one month before
+○ To do      Book the four shinkansen legs on smartEX, each one month before
 + New        3 findings and a to-do this week
 To do        ○ Book the four shinkansen legs on smartEX, each one month before [7a79] ← Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089]
-Decisions    Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089] ← Single tickets for our route cost about ¥51,000 each; the pass we would need co… [b804] → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pas…
-Findings     A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices s… [404f] ← japanrailpass.net/en, japan-guide.com
-             Single tickets for our route cost about ¥51,000 each; the pass we would need co… [b804] ← smart-ex.jp/en, japanrailpass.net/en
-             smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one mo… [2c26] ← smart-ex.jp/en
+Decisions    Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089] ← Single tickets for our route cost about ¥51,000 each; the pass we would need… [b804] → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pas…
+Findings     A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices… [404f] ← japanrailpass.net/en, japan-guide.com
+             Single tickets for our route cost about ¥51,000 each; the pass we would need… [b804] ← smart-ex.jp/en, japanrailpass.net/en
+             smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one… [2c26] ← smart-ex.jp/en
 Done         ✓ Read: japan-guide.com [2a3e] → found: A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one…
              ✓ Read: Japan Rail Pass (official) [10b2] → found: A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one…
              ✓ Read: smartEX: shinkansen tickets online [8bd6] → found: smartEX sells Tokaido and Sanyo shinkansen seats online in Eng…
@@ -503,7 +503,7 @@ Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 Based on     Dates and flights [2ea8] · same, kept by claude-code/2.1, 4 Oct
              The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27] · same, kept by claude-code/2.1, 4 Oct
              Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] · same, kept by claude-code/2.1, 4 Oct
-             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] · same, kept by claude-code/2.1, 4 Oct
+             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] · same, kept by claude-code/2.1, 4 Oct
 ```
 
 "New from claude-code": your assistant wrote it, and no person has kept it yet. Each thing it is
@@ -535,7 +535,7 @@ hive undo
 <!-- out: oops undo -->
 ```
 ✓ Deleted Hotels
-✓ Undid 79b6e03 delete: Hotels
+✓ Undid 049bb1d delete: Hotels
 ```
 
 `hive review` has two parts: what is **to review**, and what to **clean up**.
@@ -548,7 +548,7 @@ hive review
 All up to date
 
 Clean up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
 ```
 
 All up to date. To clean up: the food note's source is unknown, and a decision is based on it (fine
@@ -578,7 +578,7 @@ hive tag @ask-sam --remove @ask-sam
 ✓ Edited "Budget" [2543] · source: smartEX fares
 ✓ Decided "Maybe skip Hiroshima to save a day?" [ebdc] → Keep Hiroshima: one night on Mon 12 April · based on: Sam wants the Peace Memorial [4ca6] (a new note)
 ✓ Ruled out "A day trip to Nara, to see the deer?" [f446] → No free day: Kyoto's four days are full, and the ryokan night is fixed.
-✓ Tagged 3 items: -@ask-sam
+✓ Tagged 3 notes: -@ask-sam
 ```
 
 - `done … --based-on` decides. What names no item becomes a new note, said so.
@@ -638,7 +638,7 @@ hive review --diff
 ```
 To review · 1
   ! Itinerary [ed6c] source changed: Dates and flights · Hotels after it
-      --- trip/dates @ 3ca55a52c989
+      --- trip/dates @ 53af6b71ee8e
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -647,7 +647,7 @@ To review · 1
        - Booked with Sky Airways, reference KX7Q2P.
 
 Clean up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
   · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 ```
 
@@ -666,7 +666,7 @@ hive_review()
     ! Itinerary [ed6c] source changed: Dates and flights · Hotels after it
 
   Clean up
-    · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
+    · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
     · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 
 hive_edit(item="itinerary", source="dates changed: we now land on Sun 4 April at 22:50",
@@ -709,7 +709,7 @@ hive review --diff
 ```
 To review · 1
   ! Hotels [1b58] source changed: Itinerary
-      --- trip/itinerary @ db8faf2cda86
+      --- trip/itinerary @ c070b6fc7bd3
       +++ trip/itinerary @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -725,7 +725,7 @@ To review · 1
        - **Mon 12** Kyoto → Hiroshima; okonomiyaki.
 
 Clean up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
   · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 ```
 
@@ -869,7 +869,7 @@ Since you were here · 7 September
   ✓ You decided: Keep Hiroshima: one night on Mon 12 April
   ✓ claude-code decided: Single tickets: about ¥51,000 each against ¥80,000 for…
   ✓ claude-code finished “Read: japan-guide.com”: found: A 14-day Japan Rail Pa…
-  + claude-code added 9 items in trip/
+  + claude-code added 9 notes in trip/
   +2 more: hive list --since 2026-09-07
 
 Trip                                                                 2 weeks ago
@@ -899,10 +899,10 @@ hive list trip/
 trip/                                                       updated 2 months ago
 Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
 ✓ Decided    Getting to the hotel on arrival   +4 more
-○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
+○ To do      Book the four shinkansen legs on smartEX, each one month before   +3 more
 ! Source changed Getting to the hotel on arrival: haneda-late-arrival (hive-trip-mika)
 ⏱ Getting old Sam prefers a ryokan to a hotel for the Kyoto nights
-+ New        9 items since you were here (7 September)
++ New        9 notes since you were here (7 September)
 To review    ! Getting to the hotel on arrival [a176] source changed: hive-trip-mika: tokyo/haneda-late-arrival
              ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] getting old: written 2 months ago
 Decisions    ! Getting to the hotel on arrival [a176] ← Dates and flights [2ea8], hive-trip-mika: tokyo/haneda-late-arrival
@@ -913,10 +913,10 @@ Topics       getting-around/ No rail pass: single tickets on smartEX, about ¥5�
 trip/                                                       updated 2 months ago
 Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
 ✓ Decided    Getting to the hotel on arrival   +4 more
-○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
+○ To do      Book the four shinkansen legs on smartEX, each one month before   +3 more
 ! Source changed Getting to the hotel on arrival: haneda-late-arrival (hive-trip-mika)
 ⏱ Getting old Sam prefers a ryokan to a hotel for the Kyoto nights
-+ New        9 items since you were here (7 September)
++ New        9 notes since you were here (7 September)
 To review    ! Getting to the hotel on arrival [a176] source changed: hive-trip-mika: tokyo/haneda-late-arrival
              ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] getting old: written 2 months ago
 Pinned       Dates and flights [2ea8] ← Sky Airways booking, 6 September, booking-confirmation.pdf +1
@@ -927,7 +927,7 @@ Decisions    ! Getting to the hotel on arrival [a176] ← Dates and flights [2ea
              Itinerary [ed6c] ← Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27] +2
 Findings     Budget [2543] ← smartEX fares
 Notes        Sam wants the Peace Memorial [4ca6]
-             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2]
+             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
 Topics       getting-around/ No rail pass: single tickets on smartEX, about ¥5… (8)
              kyoto/       (6, 1 to review)
              tokyo/       (4)
@@ -954,7 +954,7 @@ To review · 2
   ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] getting old: written 2 months ago
 
 Clean up
-  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2] source unknown · 1 note based on it
+  · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
   · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 ```
 
@@ -987,10 +987,10 @@ Pinned: every agent sees these
 trip/                                                       updated 2 months ago
 Two weeks in Japan in April 2027 with Sam: Tokyo, Kyoto, Hiroshima, Osaka. Cherry blossom if we are lucky.
 ✓ Decided    Getting to the hotel on arrival   +4 more
-○ Open       Book the four shinkansen legs on smartEX, each one month before   +3 more
+○ To do      Book the four shinkansen legs on smartEX, each one month before   +3 more
 ! Source changed Getting to the hotel on arrival: haneda-late-arrival (hive-trip-mika)
 ⏱ Getting old Sam prefers a ryokan to a hotel for the Kyoto nights
-+ New        9 items since you were here (7 September)
++ New        9 notes since you were here (7 September)
 Pinned       Dates and flights [2ea8] ← Sky Airways booking, 6 September, booking-confirmation.pdf +1
 To do        ○ Tell the bank we are travelling [427a]
 Decisions    ! Getting to the hotel on arrival [a176] ← Dates and flights [2ea8], hive-trip-mika: tokyo/haneda-late-arrival
@@ -999,7 +999,7 @@ Decisions    ! Getting to the hotel on arrival [a176] ← Dates and flights [2ea
              Itinerary [ed6c] ← Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27] +2
 Findings     Budget [2543] ← smartEX fares
 Notes        Sam wants the Peace Memorial [4ca6]
-             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a convenience-st… [60e2]
+             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
 Topics       getting-around/ No rail pass: single tickets on smartEX, about ¥5… (8)
              kyoto/       (6, 1 to review)
              tokyo/       (4)
@@ -1009,35 +1009,67 @@ Since you were here · 7 September
   ✓ You decided: Keep Hiroshima: one night on Mon 12 April [ebdc]
   ✓ claude-code decided: Single tickets: about ¥51,000 each against ¥80,000 for the… [e089]
   ✓ claude-code finished “Read: japan-guide.com”: found: A 14-day Japan Rail Pass costs ¥80,0… [2a3e]
-  + claude-code added 9 items in trip/
+  + claude-code added 9 notes in trip/
   +2 more: hive_list since=2026-09-07
 ```
 
-### See it
+### See it in the browser
 
 ```sh
 hive serve trip
 ```
 
-The same pages in your browser, with links, following the hive live while `hive serve` runs. A
-topic's page, as `hive list` shows it:
+The same hive in your browser, live while `hive serve` runs: what you, your assistant or a friend
+write shows up as it lands. It opens on **Where we are**: the hive as one bubble per topic, how
+much is to review, to do and to read, what needs your attention and why, and what came of the
+week. The panel on the right is the latest and the history.
 
-![A topic in the browser](img/notebook.png)
+![Where we are: the trip, its counts, and what needs your attention](img/guide-home.png)
 
-*To review* lists each note whose source changed, or that is getting old, with why under it, and
-asks if it is still true: **✓** keeps it in one click (a note says what you checked), **✗** updates it,
-with the change in view, and it counts as kept; *Stop watching*, beside them, makes it a snapshot. One that is
-getting old can also *Remind me in…* a month, three months, a year, or never. *Clean up*, beside
-it, lists each note with no source, and each topic too big to read in one go. Every change made there has an **Undo** in its toast:
+**To review** lists each note whose source changed, or that is getting old, with why under it,
+and asks if it is still true: **✓** keeps it in one click, **✗** updates it with the change in
+view, and **⏰** asks again later.
 
-![To review](img/to-review.png)
+![To review: a decision whose source changed, a note getting old](img/guide-to-review.png)
 
-Each topic also has a **History** (every change, who made it, when), *Focus* shows one item with
-its source, what it is based on and what uses it, and the **Map** draws every item and how they
-connect, what it is based on as lines and sources dashed. What is to review is amber; click an item to read
-it.
+*Go through them* takes them one by one, with what changed since the note was kept:
 
-![The map of the trip](img/whole-hive.png)
+![Going through them: the change, WAS and NOW, and the note based on it](img/guide-review.png)
+
+**✗** opens the note to update, the change still in view. Saving it counts as kept:
+
+![Updating a note with the change in view](img/guide-update.png)
+
+**⏰** asks again in a week, a month, three months, or on a date you pick:
+
+![Remind me: a week, a month, three months, or a date](img/guide-remind.png)
+
+A topic's page holds its summary, what is to do, what was decided and found, and what is in it,
+as `hive list` shows it:
+
+![The kyoto/ topic: its notes, and the panel with its summary](img/guide-topic.png)
+
+The **Map** draws every note and how they connect: what a note is based on as lines, the topics as
+bubbles, a friend's hive at its edge. *Latest changes* replays the history on it.
+
+![The map of the trip](img/guide-map.png)
+
+**⌘K** goes to any note or topic by a few words:
+
+![Go to: ryokan, across the hive](img/guide-goto.png)
+
+**A** adds one. Write it as you would say it; `@todo` makes it a to-do, a web address a page to
+read:
+
+![Adding a to-do](img/guide-add.png)
+
+Every change made on the page has an **Undo** in its toast. On a phone, the same page in one
+column; and dark, if your system is:
+
+<p>
+<img src="img/guide-phone.png" alt="Hive on a phone" width="240">
+<img src="img/guide-dark.png" alt="To review, in dark mode" width="560">
+</p>
 
 ### Look back
 
@@ -1057,7 +1089,7 @@ git -C ~/.hive log --format='%ad  %s' --date=short
 2026-11-02  pin: what is based on what, as of Itinerary
 2026-11-02  edit: Itinerary
 2026-11-02  edit: Dates and flights
-2026-10-11  tag: 3 items
+2026-10-11  tag: 3 notes
 2026-10-11  ruled-out: A day trip to Nara, to see the deer?
 2026-10-11  pin: what is based on what, as of Maybe skip…
 2026-10-11  done: Maybe skip Hiroshima to save a day?

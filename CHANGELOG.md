@@ -31,6 +31,18 @@
 ### Fixed
 - **A new hive's welcome is the whole page**: Home no longer drew over it. Until an agent writes, Home
   says how to give your agents the tools.
+- **A change seen by several notes shows once.** Two notes kept at different versions of the same
+  note listed its change twice in *To review*; the change says the note's title in quotes.
+- **⌘K's results are as wide as its box.**
+- **Remind me says the reminder it has**, in its own fields, when no button matches it.
+
+### Docs
+- **Pictures at every step.** The README opens on *Where we are*; Learn Hive has the browser beside the
+  terminal on each page; the guide ends on a tour of every screen; the developers' guide shows its hive.
+  `python3 docs/build_guide.py --screenshots` retakes them all from the examples, each at its moment in
+  the story.
+- **Design notes moved to `docs/design/`**: the vision, the verbs, the record protocol, scaling and
+  what remains.
 
 ## 0.11.0 — 2026-12-09
 

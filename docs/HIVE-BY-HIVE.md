@@ -41,7 +41,7 @@ hive list hive/
 hive/                                                     updated 19 minutes ago
 Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan is based on changes.
 ✓ Decided    A choice is a to-do too: read it all, or start with the basics? → Read it all: closed wit…   +1 more
-○ Open       A tag groups items across topics: this to-do is also tagged @try-it.   +2 more
+○ To do      A tag groups items across topics: this to-do is also tagged @try-it.   +2 more
 + New        Your assistant writes here too. This finding was written by one, and…, this week
 Pinned       Pinned: your assistant sees it in every session. Like this one. [db73]
 Decisions    A choice is a to-do too: read it all, or start with the basics? [d41f] ← Fact: this page has four topics. [6b83] → Read it all: closed with --based-on, a to-do is decided.

@@ -120,6 +120,9 @@ Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough
 from claude-code" until you keep it (`hive keep ITEM`), so you always know who wrote what. You decide,
 and write the next step:
 
+![Where we are: what your assistant did this week](../img/learn-agent.png)
+
+
 ```bash
 hive add "Book Swift Movers for moving day" @todo move/
 ```
