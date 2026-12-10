@@ -199,6 +199,12 @@ def _home_path(root: Path) -> str:
         return str(root)
 
 
+def _since_unwatched(node: Node | None) -> str:
+    """When it was made a snapshot, so no longer watched; "" while it is."""
+    said = node.metadata.get(items.SNAPSHOT) if node else None
+    return str(said.get("at") or "unknown") if isinstance(said, dict) else ("unknown" if said else "")
+
+
 def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False) -> dict[str, object]:
     """Where we are, as the page draws it; every topic's own block too. `visit`: the page opening counts as one."""
     found = home.look(root, visit, nodes, state, okf.actor(PERSON))
@@ -232,7 +238,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     known = set(hubs)
     claims = [n for n in items.current(nodes)
               if n.kind != "topic" and (topics.topic_of(n.address) in known or "/" not in n.address)]
-    dated = set(listing.dated_ones(items.current(nodes), state))
+    dated = listing.dated_ones(items.current(nodes), state)
 
     def facts(n: Node | None) -> dict[str, object]:
         meta = n.metadata if n else {}
@@ -246,8 +252,8 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
             "result": str(meta.get("result") or ""), "by": person(by, me), "agent": bool(by) and not okf.is_human(by),
             "new": bool(n and items.is_new(n)), "flag": state.flagged(n.address) if n else "",
             "unknown_source": state.unknown_source.get(n.address, "") if n else "",
-            "elsewhere": state.elsewhere.get(n.address, "") if n else "", "snapshot": bool(n and items.is_snapshot(n)),
-            "dated": bool(n and n.address in dated),
+            "elsewhere": state.elsewhere.get(n.address, "") if n else "", "snapshot": _since_unwatched(n),
+            "dated": dated.get(n.address, "") if n else "",
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),
             "tags": items.tags(n) if n else [], "external": False,

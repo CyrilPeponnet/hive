@@ -68,7 +68,7 @@ refused. No topic: the folder's (`.hive.yaml`), else `inbox/`. `-` reads the tex
 | `--source X` | where it came from (repeatable), shown as *Source* |
 | `--based-on X` | what it follows from (repeatable), shown as *Based on*; `@tag` takes its items now |
 | `--replaces ITEM` | the item of the same kind it replaces (repeatable); a to-do is never replaced |
-| `--remind 2h\|3d\|1w\|3m\|1y\|ever` | remind me in: after that it is *getting old*, to review |
+| `--remind 30min\|2h\|3d\|1w\|3m\|1y\|ever` | remind me in: after that it is *getting old*, to review |
 | `--title T` | its title (else the first line of the text) |
 | `--name N` | its file name in its topic |
 | `--new` | add it even if it looks like an existing item |
@@ -87,7 +87,7 @@ note to review keeps it too: it says "Updated … · kept", one commit.
 | `--append TEXT` | add a paragraph |
 | `--source X` | why it changed (repeatable; sources add up) |
 | `--title T`, `--description D` | |
-| `--remind 2h\|3d\|1w\|3m\|1y\|ever` | remind me in, from now; its text stays, so nothing based on it is to review |
+| `--remind 30min\|2h\|3d\|1w\|3m\|1y\|ever` | remind me in, from now; its text stays, so nothing based on it is to review |
 
 #### `hive link ITEM source|based-on ITEM… [--remove]`
 
@@ -167,8 +167,8 @@ folder's.
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
-source changed, or that is getting old, *Still true?*: Keep it (`hive keep`), Keep all for a
-change several notes are based on, or Update it (an edit, which keeps it); *It was true then* makes
+source changed, or that is getting old, if it is still true: ✓ keeps it (`hive keep`), or ✗ updates it (an edit,
+which keeps it); for a change several notes are based on, ✓ keeps them all and ✗ goes through them one by one; *Stop watching* (beside ✓ and ✗) makes
 it a snapshot (`--snapshot`), *Remind me in…* sets `--remind`. Each action's note has *Undo*
 (`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K goes to a
 note or a topic as you type, and with `/` first to another of your hives; A adds. Listens on
@@ -238,13 +238,13 @@ by), one getting old is reminded again for its `--remind`, and a person keeping 
 review on it. An edit of a note to review keeps it too.
 
 `hive keep CAUSE [NOTE…]`, where CAUSE is a file (`pricing.py`, by its path or its end) or an item
-that changed and is not itself to review: every note to review because of it is kept (*Keep all*),
+that changed and is not itself to review: every note to review because of it is kept (✓ on its card in the browser),
 in one commit. A path that matches two files is refused with both.
 
 `hive keep ITEM --snapshot [NOTE…]`: it was true then (a run's results, what was built, what a
 meeting decided), so later changes to what it is based on do not make it wrong. Its sources stay,
 read "as it was, 30 Nov", and are not checked any more; `hive read` says it is a snapshot, by whom,
-when and the note. The page calls it *It was true then*.
+when and the note. The page calls it *Stop watching*, beside ✓ and ✗.
 
 ### Set up
 

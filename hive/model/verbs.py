@@ -31,8 +31,8 @@ from hive.model import items, links, topics
 from hive.model.topics import INBOX
 from hive.tracking import deps, evidence
 
-_DURATION = re.compile(r"^(\d+)([hdwmy])$")
-_UNITS = {"h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=1),
+_DURATION = re.compile(r"^(\d+)(min|[hdwmy])$")
+_UNITS = {"min": timedelta(minutes=1), "h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=1),
           "m": timedelta(days=30), "y": timedelta(days=365)}
 _STATE_HELP = {
     items.DONE: "@done is set by hive done, with what came of it",
@@ -118,7 +118,7 @@ def remind_at(duration: str) -> str:
         return ""
     found = _DURATION.match(duration.strip())
     if not found:
-        raise HiveError(f"--remind {duration}: a number and h, d, w, m (months) or y, or ever")
+        raise HiveError(f"--remind {duration}: a number and min, h, d, w, m (months) or y, or ever")
     start = datetime.fromisoformat(now().replace("Z", "+00:00")).astimezone(UTC)
     return okf.instant((start + int(found.group(1)) * _UNITS[found.group(2)]).isoformat())
 

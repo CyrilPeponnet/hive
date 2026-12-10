@@ -48,10 +48,11 @@ class Cleanup:
     said: str = ""
 
 
-def dated_ones(flaggable: list, state: Review) -> list[str]:
-    """What is to review, says a date and cites a file that changed: maybe it was true then."""
-    return [n.address for n in flaggable if n.address in state.changed and DATED.search(f"{n.title}\n{n.content}")
-            and any(evidence.is_target(dep.target) for dep in state.what_changed(n.address))]
+def dated_ones(flaggable: list, state: Review) -> dict[str, str]:
+    """What is to review, says a date and cites a file that changed, with the date it says: maybe it was true then."""
+    found = {n.address: DATED.search(f"{n.title}\n{n.content}") for n in flaggable if n.address in state.changed}
+    return {a: day.group(0) for a, day in found.items()
+            if day and any(evidence.is_target(dep.target) for dep in state.what_changed(a))}
 
 
 def cleanup(root: Path, nodes: list, state: Review, budget: int = 0) -> list[Cleanup]:

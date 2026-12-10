@@ -13,6 +13,8 @@
 - **A quieter top bar.** The counts left it (the side panel has them); Live, Sync, the theme and the keys
   moved to the bottom of the side panel. Sync is the one refresh: Reload went. The logo folds the side
   panel to its icons, each with its count.
+- **Still true? is two buttons.** A green ✓ keeps it, a red ✗ updates it, on one line; their
+  tooltips say which. An item in a list ends on its date; its id is in its details.
 - **Agents get their own overview.** `hive context`, `hive_list` with nothing and `hive` run by an agent
   say what not to build on until it is reviewed and what rests on it, by id; each topic's next step; and
   what others did since that agent's own last change in the hive. A person's visits are theirs alone.

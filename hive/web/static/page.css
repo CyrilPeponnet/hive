@@ -309,7 +309,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .irow{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 6px;margin:0 -6px;border-radius:6px;cursor:pointer;min-width:0}
 .irow:hover{background:var(--wash-2)}
 .irow .t{flex:1 1 55%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.irow .ref{color:var(--muted);flex:none}
+.irow .ref{color:var(--muted);flex:none;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .irow .chip{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .irow.on{background:var(--accent-wash)}
 .irow.static{cursor:default}.irow.static:hover{background:none}
@@ -332,6 +332,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .diff .d span:last-child{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--del) 45%,transparent)}
 .diff.code div.l{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
 .diff .c{color:var(--muted)}.diff .gap{color:var(--muted);display:block;padding:0 10px 0 50px}
+.diff div.l.none{display:block;padding:8px 10px;color:var(--ink-2);font-family:inherit;font-size:12.5px;white-space:normal}
 .diffs{max-height:42vh;overflow:auto;display:grid;gap:4px}
 
 #tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;
@@ -345,7 +346,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .suggest div.on{background:var(--wash-2)}
 .suggest .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .suggest .t > span:first-child{display:block;overflow:hidden;text-overflow:ellipsis}
-.suggest .ref{color:var(--muted);flex:none}
+.suggest .ref{color:var(--muted);flex:none;font-size:12px;white-space:nowrap}
 .suggest .gh{display:block;padding:8px 8px 3px;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--muted);cursor:default}
 .suggest .snip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--muted);font-size:12px;line-height:1.4;overflow:hidden;white-space:normal;margin-top:1px}
 .suggest mark{background:var(--wash-2);color:var(--ink);border-radius:2px;padding:0 1px}
@@ -393,8 +394,20 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 /* acting */
 .actbar{display:flex;gap:6px;align-items:center;margin-top:12px}
 /* Still true? the question in bold, its answers under it, a note to say what you checked */
-.ask{display:grid;gap:6px;justify-items:start;margin-top:12px}.ask>b{font-weight:600}.ask .actbar{margin:0;flex-wrap:wrap}
-.ask>.field{width:100%;max-width:420px;padding:5px 8px;font-size:12.5px}
+.ask{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:12px}.ask>b{font-weight:600}.ask .actbar{margin:0;flex-wrap:wrap}
+.rec{color:var(--warning);border-color:color-mix(in srgb,var(--warning) 40%,var(--border))}.rec:hover{background:color-mix(in srgb,var(--warning) 10%,transparent)}
+.yn.later{color:var(--warning);border-color:color-mix(in srgb,var(--warning) 40%,var(--border))}.yn.later:hover{background:color-mix(in srgb,var(--warning) 10%,transparent)}
+.menu.remindpop{width:300px;padding:12px;left:auto;right:0}
+.remind{display:grid;gap:10px}.rchips{display:flex;flex-wrap:wrap;gap:6px}
+.menu .rchip,.rchip{display:inline-flex;width:auto;border:1px solid var(--border);border-radius:999px;background:var(--surface);padding:3px 10px;font-size:12px;color:var(--ink-2);cursor:pointer}
+.menu .rchip:hover,.rchip:hover{border-color:var(--axis);color:var(--ink);background:var(--surface)}.rchip.on{border-color:var(--accent);color:var(--accent);background:var(--accent-wash)}
+.rcustom{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)}.rcustom .rnum{width:56px}.rcustom .runit{width:auto}
+.menu .rcustom .btn{display:inline-flex;width:auto;border:1px solid var(--border);background:var(--surface);padding:3px 12px;border-radius:6px}.menu .rcustom .btn:hover{border-color:var(--axis)}.remind .hint{font-size:12px;color:var(--muted)}
+.irow .yn{height:24px;width:26px;flex:none}.irow .yn:first-of-type{margin-left:4px}a.yn{display:inline-flex;align-items:center;color:var(--muted)}a.yn:hover{color:var(--ink)}
+.yn{width:30px;padding:0;justify-content:center}.yn .ic svg{stroke-width:2.6}
+.yn.yes{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,var(--border))}.yn.yes:hover{background:color-mix(in srgb,var(--good) 12%,transparent)}
+.yn.no{color:var(--del);border-color:color-mix(in srgb,var(--del) 40%,var(--border))}.yn.no:hover{background:color-mix(in srgb,var(--del) 10%,transparent)}
+.ask>.field{flex:1 1 100%;max-width:420px;padding:5px 8px;font-size:12.5px}
 .qitem>.ask{margin:2px 0 0;flex:none}
 .menuwrap{position:relative}
 .menu{position:absolute;left:0;top:calc(100% + 4px);z-index:30;min-width:190px;padding:4px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow)}

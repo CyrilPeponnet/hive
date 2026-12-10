@@ -632,7 +632,7 @@ def _compare(item: Checked, top: Path, data: bytes, text: str = "") -> None:
     if old is not None and p.get("section"):  # only the part it names counts
         item.state, item.diff = compare_part(p, old, data, item.now)
     elif old is None:
-        item.diff = "(the pinned version is not in the repository, so there is no diff)"
+        item.diff = "(the version it was based on was never committed, so what changed cannot be shown)"
     else:
         item.diff = "\n".join(difflib.unified_diff(
             _text(old), _text(data), lineterm="", fromfile=f"{p['path']} @ {p['blob'][:12]}", tofile=f"{item.now} now",

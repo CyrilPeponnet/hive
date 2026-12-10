@@ -25,13 +25,14 @@ function dayOf(stamp) {
   return d.toLocaleDateString(undefined, {day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : {year: 'numeric'})});
 }
 const whenOf = stamp => stamp ? new Date(stamp).toLocaleString() : '';
-const UNITS = {h: 'hour', d: 'day', w: 'week', m: 'month', y: 'year'};
-const span = d => { const m = /^(\d+)([hdwmy])$/.exec(d || ''); return m ? plural(+m[1], UNITS[m[2]]) : d; };
+const UNITS = {min: 'minute', h: 'hour', d: 'day', w: 'week', m: 'month', y: 'year'};
+const DURATION = /^(\d+)(min|[hdwmy])$/;
+const span = d => { const m = DURATION.exec(d || ''); return m ? plural(+m[1], UNITS[m[2]]) : d; };
 // When an item to remind in `d` from now is getting old, as `x-hive-remind-at` will say it
 function remindAt(d) {
-  const m = /^(\d+)([hdwmy])$/.exec(d || ''), at = new Date();
+  const m = DURATION.exec(d || ''), at = new Date();
   if (!m) return '';
-  const k = +m[1], step = {h: () => at.setHours(at.getHours() + k), d: () => at.setDate(at.getDate() + k),
+  const k = +m[1], step = {min: () => at.setMinutes(at.getMinutes() + k), h: () => at.setHours(at.getHours() + k), d: () => at.setDate(at.getDate() + k),
     w: () => at.setDate(at.getDate() + 7 * k), m: () => at.setMonth(at.getMonth() + k), y: () => at.setFullYear(at.getFullYear() + k)};
   step[m[2]]();
   return at.toISOString();
@@ -87,6 +88,7 @@ const ICONS = {
   first: '<path d="M6 5v14M17 6l-6 6 6 6"/>',
   last: '<path d="M18 5v14M7 6l6 6-6 6"/>',
   target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  unwatch: '<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-3.2 3.7M6.6 6.6A17 17 0 0 0 3 12s4 6 9 6a9.3 9.3 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/>',
   sync: '<path d="M20 11A8 8 0 0 0 6.3 6.3L4 8.5M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 13.7 4.7l2.3-2.2M20 20v-4.5h-4.5"/>',
@@ -310,8 +312,9 @@ const whenBy = e => (e.by ? ' by ' + byWho(e.by) : '') + (e.reviewed ? ', ' + da
 // What a link says of what it points at: the same as when it was kept, changed, or gone
 const STATE_WORDS = {same: ['good', '✓ Same'], changed: ['warn', 'Changed'], 'not-tracked': ['warn', 'Not tracked'], deleted: ['warn', 'Deleted'],
                      unreachable: ['warn', "Can't reach"], replaced: ['warn', 'Replaced']};
+// A link shows its state only when it says something: changed, gone, moved; the same as kept shows nothing
 function depChip(e) {
-  if (!e.state) return null;
+  if (!e.state || (e.state === 'same' && !e.said)) return null;
   const [kind, word] = e.said && e.state === 'same' ? ['', 'Moved'] : STATE_WORDS[e.state] || ['warn', e.state];
   const said = e.said ? e.said[0].toUpperCase() + e.said.slice(1) : e.state === 'same' ? 'The same as when it was kept' + whenBy(e)
     : e.state === 'changed' ? 'Changed since it was kept' + whenBy(e) : null;
@@ -325,6 +328,7 @@ function diffBlock(diff, {seen = '', when = '', title = 'What changed since it w
     el('span', {text: title + (when ? ', ' + dayOf(when) : '')}),
     seen ? el('span', {class: 'sha mono', title: 'The version that was kept: ' + seen, text: seen.slice(0, 7)}) : null));
   const lines = diff.split('\n').filter(l => !/^(---|\+\+\+|@@)/.test(l) && l.slice(1).trim());
+  if (!lines.some(l => /^[+-]/.test(l))) return box.appendChild(el('div', {class: 'l none', text: diff.trim().replace(/^\((.*)\)$/, '$1').replace(/^./, c => c.toUpperCase()) + '.'})), box;
   let was = '';
   lines.forEach((line, i) => {
     const kind = line[0] === '+' ? 'a' : line[0] === '-' ? 'd' : 'c';
@@ -482,8 +486,9 @@ function markSide() {
 }
 
 // Go to: any topic or item by a few words
-const refOf = n => isTopic(n) ? '' : n.ref || '';
-const nodeOption = n => [markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}), el('span', {class: 'ref mono', text: refOf(n)})];
+// An item in a list ends on its date; its id is for the details, and a tooltip away
+const dateTag = n => isTopic(n) || !n.when ? null : el('span', {class: 'ref', text: dayOf(n.when), title: whenOf(n.when) + (n.ref ? ' · ' + n.ref : '')});
+const nodeOption = n => [markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title}), dateTag(n)];
 const wordOption = mark => w => [el('span', {class: 'ic muted', text: mark}), el('span', {class: 't', text: w})];
 function suggest(input, find, pick, show = nodeOption, group = null) {
   const list = el('div', {class: 'suggest hide', role: 'listbox'});
@@ -570,7 +575,7 @@ function snippet(text, q) {
     at + 14 < parts.length ? '…' : '');
 }
 const searchOption = n => [markOf(n), el('span', {class: 't'}, el('span', {text: isTopic(n) ? n.path + '/' : n.title}),
-  n.hit ? snippet(saysOf(n), n.hit) : null), el('span', {class: 'ref mono', text: refOf(n)})];
+  n.hit ? snippet(saysOf(n), n.hit) : null), dateTag(n)];
 
 // ⌘K, from anywhere: a note or a topic as you type, or with / first, another of your hives
 const goto = {box: $('goto'), input: $('gotoq')};
@@ -615,7 +620,7 @@ function inspect(what) {
   shown = what;
   renderInspector();
   markSide();
-  const picked = what.kind === 'node' && what.id;  // an item picked is shown, even after the inspector was closed
+  const picked = (what.kind === 'node' && what.id) || what.kind === 'review';  // an item picked, or a review, opens a closed inspector
   if (picked || store.get('hive-insp-off', false) === false) app.classList.remove('insp-off');
 }
 function inspectBack() {
@@ -638,7 +643,7 @@ function showList(key) {
   closeSide(); sheet(false);
 }
 function closeList() { if (listing) { listing = null; showMain(); } }
-function goHome() { closeList(); select(''); }
+function goHome() { closeList(); if (mode === 'hive') setMode('brain', false); select(''); }
 function openAt(id) { closeList(); select(id); }
 function irow(n, ...trail) {
   if (!n) return null;
@@ -646,14 +651,16 @@ function irow(n, ...trail) {
     on: {click: () => select(n.id), keydown: ev => { if (ev.key === 'Enter') select(n.id); },
          mouseenter: () => pointAt(n.id), mouseleave: () => pointAt(null)}},
     markOf(n), el('span', {class: 't', text: isTopic(n) ? n.path + '/' : n.title, title: n.title}),
-    ...trail, n.ref && !isTopic(n) ? el('span', {class: 'ref mono', text: n.ref}) : null);
+    ...trail, dateTag(n));
 }
 function section(title, ...kids) {
   const body = kids.flat().filter(Boolean);
   if (!body.length) return null;
   return el('div', {class: 'isec'}, el('h4', {text: title}), ...body);
 }
-function rowsOf(list, trail = () => []) { return list.length ? el('div', {class: 'rows'}, list.map(n => irow(n, ...trail(n)))) : null; }
+function rowsOf(list, trail = () => [], acts = () => []) {
+  return list.length ? el('div', {class: 'rows'}, list.map(n => { const row = irow(n, ...trail(n)); row.append(...acts(n).filter(Boolean)); return row; })) : null;
+}
 // Where something is, one breadcrumb for the map and the inspector: Home / trip / kyoto, the last one where you are
 function crumbTrail(box, chain, pick, last = true) {
   box.replaceChildren();
@@ -707,7 +714,7 @@ function homePage() {
   // the dashboard in the middle says where things stand; beside it, what was done, newest first
   const recent = DATA.nodes.filter(n => !isTopic(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
   return [head(null, 'Your hive', [chip('kind', plural(items().length, 'item')), chip('kind', plural(topicNodes.length, 'topic'))]), el('div', {class: 'ibody'},
-    section('Latest', rowsOf(recent, n => [el('span', {class: 'sub', text: dayOf(n.when), title: whenOf(n.when)})])),
+    section('Latest', rowsOf(recent)),
     historyBlock('', BASE + '/api/history?limit=12'))];
 }
 function topicPage(n) {
@@ -739,15 +746,14 @@ function itemPage(n) {
   const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
   const body = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
+  const updating = act.id === n.id && act.panel === 'update';
   return [head(n, n.title, chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
-    act.id === n.id && act.panel === 'update' ? null : changedBlock(n),
-    n.dated && !n.snapshot && canAct(n) ? el('div', {class: 'isec'}, el('div', {class: 'hint', text: 'It says a date: maybe it was true then, and what changed since does not make it wrong.'}),
-      el('div', {class: 'actbar'}, doIt('It was true then…', () => openPanel(n, 'record')))) : null,
+    updating ? null : changedBlock(n),
     n.hive ? section('In another hive', el('a', {href: hiveHref(n.hive[0], n.hive[1]), class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: url}))) : null,
-    editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: soft(body)}))) : null,
+    updating ? null : editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: soft(body)}))) : null,
     n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: soft(n.result)})) : null,
     section('Based on', edgeRows(out('based-on'), 'left')),
     section('Source', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
@@ -759,7 +765,7 @@ function itemPage(n) {
     section('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', dayOf(n.when)], ['By', n.by],
       ['Remind', n.remind ? 'in ' + span(n.remind) + (n.remind_at ? (n.old ? ': getting old since ' : ': it asks again on ') + dayOf(n.remind_at) : '') : ''],
-      ['Snapshot', n.snapshot ? 'true then: what it is based on is not checked any more' : ''],
+      ['Watched', n.snapshot ? 'No: Hive stopped watching what it is based on' + (n.snapshot === 'unknown' ? '' : ', ' + dayOf(n.snapshot)) : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
 }
@@ -813,6 +819,21 @@ function cleanupBody() {
     cleanupRows().length ? null : empty('All clean', 'Every item says where it came from, and every summary is up to date.')];
 }
 // The list itself, in the main pane
+// In a list, a to-do is done and a page read in one click, and the page opens from its row
+function quickActs(n) {
+  if (!canAct(n)) return [];
+  const stop = ev => ev.stopPropagation(), url = /^https?:\/\//.test(n.url) ? n.url : '';
+  const close = (tip, said) => el('button', {class: 'btn sm yn yes', type: 'button', title: tip, 'aria-label': tip,
+    on: {click: ev => { stop(ev); closeIt(n, said); }, keydown: stop}}, ic('check'));
+  return [n.unread && url ? el('a', {class: 'btn sm yn', href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Open the page',
+      'aria-label': 'Open the page', on: {click: stop, keydown: stop}}, ic('external')) : null,
+    n.unread ? close('Mark it read', 'Read') : n.open ? close('Done', 'Done') : null];
+}
+async function closeIt(n, said) {
+  const {ok, said: out} = await post('done', {item: n.id, result: ''});
+  if (!ok) return toast(out.error || 'It did not work', 'err');
+  answered([n.id], said + ': “' + cut(n.title.replace(/^Read: /, ''), 60) + '”', out);
+}
 function listBody(key) {
   const list = listOf(key).of();
   if (key === 'cleanup') return cleanupBody();
@@ -830,7 +851,7 @@ function listBody(key) {
   }
   const byTopic = new Map();
   sortKids(list).forEach(n => { const p = n.topic || ''; if (!byTopic.has(p)) byTopic.set(p, []); byTopic.get(p).push(n); });
-  return list.length ? [key === 'pinned' ? el('p', {class: 'intro', text: 'Every agent sees these, in full, before anything else.'}) : null, ...[...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2))))]
+  return list.length ? [key === 'pinned' ? el('p', {class: 'intro', text: 'Every agent sees these, in full, before anything else.'}) : null, ...[...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2), quickActs)))]
     : [empty('Nothing here', '')];
 }
 function drawList() {
@@ -852,7 +873,8 @@ function causeCard(c, alone = false) {
   return el('div', {class: 'isec cause', 'data-id': c.id}, alone ? null : el('h4', {text: c.name + ' ' + c.said}),
     el('div', {class: 'hint', text: basedOnIt(c.items.length)}), rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)),
     c.diff ? el('div', {class: 'diffs'}, diffBlock(c.diff, {of: c.id})) : null,
-    DATA.live ? ask({keep: keepAll, update: () => reviewTo(c.id), keepLabel: 'Keep all', updateLabel: 'Go through them', note: alone}) : null,
+    DATA.live ? ask({keep: keepAll, update: () => reviewTo(c.id), note: alone,
+      keepTip: `Still true for all ${c.items.length}: keep them`, updateTip: 'Not for all of them: go through them one by one'}) : null,
     alsoBlock(c.after.map(id => byId.get(id)).filter(Boolean)));
 }
 // One to review, in the list: what it is, why it is there, and the question
@@ -931,8 +953,8 @@ const PANELS = {
   pick: {label: 'Link to another item…', hint: 'then pick it, in Focus or on the Map', group: 'Links', when: n => !isTopic(n) || n.page},
   replace: {label: 'Write a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
   remind: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
-  snapshot: {label: 'It was true then…', hint: 'a dated snapshot, never flagged again', group: 'Over time',
-    when: n => !isTopic(n) && !n.snapshot && (n.changed || n.after)},
+  snapshot: {label: 'Stop watching it…', hint: 'true then: Hive does not ask about it again', group: 'Over time',
+    when: n => !isTopic(n) && !n.snapshot && !n.dated && (n.changed || n.after)},
   delete: {label: 'Delete…', hint: 'one commit: Undo brings it back', group: '', danger: true, when: () => true},
   update: {label: 'Update', when: () => false},  // the answer's own button
   link: {label: 'Link…', when: () => false},  // opened with what was picked on the map
@@ -954,18 +976,62 @@ function actionBar(n) {
 }
 // Still true? Keep it in one click (a note says what you checked), or Update it: edited, it counts as kept
 const KEPT = 'Kept: still true', UPDATED = 'Updated after the change';
-const REMIND = [['1m', '1 month'], ['3m', '3 months'], ['1y', '1 year'], ['ever', 'Never']];
-function ask({keep, update, keepLabel = 'Keep', updateLabel = 'Update', also = [], note = false}) {
+const REMIND = [['1w', '1 week'], ['2w', '2 weeks'], ['1m', '1 month'], ['3m', '3 months'], ['6m', '6 months'], ['1y', '1 year'], ['ever', 'Never']];
+const UNIT_WORDS = [['min', 'minutes'], ['h', 'hours'], ['d', 'days'], ['w', 'weeks'], ['m', 'months'], ['y', 'years']];
+// The day it comes to; within a day, the time too
+const askAgain = k => {
+  const at = new Date(remindAt(k)), today = at.toDateString() === new Date().toDateString();
+  return at - Date.now() < 864e5 ? 'at ' + at.toLocaleString(undefined, {...(today ? {} : {weekday: 'short'}), hour: 'numeric', minute: '2-digit'}) : 'on ' + dayOf(at.toISOString());
+};
+// When to ask again: a quick pick, or any number of days, weeks, months or years, with the day it comes to
+function remindChooser(now, pick) {
+  const said = el('div', {class: 'hint'});
+  const tell = k => { said.textContent = k === 'ever' ? 'It asks only when what it is based on changes.' : 'It asks again ' + askAgain(k) + '.'; };
+  const chips = REMIND.map(([k, label]) => el('button', {class: 'rchip', type: 'button', 'data-k': k, text: label, on: {click: () => choose(k)}}));
+  const num = el('input', {class: 'field rnum', type: 'number', min: '1', max: '999', value: '2', 'aria-label': 'How many'});
+  const unit = el('select', {class: 'field runit', 'aria-label': 'Days, weeks, months or years'}, UNIT_WORDS.map(([v, t]) => el('option', {value: v, text: t})));
+  unit.value = 'w';
+  const custom = () => Math.max(1, Math.min(999, parseInt(num.value, 10) || 1)) + unit.value;
+  const choose = k => { box.value = k; chips.forEach(c => c.classList.toggle('on', c.dataset.k === k)); tell(k); pick(k); };
+  for (const field of [num, unit]) field.addEventListener('input', () => tell(custom()));
+  num.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); choose(custom()); } });
+  const box = el('div', {class: 'remind', on: {click: ev => ev.stopPropagation()}}, el('div', {class: 'rchips'}, chips),
+    el('div', {class: 'rcustom'}, el('span', {text: 'In'}), num, unit, el('button', {class: 'btn sm', type: 'button', text: 'Set', on: {click: () => choose(custom())}})), said);
+  box.value = now;
+  chips.forEach(c => c.classList.toggle('on', c.dataset.k === now));
+  tell(now);
+  return box;
+}
+function remindButton(n) {
+  const pop = el('div', {class: 'menu remindpop hide'}, remindChooser(n.remind || '', k => { pop.classList.add('hide'); remindIn(n, k); }));
+  const btn = el('button', {class: 'btn sm yn later', type: 'button', title: 'Remind me later', 'aria-label': 'Remind me later', 'aria-haspopup': 'true',
+    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== pop && m.classList.add('hide')); pop.classList.toggle('hide'); place(pop); }}}, ic('clock'));
+  return el('div', {class: 'menuwrap'}, btn, pop);
+}
+// ✓ keeps it, ✗ updates it; for a change several notes rest on, ✓ keeps them all and ✗ goes through them
+// a note about a past day has a third: stop watching it, true on that day
+function ask({keep, update, keepTip = 'Still true: keep it', updateTip = 'Not true any more: update it', record = null, also = [], note = false}) {
   const said = note ? el('input', {class: 'field', type: 'text', placeholder: 'What you checked (optional)', 'aria-label': 'What you checked (optional)'}) : null;
   const yes = () => keep((said && said.value.trim()) || KEPT);
   said?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); yes(); } else if (ev.key === 'Escape') said.blur(); });
-  const box = el('div', {class: 'ask'}, el('b', {text: 'Still true?'}),
-    el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', on: {click: yes}}, ic('check'), keepLabel),
-      el('button', {class: 'btn sm', type: 'button', text: updateLabel, on: {click: update}}), ...also), said);
+  const box = el('div', {class: 'ask'},
+    el('div', {class: 'actbar'},
+      el('button', {class: 'btn sm yn yes', type: 'button', title: keepTip, 'aria-label': keepTip, on: {click: yes}}, ic('check')),
+      el('button', {class: 'btn sm yn no', type: 'button', title: updateTip, 'aria-label': updateTip, on: {click: update}}, ic('x')),
+      record ? el('button', {class: 'btn sm rec', type: 'button', title: record.tip, on: {click: () => record.run((said && said.value.trim()) || record.note)}},
+        ic('unwatch'), record.label) : null, ...also),
+    said, record && note ? el('div', {class: 'hint', text: record.hint}) : null);
   return Object.assign(box, {keep: yes, update});
 }
-const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: note => keepIt(n, note), update: () => openPanel(n, 'update'), note,
-  also: [asksOld(n) ? menuButton(REMIND.map(([k, label]) => ({label, run: () => remindIn(n, k)})), 'Remind me in…') : null, ...more]}) : null;
+const recordOf = n => {
+  if (!n.dated || n.snapshot) return null;
+  const day = dayOf(n.dated);
+  return {label: 'Stop watching', note: 'True on ' + day, run: note => keepIt(n, note, true),
+    tip: `True on ${day}: stop watching what it is based on`,
+    hint: `This note is about ${day}. If it only says what happened that day, stop watching it: the change since does not make it wrong.`};
+};
+const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: note => keepIt(n, note), update: () => openPanel(n, 'update'), note, record: recordOf(n),
+  also: [asksOld(n) ? remindButton(n) : null, ...more]}) : null;
 // An answer given: everything drawn again from the hive, the next one to review in view
 async function answered(ids, text, said = {}) {
   act.id = act.panel = act.form = null;
@@ -974,15 +1040,15 @@ async function answered(ids, text, said = {}) {
   if (listing) drawList();
   toast(text, 'ok', undoOf(said));
 }
-async function keepIt(n, note = KEPT) {
-  const {ok, said} = await post('keep', {item: n.id, note});
+async function keepIt(n, note = KEPT, snapshot = false) {
+  const {ok, said} = await post('keep', {item: n.id, note, ...(snapshot ? {snapshot} : {})});
   if (!ok) return toast(said.error || 'It did not work', 'err');
-  answered([n.id], 'Kept “' + cut(n.title, 60) + '”', said);
+  answered([n.id], (snapshot ? 'Stopped watching “' : 'Kept “') + cut(n.title, 60) + '”', said);
 }
 async function remindIn(n, k, form = null) {
   const {ok, status, said} = await post('edit', {item: n.id, remind: k});
   if (!ok) return form ? failed(form, {status, said}, {}) : toast(said.error || 'It did not work', 'err');
-  answered([n.id], k === 'ever' ? 'It will not ask about it again' : 'It asks again on ' + dayOf(remindAt(k)), said);
+  answered([n.id], k === 'ever' ? 'It will not ask about it again' : 'It asks again ' + askAgain(k), said);
 }
 // What the page did, taken back as `hive undo CHANGE` does: a new commit, refused if a later change touched it
 async function undo(change) {
@@ -1158,16 +1224,16 @@ async function buildPanel(n, key) {
     }, 'Delete');
   }
   if (key === 'snapshot') {
-    const note = textArea('', 'What it records (optional): a run, what was built, what was said on the day', 2);
-    return panel('It was true then', [el('div', {class: 'hint', text: 'It becomes a dated snapshot: what it is based on stays as it was, and it is never flagged again.'}), note],
+    const note = textArea('', 'What happened that day (optional): a run, what was built, what was said', 2);
+    return panel('Stop watching it', [el('div', {class: 'hint', text: 'It was true then. Hive stops checking what it is based on, and does not ask about it again.'}), note],
       async f => {
-        const body = {item: ref, note: note.read().trim() || 'It was true then', snapshot: true};
+        const body = {item: ref, note: note.read().trim() || 'True then', snapshot: true};
         f.busy(true);
         const done = await post('keep', body);
         f.busy(false);
         if (!done.ok) return failed(f, done, body);
-        answered([ref], 'A snapshot now: “' + cut(n.title, 60) + '” is never flagged again', done.said);
-      }, 'Keep it as a snapshot');
+        answered([ref], 'Stopped watching “' + cut(n.title, 60) + '”', done.said);
+      }, 'Stop watching');
   }
   if (key === 'move') {
     if (isTopic(n)) {  // a new path renames it; an existing topic takes everything in it
@@ -1226,14 +1292,9 @@ async function updatePanel(n) {
 }
 // When to ask again if it is still true (`--remind`, from today)
 function remindField(n) {
-  const now = n.remind || 'ever', choices = REMIND.some(([k]) => k === now) ? REMIND : [[now, span(now)], ...REMIND];
-  const said = el('div', {class: 'hint'});
-  const tell = k => { said.textContent = k === 'ever' ? 'It asks only when what it is based on changes.' : 'It asks if it is still true on ' + dayOf(remindAt(k)) + '.'; };
-  const box = seg(choices, now, tell);
-  tell(now);
-  const wrap = el('div', {class: 'holds'}, box, said);
-  wrap.read = () => box.value;
-  return wrap;
+  const box = remindChooser(n.remind || 'ever', () => {});
+  box.read = () => box.value;
+  return box;
 }
 // A new version of an item, written as `hive add … --replaces` it: its text, where it came from, why, when to
 // ask again

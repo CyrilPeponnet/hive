@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from hive.core.store import HiveError, init_hive, load, node_path
-from hive.model import verbs
+from hive.core.store import HiveError, init_hive, iter_nodes, load, node_path
+from hive.model import items, verbs
 from hive.tracking import deps, evidence, review
 from hive.views import item, page
-from hive.views.review import listing
+from hive.views.review import dated_ones, listing
 
 PRICING = "FREE_SHIPPING_OVER = 50\nVAT = 0.2\n\ndef total(goods):\n    return goods\n"
 
@@ -171,7 +171,7 @@ def test_without_any_copy_of_the_pinned_version_it_still_says_it_changed(
     shutil.rmtree(tmp_path / "cache" / "evidence")  # the cache was cleared
     draft.write_text("LIMIT = 20\n")
     assert _states(root, address) == {"file:src/draft.py": deps.CHANGED}
-    assert "not in the repository, so there is no diff" in deps.check(root, load(root, address))[0].diff
+    assert "never committed, so what changed cannot be shown" in deps.check(root, load(root, address))[0].diff
 
 
 def test_the_repository_is_found_from_elsewhere_and_unchecked_when_not_on_this_machine(
@@ -429,6 +429,8 @@ def test_a_snapshot_keeps_what_it_is_based_on_and_stops_flagging(root: Path, sho
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
     found = listing(root).text
     assert "? 1 says a date, maybe true then (" in found and "--snapshot" in found
+    state = review.review(root)
+    assert dated_ones(items.current(iter_nodes(root)), state) == {address: "2026-11-30"}
 
     verbs.keep(root, address, "the results of that run", snapshot=True)
     assert address not in review.review(root).changed

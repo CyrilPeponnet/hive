@@ -182,7 +182,7 @@ left.
 | Agents over MCP | Fourteen tools, the same verbs; every write signed with the agent's name, "New from" it until a person keeps it |
 | Session context | `hive context`: what is pinned, what is to review and the topic, within a budget, cut from the bottom |
 | `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for agents there |
-| The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as agents commit; To review asks Still true?, Keep or Update; ⌘K goes to a note, a topic or another hive |
+| The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as agents commit; To review asks if each is still true: ✓ keeps it, ✗ updates it; ⌘K goes to a note, a topic or another hive |
 | Sharing | `hive sync`: clones of a hive merge item by item, with nothing to resolve by hand; in the browser, Sync now or every few minutes, and a git remote added there |
 | Other hives | Base a note on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |

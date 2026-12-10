@@ -176,6 +176,8 @@ def test_remind_says_when_it_asks_again(hive: Path, monkeypatch: pytest.MonkeyPa
     assert made.metadata["x-hive-remind"] == "3m"
     assert not items.is_old(made)
     assert items.is_old(made, "2026-04-02T00:00:00Z")
+    soon = verbs.add(hive, "The gate opens at nine", topic="trip/", sources=["Sam"], remind="30min").node
+    assert soon.metadata["x-hive-remind-at"] == "2026-01-01T00:30:00Z"
 
 
 def test_edit_for_sets_how_long_it_holds_from_now_and_nothing_resting_on_it_flags(hive: Path,

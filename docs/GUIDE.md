@@ -776,7 +776,7 @@ Three answers to *Still true?*:
 - **update**: `hive edit ITEM`, when its details had to move; the edit keeps it;
 - **replace**: a new decision that `--replaces` the old one, based on what it is now (or a to-do,
   decided with `--based-on … --replaces` once you know). A note that was only true then is a
-  snapshot: `hive keep ITEM --snapshot`, *It was true then* in the browser.
+  snapshot: `hive keep ITEM --snapshot`, *Stop watching*, beside ✓ and ✗ in the browser.
 
 ---
 
@@ -1034,8 +1034,8 @@ topic's page, as `hive list` shows it:
 ![A topic in the browser](img/notebook.png)
 
 *To review* lists each note whose source changed, or that is getting old, with why under it, and
-asks *Still true?*: **Keep** it in one click (a note says what you checked), or **Update** it, with
-the change in view, and it counts as kept; *It was true then* makes it a snapshot. One that is
+asks if it is still true: **✓** keeps it in one click (a note says what you checked), **✗** updates it,
+with the change in view, and it counts as kept; *Stop watching*, beside them, makes it a snapshot. One that is
 getting old can also *Remind me in…* a month, three months, a year, or never. *Clean up*, beside
 it, lists each source unknown and each summary out of date. Every change made there has an **Undo** in its toast:
 
