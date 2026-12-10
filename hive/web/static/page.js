@@ -309,7 +309,7 @@ function stateChips(n, brief) {
   if (n.pinned) out.push(chip('', '★ Pinned', 'Every agent sees it'));
   if (n.open) out.push(chip('', 'To do'));
   else if (n.ruled_out) out.push(chip('', 'Ruled out'));
-  else if (n.done) out.push(chip('good', n.kind === 'decided' ? 'Decided' : 'Done'));
+  else if (n.done && n.kind !== 'decided') out.push(chip('good', 'Done'));  // a decided one says so by its kind
   return out;
 }
 const whenBy = e => (e.by ? ' by ' + byWho(e.by) : '') + (e.reviewed ? ', ' + dayOf(e.reviewed) : '') + (e.evidence ? ': ' + e.evidence : '');
@@ -752,7 +752,8 @@ function itemPage(n) {
   const said = (n.sources || []).filter(s => !linked.has(s));
   const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
-  const text = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
+  const written = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
+  const text = n.result ? written.replace(/\s*\*\*Result\.\*\*[\s\S]*$/, '') : written;  // what came of it has its own section
   const body = text.trim() === n.title ? '' : text;  // a one-line note is its title: not said twice
   const updating = act.id === n.id && act.panel === 'update';
   return [head(n, cut(n.title, 90), chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
