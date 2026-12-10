@@ -1515,13 +1515,17 @@ const leaveReview = () => shown.from === 'home' ? inspect({kind: 'node', id: ''}
 function attentionEntry(e) {
   const grouped = !e.affects.includes(e.address), where = topicName(e.affects[0] || e.address);
   const [said] = e.why.split(' · ');
-  const others = e.affects.filter(a => a !== e.address), names = others.slice(0, 3).map(a => titleOf(a));
+  const others = e.affects.filter(a => a !== e.address);
   return el('div', {class: 'att'},
     el('div', {class: 'atxt'},
       el('div', {class: 'ahead'}, where ? el('span', {class: 'atopic', text: where}) : null,
         el('span', {class: 'awhat', text: unref(e.what) + (grouped ? '' : ':')}), el('span', {class: 'awhy', text: grouped ? said : e.why})),
-      e.now ? el('div', {class: 'anow'}, 'Now: “', el('span', {text: e.now}), '”', e.was ? el('span', {class: 'awas', text: ` · was: “${e.was}”`}) : null) : null,
-      names.length ? el('div', {class: 'aaff', text: 'Affects: ' + names.join(', ') + (others.length > 3 ? ` +${others.length - 3} more` : '')}) : null),
+      e.was ? el('div', {class: 'adiff was'}, el('b', {text: 'was'}), el('span', {text: e.was})) : null,
+      e.now ? el('div', {class: 'adiff now'}, el('b', {text: 'now'}), el('span', {text: e.now})) : null,
+      others.length ? el('div', {class: 'aaff'}, el('span', {text: 'Affects'}),
+        ...others.slice(0, 3).map(a => el('button', {class: 'achip', type: 'button', text: titleOf(a), title: titleOf(a),
+          on: {click: ev => { ev.stopPropagation(); inspect({kind: 'node', id: a}); }}})),
+        others.length > 3 ? el('span', {class: 'muted', text: `+${others.length - 3} more`}) : null) : null),
     el('button', {class: 'btn sm', type: 'button', text: 'Review', on: {click: () => reviewFromHome(e)}}));
 }
 function needsYou(w) {
@@ -1581,19 +1585,19 @@ function drawDash() {
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}))),
       el('div', {class: 'dacts'},
         el('button', {class: 'btn sm', type: 'button', on: {click: openGoto}}, ic('search'), 'Go to', el('span', {class: 'kbd', text: '⌘K'})),
-        el('button', {class: 'btn sm', type: 'button', on: {click: () => openAdd()}}, ic('plus'), 'Add', el('span', {class: 'kbd', text: 'A'})),
-        DATA.nodes.length ? el('button', {class: 'btn sm', type: 'button', on: {click: () => setMode('hive')}}, ic('hive'), 'Open the Map') : null)),
+        el('button', {class: 'btn sm', type: 'button', on: {click: () => openAdd()}}, ic('plus'), 'Add', el('span', {class: 'kbd', text: 'A'})))),
     el('div', {id: 'dsync'}, dashSync()),
-    section('Needs your attention', needsYou(w), 'dattention'),
-    section(w.since === 'This week' ? 'This week' : 'Since you were here' + (w.since.includes(' · ') ? ' · ' + w.since.split(' · ')[1] : ''), sinceHere(w), 'dsince'),
+    miniFrame(),
+    el('div', {class: 'dcols'},
+      section('Needs your attention', needsYou(w), 'dattention'),
+      section(w.since === 'This week' ? 'This week' : 'Since you were here' + (w.since.includes(' · ') ? ' · ' + w.since.split(' · ')[1] : ''), sinceHere(w), 'dsince')),
     section('Where things stand', [
       w.topics.length ? el('div', {class: 'tgrid'}, w.topics.map(topicCard)) : el('p', {class: 'calm', text: 'No open work in any topic.'}),
       w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': ' + w.quiet.slice(0, 4).map(t => t.path + '/').join(', ') + (w.quiet.length > 4 ? ' …' : '')}),
         el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
           el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null,
       w.inbox ? el('button', {class: 'dmore', type: 'button', text: `Inbox · ${w.inbox} to sort into topics`, on: {click: inbox ? goTo(inbox.id) : () => {}}}) : null],
-      'dtopics'),
-    miniFrame()));
+      'dtopics')));
   box.scrollTop = top;
   mountMini();
 }

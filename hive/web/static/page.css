@@ -594,20 +594,30 @@ ol.tl li.go{cursor:pointer}ol.tl li.go:hover span{color:var(--link)}
 .dmore{margin-top:6px;border:0;background:none;padding:2px 0;color:var(--muted);font-size:12px;cursor:pointer}
 .dmore:hover:not(.static){color:var(--ink);text-decoration:underline}.dmore.static{cursor:default;display:inline-block}
 .dsec{scroll-margin-top:16px}
-.dbox.brief{max-width:880px;gap:30px}.brief .tgrid{align-items:start}
+.dbox.brief{max-width:1180px;gap:26px}.dash{container-type:inline-size}
+.dcols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+@container (max-width:900px){.dcols{grid-template-columns:minmax(0,1fr)}}
+.brief .tgrid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.brief .dmapframe{height:280px}
 .brief .dhead{align-items:center;flex-wrap:wrap}.dacts{display:flex;gap:8px;flex-wrap:wrap}.dacts .kbd{margin-left:2px}
 .brief .dsec>h2{margin:0 0 10px;font-size:15px;font-weight:650;color:var(--ink);letter-spacing:-.005em}
 .brief .calm{margin:0;color:var(--ink-2);font-size:13px}
 .atts{display:grid;gap:8px}
 .agroup{margin-top:6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-.att{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 14px;border:1px solid var(--border);
+.att{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:12px 14px;border:1px solid var(--border);
   border-left:3px solid var(--m-changed);border-radius:9px;background:var(--surface)}
 .atxt{display:grid;gap:3px;min-width:0}
 .ahead{font-size:13.5px;color:var(--ink);line-height:1.4}.atopic{font-weight:650;margin-right:8px}
 .atopic::after{content:'·';margin-left:8px;color:var(--muted);font-weight:400}.awhat{font-weight:550}
 .awhy{color:var(--ink-2)}.ahead .awhy:not(:first-child){margin-left:5px}
-.anow{font-size:12.5px;color:var(--ink-2);line-height:1.45}.anow>span:first-child{color:var(--ink)}.awas{color:var(--muted)}
-.aaff{font-size:12px;color:var(--muted)}
+.adiff{display:flex;gap:8px;font-size:12.5px;line-height:1.45;padding:3px 8px;border-radius:5px}
+.adiff b{flex:none;width:30px;font-size:10.5px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;padding-top:1px}
+.adiff.was{background:color-mix(in srgb,var(--del) 8%,transparent);color:var(--ink-2)}.adiff.was b{color:var(--del)}
+.adiff.was span{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--del) 45%,transparent)}
+.adiff.now{background:color-mix(in srgb,var(--good) 9%,transparent);color:var(--ink)}.adiff.now b{color:var(--good)}
+.aaff{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:3px;font-size:12px;color:var(--muted)}
+.achip{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--border);border-radius:999px;
+  background:var(--surface);padding:1px 9px;font-size:11.5px;color:var(--ink-2);cursor:pointer}.achip:hover{border-color:var(--axis);color:var(--ink)}
 .brief .waiting{margin-bottom:8px;color:var(--accent);border-color:currentColor;background:none}
 ol.tl li.many{display:block}ol.tl li.many summary{display:flex;gap:10px;align-items:flex-start;cursor:pointer;list-style:none}
 ol.tl li.many summary::-webkit-details-marker{display:none}ol.tl li.many summary:hover span{color:var(--link)}
