@@ -291,7 +291,10 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
     def history(request: Request) -> Response:
         query = request.query_params
-        number = lambda key, default: int(query[key]) if query.get(key, "").isdigit() else default
+
+        def number(key: str, default: int) -> int:
+            return int(query[key]) if query.get(key, "").isdigit() else default
+
         return answer(lambda: web.history(pick(request), query.get("topic", ""), number("limit", 50), query.get("item", ""),
                                           number("skip", 0)))
 

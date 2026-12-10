@@ -236,4 +236,4 @@ def test_a_topic_says_what_is_next_and_comes_first_when_it_needs_you(trip: Path)
 def test_a_change_seen_by_two_notes_is_shown_once():
     seen = "@@ -1 +1 @@\n-Saturday\n+Sunday"
     one, two = f"--- a @ v1\n+++ a @ v3\n{seen}", f"--- a @ v2\n+++ a @ v3\n{seen}"
-    assert page._once([one, "", two, f"--- b\n+++ b\n@@ -2 +2 @@\n-x\n+y"]) == [one, f"--- b\n+++ b\n@@ -2 +2 @@\n-x\n+y"]
+    assert page._once([one, "", two, "--- b\n+++ b\n@@ -2 +2 @@\n-x\n+y"]) == [one, "--- b\n+++ b\n@@ -2 +2 @@\n-x\n+y"]
