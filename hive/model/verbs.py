@@ -1,6 +1,8 @@
 """The verbs: add, edit, link, move, tag, done, delete, keep and undo. Each is one commit, and says what it did."""
 
+import functools
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -97,6 +99,23 @@ def _first_line(text: str) -> str:
 
 def _ref(nodes: list[Node], address: str) -> str:
     return f"[{handles(nodes).get(address, address)}]"
+
+
+def _locked[**P, R](verb: Callable[P, R]) -> Callable[P, R]:
+    """A write verb holds the hive's lock from the moment it looks a note up to its commit: two at once
+    (a move and an edit of the same note) cannot act on what the other is changing."""
+    @functools.wraps(verb)
+    def run(*args: P.args, **kwargs: P.kwargs) -> R:
+        with writer(args[0]):  # type: ignore[arg-type]
+            return verb(*args, **kwargs)
+    return run
+
+
+def _unmoved(root: Path, *nodes: Node) -> None:
+    """Before a note is written back where it was read: still there, or it was moved or deleted meanwhile."""
+    for node in nodes:
+        if not node_path(root, node.address).exists():
+            raise HiveError(f'"{node.title}" was moved or deleted while this ran: run it again')
 
 
 def split_tags(words: list[str]) -> tuple[set[str], bool, bool]:
@@ -312,6 +331,7 @@ def _named(nodes: list[Node], raws: list[str]) -> set[str]:
     return found
 
 
+@_locked
 def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: str) -> Result:
     nodes = iter_nodes(root)
     same = items.similar(nodes, text, todo=todo)
@@ -327,6 +347,7 @@ def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: 
     return result
 
 
+@_locked
 def add(
     root: Path, text: str = "", url: str = "", topic: str = "", tags: list[str] | None = None, *,
     sources: list[str] | None = None, based_on: list[str] | None = None, replaces: list[str] | None = None,
@@ -416,6 +437,7 @@ def closable(nodes: list[Node], ref: str) -> Node:
     raise HiveError(f"{node.title} is {'already done' if items.is_done(node) else 'not a to-do'}")
 
 
+@_locked
 def done(
     root: Path, ref: str, outcome: str = "", *, based_on: list[str] | None = None,
     replaces: list[str] | None = None, ruled_out: bool = False, trigger: str = "",
@@ -427,6 +449,7 @@ def done(
     result = Result()
     url = str(node.metadata.get("resource") or "")
     with batch(root, node.title, trigger, outcome, kind="ruled-out" if ruled_out else "done"):
+        _unmoved(root, node)
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
         if ruled_out:
             node.labels.add(items.RULED_OUT)
@@ -479,6 +502,7 @@ def _to_review(root: Path, node: Node) -> bool:
     return items.is_old(node) or any(dep.state in ATTENTION and not dep.quiet for dep in deps.check(root, node))
 
 
+@_locked
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
     title: str = "", description: str = "", remind: str = "", trigger: str = "",
@@ -503,6 +527,7 @@ def edit(
     result = Result()
     updated = bool(text.strip() or append.strip()) and _to_review(root, node)
     with batch(root, node.title, trigger, kind="edit"):
+        _unmoved(root, node)
         if text.strip():
             derived = node.title == _short(_first_line(node.content), 200 if items.is_todo(node) else 80)
             node.content = text.strip()
@@ -531,6 +556,7 @@ def edit(
 LINKS = ("source", "based-on")
 
 
+@_locked
 def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = False, trigger: str = "") -> Result:
     if rel not in LINKS:
         raise HiveError(f"link {rel}? A note has a source, or is based on another: hive link NOTE source|based-on NOTE")
@@ -538,6 +564,7 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
     node = links.find_item(nodes, ref)
     result = Result()
     with batch(root, f"{rel.replace('-', ' ')}: {node.title}", trigger, kind="link"):
+        _unmoved(root, node)
         if remove:
             _unlink(root, node, rel, targets, result)
         elif rel == "source":
@@ -581,6 +608,7 @@ def _picked(nodes: list[Node], ref: str) -> list[Node]:
     return [links.find_item(nodes, ref)]
 
 
+@_locked
 def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
     if not topics.is_topic_word(to):
         raise HiveError(f"move it where? A topic ends with /: hive move {ref} {to}/")
@@ -637,6 +665,7 @@ def _move_topic(root: Path, source: str, to: str, trigger: str) -> Result:
     return result
 
 
+@_locked
 def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[str] | None = None,
         trigger: str = "") -> Result:
     added, _, pin = split_tags(add_tags or [])
@@ -647,6 +676,7 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     picked = _picked(nodes, ref)
     result = Result()
     with batch(root, f"{len(picked)} notes" if len(picked) > 1 else picked[0].title, trigger, kind="tag"):
+        _unmoved(root, *picked)
         for node in picked:
             node.labels = (node.labels | added) - taken
             if MERGED in taken:
@@ -661,6 +691,7 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     return result
 
 
+@_locked
 def delete(root: Path, ref: str, force: bool = False, trigger: str = "") -> Result:
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
@@ -720,6 +751,7 @@ def _based_on_change(root: Path, nodes: list[Node], ref: str) -> tuple[str, list
 UPDATED = "updated after the change"  # the note of a keep that an edit made
 
 
+@_locked
 def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool = False) -> Result:
     """Still true: someone looked at an item to review, or at everything based on a change (keep all). As a
     snapshot it was true then: what it is based on stays as it was, and is never checked again. One commit."""
@@ -729,6 +761,7 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
     if snapshot:
         node = links.find_item(nodes, ref)
         with batch(root, f"{node.title}: a snapshot", trigger, evidence=note, kind="keep"):
+            _unmoved(root, node)
             fresh = load(root, node.address) or node
             fresh.metadata[items.SNAPSHOT] = {"by": who(trigger), "at": now(), **({"note": note} if note else {})}
             save(root, fresh)
@@ -754,6 +787,7 @@ def _keep_item(root: Path, node: Node, note: str, trigger: str) -> Node | None:
     if not changed and not items.is_old(node) and not new and not merged:
         raise HiveError(f'nothing to review on "{node.title}"')
     with batch(root, node.title, trigger, evidence=note, kind="keep"):
+        _unmoved(root, node)
         if changed:  # it records that someone looked
             deps.confirm(root, node.address, trigger=trigger, evidence=note)
         fresh = load(root, node.address) or node
@@ -815,6 +849,7 @@ def _unmerged(root: Path, file: str, last: str, parent: str, now_there: bytes | 
     return None if records else text.encode("utf-8", errors="surrogateescape")
 
 
+@_locked
 def undo(root: Path, change: str = "", trigger: str = "") -> Result:
     """Take a change back, as a new commit: the caller's last change made in this clone, or the one named (a
     commit of the hive, never a merge), with the commit that pinned what it recorded. Refused while a later change

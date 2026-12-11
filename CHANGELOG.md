@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A move and an edit of the same note at once leave one note.** Each write verb now looks its note up
+  inside the hive's lock, not before it: an edit that waited on a move wrote its copy back where the note
+  had been, and the note was in two files with one handle. A note written back where it was read, but
+  moved or deleted meanwhile, is refused: run it again.
+- **One note in several files is to clean up.** `hive review` and the page's *Clean up* list a handle
+  that two files share, with both paths: a change reaches only one of them.
+
 ## 0.13.0 — 2026-12-10
 
 ### Added

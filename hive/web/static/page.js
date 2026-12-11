@@ -819,6 +819,8 @@ function cleanupBody() {
   return [
     part('source', 'No source', 'Nothing says where these came from, yet other notes are based on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
+    part('twice', 'One note in several files', 'The same note is in more than one file, so a change reaches only one of them. Keep the right one and delete the others: hive delete PATH.',
+      (t, n) => [el('span', {class: 'sub', text: t.said})]),
     part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the notes that belong together into a sub-topic (⋯ › Move to a topic…).',
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
     pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned notes in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),

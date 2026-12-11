@@ -403,3 +403,61 @@ def test_keep_takes_an_optional_note_and_an_edit_of_one_to_review_keeps_it(hive:
     assert said.lines[0].startswith('Updated "Take the 9:30 boat" [') and said.lines[0].endswith(" · kept")
     assert not review(hive).flagged(plan) and review(hive).flagged(seat) == CHANGED  # the plan kept, not what is based on it
     assert verbs.edit(hive, plan, "Take the 9:40 boat").lines[0].startswith('Edited "Take the 9:40 boat"')
+
+
+def test_a_move_and_an_edit_at_once_leave_one_note(hive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each write verb looks its note up inside the lock: an edit cannot write back where a move just took it from."""
+    import threading
+    import time
+
+    from hive.core.store import handles
+
+    made = verbs.add(hive, "Fix the oplog window rule", tags=["@todo"], topic="data/").node
+    ref = handles(iter_nodes(hive))[made.address]  # as an agent names it: the handle survives the move
+    looked = verbs.iter_nodes
+
+    def slow(root: Path) -> list:
+        found = looked(root)
+        time.sleep(0.3)  # the window between looking a note up and writing it back
+        return found
+
+    monkeypatch.setattr(verbs, "iter_nodes", slow)
+    errors: list[BaseException] = []
+
+    def run(verb) -> None:
+        try:
+            verb()
+        except BaseException as error:  # noqa: BLE001
+            errors.append(error)
+
+    both = [threading.Thread(target=run, args=(lambda: verbs.move(hive, ref, "observability/"),)),
+            threading.Thread(target=run, args=(lambda: verbs.edit(hive, ref, append="checked"),))]
+    for thread in both:
+        thread.start()
+        time.sleep(0.05)
+    for thread in both:
+        thread.join()
+    monkeypatch.setattr(verbs, "iter_nodes", looked)
+    copies = [n for n in iter_nodes(hive) if n.title == "Fix the oplog window rule"]
+    assert not errors
+    assert len(copies) == 1 and copies[0].address.startswith("observability/") and "checked" in copies[0].content
+
+
+def test_a_note_moved_meanwhile_is_not_written_back(hive: Path) -> None:
+    made = verbs.add(hive, "Fix the oplog window rule", tags=["@todo"], topic="data/").node
+    stale = load(hive, made.address)
+    verbs.move(hive, made.address, "observability/")
+    with pytest.raises(HiveError, match="moved or deleted while this ran"):
+        verbs._unmoved(hive, stale)
+
+
+def test_one_note_in_two_files_is_to_clean_up(hive: Path) -> None:
+    from hive.views import review
+
+    made = verbs.add(hive, "Fix the oplog window rule", tags=["@todo"], topic="data/").node
+    path = hive / f"{made.address}.md"
+    (hive / "observability").mkdir()
+    (hive / "observability" / path.name).write_text(path.read_text())
+    nodes = iter_nodes(hive)
+    found = [c for c in review.cleanup(hive, nodes, review.review(hive, nodes)) if c.kind == "twice"]
+    assert len(found) == 1 and found[0].count == 2 and "observability/" in found[0].said

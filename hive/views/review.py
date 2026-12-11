@@ -38,7 +38,8 @@ def quiet_lines(addresses: list[str], names: Names, state: Review, diff: bool = 
 @dataclass
 class Cleanup:
     """One thing to clean up: an item whose source is unknown (`address`, why in `said`), a group that
-    overflows (`topic`, `group`, `count`), or pins over the budget (`count`)."""
+    overflows (`topic`, `group`, `count`), pins over the budget (`count`), or one note in several files
+    (`address`, every file in `said`)."""
     kind: str
     address: str = ""
     topic: str = ""
@@ -66,6 +67,12 @@ def cleanup(root: Path, nodes: list, state: Review, budget: int = 0) -> list[Cle
                 groups[name] = groups.get(name, 0) + 1
         out += [Cleanup("overflow", topic=work, group=name, count=count) for name, count in groups.items()
                 if name in ("To do", "Findings", "Notes") and count > 3 * CAP]
+    files: dict[str, list[str]] = {}
+    for node in nodes:
+        if node.metadata.get("handle"):
+            files.setdefault(str(node.metadata["handle"]), []).append(node.address)
+    out += [Cleanup("twice", address=where[0], count=len(where), said=", ".join(f"{a}.md" for a in where))
+            for where in files.values() if len(where) > 1]
     pins = [n for n in current if n.pinned]
     if budget and sum(len(n.content) for n in pins) > budget // 2:
         out.append(Cleanup("pins", count=len(pins)))
@@ -75,6 +82,9 @@ def cleanup(root: Path, nodes: list, state: Review, budget: int = 0) -> list[Cle
 def cleanup_line(c: Cleanup, names: Names) -> str:
     if c.kind == "source":
         return f"· {short(names.title(c.address))} {names.ref(c.address)} source unknown · {c.said}"
+    if c.kind == "twice":
+        return (f"· {short(names.title(c.address))} is in {c.count} files ({c.said}): a change reaches one of them;"
+                f" keep the right one and delete the others, hive delete PATH")
     if c.kind == "overflow":
         return f"· {c.topic}/ {c.count} {c.group.lower()}: too many to read in one go, split some into a sub-topic"
     return f"· {c.count} pinned: every agent reads them in full first, and they no longer fit; unpin the ones not true everywhere"
