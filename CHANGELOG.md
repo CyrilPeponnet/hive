@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Details when adding from the page.** The add box has a *Details* field under the line: with it, the
+  line is the note's title and the details its text. Tab moves to it, Enter there starts a new line,
+  ⌘Enter adds from any field.
+- **Latest changes on Home.** The ten latest changes of the hive, as the Map lists them; a click replays
+  one on the Map.
+
+### Changed
+- **Adding keeps you in the topic.** After adding, the page shows the topic the note went in (staying
+  where you are if it is that one), not the note; *Open* in the message opens it.
+
 ## 0.13.1 — 2026-12-10
 
 ### Fixed

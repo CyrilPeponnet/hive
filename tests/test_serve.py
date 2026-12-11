@@ -369,6 +369,14 @@ def test_a_first_visit_makes_its_topic_from_what_they_are_working_on(root: Path)
     assert said["id"].startswith("inbox/")
 
 
+def test_the_line_with_details_is_the_title_and_the_details_its_text(app: Any, root: Path) -> None:
+    status, said = _act(app, "add", line="Bucket sizes limits/ @api", details="Bursts of 20.\nRefilled at 100 a minute.")
+    note = load(root, said["id"])
+    assert status == 200 and said["id"].startswith("limits/") and note is not None
+    assert note.title == "Bucket sizes" and "Refilled at 100 a minute." in note.content
+    assert items.tags(note) == ["api"]
+
+
 def test_the_page_writes_as_the_person_through_the_verbs(app: Any, root: Path) -> None:
     status, said = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits", source=["the design"])
     assert status == 200 and said["done"].startswith('Finding "Each key refills')

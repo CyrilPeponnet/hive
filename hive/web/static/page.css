@@ -183,15 +183,15 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .feed .player .btn.follow{color:var(--muted)}.feed .player .btn.follow.on{color:var(--accent);background:var(--accent-wash)}
 .feed .player .btn.speed{font-variant-numeric:tabular-nums;min-width:34px;color:var(--muted)}
 .feed .fnow{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:0 6px;color:var(--ink)}
-.feed .frow{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:8px;align-items:center;border:0;background:none;padding:4px 6px;border-radius:5px;text-align:left;cursor:pointer;color:var(--ink)}
-.feed .frow:hover,.feed .frow:focus-visible{background:var(--wash-2)}
-.feed .when{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}.feed .by{color:var(--muted);white-space:nowrap}
-.feed .what{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+:is(.feed,.dlatest) .frow{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:8px;align-items:center;border:0;background:none;padding:4px 6px;border-radius:5px;text-align:left;cursor:pointer;color:var(--ink)}
+:is(.feed,.dlatest) .frow:hover,:is(.feed,.dlatest) .frow:focus-visible{background:var(--wash-2)}
+:is(.feed,.dlatest) .when{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}:is(.feed,.dlatest) .by{color:var(--muted);white-space:nowrap}
+:is(.feed,.dlatest) .what{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .did{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:4px;white-space:nowrap;color:var(--accent);background:var(--accent-wash)}
 .did.add{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
 .did.del{color:var(--del);background:var(--del-bg)}
 .did.kept{color:var(--muted);background:var(--wash-2)}
-.feed .flist{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:8px}
+:is(.feed,.dlatest) .flist{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:8px}
 .feed .flist.open{max-height:min(280px,40vh);overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--hairline);margin-top:2px;padding-top:2px}
 .feed .frow.at{background:var(--accent-wash);box-shadow:inset 2px 0 0 var(--accent)}
 .feed .fmore{grid-column:1/-1;padding:4px 6px;min-height:8px;color:var(--muted)}
@@ -464,6 +464,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .cmdsame span:not(.ic){flex:1;min-width:0}
 .cmdask{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;align-items:center;padding:0 18px 14px}
 .cmdask label{color:var(--muted);font-size:12.5px}
+.cmdask label:first-child{align-self:start;padding-top:7px}.cmddetails textarea{width:100%;resize:vertical;min-height:58px}.cmddetails .hint{margin-top:2px;font-size:11.5px}
 .cmdask>.fieldwrap,.cmdask .picks{min-width:0}.cmdask .chip.pick{max-width:100%}.cmdask .chip.pick span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmdmsg{padding:0 18px}
 .cmdmsg:empty{display:none}
@@ -622,6 +623,7 @@ ol.tl li>b.mk{position:relative;z-index:1;height:18px;width:18px;border-radius:5
   box-shadow:0 0 0 1px var(--border);font-size:11px;margin-top:-1px}
 ol.tl li:not(:last-child)::before{content:'';position:absolute;left:8.5px;top:22px;bottom:-6px;width:1px;background:var(--border)}
 ol.tl li.go{cursor:pointer}ol.tl li.go:hover span{color:var(--link)}
+.dlatest{font-size:12.5px}
 .dmore{margin-top:6px;border:0;background:none;padding:2px 0;color:var(--muted);font-size:12px;cursor:pointer}
 .dmore:hover:not(.static){color:var(--ink);text-decoration:underline}.dmore.static{cursor:default;display:inline-block}
 .dsec{scroll-margin-top:16px}

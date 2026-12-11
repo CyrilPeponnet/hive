@@ -437,7 +437,9 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         # the first visit's answer to "what are you working on?" makes the topic, and is its summary
         start = topics.slug(text("start"))
         default = default if default in topics.all_topics(iter_nodes(root)) else start
-        made = verbs.add(root, typed.text, typed.url, typed.topic, typed.tags, sources=many("source"),
+        # with details, the line is the note's title and the details its text
+        body, title = (text("details"), typed.text) if text("details") else (typed.text, "")
+        made = verbs.add(root, body, typed.url, typed.topic, typed.tags, sources=many("source"), title=title,
                          based_on=many("based_on"), new=bool(data.get("new")), default_topic=default, trigger=PERSON)
         if start and not typed.topic and any(line == f"New topic {start}/" for line in made.lines):
             verbs.edit(root, start + "/", text("start"), trigger=PERSON)

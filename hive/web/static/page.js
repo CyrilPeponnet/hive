@@ -1368,10 +1368,13 @@ cmd.msg.before(cmd.ask);
 // and two plain questions below the line: Source is its --source, Based on its --reason
 const canBaseOn = n => !isTopic(n) && !n.open && !n.unread && !n.ruled_out;
 function askAdd() {
+  cmd.details = textArea('', 'the rest of the note, in full (optional)', 3);
+  cmd.details.setAttribute('aria-label', 'Details');
   cmd.source = el('input', {class: 'field', type: 'text', placeholder: 'where you learnt it: a page, a person (optional)',
     autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Source'});
   cmd.basedOn = pickList('what it is based on (optional)', canBaseOn);
-  cmd.ask.replaceChildren(el('label', {text: 'Source'}), cmd.source, el('label', {text: 'Based on'}), cmd.basedOn);
+  cmd.ask.replaceChildren(el('label', {text: 'Details'}), el('div', {class: 'cmddetails'}, cmd.details, el('div', {class: 'hint', text: '⌘Enter adds it'})),
+    el('label', {text: 'Source'}), cmd.source, el('label', {text: 'Based on'}), cmd.basedOn);
 }
 // what they answer changes what it is: a source makes a finding, a reason a decision, as the words do
 const askedKind = p => p.todo || !p.kind ? p.kind : cmd.basedOn.read().length ? 'decision' : cmd.source.value.trim() ? 'finding' : p.kind;
@@ -1379,7 +1382,7 @@ for (const on of ['input', 'click', 'keyup']) cmd.ask.addEventListener(on, () =>
 cmd.ask.addEventListener('keydown', ev => {
   if (ev.defaultPrevented) return;
   if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeAdd(); }
-  else if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); sendAdd(); }
+  else if (ev.key === 'Enter' && !ev.isComposing && (ev.metaKey || ev.ctrlKey || ev.target !== cmd.details)) { ev.preventDefault(); sendAdd(); }
 });
 function hereNow() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
@@ -1454,7 +1457,7 @@ async function sendAdd(anyway = false) {
   if (cmd.error && !anyway) { cmd.prev.querySelector('.ferr button, .ferr')?.focus?.(); return; }  // said above already
   cmd.msg.replaceChildren(el('div', {class: 'muted', text: 'Adding…'}));
   const {ok, status, said} = await post('add', {line, default: hereNow(), new: anyway,
-    source: cmd.source.value.trim(), based_on: cmd.basedOn.read()});
+    details: cmd.details.value.trim(), source: cmd.source.value.trim(), based_on: cmd.basedOn.read()});
   if (!ok) {
     const again = status === 409 && said.again === 'new';
     const above = again && cmd.prev.querySelector('.cmdsame');
@@ -1465,11 +1468,14 @@ async function sendAdd(anyway = false) {
         said.id && byId.has(said.id) && !above ? el('button', {class: 'btn sm', type: 'button', text: 'Show it', on: {click: () => { closeAdd(); select(said.id); }}}) : null) : null));
     return;
   }
+  const here = hereNow(), wasTopic = shown.kind === 'node' && isTopic(nodeOf(shown.id) || {});
   cmd.input.value = '';
   closeAdd();
   try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
-  if (byId.has(said.id)) select(said.id);
-  told(said, 'ok', undoOf(said));
+  // the view goes to the topic it went in, or stays there: the note is one click away
+  const made = byId.get(said.id), into = made && topicNodes.find(t => t.path === made.topic);
+  if (into && !(wasTopic && here === into.path)) select(into.id); else renderInspector();
+  told(said, 'ok', [made ? ['Open', () => select(made.id)] : null, undoOf(said)]);
 }
 
 // ── the first visit ──────────────────────────────────────────────────────────
@@ -1653,9 +1659,22 @@ function drawDash() {
       w.topics.length ? el('div', {class: 'trows'}, w.topics.map(topicRow)) : el('p', {class: 'calm', text: 'No open work in any topic.'}),
       w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': nothing open, nothing changed'}),
         el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
-          el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null], 'dtopics')));
+          el('span', {text: t.name}), el('span', {class: 'muted', text: t.last}))))) : null], 'dtopics'),
+    DATA.live ? card('Latest changes', 0, el('div', {class: 'dlatest', id: 'dlatest'}), 'dhistory') : null));
+  fillLatest();
   box.scrollTop = top;
   mountMini();
+}
+// The latest changes of the whole hive, as the Map lists them: a click replays one there
+const LATEST = 10;
+function fillLatest() {
+  const box = $('dlatest');
+  if (!box) return;
+  const rows = feed.rows.slice(0, LATEST).map(r => el('button', {class: 'frow', type: 'button', title: r.text + '\n' + longWhen(r.at) + '\nClick: the hive as it was then, on the Map',
+    on: {click: () => { setMode('hive'); replay(r.change); }}},
+    el('span', {class: 'when', text: shortWhen(r.at)}), didChip(r) || el('span'), el('span', {class: 'what', text: r.text}), el('span', {class: 'by', text: r.by || ''})));
+  box.replaceChildren(rows.length ? el('div', {class: 'flist'}, ...rows) : el('p', {class: 'calm', text: 'No changes yet.'}),
+    rows.length ? el('button', {class: 'dmore', type: 'button', text: 'Every change, on the Map', on: {click: () => { feed.open = true; setMode('hive'); }}}) : null);
 }
 // Home shows the Map small, live: the Map itself, laid over this frame (the graph is never moved: taken out of the
 // page it would stop listening), so it is drawn once and follows the hive. Here it is only looked at: pointing
@@ -2715,6 +2734,7 @@ async function loadFeed() {
   const at = replaying() ? feed.rows[feed.at].change : null;
   try { feed.rows = await getJSON(BASE + '/api/history?limit=' + (feed.all ? ALL : Math.max(PAGE, feed.rows.length))); } catch (e) { return; }
   feed.done = feed.all;
+  fillLatest();
   if (at === null) return drawFeed();
   const i = feed.rows.findIndex(r => r.change === at);
   if (i < 0) stopReplay(); else replayAt(i, false);
