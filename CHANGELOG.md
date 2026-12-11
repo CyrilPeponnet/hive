@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.1 — 2026-12-10
 
 ### Fixed
 - **A move and an edit of the same note at once leave one note.** Each write verb now looks its note up
