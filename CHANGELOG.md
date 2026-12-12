@@ -12,6 +12,14 @@
 - **Details when adding from the page.** The add box has a *Details* field under the line: with it, the
   line is the note's title and the details its text. Tab moves to it, Enter there starts a new line,
   ⌘Enter adds from any field.
+- **Notes read as Markdown on the page.** Headings, lists, tables, code and links show as they will look,
+  built element by element, so what anyone wrote runs nothing; a link to another note opens it. **F**, or
+  ⌘-click on a link, reads a note full page; **Back (Esc)** returns to it.
+- **Writing a note.** *Write · Preview* (**P**) shows the text as it will look; on the full page, the text
+  and how it looks sit side by side as you write. `[[` and a few words links a note, Tab makes it one it
+  is based on. Esc asks before throwing away changes.
+- **Links between notes show.** A link written in a note's text appears under *Links to* and *Linked
+  from*, and as a dotted line on Focus, apart from what the note is based on.
 - **Latest changes on Home.** The ten latest changes of the hive, as the Map lists them; a click replays
   one on the Map.
 

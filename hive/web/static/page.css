@@ -310,6 +310,13 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .rpage>.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}
 .rpage .prose.md{font-size:15.5px;line-height:1.65}
 .rpage .isec{margin-top:24px}
+.rpage.writing{max-width:1320px}
+.rtop .redit{margin-left:auto}
+.rpage.writing .redit{display:none}
+@media (max-width:800px){.noteeditor.side{grid-template-columns:1fr}.rpage{padding:14px 14px 48px}}
+.noteeditor.side{display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
+.noteeditor.side .hint{grid-column:1/-1}
+.noteeditor.side textarea,.noteeditor.side .mdview{min-height:55vh;max-height:none}
 .ibody{padding:2px 16px 28px}
 .isec{margin-top:18px}
 .isec>h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
