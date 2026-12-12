@@ -93,8 +93,9 @@ def _short(text: str, limit: int) -> str:
 
 
 def _first_line(text: str) -> str:
+    """The first line, as a title: without the marks of a Markdown heading."""
     stripped = text.strip()
-    return stripped.splitlines()[0].strip() if stripped else ""
+    return re.sub(r"^#{1,6}\s+", "", stripped.splitlines()[0].strip()) if stripped else ""
 
 
 def _ref(nodes: list[Node], address: str) -> str:

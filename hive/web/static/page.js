@@ -729,7 +729,7 @@ function topicPage(n) {
   const subs = topicNodes.filter(p => p.topic === n.path);
   const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
-    section('Summary', editing(n) || editable(n, n.summary ? el('div', {class: 'prose', text: soft(n.summary)}) : el('div', {class: 'prose dim', text: 'No summary yet: click to write one.'})),
+    section('Summary', editing(n) || editable(n, n.summary ? md(n.summary, n.id) : el('div', {class: 'prose dim', text: 'No summary yet: click to write one.'})),
       cleanupRows().filter(t => t.topic === n.path).map(t => el('div', {class: 'hint warn', text: cleanupSaid(t)})), summaryBlock(n)),
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
     ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
@@ -762,8 +762,8 @@ function itemPage(n) {
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: url}))) : null,
-    updating ? null : editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, el('div', {class: 'prose', text: soft(body)}))) : null,
-    n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', el('div', {class: 'prose result', text: soft(n.result)})) : null,
+    updating ? null : editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, md(body, n.id))) : null,
+    n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', (b => { b.classList.add('result'); return b; })(md(n.result, n.id))) : null,
     section('Based on', edgeRows(out('based-on'), 'left')),
     section('Source', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
     section('Used by', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
@@ -2703,6 +2703,10 @@ addEventListener('keydown', ev => {
 
 // Markdown's soft line breaks read as spaces; blank lines, lists and quotes keep theirs
 const soft = text => text.replace(/([^\n])\n(?![\n\s>#|]|[-*+] |\d+\. )/g, '$1 ');
+
+// A note's text as Markdown (markdown.js): its links to notes open them here
+const md = (text, here = '') => window.noteText ? noteText(text, here, {find: noteOf, open: select, handle: ref => DATA.nodes.find(x => x.ref === ref)})
+  : el('div', {class: 'prose', text: soft(text)});
 
 function renderChrome() { renderNav(); renderTree(); renderLegend(); renderWelcome(); }
 

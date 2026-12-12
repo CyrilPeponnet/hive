@@ -36,8 +36,8 @@ INTERVAL = 1.0  # seconds between two looks at the hive
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
 STATIC = Path(__file__).parent / "static"
 LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
-             "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js")
-OWN = {"page.js": "text/javascript", "page.css": "text/css", "logo-32.png": "image/png", "logo-64.png": "image/png"}  # the page's own script and style
+             "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js", "markdown-it.min.js")
+OWN = {"page.js": "text/javascript", "markdown.js": "text/javascript", "page.css": "text/css", "logo-32.png": "image/png", "logo-64.png": "image/png"}  # the page's own script and style
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
 

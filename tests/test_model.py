@@ -113,6 +113,12 @@ def test_a_long_todo_has_a_short_title_and_keeps_its_text(hive: Path) -> None:
     assert made.node.content.strip() == text
 
 
+def test_a_title_taken_from_a_heading_is_without_its_marks(hive: Path) -> None:
+    made = verbs.add(hive, "## Getting around\n\n- JR Pass", topic="trip/")
+    assert made.node.title == "Getting around" and made.node.content.startswith("## Getting around")
+    assert verbs.add(hive, "#1 priority: the ryokan", topic="trip/").node.title == "#1 priority: the ryokan"
+
+
 def test_an_open_todo_is_refused_as_a_reason(hive: Path) -> None:
     verbs.add(hive, "Skip Hiroshima to save a day?", topic="trip/", tags=["@todo"])
     with pytest.raises(HiveError, match="still open"):
