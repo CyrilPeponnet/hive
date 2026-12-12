@@ -376,16 +376,21 @@ def node_path(root: Path, address: str) -> Path:
     return root / f"{address}.md"
 
 
+def markdown_files(root: Path) -> Iterator[tuple[str, str]]:
+    """`(path, address)` of every Markdown file of the bundle that could be an item (OKF §3): not hidden, not
+    reserved. Plain strings, unsorted: the index walks a large hive with this on every read."""
+    top = str(root)
+    for here, dirs, names in os.walk(top):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (here == top and d in _SKIP_DIRS)]
+        folder = os.path.relpath(here, top).replace(os.sep, "/")
+        for name in names:
+            if name.endswith(".md") and not name.startswith(".") and name not in (okf.INDEX, okf.LOG):
+                yield os.path.join(here, name), name[:-3] if folder == "." else f"{folder}/{name[:-3]}"  # noqa: PTH118
+
+
 def _markdown(root: Path) -> list[Path]:
-    """Every Markdown file of the bundle that could be an item (OKF §3): not hidden, not reserved."""
-    paths: list[Path] = []
-    for here, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and not (Path(here) == root and d in _SKIP_DIRS)]
-        paths += [
-            Path(here) / name for name in names
-            if name.endswith(".md") and not name.startswith(".") and name not in (okf.INDEX, okf.LOG)
-        ]
-    return sorted(paths)
+    """Every Markdown file of the bundle that could be an item (OKF §3), in order."""
+    return sorted(Path(path) for path, _ in markdown_files(root))
 
 
 def not_items(root: Path) -> list[str]:
@@ -770,20 +775,41 @@ def _text_links(root: Path, node: Node) -> None:
 def search(
     root: Path, query: str, limit: int = 20, keep: Callable[[Node], bool] | None = None
 ) -> list[tuple[Node, float]]:
-    """Nodes ranked by the share of the query's terms they contain.
+    """The current nodes about `query`, most relevant first: a replaced one is history, not an answer.
+
+    From the index's full-text search, reading only what it finds (`index.search`); when the index
+    cannot be used, by the share of the query's words each node has (`keyword_search`).
 
     Args:
         root: The hive.
-        query: Free text.
+        query: Free text: words, a question, names as written (`llama.cpp`, `Q4_K_M`), an [id].
         limit: Maximum results.
-        keep: Only the nodes it says yes to (default: all).
+        keep: Only the nodes it says yes to (default: all), before the limit.
     """
+    try:
+        from hive.core import index
+
+        with index.cursor(root) as con:
+            scored = index.search(con, query, max(limit * 3, 30) if keep else limit)
+            found = index.nodes(con, [address for address, _ in scored])
+    except Exception:  # noqa: BLE001 - the index is a cache, never a reason a search fails
+        return keyword_search(root, query, limit, keep)
+    hits = [(found[address], score) for address, score in scored if address in found]
+    return [(node, score) for node, score in hits if keep is None or keep(node)][:limit]
+
+
+def keyword_search(
+    root: Path, query: str, limit: int = 20, keep: Callable[[Node], bool] | None = None
+) -> list[tuple[Node, float]]:
+    """`search` without the index: every current node ranked by the share of the query's terms it contains."""
     terms = folded(extract_keywords(query))
     if not terms:
         return []
     results: list[tuple[Node, float]] = []
-    for node in iter_nodes(root):
-        if keep is not None and not keep(node):
+    nodes = iter_nodes(root)
+    gone = replacements(nodes)
+    for node in nodes:
+        if node.address in gone or (keep is not None and not keep(node)):
             continue
         text = f"{node.address} {node.title} {node.description} {node.content}"
         have = folded(extract_keywords(text, max_keywords=100_000))

@@ -146,12 +146,13 @@ first, quiet ones folded. Run by an agent, `hive` and `hive list` with nothing g
 
 `@todo` picks open to-dos; `@done`, `@ruled-out` (ruled out), `@pinned`, `@unread` (to read) pick those states.
 
-#### `hive read ITEM… [--diff] [--json]`
+#### `hive read ITEM… [--diff] [--related] [--json]`
 
 One item in full: its text, *Source* and *Based on* with whether each changed since it was kept
 ("kept by you, 3 Dec: what you checked"), the files it cites, what it is *used by*, *Remind* (when it
 asks again), what replaced it or it replaces, what mentions it, its tags. `topic/` reads a topic's page; a URL reads an item in another hive. `--diff` shows what changed;
-`--json` prints the stored fields.
+`--related` adds up to five current notes about the same things that it is not linked to (a search, not
+evidence; nothing is written); `--json` prints the stored fields.
 
 #### `hive context [topic/] [--about WORDS] [--budget CHARS]`
 
@@ -161,7 +162,9 @@ what is to review (not to build on until kept, each with what changed and what r
 last change here (from git; agents have no visits). Cut from the bottom to the
 budget (default 16000, or `context_budget` in `index.md`); the header, To review and Ruled out are
 never cut. No topic: the
-folder's.
+folder's. `--about WORDS` adds the current notes most about them (a question, words, names as written such as
+`llama.cpp` or `Q4_K_M`, an [id]; a replaced note is left out), each with what it is based on and its sources one
+step down, and whether they changed since it was kept.
 
 #### `hive serve [topic] [--port N] [--host H] [--no-open] [--install | --uninstall]`
 
@@ -330,7 +333,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 |---|---|
 | `hive_context` | `topic`, `about`, `budget` |
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `hive` |
-| `hive_read` | `item` (required), `diff`, `hive` |
+| `hive_read` | `item` (required), `diff`, `related`, `hive` |
 | `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `name`, `corroborate`, `new` |
 | `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `remind`; a note to review, edited, is kept |
 | `hive_link` | `item`, `rel` (`source` or `based-on`), `to` (list), `remove` |

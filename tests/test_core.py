@@ -97,6 +97,8 @@ def test_index_falls_back_to_the_files_when_it_cannot_be_used(root: Path) -> Non
 
     _add(root, "patterns/api/retry-policy", "Exponential backoff with jitter.")
     index.path(root).write_bytes(b"this is not a sqlite database, just junk bytes")
+    assert [n.address for n, _ in search(root, "jitter")] == ["patterns/api/retry-policy"]
+    index.path(root).write_bytes(b"this is not a sqlite database, just junk bytes")
     assert [n.address for n in iter_nodes(root)] == ["patterns/api/retry-policy"]
     assert [n.address for n in index.read_nodes(root)] == ["patterns/api/retry-policy"]
 
@@ -108,6 +110,41 @@ def test_index_answers_full_text_queries(root: Path) -> None:
     _add(root, "entities/scheduler", "Dispatches inference jobs to workers.")
     assert "patterns/api/retry-policy" in index.fts_addresses(root, "backoff", 10)
     assert index.count(root) == 2
+
+
+def test_search_finds_names_as_written_and_leaves_replaced_notes_out(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive.core import index
+
+    old = verbs.add(root, "Use vLLM for local inference", topic="infer/").node.address
+    new = verbs.add(root, "Use llama.cpp for local inference", topic="infer/", replaces=[old]).node.address
+    verbs.add(root, "C++ build: cpp files compile slowly", topic="code/")
+    verbs.add(root, "Ray Serve max_ongoing_requests is 8 per replica", topic="serve/")
+    verbs.add(root, "A 13B model at Q4_K_M fits in 24 GB", topic="infer/")
+    verbs.add(root, "Order part P049F00 when the fan fails", topic="hardware/")
+
+    def top(query: str) -> str:
+        return search(root, query, limit=3)[0][0].address
+
+    assert top("Why did we choose llama.cpp?") == new
+    assert top("max_ongoing_requests").startswith("serve/")
+    assert "q4-k-m" in top("Q4_K_M") and "p049f00" in top("P049F00")
+    assert top(f"[{handles(iter_nodes(root))[new]}]") == new
+    assert old not in [n.address for n, _ in search(root, "local inference")]  # history, not an answer
+    assert search(root, 'llama" OR "* NEAR(') and search(root, "the of and") == []  # FTS syntax is inert
+    monkeypatch.setattr(index, "cursor", lambda root: (_ for _ in ()).throw(OSError("no cache")))
+    assert [n.address for n, _ in search(root, "local inference")] == [new]  # without the index: the same rule
+
+
+def test_one_command_reconciles_the_index_once(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive.core import index
+    from hive.views import context
+
+    verbs.add(root, "Use llama.cpp for local inference", topic="infer/")
+    calls = []
+    reconcile = index._reconcile
+    monkeypatch.setattr(index, "_reconcile", lambda con, root: (calls.append(1), reconcile(con, root)))
+    assert "Use llama.cpp" in context.context(root, about="llama.cpp")
+    assert len(calls) == 1
 
 
 def test_a_markdown_file_without_a_type_is_not_an_item(root: Path) -> None:

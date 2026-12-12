@@ -171,6 +171,27 @@ def test_context_ranks_what_it_keeps_and_names_what_it_cuts(trip: Path) -> None:
     assert "Topics\n" in home and home.index("To review") < home.index("Topics")
 
 
+def test_context_about_shows_what_a_decision_is_based_on_and_what_changed(trip: Path) -> None:
+    old = verbs.add(trip, "Book the Hilton in Kyoto", topic="trip/kyoto/").node
+    verbs.add(trip, "Book the Kikunoya ryokan in Kyoto", topic="trip/kyoto/", replaces=[old.address])
+    about = context.context(trip, about="Why the ryokan?").split("About Why the ryokan?\n")[1].split("\n\n")[0]
+    decision, evidence = about.splitlines()[:2]
+    assert decision.startswith("! Ryokan Kikunoya, not the Hilton") and "←" not in decision
+    assert evidence.startswith("      based on: Kikunoya is 12k cheaper [") and evidence.endswith(" · changed")
+    assert "Book the Hilton" not in about  # replaced: history, not an answer
+
+
+def test_a_note_names_what_may_be_related_only_when_asked(trip: Path) -> None:
+    verbs.add(trip, "Kikunoya ryokan serves kaiseki dinners", topic="trip/food/")
+    verbs.add(trip, "Ferries to Shodoshima leave at 8:00", topic="trip/")
+    plain = item.item_text(trip, "Kikunoya is 12k cheaper")
+    asked = item.item_text(trip, "Kikunoya is 12k cheaper", related_too=True)
+    assert "Potentially related" not in plain and asked.startswith(plain)
+    related = asked.split("Potentially related")[1]
+    assert "Kikunoya ryokan serves kaiseki" in related
+    assert "Ryokan Kikunoya, not the Hilton" not in related and "Ferries" not in related  # linked already; unrelated
+
+
 def test_what_comes_after_is_named_when_one_or_two_and_counted_beyond() -> None:
     from hive.core.store import Node
     from hive.views.lines import Names

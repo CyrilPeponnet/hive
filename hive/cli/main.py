@@ -269,7 +269,7 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
         print(json.dumps({"address": node.address, **node.frontmatter(), "content": node.content}, indent=2,
                          ensure_ascii=False, default=str))
         return 0
-    return show(item.item_text(root, args.item, args.diff))
+    return show(item.item_text(root, args.item, args.diff, args.related))
 
 
 def cmd_context(args: argparse.Namespace, root: Path) -> int:
@@ -721,6 +721,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("read")
     completed(p.add_argument("item", nargs="+"))
     p.add_argument("--diff", action="store_true", help="what changed in what it is based on")
+    p.add_argument("--related", action="store_true", help="notes about the same things it is not linked to")
     p.add_argument("--json", action="store_true")
     p = command("context")
     completed(p.add_argument("topic", nargs="?", default=""))

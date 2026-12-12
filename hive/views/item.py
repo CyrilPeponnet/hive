@@ -2,9 +2,10 @@
 
 from pathlib import Path
 
-from hive.core import hives, okf
-from hive.core.store import HiveError, Node, iter_nodes, replacements
+from hive.core import hives, index, okf
+from hive.core.store import HiveError, Node, iter_nodes, replacements, search
 from hive.model import items, links, topics
+from hive.model.keywords import extract_keywords
 from hive.tracking import deps, evidence, remote
 from hive.tracking.review import OLD, day, kept_by, review
 from hive.views.lines import Names, age, block, line
@@ -40,7 +41,26 @@ def _remote_text(root: Path, url: str, nodes: list[Node]) -> str:
                       "", node.content.strip(), "", *block("Used by", used)]).rstrip()
 
 
-def item_text(root: Path, ref: str, diff: bool = False) -> str:
+RELATED = 5  # notes that may be related, shown on asking
+
+
+def related(root: Path, node: Node, nodes: list[Node], limit: int = RELATED) -> list[Node]:
+    """Current notes about what this one is about that it is not linked to: found by searching its title, tags
+    and a few of its rarer words. A search result, not a link: nothing is written."""
+    words = extract_keywords(node.content, max_keywords=5) - extract_keywords(node.title)
+    query = " ".join([node.title, *sorted(node.labels), *sorted(words)])
+    linked = {node.address, *(link.to for link in node.links), str(node.metadata.get("superseded_by") or "")}
+    linked |= {n.address for n in nodes if node.address in {link.to for link in n.links}
+               or n.metadata.get("superseded_by") == node.address}
+    return [n for n, _ in search(root, query, limit, keep=lambda n: n.address not in linked and n.kind != "topic")]
+
+
+def item_text(root: Path, ref: str, diff: bool = False, related_too: bool = False) -> str:
+    with index.reading(root):
+        return _item_text(root, ref, diff, related_too)
+
+
+def _item_text(root: Path, ref: str, diff: bool, related_too: bool) -> str:
     nodes = iter_nodes(root)
     ref = hives.expand(ref)
     if topics.is_topic_word(ref):
@@ -96,4 +116,6 @@ def item_text(root: Path, ref: str, diff: bool = False) -> str:
     out += block("Mentioned in", [names.named(n.address) for n in mentioned])
     if items.tags(node):
         out += block("Tags", [" ".join(f"@{t}" for t in items.tags(node))])
+    if related_too:
+        out += block("Potentially related", [line(n, names, state, with_rests=False) for n in related(root, node, nodes)])
     return "\n".join(out).rstrip()

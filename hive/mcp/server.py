@@ -155,11 +155,12 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(READS)
-    def hive_read(item: str, diff: bool = False, hive: str = "") -> str:
+    def hive_read(item: str, diff: bool = False, related: bool = False, hive: str = "") -> str:
         """One note in full: what it is, where it lives, its source and what it is based on, with whether they
-        changed (diff=true: how), what uses it, what replaced it. item="trip/" reads a topic's page;
+        changed (diff=true: how), what uses it, what replaced it. related=true: notes about the same things it is
+        not linked to (a search, not evidence). item="trip/" reads a topic's page;
         item="research:x" or hive="research": an item in another of the person's hives."""
-        return guarded(lambda: one.item_text(named(hive), item, bool(diff)))
+        return guarded(lambda: one.item_text(named(hive), item, bool(diff), bool(related)))
 
     @tool(WRITES)
     def hive_add(

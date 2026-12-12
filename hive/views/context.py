@@ -5,15 +5,15 @@ own last change here; each topic with what is next. Ranked to fit a budget."""
 from dataclasses import dataclass
 from pathlib import Path
 
-from hive.core import okf
+from hive.core import index, okf
 from hive.core.frontmatter import load_node
-from hive.core.store import Node, iter_nodes, search
+from hive.core.store import BASED_ON, Node, iter_nodes, search
 from hive.model import items, topics
 from hive.tracking import deps
-from hive.tracking.review import review
+from hive.tracking.review import Review, review
 from hive.views import where
 from hive.views.home import FIRST, UP_TO_DATE, look, quiet_row
-from hive.views.lines import Names, age, line, short
+from hive.views.lines import Names, age, line, mark, short
 from hive.views.page import NEVER_CUT, TO_REVIEW, build
 
 BUDGET = 16_000
@@ -102,6 +102,36 @@ def topic_rows(topic: where.Status, names: Names) -> list[str]:
     return rows
 
 
+EVIDENCE, EVIDENCE_ALL = 3, 8  # what an item is based on, shown under it: at most, for one and in all
+
+
+def about_rows(hits: list[Node], names: Names, state: Review) -> list[str]:
+    """The items about some words, each with what it is based on and its sources one step down, by id, and
+    whether they changed since it was kept: the evidence behind an answer, not every neighbour."""
+    rows: list[str] = []
+    shown: set[str] = set()
+    room = EVIDENCE_ALL
+    for node in hits:
+        tracked = {dep.target: dep for dep in state.for_item(node.address)}
+        links = sorted((link for link in node.links if link.rel in deps.TRACKED and link.to not in shown),
+                       key=lambda link: link.rel != BASED_ON)
+        under = []
+        for link in links[:min(EVIDENCE, room)]:
+            target = names.by_address.get(link.to)
+            sign = mark(target, state.flagged(link.to)) if target else ""
+            dep = tracked.get(link.to)
+            said = dep.label(state.state(dep)) if dep and state.state(dep) != deps.SAME else ""
+            under.append(f"      {'based on' if link.rel == BASED_ON else 'source'}: {sign + ' ' if sign else ''}"
+                         f"{names.named(link.to)}{' · ' + said if said else ''}")
+            shown.add(link.to)
+        room -= len(under)
+        if len(links) > len(under) and under:
+            under.append(f"      +{len(links) - len(under)} more: hive_read {names.ref(node.address)}")
+        rows.append(line(node, names, state, with_rests=not under) + f" · {topics.topic_of(node.address)}/")
+        rows += under
+    return rows
+
+
 def _based_on(current: list[Node]) -> list[tuple[str, str]]:
     """(what is based on it, what it is based on): an item's sources and what it is based on, inside this hive."""
     return [(n.address, link.to) for n in current for link in n.links if link.rel in deps.TRACKED]
@@ -140,6 +170,11 @@ TOPIC = "hive context TOPIC/"
 
 def context(root: Path, topic: str = "", about: str = "", budget: int = 0, me: str = "") -> str:
     """`me`: the agent asking; what is new to it is what came after its own last change here."""
+    with index.reading(root):
+        return _context(root, topic, about, budget, me)
+
+
+def _context(root: Path, topic: str, about: str, budget: int, me: str) -> str:
     nodes = iter_nodes(root)
     if not nodes:
         return HOW.format(topic="notes") + "\n\n" + FIRST
@@ -159,8 +194,7 @@ def context(root: Path, topic: str = "", about: str = "", budget: int = 0, me: s
         parts.append(Part(["", "Pinned: every agent sees these", *_pins(pins, room // 3)]))
     if about:
         hint = [f"{w} is a topic: hive context {w}/" for w in about.split() if w in topics.all_topics(nodes)]
-        hits = [line(n, names, state) + f" · {topics.topic_of(n.address)}/"
-                for n, _ in search(root, about, limit=10, keep=lambda n: n.kind != "topic")]
+        hits = about_rows([n for n, _ in search(root, about, limit=10, keep=lambda n: n.kind != "topic")], names, state)
         parts.append(Part(["", f"About {about}", *hint, *hits], (1, 0), "About", f'hive context --about "{about}"'))
     if topic:
         for order, (name, rows) in enumerate(build(root, topic, nodes=nodes, state=state).sections()):
