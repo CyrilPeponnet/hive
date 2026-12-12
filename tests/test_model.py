@@ -310,6 +310,23 @@ def test_a_file_outside_a_repository_is_kept_home_relative(hive: Path, tmp_path:
     assert "~/Docs/quote.txt (can't check here)" in item.item_text(hive, made.address)
 
 
+def test_the_same_page_is_saved_once_however_it_is_written(hive: Path) -> None:
+    from hive.model.links import page_key
+
+    assert page_key("https://www.example.com/a/?utm_source=x&id=2#top") == page_key("http://example.com/a?id=2")
+    assert page_key("https://example.com/a?id=1") != page_key("https://example.com/a?id=2")
+    page = verbs.add(hive, url="https://example.com/post?id=7&utm_source=feed", topic="reading/").node
+    again = verbs.add(hive, "A post on caching, worth a read", url="https://www.example.com/post/?id=7",
+                      topic="reading/", tags=["@todo"])
+    assert again.lines[0].startswith("Already saved: ") and again.node.address == page.address
+    assert page.metadata["resource"] == "https://example.com/post?id=7&utm_source=feed"  # as it was given
+    other = verbs.add(hive, url="https://example.com/post?id=8", topic="reading/").node
+    assert other.address != page.address
+    assert verbs.add(hive, url="https://example.com/post?id=7", topic="reading/", new=True).node.address != page.address
+    verbs.done(hive, other.address, "Caching halves the p95")  # read: now a finding from that page
+    assert verbs.add(hive, url="https://example.com/post?id=8#intro", topic="reading/").node.address == other.address
+
+
 def test_what_the_trip_walkthrough_found(hive: Path) -> None:
     page = verbs.add(hive, url="https://smart-ex.jp/en/", topic="trip/", title="smartEX").node
     assert verbs.add(hive, url="https://smart-ex.jp/en/", topic="trip/").lines[0].startswith("Already saved: Read: smartEX")

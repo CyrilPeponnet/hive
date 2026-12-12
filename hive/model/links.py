@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from hive.core import git, hives
 from hive.core.store import HiveError, Node, handles
@@ -37,6 +38,23 @@ def is_hive_url(raw: str) -> bool:
 
 def is_url(raw: str) -> bool:
     return bool(re.match(r"^https?://\S+$", raw))
+
+
+_TRACKING = re.compile(r"^(utm_\w+|fbclid|gclid|mc_cid|mc_eid)$")
+
+
+def page_key(url: str) -> str:
+    """A web address as the page it names: the same for http or https, `www.`, a default port, a `#part`, a
+    closing `/` and tracking parameters (`utm_*`, `fbclid`, `gclid`). Every other parameter is kept, in order:
+    `?id=1` and `?id=2` are two pages."""
+    try:
+        parts = urlsplit(url.strip())
+        port = f":{parts.port}" if parts.port and parts.port not in (80, 443) else ""
+    except ValueError:
+        return url.strip()
+    query = "&".join(p for p in parts.query.split("&") if p and not _TRACKING.match(p.split("=")[0].lower()))
+    host = (parts.hostname or "").removeprefix("www.")
+    return f"{host}{port}{parts.path.rstrip('/')}" + (f"?{query}" if query else "")
 
 
 def _file(raw: str) -> str:

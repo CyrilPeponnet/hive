@@ -169,9 +169,15 @@ def shown_url(url: str) -> str:
     return re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
 
 
-def _saved(nodes: list[Node], url: str) -> Node | None:
-    """The to-do to read this address, if there is one."""
-    return next((n for n in items.current(nodes) if items.is_todo(n) and n.metadata.get("resource") == url), None)
+def _saved(nodes: list[Node], url: str, read: bool = False) -> Node | None:
+    """The to-do to read this page (`links.page_key`: however its address is written), if there is one; with
+    `read`, else a note that came from it."""
+    key = links.page_key(url)
+    current = items.current(nodes)
+    to_read = (n for n in current if items.is_todo(n) and links.page_key(str(n.metadata.get("resource") or "")) == key)
+    came_from = (n for n in current if read and n.kind != "topic" and not items.is_todo(n)
+                 and any(links.page_key(said) == key for said in items.said_sources(n) if links.is_url(said)))
+    return next(to_read, None) or next(came_from, None)
 
 
 def _add_said(node: Node, said: list[str], trigger: str) -> list[dict[str, str]]:
@@ -367,19 +373,18 @@ def add(
         return corroborate(root, text, ([url] if url else []) + sources, todo, trigger)
     nodes = iter_nodes(root)
     spot = where(nodes, topic, default_topic)
+    result = Result()
+    to_read = bool(url) and (todo or not text.strip())
+    saved = _saved(nodes, url, read=True) if to_read and not new else None
+    if saved is not None:  # the same page, however its address or its words are written this time
+        result.lines.append(f"Already saved: {saved.title} {_ref(nodes, saved.address)} in {topics.topic_of(saved.address)}/")
+        result.node = saved
+        return result
     if text.strip() and not new:
         _refuse_repeat(root, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
     old = frozenset(links.find_item(nodes, ref).address for ref in replaces or [])
-    result = Result()
     if spot.new:
         result.lines.append(f"New topic {spot.path}/")
-    to_read = bool(url) and (todo or not text.strip())
-    if to_read and not text.strip():
-        saved = _saved(nodes, url)
-        if saved is not None:
-            result.lines.append(f"Already saved: {saved.title} {_ref(nodes, saved.address)} in {topics.topic_of(saved.address)}/")
-            result.node = saved
-            return result
     head = title or _first_line(text) or url
     with batch(root, head, trigger, kind="add"):
         body = text.strip() or f"Read: {_short(title or shown_url(url), 74)}"
