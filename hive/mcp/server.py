@@ -349,15 +349,19 @@ class TokenGuard:
         await self.app(scope, receive, send)
 
 
-def http_server(root: Path, sock: Any, token: str) -> Any:
-    """A uvicorn server with the hive's tools at /mcp (streamable HTTP) on `sock`; `.run(sockets=[sock])` serves."""
-    import uvicorn
+def http_app(root: Path) -> Any:
+    """The hive's tools at /mcp (streamable HTTP); the library's own check of the Host is left off, a guard
+    around it checks who asks."""
     from mcp.server.transport_security import TransportSecuritySettings
 
-    # The token guards it (TokenGuard): the library's own check of the Host is left off
-    app = build(root).streamable_http_app(transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
-    config = uvicorn.Config(TokenGuard(app, token), log_level="warning", lifespan="on", timeout_graceful_shutdown=2)
-    return uvicorn.Server(config)
+    return build(root).streamable_http_app(transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+
+
+def http_server(app: Any) -> Any:
+    """A uvicorn server for `app`; `.run(sockets=[sock])` serves."""
+    import uvicorn
+
+    return uvicorn.Server(uvicorn.Config(app, log_level="warning", lifespan="on", timeout_graceful_shutdown=2))
 
 
 def serve_http(root: Path, port: int = 0, host: str = "127.0.0.1",
@@ -370,7 +374,7 @@ def serve_http(root: Path, port: int = 0, host: str = "127.0.0.1",
 
     sock = web.listen(port, host)
     token = os.environ.get("HIVE_MCP_TOKEN", "").strip() or secrets.token_urlsafe(24)
-    running = http_server(root, sock, token)
+    running = http_server(TokenGuard(http_app(root), token))
     where, bound = sock.getsockname()[:2]
     if on_ready is not None:
         on_ready(f"http://{'127.0.0.1' if where == '127.0.0.1' else web.network_address()}:{bound}/mcp", token)
@@ -400,11 +404,13 @@ def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., str]:
         request = ctx.request_context.request if ctx is not None else None
         who = request.scope.get("hive.who") if request is not None else None
         actor = client_actor(params.client_info if params is not None else None)
-        if isinstance(who, Who) and kind != READS and who.level != "write":
-            return f"error: {who.person} may read this hive, not change it"
-        token = _CALLER.set(f"{actor}@{who.person}" if isinstance(who, Who) else actor)
+        if who is not None:
+            if kind != READS and who.level != "write":
+                return f"error: {who.person} may read this hive, not change it"
+            actor = f"{okf.actor(actor)}@{who.person}"
+        token = _CALLER.set(actor)
         try:
-            with hives.reaching(who.reach if isinstance(who, Who) else None):
+            with hives.reaching(who.reach if who is not None else None):
                 return fn(*args, **kwargs)
         finally:
             _CALLER.reset(token)

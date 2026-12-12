@@ -142,7 +142,8 @@ def sign_in(browser: Browser, key: SoftKey, verified: bool = True) -> tuple[int,
     return status, text
 
 
-def connect(served: dict[str, Any], browser: Browser, hive: str = "trip", back: str = "http://localhost:9999/cb") -> dict[str, Any]:
+def connect(served: dict[str, Any], browser: Browser, hive: str = "trip", back: str = "http://localhost:9999/cb",
+            scope: str = "") -> dict[str, Any]:
     """An agent connected to `hive` by the person signed in to `browser`, as a client of the specification does."""
     url = served["url"]
     agent = Browser(url)
@@ -152,13 +153,15 @@ def connect(served: dict[str, Any], browser: Browser, hive: str = "trip", back: 
     server = json.loads(agent("/.well-known/oauth-authorization-server")[2])
     assert metadata["authorization_servers"][0].rstrip("/") == server["issuer"].rstrip("/") == url
     status, _, text = agent("/register", {"redirect_uris": [back], "client_name": "Test agent", "token_endpoint_auth_method": "none",
-                                          "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]}, origin=None)
+                                          "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+                                          **({"scope": scope} if scope else {})}, origin=None)
     assert status == 201, text
     client = json.loads(text)["client_id"]
     verifier = secrets.token_urlsafe(48)
     challenge = b64(hashlib.sha256(verifier.encode()).digest())
     query = urllib.parse.urlencode({"response_type": "code", "client_id": client, "redirect_uri": back, "state": "s1",
-                                    "code_challenge": challenge, "code_challenge_method": "S256", "resource": metadata["resource"]})
+                                    "code_challenge": challenge, "code_challenge_method": "S256", "resource": metadata["resource"],
+                                    **({"scope": scope} if scope else {})})
     status, headers, _ = agent("/authorize?" + query)
     assert status == 302 and headers["location"].startswith(url + "/allow?p=")
     allow = headers["location"].removeprefix(url)
@@ -176,12 +179,12 @@ def connect(served: dict[str, Any], browser: Browser, hive: str = "trip", back: 
     return {"client": client, "agent": agent, **json.loads(text)}
 
 
-def call(served: dict[str, Any], at: str, token: str, tool: str, **arguments: Any) -> tuple[int, str]:
+def call(served: dict[str, Any], at: str, token: str, tool: str, client: str = "test-agent", **arguments: Any) -> tuple[int, str]:
     """One tool called over MCP's streamable HTTP: initialize, then the call; its text, or the HTTP status."""
     agent = Browser(served["url"])
     head = {"authorization": f"Bearer {token}", "accept": "application/json, text/event-stream"}
     status, headers, text = agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test-agent", "version": "1"}}}, origin=None, **head)
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": client, "version": "1"}}}, origin=None, **head)
     if status != 200:
         return status, text
     session = {"mcp-session-id": headers["mcp-session-id"]} if "mcp-session-id" in headers else {}
@@ -299,3 +302,52 @@ def test_it_does_not_start_without_an_admin(tmp_path: Path) -> None:
         with pytest.raises(HiveError):
             Public(bad, access)
     assert hives.listed() == {}
+
+
+def test_an_agent_writes_as_itself_for_its_person_never_as_someone(served: dict[str, Any]) -> None:
+    served["access"].grant("trip", "alex", False, "write")
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    token = connect(served, browser)["access_token"]
+    status, text = call(served, "trip", token, "hive_batch", commands='add "Batched" trip-notes/ --trigger operator')
+    assert status == 200 and "1 change" in text, text
+    status, text = call(served, "trip", token, "hive_add", client="", text="Nameless", topic="trip-notes/")
+    assert status == 200, text
+    folder = served["root"] / "trip" / "trip-notes"
+    assert "test-agent/1@alex" in next(folder.glob("batched*.md")).read_text()
+    assert "agent/unknown@alex" in next(folder.glob("nameless*.md")).read_text()
+    assert "human:" not in "".join(f.read_text() for f in folder.glob("[bn]a*.md"))
+
+
+def test_no_hive_name_can_be_told_apart_without_signing_in(served: dict[str, Any]) -> None:
+    agent = Browser(served["url"])
+    for rest in ("/mcp", "", "/x"):
+        there, nowhere = (agent(f"/h/{name}{rest}", {"jsonrpc": "2.0", "id": 1, "method": "ping"}, origin=None) for name in ("trip", "nope"))
+        assert there[0] == nowhere[0] and there[2].replace("trip", "nope") == nowhere[2], rest
+
+
+def test_after_signing_in_only_this_server_s_own_pages(served: dict[str, Any]) -> None:
+    browser = Browser(served["url"])
+    for sent in ("/%09/evil.example", "//evil.example", "https://evil.example", "/\\evil.example"):
+        assert 'data-next="/"' in browser("/signin?next=" + urllib.parse.quote(sent, safe=""))[2], sent
+    assert 'data-next="/allow?p=abc.def"' in browser("/signin?next=" + urllib.parse.quote("/allow?p=abc.def", safe=""))[2]
+
+
+def test_rotating_the_key_reaches_the_running_server(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    browser, key = save_passkey(served["url"], served["invites"]["cyril"])
+    access.rotate()
+    assert "Signed in as" not in browser("/")[2]  # the session signed with the old key
+    assert sign_in(browser, key)[0] == 200 and "Signed in as cyril" in browser("/")[2]
+    save_passkey(served["url"], access.invite("alex"))  # an invite signed with the new one
+
+
+def test_an_agent_unused_for_a_month_connects_again_and_scopes_survive_a_refresh(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    agent = connect(served, browser, scope="hive")
+    refresh = {"grant_type": "refresh_token", "refresh_token": agent["refresh_token"], "client_id": agent["client"], "scope": "hive"}
+    status, _, text = agent["agent"]("/token", form=refresh, origin=None)
+    assert status == 200, text
+    refresh["refresh_token"] = json.loads(text)["refresh_token"]
+    access.con.execute("UPDATE agent SET used = '2020-01-01T00:00:00Z'")
+    assert agent["agent"]("/token", form=refresh, origin=None)[0] == 400 and access.agents() == []

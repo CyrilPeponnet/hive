@@ -9,14 +9,18 @@ new one (removed, or added again) invalidates everything they held.
 import os
 import secrets
 import sqlite3
+import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from hive.access import tokens
 from hive.core import hives
 from hive.core.store import HiveError, now
 
 INVITE_TTL = 15 * tokens.MINUTE
+REFRESH_TTL = 30 * tokens.DAY  # an agent unused this long connects again
 DEFAULT_REDIRECTS = ("claude.ai", "chatgpt.com", "localhost", "127.0.0.1")
 LEVELS = ("read", "write")
 MIGRATIONS = [
@@ -80,7 +84,12 @@ class Access:
         self.con = sqlite3.connect(file, timeout=10.0, isolation_level=None, check_same_thread=False)
         self.con.execute("PRAGMA foreign_keys = ON")
         self._migrate()
-        self.secret = tokens.key(self.folder)
+        tokens.key(self.folder)
+
+    @property
+    def secret(self) -> bytes:
+        """Read each time: `hive access rotate` in a shell reaches a server that runs."""
+        return tokens.key(self.folder)
 
     def _migrate(self) -> None:
         version = self.con.execute("PRAGMA user_version").fetchone()[0]
@@ -115,19 +124,22 @@ class Access:
         assert person is not None
         return tokens.sign(self.secret, "invite", INVITE_TTL, p=name, g=person.gen, id=secrets.token_hex(8))
 
+    def signed(self, token: str, kind: str) -> tuple[dict[str, Any], Person] | None:
+        """What a token of this kind says, and the person it is for, if they are still the one it was signed for."""
+        claims = tokens.check(self.secret, token, kind)
+        person = self.person(claims["p"]) if claims else None
+        return (claims, person) if claims and person and person.gen == claims["g"] else None
+
     def check_invite(self, token: str) -> Person | None:
         """The person a valid invite, not used yet, is for."""
-        claims = tokens.check(self.secret, token, "invite")
-        person = self.person(claims["p"]) if claims else None
-        if claims is None or person is None or person.gen != claims["g"]:
-            return None
-        return None if self._one("SELECT 1 FROM used_invite WHERE id = ?", claims["id"]) else person
+        found = self.signed(token, "invite")
+        return found[1] if found and not self._one("SELECT 1 FROM used_invite WHERE id = ?", found[0]["id"]) else None
 
     def use_invite(self, token: str) -> Person:
-        claims = tokens.check(self.secret, token, "invite")
-        person = self.person(claims["p"]) if claims else None
-        if claims is None or person is None or person.gen != claims["g"]:
+        found = self.signed(token, "invite")
+        if found is None:
             raise HiveError("this invite is not valid: ask for a new one")
+        claims, person = found
         try:
             self.con.execute("INSERT INTO used_invite (id, at) VALUES (?, ?)", (claims["id"], now()))
         except sqlite3.IntegrityError:
@@ -203,10 +215,10 @@ class Access:
 
     def level(self, person: str, hive: str) -> str | None:
         """What `person` may do in `hive`: write, read, or nothing (None). An admin writes every hive."""
-        found = self.person(person)
-        if found is None:
+        admin = self._one("SELECT admin FROM person WHERE name = ?", person)
+        if admin is None:
             return None
-        if found.admin:
+        if admin[0]:
             return "write"
         levels = {r[0] for r in self.con.execute(
             "SELECT level FROM grant_ WHERE hive = ? AND ((is_group = 0 AND who = ?) OR "
@@ -254,21 +266,20 @@ class Access:
         row = self._one("SELECT refresh, client FROM agent WHERE id = ?", agent_id)
         if row is None or row[1] != client:
             return None
-        if row[0] != tokens.digest(secret):
+        agent = self.agent(agent_id)
+        if row[0] != tokens.digest(secret) or agent is None or _age(agent.used) > REFRESH_TTL:
             self.disconnect_agent(agent_id)
             return None
-        return self.agent(agent_id)
+        return agent
 
     def refresh(self, token: str, client: str) -> tuple[Agent, str] | None:
         """The agent of a refresh token and its next one."""
-        if self.holder(token, client) is None:
+        agent = self.holder(token, client)
+        if agent is None:
             return None
-        agent_id = token.partition(".")[0]
         fresh = secrets.token_urlsafe(32)
-        self.con.execute("UPDATE agent SET refresh = ?, used = ? WHERE id = ?", (tokens.digest(fresh), now(), agent_id))
-        agent = self.agent(agent_id)
-        assert agent is not None
-        return agent, f"{agent_id}.{fresh}"
+        self.con.execute("UPDATE agent SET refresh = ?, used = ? WHERE id = ?", (tokens.digest(fresh), now(), agent.id))
+        return agent, f"{agent.id}.{fresh}"
 
     def agent(self, agent_id: str) -> Agent | None:
         row = self._one("SELECT id, person, hive, client, name, created, used FROM agent WHERE id = ?", agent_id)
@@ -293,7 +304,6 @@ class Access:
     def rotate(self) -> None:
         """A new key: every token signed before is void, and every agent connects again."""
         tokens.rotate(self.folder)
-        self.secret = tokens.key(self.folder)
         self.con.execute("DELETE FROM agent")
 
     # ── settings ──────────────────────────────────────────────────────────────
@@ -304,3 +314,7 @@ class Access:
             return value
         row = self._one("SELECT value FROM setting WHERE name = ?", name)
         return row[0] if row else ""
+
+
+def _age(stamp: str) -> float:
+    return time.time() - datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()

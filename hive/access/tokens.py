@@ -15,7 +15,7 @@ from typing import Any
 
 from hive.core.store import HiveError
 
-KINDS = {"invite", "session", "client", "access", "code", "pending"}
+KINDS = {"invite", "session", "access", "pending"}
 MINUTE, HOUR, DAY = 60, 3600, 86400
 
 

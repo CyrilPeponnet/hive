@@ -75,7 +75,6 @@ class Passkeys:
         from webauthn import verify_registration_response
 
         challenge = self._take(ticket, "save")
-        self._invited(challenge.invite)
         try:
             made = verify_registration_response(credential=credential, expected_challenge=challenge.value,
                                                  expected_rp_id=self.rp_id, expected_origin=self.origin,

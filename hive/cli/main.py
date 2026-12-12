@@ -586,7 +586,7 @@ def run_batch(root: Path, text: str, message: str, trigger: str = "", evidence: 
                             ) from error
     with batch(root, message, trigger, evidence) as done, contextlib.redirect_stdout(io.StringIO()):
         for number, name, sub in parsed:
-            sub.trigger = sub.trigger or trigger
+            sub.trigger = trigger or sub.trigger
             try:
                 HANDLERS[name](sub, root)
             except HiveError as error:

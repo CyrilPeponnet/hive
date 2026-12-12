@@ -40,7 +40,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def mcp_url(root: Path):
     sock = server.listen(0)
-    running = mcp_server.http_server(root, sock, TOKEN)
+    running = mcp_server.http_server(mcp_server.TokenGuard(mcp_server.http_app(root), TOKEN))
     thread = threading.Thread(target=running.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     for _ in range(100):

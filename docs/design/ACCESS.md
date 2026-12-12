@@ -23,7 +23,7 @@ hive mcp --public https://hive.example.com --port 8801
 3. It opens `/authorize` in the person's browser: sign in with the passkey, then
    "*claude.ai* (returns to claude.ai) wants to read and write *trip*: Allow / Deny".
 4. A one-time code goes back to the agent; it trades it at `/token` (PKCE) for an access token
-   (1 h) and a refresh token (30 days, replaced at each use).
+   (1 h) and a refresh token (replaced at each use; an agent unused for 30 days connects again).
 5. Each call carries the access token, checked on every call against the person and their grants.
 
 The mcp library does steps 1, 2, 4 and 5 by the specification; Hive provides the sign-in, the

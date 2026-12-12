@@ -8,14 +8,14 @@ call against the person and their grants, live.
 import contextlib
 import html
 import json
+import re
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from mcp.server.auth.routes import create_auth_routes
+from mcp.server.auth.routes import build_resource_metadata_url, create_auth_routes
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
-from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -28,13 +28,14 @@ from hive.access.passkeys import Passkeys
 from hive.access.store import Access, Person
 from hive.core import hives
 from hive.core.store import HiveError, require_hive
-from hive.mcp.server import Who, build
+from hive.mcp.server import Who, http_app, http_server
+from hive.web.server import with_headers
 
 SESSION_TTL = 12 * tokens.HOUR
 STATIC = Path(__file__).with_name("static")
-HEADERS = {"content-security-policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
-           "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "cache-control": "no-store",
-           "x-frame-options": "DENY"}
+HEADERS = [(b"content-security-policy", b"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"),
+           (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"), (b"cache-control", b"no-store")]
+AFTER_SIGN_IN = re.compile(r"^/(?:allow\?p=[\w.-]+)?$")
 
 
 class Public:
@@ -58,20 +59,17 @@ class Public:
     # ── who is asking ─────────────────────────────────────────────────────────
 
     def signed_in(self, request: Request) -> Person | None:
-        claims = tokens.check(self.access.secret, request.cookies.get(self.cookie, ""), "session")
-        person = self.access.person(claims["p"]) if claims else None
-        return person if person and claims and person.gen == claims["g"] else None
+        found = self.access.signed(request.cookies.get(self.cookie, ""), "session")
+        return found[1] if found else None
 
     def who(self, token: str, hive: str) -> Who | None:
         """The person an agent's token is for, live: still there, still connected, still allowed here."""
-        claims = tokens.check(self.access.secret, token, "access")
-        if claims is None or claims["h"] != hive or self.access.agent(claims["a"]) is None:
+        found = self.access.signed(token, "access")
+        if found is None or found[0]["h"] != hive or hive not in self.served or self.access.agent(found[0]["a"]) is None:
             return None
-        person = self.access.person(claims["p"])
-        level = self.access.level(claims["p"], hive) if person and person.gen == claims["g"] else None
-        if level is None:
-            return None
-        return Who(claims["p"], level, frozenset(self.access.visible(claims["p"], list(self.served))))
+        name = found[1].name
+        level = self.access.level(name, hive)
+        return Who(name, level, frozenset(self.access.visible(name, list(self.served)))) if level else None
 
     def same_origin(self, request: Request) -> bool:
         return request.headers.get("origin") == self.url
@@ -83,23 +81,22 @@ class Public:
 
     # ── the agents' side ──────────────────────────────────────────────────────
 
-    def guard(self, hive: str, app: Any) -> Any:
+    def guard(self, apps: dict[str, Any]) -> Any:
+        """URL/h/NAME/…: the hive's tools for an agent allowed there; anything else, a hive not there or not
+        theirs, answers alike."""
         async def guarded(scope: Any, receive: Any, send: Any) -> None:
-            if scope["type"] != "http":
-                await app(scope, receive, send)
-                return
+            hive = scope["path_params"]["name"]
             given = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
             who = self.who(given[7:].strip(), hive) if given.lower().startswith("bearer ") else None
             if who is None:
                 await self.unauthorized(hive)(scope, receive, send)
                 return
-            await app({**scope, "hive.who": who}, receive, send)
+            await apps[hive]({**scope, "hive.who": who}, receive, send)
 
         return guarded
 
     def unauthorized(self, hive: str) -> Response:
-        """The same answer for a hive that is not there and one that is not yours."""
-        metadata = f"{self.url}/.well-known/oauth-protected-resource/h/{hive}/mcp"
+        metadata = build_resource_metadata_url(AnyHttpUrl(self.provider.resource(quote(hive, safe=""))))
         return JSONResponse({"error": "invalid_token", "error_description": "sign in to reach this hive"}, 401, headers={
             "www-authenticate": f'Bearer error="invalid_token", resource_metadata="{metadata}"'})
 
@@ -108,9 +105,6 @@ class Public:
         return JSONResponse({"resource": self.provider.resource(hive), "authorization_servers": [self.url + "/"],
                              "bearer_methods_supported": ["header"], "resource_name": f"Hive: {hive}"},
                             headers={"access-control-allow-origin": "*"})
-
-    async def nowhere(self, request: Request) -> Response:
-        return self.unauthorized(request.path_params["name"])
 
     # ── the person's side ─────────────────────────────────────────────────────
 
@@ -137,7 +131,8 @@ class Public:
                     '<p class="muted">A lost device: ask an admin for a new invite.</p>')
 
     async def sign_in_page(self, request: Request) -> Response:
-        after = _local(request.query_params.get("next", "/"))
+        after = request.query_params.get("next", "/")
+        after = after if AFTER_SIGN_IN.match(after) else "/"
         return page("Sign in", '<p>Sign in to your hive with your passkey.</p>'
                     f'<p><button id="go" data-step="sign-in" data-next="{_e(after)}">Sign in with a passkey</button></p>'
                     '<p id="said" class="muted"></p>')
@@ -165,7 +160,7 @@ class Public:
     async def allow(self, request: Request) -> Response:
         form = await request.form() if request.method == "POST" else {}
         pending = str(form.get("p") or request.query_params.get("p", ""))
-        asked = self.provider.pending(pending)
+        asked = tokens.check(self.access.secret, pending, "pending")
         if asked is None:
             return page("Expired", "<p>This request expired: connect the agent again.</p>", 400)
         person = self.signed_in(request)
@@ -210,9 +205,7 @@ class Public:
     # ── together ──────────────────────────────────────────────────────────────
 
     def app(self) -> Any:
-        mcp_apps = {name: build(root).streamable_http_app(
-            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
-            for name, root in self.served.items()}
+        mcp_apps = {name: http_app(root) for name, root in self.served.items()}
 
         @contextlib.asynccontextmanager
         async def lifespan(_: Starlette) -> AsyncIterator[None]:
@@ -232,27 +225,20 @@ class Public:
             Route("/disconnect", self.disconnect, methods=["POST"]), Route("/signout", self.sign_out, methods=["POST"]),
             Route("/access.js", lambda _: FileResponse(STATIC / "access.js")),
             Route("/access.css", lambda _: FileResponse(STATIC / "access.css")),
-            *(Mount(f"/h/{name}", app=self.guard(name, one)) for name, one in mcp_apps.items()),
-            Route("/h/{name}/mcp", self.nowhere, methods=["GET", "POST", "DELETE"]),
+            Mount("/h/{name}", app=self.guard(mcp_apps)),
         ]
         return self.at_host(Starlette(routes=routes, lifespan=lifespan))
 
     def at_host(self, app: Any) -> Any:
         async def guarded(scope: Any, receive: Any, send: Any) -> None:
-            if scope["type"] == "http":
+            if scope["type"] == "lifespan":
+                await app(scope, receive, send)
+            elif scope["type"] == "http":
                 host = dict(scope.get("headers") or []).get(b"host", b"").decode("latin-1")
                 if host != self.host:
                     await Response(f"This server answers at {self.url} only.\n", 421)(scope, receive, send)
                     return
-
-                async def with_headers(message: Any) -> None:
-                    if message["type"] == "http.response.start":
-                        message["headers"] = [*message.get("headers", []), *((k.encode(), v.encode()) for k, v in HEADERS.items())]
-                    await send(message)
-
-                await app(scope, receive, with_headers)
-                return
-            await app(scope, receive, send)
+                await app(scope, receive, with_headers(send, HEADERS))
 
         return guarded
 
@@ -268,10 +254,6 @@ def _e(text: object) -> str:
     return html.escape(str(text), quote=True)
 
 
-def _local(path: str) -> str:
-    return path if path.startswith("/") and not path.startswith(("//", "/\\")) else "/"
-
-
 def _check(session: str) -> str:
     return tokens.digest("allow:" + session)[:32]
 
@@ -279,17 +261,14 @@ def _check(session: str) -> str:
 def serve(url: str, port: int, host: str = "127.0.0.1", on_ready: Any = None) -> None:
     import logging
 
-    import uvicorn
-
     from hive.web import server as web
 
     logging.getLogger("mcp").setLevel(logging.WARNING)
-    app = Public(url).app()
+    running = http_server(Public(url).app())
     sock = web.listen(port, host)
     if on_ready is not None:
         on_ready(sock.getsockname()[1])
-    config = uvicorn.Config(app, log_level="warning", lifespan="on", timeout_graceful_shutdown=2, proxy_headers=False)
     try:
-        uvicorn.Server(config).run(sockets=[sock])
+        running.run(sockets=[sock])
     finally:
         sock.close()

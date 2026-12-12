@@ -150,7 +150,7 @@ _HEADS: dict[tuple[str, str], tuple[float, str]] = {}
 
 def _reachable(remote: Remote) -> None:
     """From outside (hive mcp --public), only the hives the caller may read: no other repository, no forge."""
-    if hives.restricted() and not (remote.repo.startswith(("file://", "/")) and hives.located(remote.repo, remote.path)):
+    if hives.restricted() and not hives.located(remote.repo, remote.path):
         raise RemoteError(f"{remote.label()} is not one of the hives you can read")
 
 

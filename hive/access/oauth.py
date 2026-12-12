@@ -24,12 +24,11 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from hive.access import tokens
-from hive.access.store import Access
+from hive.access.store import Access, Agent
 
 ACCESS_TTL = tokens.HOUR
 CODE_TTL = 60
 PENDING_TTL = 10 * tokens.MINUTE
-REFRESH_TTL = 30 * tokens.DAY
 
 
 @dataclass
@@ -84,9 +83,6 @@ class Provider:
                               x=params.code_challenge, s=params.state, sc=params.scopes or [])
         return f"{self.url}/allow?{urlencode({'p': pending})}"
 
-    def pending(self, token: str) -> dict[str, Any] | None:
-        return tokens.check(self.access.secret, token, "pending")
-
     def allow(self, request: dict[str, Any], person: str) -> str:
         """The code for a request the person allowed, sent back where the agent asked."""
         now = time.time()
@@ -104,32 +100,33 @@ class Provider:
 
     async def load_authorization_code(self, client: OAuthClientInformationFull, authorization_code: str) -> AuthorizationCode | None:
         held = self.codes.get(authorization_code)
-        return held.code if held and held.code.client_id == client.client_id else None
+        return held.code if held else None
 
     async def exchange_authorization_code(self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode) -> OAuthToken:
         held = self.codes.pop(authorization_code.code, None)
         if held is None:
             raise TokenError("invalid_grant", "this code was used already")
         refresh = self.access.connect(held.person, held.hive, client.client_id or "", client.client_name or "an agent")
-        return self._tokens(refresh, authorization_code.scopes)
+        agent = self.access.agent(refresh.partition(".")[0])
+        assert agent is not None
+        return self._tokens(agent, refresh, authorization_code.scopes)
 
     async def load_refresh_token(self, client: OAuthClientInformationFull, refresh_token: str) -> RefreshToken | None:
         agent = self.access.holder(refresh_token, client.client_id or "")
         if agent is None:
             return None
-        return RefreshToken(token=refresh_token, client_id=agent.client, scopes=[], resource=self.resource(agent.hive),
-                            subject=agent.person)
+        return RefreshToken(token=refresh_token, client_id=agent.client, scopes=(client.scope or "").split(),
+                            resource=self.resource(agent.hive), subject=agent.person)
 
     async def exchange_refresh_token(self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: list[str]) -> OAuthToken:
         refreshed = self.access.refresh(refresh_token.token, client.client_id or "")
         if refreshed is None:
             raise TokenError("invalid_grant", "this refresh token is not valid")
-        return self._tokens(refreshed[1], scopes)
+        return self._tokens(*refreshed, scopes)
 
-    def _tokens(self, refresh: str, scopes: list[str]) -> OAuthToken:
-        agent = self.access.agent(refresh.partition(".")[0])
-        person = self.access.person(agent.person) if agent else None
-        if agent is None or person is None:
+    def _tokens(self, agent: Agent, refresh: str, scopes: list[str]) -> OAuthToken:
+        person = self.access.person(agent.person)
+        if person is None:
             raise TokenError("invalid_grant", "this agent is no longer connected")
         access = tokens.sign(self.access.secret, "access", ACCESS_TTL, p=person.name, g=person.gen, a=agent.id, h=agent.hive)
         return OAuthToken(access_token=access, token_type="Bearer", expires_in=ACCESS_TTL, refresh_token=refresh,
