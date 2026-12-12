@@ -20,10 +20,20 @@
   is based on. Esc asks before throwing away changes.
 - **Links between notes show.** A link written in a note's text appears under *Links to* and *Linked
   from*, and as a dotted line on Focus, apart from what the note is based on.
+- **Related notes.** `hive read --related` (`hive_read related=true`) lists up to five notes about the
+  same things that it is not linked to: a hint, never a link.
 - **Latest changes on Home.** The ten latest changes of the hive, as the Map lists them; a click replays
   one on the Map.
 
 ### Changed
+- **Finding by subject finds better.** `hive context --about` (`hive_context about=`) searches the index:
+  titles count most, an exact id, address or phrase comes first, and `Q4_K_M` or `llama.cpp` are found as
+  written. A replaced note is no longer among the results, and each one shows what it is based on and its
+  source, with what needs checking. One command reads the hive once. The cache is rebuilt once after the
+  update.
+- **The same page is saved once.** Saving a page to read again, with its address written another way
+  (http or https, `www.`, a `#part`, a closing `/`, tracking parameters) or other words, says *Already
+  saved*; other parameters still name other pages.
 - **Adding keeps you in the topic.** After adding, the page shows the topic the note went in (staying
   where you are if it is that one), not the note; *Open* in the message opens it.
 
