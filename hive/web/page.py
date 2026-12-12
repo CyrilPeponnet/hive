@@ -277,6 +277,8 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     found = {(d.dependent, d.target): d for d in state.found}
     edges: list[dict[str, object]] = []
     seen: set[tuple[str, str]] = set()
+    mentions: list[dict[str, str]] = []
+    said: set[tuple[str, str]] = set()
 
     def edge(source: str, target: str, rel: str) -> None:
         dep = found.get((source, target))
@@ -292,6 +294,9 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
         for link in n.links:
             if link.rel in RELS:
                 edge(n.address, link.to, link.rel)
+            elif link.to in drawn and link.to != n.address and (n.address, link.to) not in said:
+                said.add((n.address, link.to))
+                mentions.append({"s": n.address, "t": link.to, "rel": link.rel})
     for dep in state.found:
         if dep.dependent in drawn:
             edge(dep.dependent, dep.target, "source")
@@ -319,7 +324,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     causes = [topic_page.cause_of(cause, roots, names, state) for cause, roots in state.groups(needing).items()]
     here = hives.name_of(root)
     return {"path": _home_path(root), "name": here or root.resolve().name, "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
-            "edges": edges, "causes": causes,
+            "edges": edges, "mentions": mentions, "causes": causes,
             "cleanup": [vars(t) for t in listing.cleanup(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 

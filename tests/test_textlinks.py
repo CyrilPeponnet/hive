@@ -8,6 +8,7 @@ from hive.core.store import handles, init_hive, iter_nodes, load, node_path, rep
 from hive.model import verbs
 from hive.tracking import deps, textlinks
 from hive.views import item
+from hive.web import page
 
 
 @pytest.fixture
@@ -108,6 +109,14 @@ def test_a_short_link_written_through_hive_becomes_a_relative_link(root: Path) -
     text = node_path(root, source).read_text()
     assert f"[the rule]({textlinks.href(source, target)})" in text and "[[" not in text
     assert "Mentioned in" in item.item_text(root, target)
+
+
+def test_the_page_shows_a_link_in_the_text_apart_from_what_it_is_based_on(root: Path) -> None:
+    target, other = _two(root)
+    verbs.edit(root, other, append=f"See [the rule]({textlinks.href(other, target)}) and [it]({textlinks.href(other, other)}).")
+    graph = page.graph_data(root)
+    assert graph["mentions"] == [{"s": other, "t": target, "rel": "related"}]
+    assert not any(e["s"] == other and e["t"] == target for e in graph["edges"])
 
 
 def test_a_based_on_link_in_the_text_is_pinned_and_changes(root: Path) -> None:

@@ -234,6 +234,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .wire{fill:none;stroke:var(--axis);stroke-width:1.5;transition:stroke .15s,stroke-width .15s}
 .wire.dep{stroke:var(--muted)}
 .wire.other{stroke-dasharray:4 4}
+.wire.said{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:1 5;stroke-linecap:round;pointer-events:stroke}
 .wire.changed{stroke:var(--warning);stroke-width:2.25}
 .wire.hot{stroke:var(--ink);stroke-width:2.5}
 .wire.changed.hot{stroke:var(--warning);stroke-width:3}

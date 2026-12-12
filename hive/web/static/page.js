@@ -128,7 +128,7 @@ function toast(text, kind = 'ok', actions = null, stay = false) {
 
 // ── the model ────────────────────────────────────────────────────────────────
 // Everything here is worked out from DATA by derive(); served live, it runs again on each change.
-let byId, edges, depEdges, attention, changedEdges, otherProblems, causeIds, dependentsOf,
+let byId, edges, depEdges, mentions, attention, changedEdges, otherProblems, causeIds, dependentsOf,
   quietOnes, changes, tagNames, kidsOf, parentsOf, topicNodes, loose, causeOf, colours;
 const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
@@ -151,6 +151,7 @@ function derive() {
   byId = new Map(DATA.nodes.map(n => [n.id, n]));
   edges = DATA.edges.filter(e => byId.has(e.s));
   depEdges = edges.filter(e => e.rel !== 'tree');
+  mentions = (DATA.mentions || []).filter(e => byId.has(e.s) && byId.has(e.t));
   attention = depEdges.filter(e => e.state && e.state !== 'same');
   changedEdges = attention.filter(e => e.state === 'changed' && byId.has(e.t));
   otherProblems = attention.filter(e => !(e.state === 'changed' && byId.has(e.t)));
@@ -236,12 +237,14 @@ function holds(path) {
 }
 function around(id) {
   const n = nodeOf(id);
-  if (id === '') return {n, parents: [], kids: [...topicNodes.filter(p => !p.topic), ...sortKids(loose)], basedOn: [], sources: [], usedBy: []};
+  if (id === '') return {n, parents: [], kids: [...topicNodes.filter(p => !p.topic), ...sortKids(loose)], basedOn: [], sources: [], usedBy: [], linksTo: [], linkedFrom: []};
   const parents = (parentsOf.get(id) || []).map(p => byId.get(p)).filter(Boolean);
   if (!parents.length && !n.external) parents.push(home);
   const out = rel => depEdges.filter(e => e.s === id && e.rel === rel && byId.has(e.t)).map(e => ({node: byId.get(e.t), edge: e}));
   return {n, parents, kids: sortKids(kidsOf.get(id) || []), basedOn: out('based-on'), sources: out('source'),
-          usedBy: depEdges.filter(e => e.t === id && byId.has(e.s)).map(e => ({node: byId.get(e.s), edge: e}))};
+          usedBy: depEdges.filter(e => e.t === id && byId.has(e.s)).map(e => ({node: byId.get(e.s), edge: e})),
+          linksTo: mentions.filter(e => e.s === id).map(e => ({node: byId.get(e.t), edge: e})),
+          linkedFrom: mentions.filter(e => e.t === id).map(e => ({node: byId.get(e.s), edge: e}))};
 }
 function ancestry(id) {
   const chain = [], seen = new Set();
@@ -741,6 +744,8 @@ const changeRows = n => depEdges.filter(e => e.s === n.id && e.state === 'change
   irow(byId.get(e.t), depChip(e)) || el('div', {class: 'irow static'}, el('span', {class: 't', text: titleOf(e.t)}), depChip(e)),
   diffBlock(e.diff, {seen: e.seen, when: e.reviewed, of: e.t})));
 function changedBlock(n) { const rows = changeRows(n); return rows.length ? section('What changed', rows) : null; }
+const mentionRows = (list, other) => list.length ? el('div', {class: 'rows'}, list.map(e =>
+  irow(byId.get(other(e)), e.rel === 'related' ? null : el('span', {class: 'sub', text: e.rel.replace('-', ' ')})))) : null;
 function itemPage(n) {
   const out = rel => depEdges.filter(e => e.s === n.id && e.rel === rel);
   const edgeRows = (list, side) => list.length ? el('div', {class: 'rows'}, list.map(e => {
@@ -767,6 +772,8 @@ function itemPage(n) {
     section('Based on', edgeRows(out('based-on'), 'left')),
     section('Source', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
     section('Used by', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
+    section('Links to', mentionRows(mentions.filter(e => e.s === n.id), e => e.t)),
+    section('Linked from', mentionRows(mentions.filter(e => e.t === n.id), e => e.s)),
     n.changed ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unknown_source ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unknown_source + '), so Hive cannot tell you when that changes.'}),
@@ -2114,6 +2121,7 @@ function sizes(W) {
   const side = Math.max(160, Math.min(240, Math.floor((W - center - 2 * 56 - 2 * P) / 2)));
   return {wide: true, center, side, parent: 250, kid: W >= 960 ? 200 : 180};
 }
+const SIDES = ['left', 'right', 'src', 'lto', 'lfrom'], INTO = ['right', 'lfrom'];
 function render(origin, animate = true) {
   if (listing) return;
   showMain();
@@ -2126,6 +2134,8 @@ function render(origin, animate = true) {
   a.basedOn.forEach(x => add(x.node, 'left', x.edge));
   a.sources.forEach(x => add(x.node, 'src', x.edge));
   a.usedBy.forEach(x => add(x.node, 'right', x.edge));
+  a.linksTo.forEach(x => add(x.node, 'lto', x.edge));
+  a.linkedFrom.forEach(x => add(x.node, 'lfrom', x.edge));
   const kids = a.kids.filter(k => !seen.has(k.id));
   const cut = !expanded && kids.length > KID_CAP;
   (cut ? kids.slice(0, KID_CAP - 1) : kids).forEach(k => add(k, 'kid'));
@@ -2173,10 +2183,10 @@ function render(origin, animate = true) {
     }
     return yy - 10 - GAP;
   };
-  const leftGroups = [['basedOn', 'Based on', group('left')], ['sources', 'Source', group('src')]];
-  const rightGroups = [['usedBy', 'Used by', group('right')]];
+  const leftGroups = [['basedOn', 'Based on', group('left')], ['sources', 'Source', group('src')], ['linksTo', 'Links to', group('lto')]];
+  const rightGroups = [['usedBy', 'Used by', group('right')], ['linkedFrom', 'Linked from', group('lfrom')]];
   if (S.wide) bottom = Math.max(bottom, column(leftGroups, P, y), column(rightGroups, W - P - S.side, y));
-  else if (want.some(w => ['left', 'right', 'src'].includes(w.role))) bottom = column([...leftGroups, ...rightGroups], P, bottom + GY);
+  else if (want.some(w => SIDES.includes(w.role))) bottom = column([...leftGroups, ...rightGroups], P, bottom + GY);
   const shownKids = group('kid');
   if (shownKids.length) {
     y = bottom + GY;
@@ -2225,21 +2235,22 @@ function drawWires() {
   for (const w of plan.slice(1)) {
     if (w.more || (w.role === 'kid' && w.row)) continue;
     drawn.add(w.key);
-    const B = boxOf(w.c), dep = w.rel && w.rel.rel !== 'tree';
+    const B = boxOf(w.c), said = w.role === 'lto' || w.role === 'lfrom', dep = !said && w.rel && w.rel.rel !== 'tree';
     const bad = dep && w.rel.state && w.rel.state !== 'same';
     let d;
     if (w.role === 'parent') d = curve(cx, C.y, B.x + B.w / 2, B.y + B.h, true);
     else if (w.role === 'kid') d = curve(cx, C.y + C.h, B.x + B.w / 2, B.y, true);
     else if (B.x + B.w <= C.x) d = curve(C.x, cy, B.x + B.w, B.y + B.h / 2, false);
-    else if (B.x >= C.x + C.w) d = w.role === 'right'
+    else if (B.x >= C.x + C.w) d = INTO.includes(w.role)
       ? curve(B.x, B.y + B.h / 2, C.x + C.w, cy, false)
       : curve(C.x + C.w, cy, B.x, B.y + B.h / 2, false);
-    else d = w.role === 'right' ? curve(B.x + B.w / 2, B.y, cx, C.y + C.h, true) : curve(cx, C.y + C.h, B.x + B.w / 2, B.y, true);
+    else d = INTO.includes(w.role) ? curve(B.x + B.w / 2, B.y, cx, C.y + C.h, true) : curve(cx, C.y + C.h, B.x + B.w / 2, B.y, true);
     let path = wires.get(w.key);
     if (!path) { path = sv('path', {}); wires.set(w.key, path); wireLayer.append(path); }
-    path.setAttribute('class', 'wire' + (dep ? ' dep' : '') + (dep && w.rel.rel === 'source' ? ' other' : '') + (bad ? ' changed' : ''));
+    path.setAttribute('class', 'wire' + (said ? ' said' : '') + (dep ? ' dep' : '') + (dep && w.rel.rel === 'source' ? ' other' : '') + (bad ? ' changed' : ''));
     if (dep) path.setAttribute('marker-end', bad ? 'url(#mk-changed)' : 'url(#mk)'); else path.removeAttribute('marker-end');
     path.setAttribute('d', d);
+    if (said !== !!path.firstChild) path.replaceChildren(...(said ? [Object.assign(sv('title'), {textContent: 'mentioned in the text'})] : []));
   }
   for (const [key, path] of wires) if (!drawn.has(key)) { path.remove(); wires.delete(key); }
 }
