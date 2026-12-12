@@ -252,7 +252,7 @@ def test_the_service_takes_port_8800_and_a_one_off_serve_any(monkeypatch: pytest
     from hive.web import service
 
     asked: list[int] = []
-    monkeypatch.setattr(service, "install", lambda root, port: asked.append(port) or service.url(port))
+    monkeypatch.setattr(service, "install", lambda root, port, **_: asked.append(port) or service.url(port))
     code, out = run(capsys, "serve", "--install")
     assert code == 0 and asked == [8800] and "runs at login" in out
     run(capsys, "serve", "--install", "--port", "8801")

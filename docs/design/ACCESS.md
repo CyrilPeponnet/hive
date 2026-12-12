@@ -11,8 +11,9 @@ secret or a third party. People sign in with a passkey; their agents get tokens 
 
 ```
 hive access invite cyril --admin          # prints a link: open it, save a passkey
-hive mcp --public https://hive.example.com --port 8801
+hive serve --install --public https://hive.example.com   # the page here, and 127.0.0.1:8801 for the proxy
 # behind a proxy that handles TLS (Traefik), every hive at https://hive.example.com/h/NAME/mcp
+# (hive mcp --public URL serves the part from outside alone)
 ```
 
 ## The flow
@@ -51,6 +52,10 @@ the person (`human:alex`). A change must come from this site (Origin and Sec-Fet
 list and links to other hives hold only those they may see, and no folder of the server. Its event
 stream ends at the next event or keep-alive once the grant or session is gone. What reaches past
 one hive is not served, admins included: sync, adding or removing hives, restarting the server.
+
+`hive serve --public` runs both in one process, as two uvicorn servers on two sockets in one event
+loop: the page on this machine behind its token, and on 127.0.0.1:8801 the app above, which has no
+token to check and no server-wide route. They share the hives' feeds only. When one stops, both do.
 
 ```
 hive access                                # people, groups, grants, connected agents

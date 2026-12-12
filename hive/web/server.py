@@ -5,7 +5,8 @@ history (/api/history), one item to change (/api/item), the person's actions (PO
 its Sync (/api/sync: one `hive sync` round now, or every few minutes), the drawing libraries (/static/)
 and what happens to the hive as server-sent events (/api/events: a commit, whoever made it; a sync, as it
 starts and ends; reset when the history moved in a way that cannot be told). Each of the person's
-listed hives (`hive hives`) is served the same way under /h/NAME/, with the same token.
+listed hives (`hive hives`) is served the same way under /h/NAME/, with the same token. With --public URL,
+the same process also serves what `hive mcp --public` does, on a second listener of its own (`listeners`).
 
 It can read everything in the hive, so it is guarded:
 - it listens on 127.0.0.1 only, unless told otherwise (--host 0.0.0.0: the token still guards it,
@@ -137,6 +138,9 @@ class Hub:
             await asyncio.sleep(interval)
 
 
+Hubs = dict[Path, Hub]  # one per hive, by where it is
+
+
 def event_bytes(event: dict[str, Any]) -> bytes:
     """One server-sent event; a commit carries its hash as the event's id."""
     lines = [f"event: {event['type']}"]
@@ -232,25 +236,29 @@ async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, b
 
 
 def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False,
-                restart: Callable[[], None] | None = None) -> App:
+                restart: Callable[[], None] | None = None, outside: str = "", hubs: Hubs | None = None) -> App:
     """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open).
 
     `restart`, given when it runs as the service, stops it so the service starts it again on Hive's new code.
+    `outside`: where the same process serves the hives from outside (--public), for the page to say.
     """
-    return Guard(site(root, interval, restart), token, port, open_to_network)
+    return Guard(site(root, interval, restart, outside, hubs), token, port, open_to_network)
 
 
-def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], None] | None = None) -> App:
+def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], None] | None = None, outside: str = "",
+         hubs: Hubs | None = None) -> App:
     """The page's routes, unguarded. With no `root`, the listed hives under /h/NAME/ only, as `hive mcp --public`
     serves them to a signed-in person: written as them (scope "hive.person"), read-only unless "hive.write", the
-    stream ends once "hive.still" says no; no server-wide route and no sync."""
+    stream ends once "hive.still" says no; no server-wide route. `hubs`, shared by the two listeners of one
+    `hive serve --public`: one feed per hive, which syncs as `hive serve` does; alone, the public side never syncs."""
     from starlette.applications import Starlette
     from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
     from starlette.routing import Route
 
-    hubs = {} if root is None else {root.resolve(): Hub(Feed(root))}
+    syncs = root is not None or hubs is not None
+    hubs = {} if hubs is None else hubs
     watching: list[asyncio.Task[None]] = []
 
     def pick(request: Request) -> Path:
@@ -265,14 +273,14 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
 
     def hub_of(at: Path) -> Hub:
         if at.resolve() not in hubs:
-            hubs[at.resolve()] = hub = Hub(Feed(at), syncs=root is not None)
+            hubs[at.resolve()] = hub = Hub(Feed(at), syncs=syncs)
             watching.append(asyncio.create_task(hub.run(interval)))
         return hubs[at.resolve()]
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Any) -> AsyncIterator[None]:
-        for hub in hubs.values():
-            watching.append(asyncio.create_task(hub.run(interval)))
+        if root is not None:
+            hub_of(root)
         for listed in hives.listed().values() if root is not None else ():  # a listed hive set to sync syncs with no page open
             with contextlib.suppress(HiveError, git.GitError, OSError):
                 if Sharing(require_hive(listed)).every:
@@ -300,8 +308,10 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
         except HiveError as error:
             return Response(str(error), 404, media_type="text/plain")
         name = request.path_params.get("hive")
-        outside = {} if root is not None else {"public": True, "readonly": not request.scope.get("hive.write")}
-        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else "", **outside},
+        said = {"outside": outside} if outside else {}  # on this machine only: where agents reach the hives from outside
+        if root is None:
+            said = {"public": True, "readonly": not request.scope.get("hive.write"), "signed": request.scope.get("hive.signed", "")}
+        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else "", **said},
                                        visit=True, person=person(request)))
 
     def view(request: Request) -> Response:
@@ -463,7 +473,8 @@ def listen(port: int = 0, host: str = "127.0.0.1") -> socket.socket:
     return sock
 
 
-def server(root: Path, sock: socket.socket, token: str, interval: float = INTERVAL, service_: bool = False) -> Any:
+def server(root: Path, sock: socket.socket, token: str, interval: float = INTERVAL, service_: bool = False,
+           outside: str = "", hubs: Hubs | None = None) -> Any:
     """A uvicorn server for the hive at `root` on `sock`; `.run(sockets=[sock])` serves it.
 
     Run as the service (`service_`), the page can stop it, and the service starts it again.
@@ -478,7 +489,7 @@ def server(root: Path, sock: socket.socket, token: str, interval: float = INTERV
     made: list[Any] = []
     stop = (lambda: setattr(made[0], "should_exit", True)) if service_ else None
     config = uvicorn.Config(
-        application(root, token, port, interval, open_to_network=where != "127.0.0.1", restart=stop),
+        application(root, token, port, interval, open_to_network=where != "127.0.0.1", restart=stop, outside=outside, hubs=hubs),
         log_level="warning", lifespan="on",
         timeout_graceful_shutdown=2,  # an open event stream must not hold the server up
     )
@@ -502,25 +513,71 @@ def address(sock: socket.socket, topic: str = "") -> str:
     return service.url(port, topic, host="127.0.0.1" if where == "127.0.0.1" else network_address())
 
 
-def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,
-          interval: float = INTERVAL, host: str = "127.0.0.1", as_service: bool = False) -> None:
-    """Serve the hive at `root` until interrupted; `on_ready` gets the address to open.
-
-    It wants the token kept for every `hive serve` (`service.token`), and says it runs while it does.
-    """
+def listeners(root: Path, port: int = 0, host: str = "127.0.0.1", as_service: bool = False, public: str = "",
+              public_port: int = service.PUBLIC_PORT, interval: float = INTERVAL) -> list[tuple[Any, socket.socket]]:
+    """The servers `hive serve` runs, each on its own socket: the page on this machine, behind the token; with
+    `public`, what `hive mcp --public` serves too, on 127.0.0.1:`public_port`, an app of its own that knows no
+    token and no server-wide route. The two share the hives' feeds."""
     try:
         import starlette  # noqa: F401
     except ModuleNotFoundError as error:
         if error.name != "starlette":
             raise
         raise HiveError("hive serve needs the web extra: pip install 'hive[web]'") from None
+    hubs: Hubs = {}
+    outside = None
+    if public:
+        outside = public_side().Public(public)  # checked before anything listens
     sock = listen(port, host)
-    running = server(root, sock, service.token(), interval, service_=as_service)
-    told = service.announce(sock.getsockname()[1], root, as_service)
-    if on_ready is not None:
-        on_ready(address(sock, topic))
+    made = [(server(root, sock, service.token(), interval, as_service, outside.url if outside else "", hubs), sock)]
+    if outside is not None:
+        try:
+            other = listen(public_port)
+        except HiveError:
+            sock.close()
+            raise HiveError(f"cannot listen on 127.0.0.1:{public_port} for --public: is hive mcp --public running? "
+                            "Stop it, or give another --public-port") from None
+        made.append((public_side().server(outside, hubs), other))
+    return made
+
+
+def public_side() -> Any:
+    """hive.access.public, or how to install it."""
     try:
-        running.run(sockets=[sock])
+        from hive.access import public
+    except ModuleNotFoundError as error:
+        raise HiveError(f"--public needs the extra: pip install 'hive[public]' ({error.name} is missing)") from None
+    return public
+
+
+def run(servers: list[tuple[Any, socket.socket]]) -> None:
+    """Each server on its socket, in one event loop, until interrupted; once one stops, they all do."""
+    async def together() -> None:
+        running = [asyncio.create_task(one.serve(sockets=[sock])) for one, sock in servers]
+        await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+        for one, _ in servers:
+            one.should_exit = True
+        await asyncio.gather(*running)
+
+    asyncio.run(together())
+
+
+def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,
+          interval: float = INTERVAL, host: str = "127.0.0.1", as_service: bool = False, public: str = "",
+          public_port: int = service.PUBLIC_PORT) -> None:
+    """Serve the hive at `root` until interrupted; `on_ready` gets the address to open.
+
+    It wants the token kept for every `hive serve` (`service.token`), and says it runs while it does.
+    """
+    servers = listeners(root, port, host, as_service, public, public_port, interval)
+    socks = [sock for _, sock in servers]
+    told = service.announce(socks[0].getsockname()[1], root, as_service,
+                            socks[1].getsockname()[1] if len(socks) > 1 else None)
+    if on_ready is not None:
+        on_ready(address(socks[0], topic))
+    try:
+        run(servers)
     finally:
         told.unlink(missing_ok=True)
-        sock.close()
+        for sock in socks:
+            sock.close()

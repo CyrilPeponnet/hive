@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **One command for here and outside.** `hive serve --install --public https://hive.example.com` keeps
+  one process running: the page on this machine, as before, and what `hive mcp --public` serves, on
+  127.0.0.1:8801 for your proxy (`--public-port`), which never takes the page's token. The menu of your
+  hives on the page lists each one's address for agents, with *Copy*, and links to *Your hives* there.
+  From outside, *Open Hive* opens the hive you opened last, and the page says who is signed in, with
+  *Sign out*. `hive serve --install` without `--public` stops serving from outside.
 - **Your hives from anywhere, for agents.** `hive mcp --public https://hive.example.com` serves every
   listed hive at `/h/NAME/mcp` through MCP's sign-in (OAuth), behind your proxy: a person signs in
   with a passkey and allows each agent, with no client id, secret or outside service. `hive access`

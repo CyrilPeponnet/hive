@@ -706,3 +706,27 @@ def test_a_remote_added_from_the_page_shares_the_hive_and_one_out_of_reach_is_ta
     assert status == 200 and said["shared"] and said["last"]["state"] == "pushed"
     assert subprocess.run(["git", "rev-parse", "main"], cwd=up, capture_output=True, text=True).stdout.strip() == git.head(root)
     assert _sync(app, remote=str(up))[0] == 400  # shared already
+
+
+def test_the_page_says_where_agents_reach_the_hives_from_outside_only_when_it_is_served(root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+
+    def data(app: Any) -> dict[str, Any]:
+        return json.loads(_request(app, **auth)[2].decode().split("let DATA = ", 1)[1].split(";</script>", 1)[0])
+
+    alone = data(server.application(root, TOKEN, PORT))
+    assert "outside" not in alone and "signed" not in alone and "public" not in alone
+    assert data(server.application(root, TOKEN, PORT, outside="https://hive.example.com"))["outside"] == "https://hive.example.com"
+
+
+def test_public_port_goes_with_public(root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    from hive.cli.main import main
+    from hive.web import service
+
+    monkeypatch.setenv("HIVE_HOME", str(root))
+    monkeypatch.setattr(service, "install", lambda *a, **k: pytest.fail("not installed"))
+    assert main(["serve", "--public-port", "9001", "--no-open"]) != 0
+    assert "--public-port goes with --public" in capsys.readouterr().err
+    assert main(["serve", "--install", "--public", "https://hive.example.com"]) != 0  # nobody can sign in there yet
+    said = capsys.readouterr().err
+    assert "no admin yet" in said or "--public needs the extra" in said

@@ -449,21 +449,34 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
         ok(f"Stopped, and took {gone} away" if gone else "No hive serve was installed")
         return 0
     port = service.PORT if args.port is None and (args.install or args.service) else args.port or 0
+    public, public_port = args.public.rstrip("/"), args.public_port or service.PUBLIC_PORT
+    if args.public_port and not public:
+        raise HiveError("--public-port goes with --public URL")
     if args.install:
-        ok(f"Installed: hive serve runs at login and whenever it stops, at {service.install(root, port)}")
-        hint("hive open opens it; hive serve --uninstall takes it away")
+        if public:
+            server.public_side().Public(public)  # what it needs, checked now rather than at every start
+            if os.environ.get("HIVE_ACCESS_KEY", "").strip():
+                warn("The service does not get HIVE_ACCESS_KEY: it signs with access/key, beside hives.yaml.")
+        ok(f"Installed: hive serve runs at login and whenever it stops, at "
+           f"{service.install(root, port, public=public, public_port=public_port)}")
+        if public:
+            ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from 127.0.0.1:{public_port} behind your proxy")
+        hint("hive open opens it; hive serve --uninstall takes it away" + ("" if public else "; --public URL serves it from outside too"))
         return 0
 
     def ready(address: str) -> None:
         ok(f"Serving at {address}")
         if args.host != "127.0.0.1":
             warn(f"Open to your network on {args.host}: the traffic is not encrypted.")
+        if public:
+            ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from 127.0.0.1:{public_port} behind your proxy")
         if not args.no_open:
             webbrowser.open(address)
 
     with contextlib.suppress(KeyboardInterrupt):
         topic = topics.resolve(iter_nodes(root), args.topic).path if args.topic else ""
-        server.serve(root, port, topic, on_ready=ready, host=args.host, as_service=args.service)
+        server.serve(root, port, topic, on_ready=ready, host=args.host, as_service=args.service,
+                     public=public, public_port=public_port)
     return 0
 
 
@@ -493,6 +506,8 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
         print(server.call(root, args.call, given))
         return 0
     if args.public:
+        from hive.web import service
+
         try:
             from hive.access import public
         except ModuleNotFoundError as error:
@@ -503,7 +518,7 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
             hint("hive access shows who may reach which hive")
 
         with contextlib.suppress(KeyboardInterrupt):
-            public.serve(args.public, args.port or 8801, args.host, listening)
+            public.serve(args.public, args.port or service.PUBLIC_PORT, args.host, listening)
         return 0
     if args.http:
         def ready(url: str, token: str) -> None:
@@ -756,6 +771,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, help="default: any free port; 8800 with --install")
     p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to open it to your network (with its token)")
     p.add_argument("--no-open", action="store_true", help="print the address, open no browser")
+    p.add_argument("--public", metavar="URL", default="",
+                   help="also serve every listed hive from outside at URL, as hive mcp --public does; "
+                        "with --install, until installed again without it")
+    p.add_argument("--public-port", type=int, default=0, help="with --public, where the proxy reaches it (default: 8801)")
     p.add_argument("--install", action="store_true", help="keep it running: at login, and whenever it stops")
     p.add_argument("--uninstall", action="store_true", help="stop the one --install keeps running")
     p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # run by the service: the page can restart it

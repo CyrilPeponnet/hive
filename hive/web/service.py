@@ -25,6 +25,7 @@ from hive.core import hives
 from hive.core.store import HiveError
 
 PORT = 8800  # the service's port; a one-off `hive serve` takes any free one
+PUBLIC_PORT = 8801  # where --public listens, behind the proxy
 LABEL = "hive"
 UNIT = "hive.service"
 
@@ -66,11 +67,13 @@ def url(port: int, topic: str = "", base: str = "", host: str = "127.0.0.1") -> 
 # ── what is running ──────────────────────────────────────────────────────────
 
 
-def announce(port: int, root: Path, service: bool) -> Path:
-    """Say that this process serves `root` on `port`; the file to take away when it stops."""
+def announce(port: int, root: Path, service: bool, public_port: int | None = None) -> Path:
+    """Say that this process serves `root` on `port` (and from outside on `public_port`); the file to take away
+    when it stops."""
     file = config_dir() / "running" / f"{port}.json"
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(json.dumps({"port": port, "pid": os.getpid(), "root": str(root.resolve()), "service": service}))
+    file.write_text(json.dumps({"port": port, "pid": os.getpid(), "root": str(root.resolve()), "service": service,
+                                **({"public_port": public_port} if public_port else {})}))
     return file
 
 
@@ -121,9 +124,10 @@ def opening(root: Path, topic: str = "") -> str:
 # ── the service ──────────────────────────────────────────────────────────────
 
 
-def _program(root: Path, port: int) -> list[str]:
+def _program(root: Path, port: int, public: str = "", public_port: int = PUBLIC_PORT) -> list[str]:
     exe = sys.argv[0] if Path(sys.argv[0]).name == "hive" else shutil.which("hive") or sys.argv[0]
-    return [str(Path(exe).absolute()), "--hive", str(root.resolve()), "serve", "--service", "--no-open", "--port", str(port)]
+    outside = ["--public", public, "--public-port", str(public_port)] if public else []
+    return [str(Path(exe).absolute()), "--hive", str(root.resolve()), "serve", "--service", "--no-open", "--port", str(port), *outside]
 
 
 def _environment() -> dict[str, str]:
@@ -145,9 +149,9 @@ def _systemd(home: Path) -> Path:
     return home / ".config" / "systemd" / "user" / UNIT
 
 
-def unit_text(platform: str, root: Path, port: int, home: Path) -> str:
+def unit_text(platform: str, root: Path, port: int, home: Path, public: str = "", public_port: int = PUBLIC_PORT) -> str:
     """The service's file: a launchd property list, or a systemd unit."""
-    program = _program(root, port)
+    program = _program(root, port, public, public_port)
     if platform == "darwin":
         log = str(home / "Library" / "Logs" / "hive.log")
         return plistlib.dumps({"Label": LABEL, "ProgramArguments": program, "RunAtLoad": True, "KeepAlive": True,
@@ -170,24 +174,28 @@ def _supported(platform: str) -> None:
         raise HiveError(f"no service for {platform}: keep `hive serve --no-open --port {PORT}` running yourself")
 
 
-def install(root: Path, port: int = PORT, *, platform: str = sys.platform, home: Path | None = None,
-            run: Run = _run) -> str:
-    """Keep `hive serve` running for the hive at `root`, at login and whenever it stops; its address."""
+def install(root: Path, port: int = PORT, *, public: str = "", public_port: int = PUBLIC_PORT, platform: str = sys.platform,
+            home: Path | None = None, run: Run = _run) -> str:
+    """Keep `hive serve` running for the hive at `root`, at login and whenever it stops; its address. With `public`,
+    it serves from outside too (--public); installed again without it, it no longer does."""
     _supported(platform)
     home = home or Path.home()
-    if _listening(port) and not any(said.get("service") and int(said["port"]) == port for said in running()):
+    ours = {int(said.get(key) or 0) for said in running() if said.get("service") for key in ("port", "public_port")}
+    if _listening(port) and port not in ours:
         raise HiveError(f"something already listens on port {port}: stop it, or give another --port")
+    if public and _listening(public_port) and public_port not in ours:
+        raise HiveError(f"something already listens on port {public_port}: stop it (hive mcp --public?), or give another --public-port")
     if platform == "darwin":
         file, domain = _launchd(home), f"gui/{os.getuid()}"
         file.parent.mkdir(parents=True, exist_ok=True)
         (home / "Library" / "Logs").mkdir(parents=True, exist_ok=True)
         run(["launchctl", "bootout", f"{domain}/{LABEL}"])  # an older one, if any
-        file.write_text(unit_text(platform, root, port, home))
+        file.write_text(unit_text(platform, root, port, home, public, public_port))
         _checked(run, ["launchctl", "bootstrap", domain, str(file)])
     else:
         file = _systemd(home)
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(unit_text(platform, root, port, home))
+        file.write_text(unit_text(platform, root, port, home, public, public_port))
         _checked(run, ["systemctl", "--user", "daemon-reload"])
         _checked(run, ["systemctl", "--user", "enable", "--now", UNIT])
     return url(port)

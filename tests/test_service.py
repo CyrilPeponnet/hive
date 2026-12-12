@@ -137,3 +137,28 @@ def test_servers_starting_together_share_one_token() -> None:
         tokens = set(pool.map(lambda _: service.token(), range(32)))
     assert len(tokens) == 1 and (service.config_dir() / "token").read_text().strip() in tokens
     assert not list(service.config_dir().glob(".token-*"))
+
+
+def test_installed_with_public_it_serves_from_outside_too_until_installed_again_without(root: Path, tmp_path: Path) -> None:
+    home, run = tmp_path / "home", Runner()
+    plist = home / "Library" / "LaunchAgents" / f"{service.LABEL}.plist"
+    service.install(root, _free_port(), public="https://hive.example.com", public_port=_free_port(), platform="darwin", home=home, run=run)
+    program = plistlib.loads(plist.read_bytes())["ProgramArguments"]
+    assert program[-4:-1] == ["--public", "https://hive.example.com", "--public-port"]
+    service.install(root, _free_port(), platform="darwin", home=home, run=run)
+    assert "--public" not in plistlib.loads(plist.read_bytes())["ProgramArguments"]
+    outside = _free_port()
+    service.install(root, _free_port(), public="https://hive.example.com", public_port=outside, platform="linux", home=home, run=run)
+    unit = (home / ".config" / "systemd" / "user" / "hive.service").read_text()
+    assert f"--public https://hive.example.com --public-port {outside}" in unit
+
+
+def test_it_is_not_installed_with_public_where_something_listens_on_its_port(root: Path, tmp_path: Path) -> None:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        taken = sock.getsockname()[1]
+        with pytest.raises(HiveError, match=f"already listens on port {taken}.*--public-port"):
+            service.install(root, _free_port(), public="https://hive.example.com", public_port=taken,
+                            platform="darwin", home=tmp_path, run=Runner())
+        service.install(root, _free_port(), public_port=taken, platform="darwin", home=tmp_path, run=Runner())  # unused without --public

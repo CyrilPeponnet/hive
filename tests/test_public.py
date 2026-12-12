@@ -100,17 +100,21 @@ class Browser:
         return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read().decode()
 
 
+def three_hives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    for name in ("trip", "research", "secret"):
+        monkeypatch.setenv("HIVE_HOME", str(tmp_path / name))
+        assert main(["init"]) == 0 and main(["hives", "add", name, str(tmp_path / name)]) == 0
+        assert main(["add", f"In {name}", f"{name}-notes/"]) == 0
+    capsys.readouterr()
+
+
 @pytest.fixture
 def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Iterator[dict[str, Any]]:
     import uvicorn
 
     from hive.web import server as web
 
-    for name in ("trip", "research", "secret"):
-        monkeypatch.setenv("HIVE_HOME", str(tmp_path / name))
-        assert main(["init"]) == 0 and main(["hives", "add", name, str(tmp_path / name)]) == 0
-        assert main(["add", f"In {name}", f"{name}-notes/"]) == 0
-    capsys.readouterr()
+    three_hives(tmp_path, monkeypatch, capsys)
     sock = web.listen(0, "127.0.0.1")
     url = f"http://localhost:{sock.getsockname()[1]}"
     access = Access()
@@ -435,10 +439,91 @@ def test_revoking_a_grant_ends_the_page_and_its_stream_at_once(served: dict[str,
     assert b"After the revoke" not in rest and b"event: commit" not in rest
 
 
-def test_your_hives_lists_each_with_its_badge_address_and_page(served: dict[str, Any]) -> None:
+def test_your_hives_lists_each_with_its_badge_and_address_and_open_hive_opens_the_last_one(served: dict[str, Any]) -> None:
     served["access"].grant("research", "alex", False, "write")
     browser, _ = save_passkey(served["url"], served["invites"]["alex"])
     text = browser("/")[2]
-    assert 'href="/h/trip/">Open</a>' in text and 'href="/h/research/">Open</a>' in text and "/h/secret/" not in text
+    assert text.count("Open Hive</a>") == 1 and 'href="/h/trip/">Open Hive</a>' in text  # none opened yet: the first
+    assert ">Open</a>" not in text and "/h/secret/" not in text and "/h/research/mcp" in text
     assert ">Read</span>" in text and ">Read and write</span>" in text and 'data-copy="' in text
     assert "alex</span>" in text and "Sign out" in text
+    assert browser("/h/research/")[0] == 200
+    assert browser("/h/trip/api/graph")[0] == 200 and browser.cookies["hive-last"] == "research"  # the page only
+    assert 'href="/h/research/">Open Hive</a>' in browser("/")[2]
+    browser.cookies["hive-last"] = "secret"  # not theirs: the first again
+    assert 'href="/h/trip/">Open Hive</a>' in browser("/")[2]
+
+
+def test_the_hive_page_from_outside_says_who_is_signed_in(served: dict[str, Any]) -> None:
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    data = page_data(browser("/h/trip/")[2])
+    assert data["signed"] == "alex" and "outside" not in data
+    assert b"DATA.signed" in urllib.request.urlopen(served["url"] + "/static/page.js", timeout=5).read()
+
+
+# ── hive serve --public: one process, two listeners ──────────────────────────
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture
+def both(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Iterator[dict[str, Any]]:
+    from hive.web import server as web
+    from hive.web import service
+
+    three_hives(tmp_path, monkeypatch, capsys)
+    access = Access()
+    invite = access.invite("cyril", admin=True)
+    public_port = _free_port()
+    url = f"http://localhost:{public_port}"
+    servers = web.listeners(tmp_path / "trip", 0, public=url, public_port=public_port, interval=0.1)
+    thread = threading.Thread(target=web.run, args=(servers,), daemon=True)
+    thread.start()
+    while not all(one.started for one, _ in servers):
+        time.sleep(0.02)
+    local = f"http://127.0.0.1:{servers[0][1].getsockname()[1]}"
+    yield {"url": url, "local": local, "token": service.token(), "invite": invite, "servers": servers, "thread": thread}
+    servers[0][0].should_exit = True
+    thread.join(10)
+
+
+def test_hive_serve_public_serves_the_page_here_and_the_hives_from_outside_in_one_process(both: dict[str, Any]) -> None:
+    local, token = Browser(both["local"]), both["token"]
+    bearer = {"authorization": f"Bearer {token}"}
+    status, _, text = local("/", **bearer)
+    assert status == 200 and page_data(text)["outside"] == both["url"] and "signed" not in page_data(text)
+    assert page_data(local("/h/research/", **bearer)[2])["outside"] == both["url"]
+    assert local("/api/server", **bearer)[0] == 200 and local("/")[0] == 401
+    outside, _ = save_passkey(both["url"], both["invite"])
+    data = page_data(outside("/h/trip/")[2])
+    assert data["signed"] == "cyril" and "outside" not in data and data["public"] is True
+    assert outside("/")[0] == 200 and outside("/h/trip/mcp", {"jsonrpc": "2.0", "id": 1, "method": "ping"}, origin=None)[0] == 401
+
+
+def test_the_listener_from_outside_never_takes_the_token_nor_serves_what_reaches_past_a_hive(both: dict[str, Any]) -> None:
+    token, port = both["token"], both["local"].rsplit(":", 1)[1]
+    stranger = Browser(both["url"])
+    for given in ({"authorization": f"Bearer {token}"}, {"cookie": f"hive_token_{port}={token}"}):
+        assert stranger("/h/trip/api/graph", **given)[0] == 401
+        assert stranger("/h/trip/api/act/add", {"text": "x", "topic": "t/"}, **given)[0] == 401
+        assert stranger("/h/trip/", **given)[0] == 303
+    status, headers, _ = stranger(f"/h/trip/?token={token}")
+    assert status == 303 and headers["location"].startswith("/signin") and not stranger.cookies
+    admin, _ = save_passkey(both["url"], both["invite"])
+    for path in ("/api/server/restart", "/api/hives/add", "/api/sync", "/h/trip/api/sync", "/h/trip/api/server/restart"):
+        assert admin(path, {"name": "x", "path": "/tmp/x", "now": True}, authorization=f"Bearer {token}")[0] == 404, path
+    assert admin("/api/server", authorization=f"Bearer {token}")[0] == 404
+    assert stranger("/", host=f"127.0.0.1:{port}")[0] == 421  # the local address is not served there
+
+
+def test_when_one_listener_stops_the_other_does(both: dict[str, Any]) -> None:
+    public, _ = both["servers"][1]
+    public.should_exit = True
+    both["thread"].join(10)
+    assert not both["thread"].is_alive() and both["servers"][0][0].should_exit

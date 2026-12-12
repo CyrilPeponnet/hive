@@ -1,4 +1,5 @@
-"""hive mcp --public: every listed hive at URL/h/NAME/mcp, for agents a person allowed, signed in by passkey.
+"""hive serve --public (or hive mcp --public alone): every listed hive at URL/h/NAME/mcp, for agents a person
+allowed, signed in by passkey.
 
 Served behind a proxy that holds the certificate (Traefik): it answers only at the public host. The
 library serves OAuth's routes; Hive serves the pages (invite, sign in, Allow, your hives) and checks each
@@ -61,6 +62,7 @@ class Public:
             raise HiveError("an address in http:// works on this machine only: give https://, the proxy holds the certificate")
         self.host, self.secure = parts.netloc, parts.scheme == "https"
         self.cookie = "__Host-hive" if self.secure else "hive"
+        self.last = self.cookie + "-last"  # the hive the person last opened, for Open Hive
         self.access = access or Access()
         self.access.setting("url", self.url)
         if not self.access.has_admin():
@@ -127,18 +129,20 @@ class Public:
             return page("Hive", '<p>Sign in to see your hives and the agents you connected.</p>'
                         '<p class="actions"><a class="btn primary" href="/signin">Sign in with a passkey</a></p>')
         visible = self.access.visible(person.name, list(self.served))
+        last = request.cookies.get(self.last, "")
+        last = last if last in visible else next(iter(visible), "")
         rows = "".join(
             f'<li><div class="line"><b class="name">{_e(name)}</b>'
             f'<span class="badge{" write" if level == "write" else ""}">{"Read and write" if level == "write" else "Read"}</span>'
-            f'<span class="end"><a class="btn" href="/h/{quote(name)}/">Open</a>'
-            f'<button type="button" class="btn" data-copy="{_e(self.provider.resource(name))}" aria-describedby="at-{n}">Copy</button>'
+            f'<span class="end"><button type="button" class="btn" data-copy="{_e(self.provider.resource(name))}" aria-describedby="at-{n}">Copy</button>'
             f'</span></div><code id="at-{n}">{_e(self.provider.resource(name))}</code></li>'
             for n, (name, level) in enumerate(visible.items()))
         agents = "".join(f'<li><div class="line"><span><b class="name">{_e(a.name)}</b><span class="muted sub">{_e(a.hive)} · '
                          f'Connected {_day(a.created)}</span></span><form class="end" method="post" action="/disconnect">'
                          f'<input type="hidden" name="agent" value="{_e(a.id)}"><button class="btn">Disconnect</button></form>'
                          f'</div></li>' for a in self.access.agents(person.name))
-        return page("Your hives", (f'<h2>Hives</h2><p class="muted">Add an address as an MCP server in your agent.</p><ul>{rows}</ul>'
+        return page("Your hives", (f'<p class="actions"><a class="btn primary" href="/h/{quote(last)}/">Open Hive</a></p>'
+                                   f'<h2>Hives</h2><p class="muted">Add an address as an MCP server in your agent.</p><ul>{rows}</ul>'
                        if rows else '<p>No hive is shared with you yet: ask an admin.</p>')
                     + (f'<h2>Your agents</h2><ul>{agents}</ul>' if agents else ""), person=person)
 
@@ -247,17 +251,22 @@ class Public:
                 again = self.signed_in(request)
                 return again is not None and self.access.level(again.name, hive) is not None
 
+            headers = web.HEADERS
+            if reads and rest == "/":  # the page itself: Open Hive opens it next time
+                headers = [*headers, (b"set-cookie", f"{self.last}={quote(hive)}; Max-Age=31536000; Path=/; HttpOnly; "
+                                                     f"SameSite=Lax{'; Secure' if self.secure else ''}".encode())]
             with hives.reaching(frozenset(self.access.visible(person.name, list(self.served)))):
-                await pages({**scope, "hive.person": f"human:{person.name}", "hive.write": level == "write", "hive.still": still},
-                            receive, with_headers(send, web.HEADERS))
+                await pages({**scope, "hive.person": f"human:{person.name}", "hive.signed": person.name,
+                             "hive.write": level == "write", "hive.still": still}, receive, with_headers(send, headers))
             return
         await answer(scope, receive, with_headers(send, HEADERS))
 
     # ── together ──────────────────────────────────────────────────────────────
 
-    def app(self) -> Any:
+    def app(self, hubs: web.Hubs | None = None) -> Any:
+        """Everything served at URL; `hubs`, the hives' feeds when `hive serve` serves the page on this machine too."""
         mcp_apps = {name: http_app(root) for name, root in self.served.items()}
-        pages = web.site(None)
+        pages = web.site(None, hubs=hubs)
 
         @contextlib.asynccontextmanager
         async def lifespan(_: Starlette) -> AsyncIterator[None]:
@@ -327,17 +336,21 @@ def _check(session: str) -> str:
     return tokens.digest("allow:" + session)[:32]
 
 
-def serve(url: str, port: int, host: str = "127.0.0.1", on_ready: Any = None) -> None:
+def server(public: Public, hubs: web.Hubs | None = None) -> Any:
+    """A uvicorn server for everything served at the public URL."""
     import logging
 
-    from hive.web import server as web
-
     logging.getLogger("mcp").setLevel(logging.WARNING)
-    running = http_server(Public(url).app())
+    return http_server(public.app(hubs))
+
+
+def serve(url: str, port: int, host: str = "127.0.0.1", on_ready: Any = None) -> None:
+    """hive mcp --public: only this, on its own; `hive serve --public` runs it beside the page."""
+    running = server(Public(url))
     sock = web.listen(port, host)
     if on_ready is not None:
         on_ready(sock.getsockname()[1])
     try:
-        running.run(sockets=[sock])
+        web.run([(running, sock)])
     finally:
         sock.close()

@@ -166,7 +166,7 @@ folder's. `--about WORDS` adds the current notes most about them (a question, wo
 `llama.cpp` or `Q4_K_M`, an [id]; a replaced note is left out), each with what it is based on and its sources one
 step down, and whether they changed since it was kept.
 
-#### `hive serve [topic] [--port N] [--host H] [--no-open] [--install | --uninstall]`
+#### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N]] [--install | --uninstall]`
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
@@ -188,6 +188,13 @@ login and again whenever it stops, on port 8800 (or `--port`) and 127.0.0.1 only
 hive given at install (`--hive`, `$HIVE_HOME`, else `~/.hive`) and every listed hive under
 `/h/NAME/`. Once Hive's code changed under it, the page offers *Restart*. `--uninstall` takes it
 away.
+
+`--public URL` also serves every listed hive from outside, as [`hive mcp --public`](#from-outside-hive-mcp---public)
+does, in the same process: a second listener on 127.0.0.1:8801 (`--public-port`) for your proxy, which
+never takes the token and serves nothing that reaches past one hive. `--host` is for the page on this
+machine only. With `--install --public URL` the service serves both; `hive serve --install` again
+without `--public` stops serving from outside. The page here then lists, in the menu of your hives,
+each one's address for agents (*From outside*, with *Copy*) and a link to *Your hives* there.
 
 With a remote, *Sync* at the bottom of the side panel runs `hive sync` now, or every 1 minute to 2 hours while it
 serves (the menu next to it), with or without a page open; how often is this clone's choice, kept in its
@@ -360,11 +367,16 @@ The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
 
 1. `pip install 'hive[public]'` (or `uv tool install --with webauthn …`).
 2. `hive access invite you --admin --url https://hive.example.com`
-3. `hive mcp --public https://hive.example.com` serves on 127.0.0.1:8801 (`--port`, `--host`),
-   behind a proxy that holds the certificate. Open the invite link: your device saves the passkey.
-4. `https://hive.example.com` lists your hives, their addresses and their pages. In an agent, add one
-   as an MCP server, `https://hive.example.com/h/NAME/mcp`: it opens a sign-in page, then *Allow*.
-   Claude Code: `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`.
+3. `hive serve --install --public https://hive.example.com` keeps one process running at login:
+   the page on this machine (127.0.0.1:8800, its token) and, for your proxy, everything from outside
+   on 127.0.0.1:8801 (`--public-port`). Point the proxy (Traefik, below) at 8801. Open the invite
+   link: your device saves the passkey. `hive mcp --public https://hive.example.com` serves the
+   outside part alone (`--port`, `--host`), without the page here; run one or the other, not both.
+4. `https://hive.example.com` lists your hives, their addresses and *Open Hive*, which opens the one
+   you opened last. In an agent, add one as an MCP server, `https://hive.example.com/h/NAME/mcp`: it
+   opens a sign-in page, then *Allow*. Claude Code:
+   `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`. On this machine, the
+   menu of your hives on the page lists the same addresses, with *Copy*.
 
 Each hive is its own address, and an agent's token works there only. What an agent may do is what
 its person may, checked on every call: a hive without a grant is not there for them, a read grant
@@ -372,10 +384,11 @@ refuses the tools that write, and other hives (`hive="…"`) are those they may 
 written as the agent, for its person (`claude-ai/1.0@alex`). Hives listed after it started are served
 after a restart.
 
-In a browser, *Open* (`https://hive.example.com/h/NAME/`) shows the hive's page, as `hive serve`
+In a browser, *Open Hive* (`https://hive.example.com/h/NAME/`) shows the hive's page, as `hive serve`
 does, signed in with the passkey: on a read grant it changes nothing, on a write grant a change is
-written as the person (`human:alex`). Its list of hives holds those they may see. Sync, adding or
-removing hives and restarting the server are not served there, admins included.
+written as the person (`human:alex`). Its list of hives holds those they may see; top right, *NAME ·
+Sign out* and *Your hives*. Sync, adding or removing hives and restarting the server are not served
+there, admins included.
 
 Behind Traefik (it passes the host on, as Hive requires):
 
@@ -411,7 +424,7 @@ then again, with a new invite, on the real one.
 | `HIVE_NOW` | the time to act at (ISO 8601), for examples and tests |
 | `HIVE_CACHE` | the cache (default `~/.cache/hive`): the index, other hives fetched, repositories found |
 | `HIVE_MCP_TOKEN` | the token `hive mcp --http` asks for (else a new one each start) |
-| `HIVE_ACCESS_KEY` | the key `hive mcp --public` signs with, 32 characters or more (else `access/key`, beside `hives.yaml`) |
+| `HIVE_ACCESS_KEY` | the key `--public` signs with (the service does not get it), 32 characters or more (else `access/key`, beside `hives.yaml`) |
 | `HIVE_DEBUG` | show the traceback of an unexpected error |
 
 ## Files
