@@ -32,7 +32,7 @@
   function noteText(text, here, {find, open, handle}) {
     const noteLink = (note, kids) => note
       ? el('a', {href: '#node=' + encodeURIComponent(note.id), class: 'mdnote', title: note.title,
-        click: ev => { ev.preventDefault(); open(note.id); }}, ...kids)
+        click: ev => { ev.preventDefault(); open(note.id, ev); }}, ...kids)
       : el('span', {class: 'mdgone', title: 'Not in this hive'}, ...kids);
     const handled = words => {  // [2293] in the text: a note's handle; [[2293|label|type]], not saved yet, a link
       const out = [];

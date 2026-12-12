@@ -53,6 +53,7 @@ const store = {
 };
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+  full: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2h.01"/>',
   circle: '<circle cx="12" cy="12" r="8"/>',
   read: '<path d="M7 17 17 7M9 7h8v8"/>',
@@ -691,6 +692,7 @@ function head(n, title, chips, extra) {
   return el('div', {class: 'ihead'}, el('div', {class: 'itop'}, back, n ? where(n) : null),
     el('h2', {}, n ? markOf(n) : null, el('span', {text: title})), n && whyOf(n) ? el('div', {class: 'why', text: whyOf(n)}) : null,
     chips && chips.length ? el('div', {class: 'chips'}, chips) : null, extra || null,
+    readable(n) ? el('button', {class: 'btn ghost icon full', type: 'button', title: 'Full page (F)', 'aria-label': 'Full page', on: {click: () => readIt(n.id)}}, ic('full')) : null,
     el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
 }
 function historyBlock(key, url) {
@@ -745,6 +747,44 @@ const changeRows = n => depEdges.filter(e => e.s === n.id && e.state === 'change
   irow(byId.get(e.t), depChip(e)) || el('div', {class: 'irow static'}, el('span', {class: 't', text: titleOf(e.t)}), depChip(e)),
   diffBlock(e.diff, {seen: e.seen, when: e.reviewed, of: e.t})));
 function changedBlock(n) { const rows = changeRows(n); return rows.length ? section('What changed', rows) : null; }
+function textOf(n) {
+  const written = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
+  const text = n.result ? written.replace(/\s*\*\*Result\.\*\*[\s\S]*$/, '') : written;  // what came of it has its own section
+  return text.trim() === n.title ? '' : text;  // a one-line note is its title: not said twice
+}
+// A note on the whole page, to read: its text, what came of it, what it links to; Back (Esc) returns to it in the inspector
+const reader = el('div', {class: 'reader hide', role: 'dialog', 'aria-modal': 'true', tabindex: '-1'});
+document.body.append(reader);
+const readable = n => n && !isTopic(n) && !n.external;
+const reading = () => !reader.classList.contains('hide');
+reader.addEventListener('click', ev => {  // its rows read the note they name, here
+  const row = ev.target.closest('.irow[data-id]');
+  if (row) { ev.stopPropagation(); readIt(row.dataset.id); } else if (ev.target.closest('.crumb')) reader.classList.add('hide');
+}, true);
+function readIt(id) {
+  const n = byId.get(id);
+  if (!readable(n)) { reader.classList.add('hide'); return select(id); }
+  reader.dataset.id = id;
+  const rows = (list, other) => list.length ? el('div', {class: 'rows'}, list.map(e => irow(byId.get(other(e))))) : null;
+  const body = textOf(n);
+  reader.replaceChildren(el('article', {class: 'rpage'},
+    el('div', {class: 'rtop'}, el('button', {class: 'btn sm', type: 'button', on: {click: closeReader}}, ic('back'), 'Back (Esc)'), where(n)),
+    el('h1', {}, markOf(n), el('span', {text: n.title})),
+    el('div', {class: 'chips'}, chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))),
+    body ? md(body, n.id, readIt) : null,
+    n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', md(n.result, n.id, readIt)) : null,
+    section('Based on', rows(depEdges.filter(e => e.s === id && e.rel === 'based-on'), e => e.t)),
+    section('Used by', rows(depEdges.filter(e => e.t === id), e => e.s)),
+    section('Links to', mentionRows(mentions.filter(e => e.s === id), e => e.t)),
+    section('Linked from', mentionRows(mentions.filter(e => e.t === id), e => e.s))));
+  reader.classList.remove('hide'); reader.scrollTop = 0; reader.focus();
+  try { history.replaceState(null, '', '#read=' + encodeURIComponent(id)); } catch (e) { /* a file: page may refuse */ }
+}
+function closeReader() {
+  if (!reading()) return;
+  reader.classList.add('hide');
+  select(reader.dataset.id);
+}
 const mentionRows = (list, other) => list.length ? el('div', {class: 'rows'}, list.map(e =>
   irow(byId.get(other(e)), e.rel === 'related' ? null : el('span', {class: 'sub', text: e.rel.replace('-', ' ')})))) : null;
 function itemPage(n) {
@@ -758,9 +798,7 @@ function itemPage(n) {
   const said = (n.sources || []).filter(s => !linked.has(s));
   const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
-  const written = n.content && n.content !== n.url ? n.content : n.description !== n.title ? n.description : '';
-  const text = n.result ? written.replace(/\s*\*\*Result\.\*\*[\s\S]*$/, '') : written;  // what came of it has its own section
-  const body = text.trim() === n.title ? '' : text;  // a one-line note is its title: not said twice
+  const body = textOf(n);
   const updating = act.id === n.id && act.panel === 'update';
   return [head(n, cut(n.title, 90), chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     updating ? null : changedBlock(n),
@@ -2043,7 +2081,7 @@ function banner(text, hint) {
 // ── keys ─────────────────────────────────────────────────────────────────────
 // a add · d close it · e edit · m move · t tags · l link · r review · / go to · Esc back · ? all of them
 const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Go to a note or a topic; / first: another of your hives'], ['/', 'Go to, as ⌘K'],
-  ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['P', 'See it as it will look'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
+  ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['F', 'Read it full page'], ['P', 'See it as it will look'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
   ['R', 'Review what changed, one by one'], ['Y', 'Keep it, while reviewing'], ['U', 'Update it, while reviewing'],
   ['J K', 'Next and previous, while reviewing (or ↓ ↑)'],
   ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the note before in Focus'], ['?', 'This list']];
@@ -2066,11 +2104,12 @@ function shownItem() {
 addEventListener('keydown', ev => {
   if (ev.key === 'Escape') {
     if (!helpEl.classList.contains('hide')) { helpEl.classList.add('hide'); ev.stopImmediatePropagation(); return; }
+    if (reading()) { closeReader(); ev.stopImmediatePropagation(); return; }
     if (pop) { closePopover(true); ev.stopImmediatePropagation(); return; }
     if (linking) { stopLinking(); ev.stopImmediatePropagation(); return; }
     return;
   }
-  if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey || !cmd.box.classList.contains('hide') || pop) return;
+  if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey || !cmd.box.classList.contains('hide') || pop || reading()) return;
   const n = shownItem(), k = ev.key;
   const open = key => { if (n && PANELS[key] && PANELS[key].when(n)) { ev.preventDefault(); openPanel(n, key); } };
   if (k === '?') { ev.preventDefault(); helpEl.classList.toggle('hide'); }
@@ -2079,6 +2118,7 @@ addEventListener('keydown', ev => {
   else if (k === 'r') { ev.preventDefault(); reviewAt(0); }
   else if (k === 'd') open(n && n.unread ? 'said' : 'done');
   else if (k === 'e' && n) { ev.preventDefault(); openPanel(n, 'edit'); }
+  else if (k === 'f' && ['node', 'review'].includes(shown.kind) && readable(byId.get(shown.id))) { ev.preventDefault(); readIt(shown.id); }
   else if (k === 'm') open('move');
   else if (k === 't') open('tag');
   else if (k === 'l' && n && PANELS.link.when(n)) { ev.preventDefault(); linkFrom(n.id); }
@@ -2751,7 +2791,8 @@ addEventListener('keydown', ev => {
 const soft = text => text.replace(/([^\n])\n(?![\n\s>#|]|[-*+] |\d+\. )/g, '$1 ');
 
 // A note's text as Markdown (markdown.js): its links to notes open them here
-const md = (text, here = '', open = select) => window.noteText ? noteText(text, here, {find: noteOf, open, handle: ref => DATA.nodes.find(x => x.ref === ref)})
+const followed = (id, ev) => (ev && (ev.metaKey || ev.ctrlKey) ? readIt(id) : select(id));
+const md = (text, here = '', open = followed) => window.noteText ? noteText(text, here, {find: noteOf, open, handle: ref => DATA.nodes.find(x => x.ref === ref)})
   : el('div', {class: 'prose', text: soft(text)});
 
 function renderChrome() { renderNav(); renderTree(); renderLegend(); renderWelcome(); }
@@ -3085,7 +3126,7 @@ addEventListener('keydown', ev => {
 
 // ── start ────────────────────────────────────────────────────────────────────
 // The address can say what to open on: #/p/<topic>[!map|!history], #node=<address>, #view=hive,
-// #layout=live|mindmap, #theme=dark, #tab=review|cleanup|open|read|pinned|files (that list)
+// #read=<address> (a note, full page), #layout=live|mindmap, #theme=dark, #tab=review|cleanup|open|read|pinned|files (that list)
 const atTopic = location.hash.match(/^#\/p\/([^!]+)(?:!(map|history))?$/);
 const hash = new URLSearchParams(atTopic ? '' : location.hash.slice(1));
 setTheme(THEMES.includes(hash.get('theme')) ? hash.get('theme') : store.get('hive-theme', 'auto'));
@@ -3098,6 +3139,7 @@ go(startAt, null, false);
 if (hash.get('view') === 'hive' || (atTopic && atTopic[2] === 'map')) setMode('hive');
 const tab = hash.get('tab');
 if (LISTS[tab]) showList(tab);
+if (hash.get('read')) readIt(hash.get('read'));
 if (phone.matches) sheet(false);
 loadFeed();
 
@@ -3120,6 +3162,7 @@ function refresh(data, touched) {
   selectHive(state.hiveSel);
   histories.clear();
   renderInspector();
+  if (reading()) readIt(reader.dataset.id);
   if (listing && !$('listview').contains(document.activeElement)) drawList();
   light(touched || []);
 }
