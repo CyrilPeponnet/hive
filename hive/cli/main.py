@@ -492,6 +492,19 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
             given[name] = value if held is None else [*([held] if isinstance(held, str) else held), value]
         print(server.call(root, args.call, given))
         return 0
+    if args.public:
+        try:
+            from hive.access import public
+        except ModuleNotFoundError as error:
+            raise HiveError(f"hive mcp --public needs the extra: pip install 'hive[public]' ({error.name} is missing)") from None
+
+        def listening(port: int) -> None:
+            ok(f"Serving every listed hive at {args.public.rstrip('/')}/h/NAME/mcp, from 127.0.0.1:{port} behind your proxy")
+            hint("hive access shows who may reach which hive")
+
+        with contextlib.suppress(KeyboardInterrupt):
+            public.serve(args.public, args.port or 8801, args.host, listening)
+        return 0
     if args.http:
         def ready(url: str, token: str) -> None:
             print(f"Serving the hive's tools at {url}\nToken: {token}", flush=True)
@@ -759,8 +772,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("mcp")
     p.add_argument("--call", metavar="TOOL", help="call one tool and print its answer (hive mcp --call hive_list)")
     p.add_argument("--http", action="store_true", help="serve over HTTP instead of stdio")
-    p.add_argument("--port", type=int, default=0, help="with --http; default: any free port")
-    p.add_argument("--host", default="127.0.0.1", help="with --http")
+    p.add_argument("--public", metavar="URL", default="",
+                   help="every listed hive at URL/h/NAME/mcp, signed in by passkey (hive access), behind a proxy for TLS")
+    p.add_argument("--port", type=int, default=0, help="with --http (default: any free port) or --public (default: 8801)")
+    p.add_argument("--host", default="127.0.0.1", help="with --http or --public")
     p.add_argument("params", nargs="*", metavar="NAME=VALUE", help="the tool's parameters; a name twice is a list")
     command("reindex")
     p = command("completion")

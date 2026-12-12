@@ -148,8 +148,15 @@ def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 _HEADS: dict[tuple[str, str], tuple[float, str]] = {}
 
 
+def _reachable(remote: Remote) -> None:
+    """From outside (hive mcp --public), only the hives the caller may read: no other repository, no forge."""
+    if hives.restricted() and not (remote.repo.startswith(("file://", "/")) and hives.located(remote.repo, remote.path)):
+        raise RemoteError(f"{remote.label()} is not one of the hives you can read")
+
+
 def head(remote: Remote) -> str:
     """The commit the followed branch points at now."""
+    _reachable(remote)
     key = (remote.repo, remote.ref)
     cache = _cache(remote.repo)
     seen = cache / f"head-{hashlib.sha1(remote.ref.encode()).hexdigest()[:12]}"  # noqa: S324 - a cache key
@@ -177,6 +184,7 @@ def _seen(path: Path) -> tuple[float, str] | None:
 
 def show(remote: Remote, sha: str) -> str | None:
     """The item's text at a commit, or None when the file is not there."""
+    _reachable(remote)
     cache = _cache(remote.repo)
     if git.read(f"{sha}^{{commit}}", cache) is None:
         try:

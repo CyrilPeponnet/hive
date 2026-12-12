@@ -6,6 +6,9 @@
 
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import cache
 from pathlib import Path
 
@@ -32,9 +35,28 @@ def _read() -> dict:
         raise HiveError(f"{file} cannot be read: {error}") from None
 
 
+# The hives a call from outside may reach (hive mcp --public): every other is as if not listed
+_REACH: ContextVar[frozenset[str] | None] = ContextVar("hive_reach", default=None)
+
+
+@contextmanager
+def reaching(names: frozenset[str] | None) -> Iterator[None]:
+    token = _REACH.set(names)
+    try:
+        yield
+    finally:
+        _REACH.reset(token)
+
+
+def restricted() -> bool:
+    return _REACH.get() is not None
+
+
 def listed() -> dict[str, Path]:
     """Name → where, in the order written."""
-    return {str(name): Path(str(path)).expanduser() for name, path in (_read().get("hives") or {}).items()}
+    reach = _REACH.get()
+    return {str(name): Path(str(path)).expanduser() for name, path in (_read().get("hives") or {}).items()
+            if reach is None or str(name) in reach}
 
 
 def current() -> Path | None:

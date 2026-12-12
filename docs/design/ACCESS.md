@@ -11,7 +11,7 @@ secret or a third party. People sign in with a passkey; their agents get tokens 
 
 ```
 hive access invite cyril --admin          # prints a link: open it, save a passkey
-hive mcp --public https://hive.example.com --port 8800
+hive mcp --public https://hive.example.com --port 8801
 # behind a proxy that handles TLS (Traefik), every hive at https://hive.example.com/h/NAME/mcp
 ```
 

@@ -32,6 +32,7 @@ MIGRATIONS = [
     CREATE TABLE agent (id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES person ON DELETE CASCADE,
                         hive TEXT NOT NULL, client TEXT NOT NULL, name TEXT NOT NULL, refresh TEXT NOT NULL,
                         created TEXT NOT NULL, used TEXT NOT NULL);
+    CREATE TABLE client (id TEXT PRIMARY KEY, info TEXT NOT NULL, created TEXT NOT NULL);
     CREATE TABLE used_invite (id TEXT PRIMARY KEY, at TEXT NOT NULL);
     CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     """,
@@ -76,7 +77,7 @@ class Access:
         if not file.exists():
             os.close(os.open(file, os.O_WRONLY | os.O_CREAT, 0o600))
         _private(file)
-        self.con = sqlite3.connect(file, timeout=10.0, isolation_level=None)
+        self.con = sqlite3.connect(file, timeout=10.0, isolation_level=None, check_same_thread=False)
         self.con.execute("PRAGMA foreign_keys = ON")
         self._migrate()
         self.secret = tokens.key(self.folder)
@@ -114,6 +115,14 @@ class Access:
         assert person is not None
         return tokens.sign(self.secret, "invite", INVITE_TTL, p=name, g=person.gen, id=secrets.token_hex(8))
 
+    def check_invite(self, token: str) -> Person | None:
+        """The person a valid invite, not used yet, is for."""
+        claims = tokens.check(self.secret, token, "invite")
+        person = self.person(claims["p"]) if claims else None
+        if claims is None or person is None or person.gen != claims["g"]:
+            return None
+        return None if self._one("SELECT 1 FROM used_invite WHERE id = ?", claims["id"]) else person
+
     def use_invite(self, token: str) -> Person:
         claims = tokens.check(self.secret, token, "invite")
         person = self.person(claims["p"]) if claims else None
@@ -134,7 +143,7 @@ class Access:
             self.con.execute("DELETE FROM grant_ WHERE who = ? AND is_group = 0", (name,))
 
     def has_admin(self) -> bool:
-        return self._one("SELECT 1 FROM person p JOIN passkey k ON k.person = p.name WHERE p.admin") is not None
+        return self._one("SELECT 1 FROM person WHERE admin") is not None
 
     # ── passkeys ──────────────────────────────────────────────────────────────
 
@@ -145,6 +154,9 @@ class Access:
     def passkey(self, credential: str) -> tuple[str, bytes, int] | None:
         row = self._one("SELECT person, public_key, sign_count FROM passkey WHERE id = ?", credential)
         return (row[0], row[1], row[2]) if row else None
+
+    def passkey_ids(self, person: str) -> list[str]:
+        return [r[0] for r in self.con.execute("SELECT id FROM passkey WHERE person = ?", (person,))]
 
     def passkey_used(self, credential: str, sign_count: int) -> None:
         self.con.execute("UPDATE passkey SET sign_count = ?, used = ? WHERE id = ?", (sign_count, now(), credential))
@@ -218,6 +230,15 @@ class Access:
         sql = "INSERT OR IGNORE INTO redirect (host) VALUES (?)" if allow else "DELETE FROM redirect WHERE host = ?"
         self.con.execute(sql, (host,))
 
+    # ── clients: what agents registered as (RFC 7591) ──────────────────────────
+
+    def add_client(self, client_id: str, info: str) -> None:
+        self.con.execute("INSERT OR REPLACE INTO client (id, info, created) VALUES (?, ?, ?)", (client_id, info, now()))
+
+    def client(self, client_id: str) -> str | None:
+        row = self._one("SELECT info FROM client WHERE id = ?", client_id)
+        return row[0] if row else None
+
     # ── agents ────────────────────────────────────────────────────────────────
 
     def connect(self, person: str, hive: str, client: str, name: str) -> str:
@@ -227,8 +248,8 @@ class Access:
                          (agent, person, hive, client, name, tokens.digest(secret), now(), now()))
         return f"{agent}.{secret}"
 
-    def refresh(self, token: str, client: str) -> tuple[Agent, str] | None:
-        """The agent of a refresh token and its next one; a token used twice disconnects its agent."""
+    def holder(self, token: str, client: str) -> Agent | None:
+        """The agent a refresh token is the current one of; an old one, used again, disconnects its agent."""
         agent_id, _, secret = token.partition(".")
         row = self._one("SELECT refresh, client FROM agent WHERE id = ?", agent_id)
         if row is None or row[1] != client:
@@ -236,6 +257,13 @@ class Access:
         if row[0] != tokens.digest(secret):
             self.disconnect_agent(agent_id)
             return None
+        return self.agent(agent_id)
+
+    def refresh(self, token: str, client: str) -> tuple[Agent, str] | None:
+        """The agent of a refresh token and its next one."""
+        if self.holder(token, client) is None:
+            return None
+        agent_id = token.partition(".")[0]
         fresh = secrets.token_urlsafe(32)
         self.con.execute("UPDATE agent SET refresh = ?, used = ? WHERE id = ?", (tokens.digest(fresh), now(), agent_id))
         agent = self.agent(agent_id)
