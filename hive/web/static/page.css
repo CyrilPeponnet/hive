@@ -92,10 +92,11 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .menu .orow .nm{font-weight:600}.menu .orow code{grid-row:2;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu .orow .btn{grid-row:1/3;grid-column:2;display:inline-flex;width:auto}
 .menu a.outlink{display:flex;align-items:center;gap:6px;color:var(--ink-2)}.menu a.outlink svg{grid-row:auto;width:13px;height:13px;color:var(--muted)}
-.top .who{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;white-space:nowrap}
-.top .who .whoname{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;max-width:140px}
-.top .who a.btn{color:var(--ink)}
-@media (max-width:760px){.top .who > :not(a){display:none}}  /* on a phone, Your hives: its page has Sign out */.top .who .linkish{border:0;background:none;padding:2px 4px;color:var(--ink-2);cursor:pointer;font:inherit}.top .who .linkish:hover{text-decoration:underline}
+.top .who{display:flex;align-items:center}.top .who a.btn{color:var(--ink)}
+.dockwho{display:flex;align-items:center;gap:6px;padding:2px 4px 6px;color:var(--muted);font-size:12.5px;white-space:nowrap}
+.dockwho .whoname{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dockwho .linkish{border:0;background:none;padding:2px 4px;color:var(--ink-2);cursor:pointer;font:inherit}.dockwho .linkish:hover{text-decoration:underline}
+.app.folded .dockwho{display:none}
 .menu a .pth{grid-row:2;color:var(--muted);font-size:11px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top .path svg{width:12px;height:12px;margin-left:4px;vertical-align:-2px}
 .menu a svg{grid-row:1/3;align-self:center;width:14px;height:14px;color:var(--accent)}

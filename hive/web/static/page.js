@@ -385,13 +385,15 @@ const outsideRows = listed => !DATA.outside || !listed.length ? [] : [el('div', 
     return el('div', {class: 'orow'}, el('span', {class: 'nm', text: h.name}), el('code', {class: 'mono', text: at}), copyButton(at)); }),
   el('a', {class: 'outlink', href: DATA.outside + '/', target: '_blank', rel: 'noopener'}, el('span', {class: 'nm', text: 'Your hives'}), ic('external'))];
 // From outside, signed in: who, Sign out, and back to their hives
-if (DATA.signed) $('insptoggle').after(el('div', {class: 'who'},
-  el('a', {class: 'btn sm', href: '/', text: 'Your hives'}),
-  el('span', {class: 'whoname', text: DATA.signed}), el('span', {'aria-hidden': 'true', text: '·'}),
-  el('button', {class: 'linkish', type: 'button', text: 'Sign out', on: {click: async () => {
-    await fetch('/signout', {method: 'POST', credentials: 'same-origin'}).catch(() => null);
-    location.href = '/';
-  }}})));
+if (DATA.signed) {
+  $('insptoggle').after(el('div', {class: 'who'}, el('a', {class: 'btn sm', href: '/', text: 'Your hives'})));
+  $('dock').prepend(el('div', {class: 'dockwho'},
+    el('span', {class: 'whoname', text: DATA.signed}), el('span', {'aria-hidden': 'true', text: '·'}),
+    el('button', {class: 'linkish', type: 'button', text: 'Sign out', on: {click: async () => {
+      await fetch('/signout', {method: 'POST', credentials: 'same-origin'}).catch(() => null);
+      location.href = '/';
+    }}})));
+}
 // A folder as people tell it apart: its last two parts, under ~ when it is in the home folder
 const shortPath = p => { const parts = p.split('/').filter(Boolean); return parts.length > 3 ? (p.startsWith('~') ? '~/…/' : '…/') + parts.slice(-2).join('/') : p; };
 // A hive by its name and folder; a folder that is no hive yet can be made one
