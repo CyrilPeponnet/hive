@@ -1,0 +1,278 @@
+"""Who may reach which hive from outside: one SQLite file beside the list of hives, never in a hive.
+
+It holds people (and whether they are admins), their passkeys' public keys, groups, grants, the return
+addresses agents may use, and connected agents with their refresh token's hash: nothing in it signs anyone
+in. The key that signs tokens is kept apart (tokens.key). Each person has a `gen`: tokens carry it, and a
+new one (removed, or added again) invalidates everything they held.
+"""
+
+import os
+import secrets
+import sqlite3
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from hive.access import tokens
+from hive.core import hives
+from hive.core.store import HiveError, now
+
+INVITE_TTL = 15 * tokens.MINUTE
+DEFAULT_REDIRECTS = ("claude.ai", "chatgpt.com", "localhost", "127.0.0.1")
+LEVELS = ("read", "write")
+MIGRATIONS = [
+    """
+    CREATE TABLE person (name TEXT PRIMARY KEY, admin INTEGER NOT NULL, gen TEXT NOT NULL, created TEXT NOT NULL);
+    CREATE TABLE passkey (id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES person ON DELETE CASCADE,
+                          public_key BLOB NOT NULL, sign_count INTEGER NOT NULL, created TEXT NOT NULL, used TEXT);
+    CREATE TABLE member (grp TEXT NOT NULL, person TEXT NOT NULL REFERENCES person ON DELETE CASCADE,
+                         PRIMARY KEY (grp, person));
+    CREATE TABLE grant_ (hive TEXT NOT NULL, who TEXT NOT NULL, is_group INTEGER NOT NULL, level TEXT NOT NULL,
+                         PRIMARY KEY (hive, who, is_group));
+    CREATE TABLE redirect (host TEXT PRIMARY KEY);
+    CREATE TABLE agent (id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES person ON DELETE CASCADE,
+                        hive TEXT NOT NULL, client TEXT NOT NULL, name TEXT NOT NULL, refresh TEXT NOT NULL,
+                        created TEXT NOT NULL, used TEXT NOT NULL);
+    CREATE TABLE used_invite (id TEXT PRIMARY KEY, at TEXT NOT NULL);
+    CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    """,
+]
+
+
+@dataclass
+class Person:
+    name: str
+    admin: bool
+    gen: str
+    created: str
+    passkeys: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Agent:
+    id: str
+    person: str
+    hive: str
+    client: str
+    name: str
+    created: str
+    used: str
+
+
+def folder() -> Path:
+    return hives.config_file().parent / "access"
+
+
+def _private(path: Path) -> None:
+    if path.stat().st_mode & 0o077:
+        raise HiveError(f"{path} can be read by others: chmod {'700' if path.is_dir() else '600'} {path}")
+
+
+class Access:
+    def __init__(self, where: Path | None = None) -> None:
+        self.folder = where or folder()
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _private(self.folder)
+        file = self.folder / "access.sqlite"
+        if not file.exists():
+            os.close(os.open(file, os.O_WRONLY | os.O_CREAT, 0o600))
+        _private(file)
+        self.con = sqlite3.connect(file, timeout=10.0, isolation_level=None)
+        self.con.execute("PRAGMA foreign_keys = ON")
+        self._migrate()
+        self.secret = tokens.key(self.folder)
+
+    def _migrate(self) -> None:
+        version = self.con.execute("PRAGMA user_version").fetchone()[0]
+        for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
+            self.con.executescript(f"BEGIN; {script}; PRAGMA user_version = {number}; COMMIT;")
+
+    def close(self) -> None:
+        self.con.close()
+
+    def _one(self, sql: str, *args: object) -> tuple | None:
+        return self.con.execute(sql, args).fetchone()
+
+    # ── people ────────────────────────────────────────────────────────────────
+
+    def person(self, name: str) -> Person | None:
+        row = self._one("SELECT name, admin, gen, created FROM person WHERE name = ?", name)
+        if row is None:
+            return None
+        keys = [r[0] for r in self.con.execute("SELECT created FROM passkey WHERE person = ? ORDER BY created", (name,))]
+        return Person(row[0], bool(row[1]), row[2], row[3], keys)
+
+    def people(self) -> list[Person]:
+        return [p for (name,) in self.con.execute("SELECT name FROM person ORDER BY name") if (p := self.person(name))]
+
+    def invite(self, name: str, admin: bool = False) -> str:
+        """An invite for `name` (added if new; an admin when asked): it saves one passkey, once, within 15 minutes."""
+        hives.check_name(name)
+        self.con.execute("INSERT INTO person (name, admin, gen, created) VALUES (?, ?, ?, ?) "
+                         "ON CONFLICT (name) DO UPDATE SET admin = admin OR excluded.admin",
+                         (name, int(admin), secrets.token_hex(8), now()))
+        person = self.person(name)
+        assert person is not None
+        return tokens.sign(self.secret, "invite", INVITE_TTL, p=name, g=person.gen, id=secrets.token_hex(8))
+
+    def use_invite(self, token: str) -> Person:
+        claims = tokens.check(self.secret, token, "invite")
+        person = self.person(claims["p"]) if claims else None
+        if claims is None or person is None or person.gen != claims["g"]:
+            raise HiveError("this invite is not valid: ask for a new one")
+        try:
+            self.con.execute("INSERT INTO used_invite (id, at) VALUES (?, ?)", (claims["id"], now()))
+        except sqlite3.IntegrityError:
+            raise HiveError("this invite was used already: ask for a new one") from None
+        return person
+
+    def remove(self, name: str) -> None:
+        if self.person(name) is None:
+            raise HiveError(f"no one named {name}")
+        with self.con:
+            self.con.execute("BEGIN")
+            self.con.execute("DELETE FROM person WHERE name = ?", (name,))
+            self.con.execute("DELETE FROM grant_ WHERE who = ? AND is_group = 0", (name,))
+
+    def has_admin(self) -> bool:
+        return self._one("SELECT 1 FROM person p JOIN passkey k ON k.person = p.name WHERE p.admin") is not None
+
+    # ── passkeys ──────────────────────────────────────────────────────────────
+
+    def add_passkey(self, person: str, credential: str, public_key: bytes, sign_count: int) -> None:
+        self.con.execute("INSERT INTO passkey (id, person, public_key, sign_count, created) VALUES (?, ?, ?, ?, ?)",
+                         (credential, person, public_key, sign_count, now()))
+
+    def passkey(self, credential: str) -> tuple[str, bytes, int] | None:
+        row = self._one("SELECT person, public_key, sign_count FROM passkey WHERE id = ?", credential)
+        return (row[0], row[1], row[2]) if row else None
+
+    def passkey_used(self, credential: str, sign_count: int) -> None:
+        self.con.execute("UPDATE passkey SET sign_count = ?, used = ? WHERE id = ?", (sign_count, now(), credential))
+
+    # ── groups and grants ─────────────────────────────────────────────────────
+
+    def group(self, name: str, members: list[str]) -> None:
+        """The group's members, replaced; no members: the group and its grants are gone."""
+        hives.check_name(name)
+        missing = [m for m in members if self.person(m) is None]
+        if missing:
+            raise HiveError(f"no one named {', '.join(missing)}: hive access invite NAME first")
+        with self.con:
+            self.con.execute("BEGIN")
+            self.con.execute("DELETE FROM member WHERE grp = ?", (name,))
+            self.con.executemany("INSERT INTO member (grp, person) VALUES (?, ?)", [(name, m) for m in dict.fromkeys(members)])
+            if not members:
+                self.con.execute("DELETE FROM grant_ WHERE who = ? AND is_group = 1", (name,))
+
+    def groups(self) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for grp, person in self.con.execute("SELECT grp, person FROM member ORDER BY grp, person"):
+            out.setdefault(grp, []).append(person)
+        return out
+
+    def grant(self, hive: str, who: str, is_group: bool, level: str) -> None:
+        assert level in LEVELS
+        if is_group and who not in self.groups():
+            raise HiveError(f"no group {who}: hive access group {who} NAME… first")
+        if not is_group and self.person(who) is None:
+            raise HiveError(f"no one named {who}: hive access invite {who} first")
+        self.con.execute("INSERT OR REPLACE INTO grant_ (hive, who, is_group, level) VALUES (?, ?, ?, ?)",
+                         (hive, who, int(is_group), level))
+
+    def revoke(self, hive: str, who: str, is_group: bool) -> bool:
+        return self.con.execute("DELETE FROM grant_ WHERE hive = ? AND who = ? AND is_group = ?",
+                                (hive, who, int(is_group))).rowcount > 0
+
+    def grants(self) -> dict[str, list[tuple[str, bool, str]]]:
+        out: dict[str, list[tuple[str, bool, str]]] = {}
+        for hive, who, is_group, level in self.con.execute("SELECT hive, who, is_group, level FROM grant_ ORDER BY hive, is_group DESC, who"):
+            out.setdefault(hive, []).append((who, bool(is_group), level))
+        return out
+
+    def level(self, person: str, hive: str) -> str | None:
+        """What `person` may do in `hive`: write, read, or nothing (None). An admin writes every hive."""
+        found = self.person(person)
+        if found is None:
+            return None
+        if found.admin:
+            return "write"
+        levels = {r[0] for r in self.con.execute(
+            "SELECT level FROM grant_ WHERE hive = ? AND ((is_group = 0 AND who = ?) OR "
+            "(is_group = 1 AND who IN (SELECT grp FROM member WHERE person = ?)))", (hive, person, person))}
+        return "write" if "write" in levels else "read" if levels else None
+
+    def visible(self, person: str, names: list[str]) -> dict[str, str]:
+        """Of these hives, those `person` may reach, with what they may do."""
+        return {name: level for name in names if (level := self.level(person, name))}
+
+    # ── return addresses ──────────────────────────────────────────────────────
+
+    def redirects(self) -> list[str]:
+        return [*DEFAULT_REDIRECTS, *(r[0] for r in self.con.execute("SELECT host FROM redirect ORDER BY host"))]
+
+    def allow_redirect(self, host: str, allow: bool = True) -> None:
+        host = host.strip().lower()
+        if not host or "/" in host or host in DEFAULT_REDIRECTS:
+            raise HiveError(f"{host!r}: give a host name, like agents.example.com" if host not in DEFAULT_REDIRECTS
+                            else f"{host} is always allowed")
+        sql = "INSERT OR IGNORE INTO redirect (host) VALUES (?)" if allow else "DELETE FROM redirect WHERE host = ?"
+        self.con.execute(sql, (host,))
+
+    # ── agents ────────────────────────────────────────────────────────────────
+
+    def connect(self, person: str, hive: str, client: str, name: str) -> str:
+        """An agent connected by `person` to `hive`: its refresh token (only its hash is kept)."""
+        agent, secret = secrets.token_hex(8), secrets.token_urlsafe(32)
+        self.con.execute("INSERT INTO agent (id, person, hive, client, name, refresh, created, used) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                         (agent, person, hive, client, name, tokens.digest(secret), now(), now()))
+        return f"{agent}.{secret}"
+
+    def refresh(self, token: str, client: str) -> tuple[Agent, str] | None:
+        """The agent of a refresh token and its next one; a token used twice disconnects its agent."""
+        agent_id, _, secret = token.partition(".")
+        row = self._one("SELECT refresh, client FROM agent WHERE id = ?", agent_id)
+        if row is None or row[1] != client:
+            return None
+        if row[0] != tokens.digest(secret):
+            self.disconnect_agent(agent_id)
+            return None
+        fresh = secrets.token_urlsafe(32)
+        self.con.execute("UPDATE agent SET refresh = ?, used = ? WHERE id = ?", (tokens.digest(fresh), now(), agent_id))
+        agent = self.agent(agent_id)
+        assert agent is not None
+        return agent, f"{agent_id}.{fresh}"
+
+    def agent(self, agent_id: str) -> Agent | None:
+        row = self._one("SELECT id, person, hive, client, name, created, used FROM agent WHERE id = ?", agent_id)
+        return Agent(*row) if row else None
+
+    def agents(self, person: str | None = None) -> list[Agent]:
+        sql = "SELECT id, person, hive, client, name, created, used FROM agent" + (" WHERE person = ?" if person else "")
+        return [Agent(*row) for row in self.con.execute(sql + " ORDER BY person, created", (person,) if person else ())]
+
+    def disconnect_agent(self, agent_id: str) -> bool:
+        return self.con.execute("DELETE FROM agent WHERE id = ?", (agent_id,)).rowcount > 0
+
+    def disconnect(self, person: str, name: str = "") -> int:
+        """The person's agents, or those that call themselves `name`, disconnected: how many."""
+        if self.person(person) is None:
+            raise HiveError(f"no one named {person}")
+        sql, args = "DELETE FROM agent WHERE person = ?", [person]
+        if name:
+            sql, args = sql + " AND (name = ? OR id = ?)", [person, name, name]
+        return self.con.execute(sql, args).rowcount
+
+    def rotate(self) -> None:
+        """A new key: every token signed before is void, and every agent connects again."""
+        tokens.rotate(self.folder)
+        self.secret = tokens.key(self.folder)
+        self.con.execute("DELETE FROM agent")
+
+    # ── settings ──────────────────────────────────────────────────────────────
+
+    def setting(self, name: str, value: str | None = None) -> str:
+        if value is not None:
+            self.con.execute("INSERT OR REPLACE INTO setting (name, value) VALUES (?, ?)", (name, value))
+            return value
+        row = self._one("SELECT value FROM setting WHERE name = ?", name)
+        return row[0] if row else ""

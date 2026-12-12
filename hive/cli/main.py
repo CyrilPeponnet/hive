@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.text import Text
 
 from hive import __version__
+from hive.access.store import Access
 from hive.core import hives, okf
 from hive.core.store import (
     Changes,
@@ -60,6 +61,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("sync", "share it through its git remote: merge what others pushed, check, push (--setup, --check)"),
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server agents connect to"),
+        ("access", "who may reach which hive from outside (hive mcp --public): people, groups, grants, agents"),
         ("reindex", "rebuild the cache index from the files"),
         ("completion", "print shell completion setup"),
     ]),
@@ -81,6 +83,9 @@ EXAMPLES = {
              'hive keep 13af --snapshot "the results of that run"'],
     "undo": ["hive undo", "hive undo 3f2a1c9"],
     "use": ["hive use dev/billing/", "hive use --remove"],
+    "access": ["hive access invite cyril --admin --url https://hive.example.com", "hive access group eng alex sam",
+               "hive access grant trip --group eng --write", "hive access grant research alex",
+               "hive access revoke trip --group eng", "hive access disconnect alex claude.ai", "hive access remove alex"],
     "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive hives switch research", "hive --hive research list",
               "hive read research:literature/token-cost/", "hive hives remove research"],
 }
@@ -326,6 +331,72 @@ def cmd_hives(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+ACCESS_USAGE = ("hive access [invite NAME [--admin] [--url URL] | remove NAME | group NAME [MEMBER…] | "
+                "grant HIVE NAME|--group G [--write] | revoke HIVE NAME|--group G | disconnect NAME [AGENT] | "
+                "allow-redirect HOST [--remove] | rotate]")
+
+
+def cmd_access(args: argparse.Namespace, root: Path) -> int:
+    verb, *rest = args.what or ["list"]
+    who = [args.group] if args.group else rest[1:]
+    access = Access()
+    if verb == "invite" and len(rest) == 1:
+        url = access.setting("url", args.url.rstrip("/")) if args.url else access.setting("url")
+        if not url:
+            raise HiveError("where is it served? hive access invite NAME --url https://hive.example.com")
+        token = access.invite(rest[0], admin=args.admin)
+        ok(f"Invited {rest[0]}{' (admin)' if args.admin else ''}: open within 15 minutes, once, to save a passkey")
+        print(f"{url}/invite#{token}")
+    elif verb == "remove" and len(rest) == 1:
+        access.remove(rest[0])
+        ok(f"Removed {rest[0]}: their passkeys and agents no longer reach any hive")
+    elif verb == "group" and len(rest) >= 1:
+        access.group(rest[0], rest[1:])
+        ok(f"{rest[0]}: {', '.join(rest[1:])}" if rest[1:] else f"Removed the group {rest[0]}")
+    elif verb in ("grant", "revoke") and len(rest) >= 1 and len(who) == 1:
+        if hives.path_of(rest[0]) is None:
+            raise HiveError(hives.unknown(rest[0]))
+        shown = f"--group {who[0]}" if args.group else who[0]
+        if verb == "grant":
+            access.grant(rest[0], who[0], bool(args.group), "write" if args.write else "read")
+            ok(f"{shown} can {'read and write' if args.write else 'read'} {rest[0]}")
+        elif access.revoke(rest[0], who[0], bool(args.group)):
+            ok(f"{shown} no longer reaches {rest[0]}")
+        else:
+            raise HiveError(f"{shown} had no grant on {rest[0]}")
+    elif verb == "disconnect" and len(rest) in (1, 2):
+        count = access.disconnect(rest[0], rest[1] if len(rest) == 2 else "")
+        ok(f"Disconnected {count} agent{'s' * (count != 1)} of {rest[0]}")
+    elif verb == "allow-redirect" and len(rest) == 1:
+        access.allow_redirect(rest[0], allow=not args.remove)
+        ok(f"Agents may {'no longer ' if args.remove else ''}return to {rest[0]}")
+    elif verb == "rotate" and not rest:
+        access.rotate()
+        ok("A new key: every agent connects again, every invite and sign-in is void; passkeys stay")
+    elif verb != "list" or rest:
+        raise HiveError(ACCESS_USAGE)
+    else:
+        print(access_listed(access))
+    return 0
+
+
+def access_listed(access: Access) -> str:
+    people, agents = access.people(), access.agents()
+    if not people:
+        return "No one yet: hive access invite NAME --admin --url https://hive.example.com"
+    lines = ["People"]
+    for p in people:
+        mine = [f"{a.name} ({a.hive})" for a in agents if a.person == p.name]
+        keys = f"{len(p.passkeys)} passkey{'s' * (len(p.passkeys) != 1)}" if p.passkeys else "no passkey yet"
+        lines.append(f"  {p.name}{' · admin' if p.admin else ''} · {keys}" + (f" · agents: {', '.join(mine)}" if mine else ""))
+    if groups := access.groups():
+        lines += ["Groups", *(f"  {g}: {', '.join(members)}" for g, members in groups.items())]
+    if grants := access.grants():
+        lines += ["Hives", *(f"  {hive}: " + ", ".join(f"{'--group ' if grp else ''}{who} {level}" for who, grp, level in rows)
+                             for hive, rows in grants.items())]
+    return "\n".join([*lines, "Agents may return to " + ", ".join(access.redirects())])
+
+
 def cmd_init(args: argparse.Namespace, root: Path) -> int:
     init_hive(root, in_repo=args.in_repo)
     ok(f"Created a hive at {root}")
@@ -523,11 +594,11 @@ HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
     "keep": cmd_keep, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
-    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "batch": cmd_batch, "reindex": cmd_reindex,
+    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
-NO_HIVE = {"init", "completion", "mcp", "hives", "merge-driver"}
+NO_HIVE = {"init", "completion", "mcp", "hives", "access", "merge-driver"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
@@ -654,6 +725,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
     command("hives").add_argument("what", nargs="*", metavar="add NAME PATH | switch NAME | remove NAME"
                                   ).completer = complete_hives  # type: ignore[attr-defined]
+
+    p = command("access")
+    p.add_argument("what", nargs="*", metavar="invite NAME | remove NAME | group NAME MEMBER… | grant HIVE NAME | revoke HIVE NAME | "
+                   "disconnect NAME [AGENT] | allow-redirect HOST | rotate")
+    p.add_argument("--admin", action="store_true", help="with invite: sees and writes every hive")
+    p.add_argument("--url", default="", help="with invite: where hive mcp --public serves (remembered)")
+    p.add_argument("--group", default="", help="with grant and revoke: a group instead of a person")
+    p.add_argument("--write", action="store_true", help="with grant: read and write (default: read)")
+    p.add_argument("--remove", action="store_true", help="with allow-redirect: no longer allowed")
 
     p = command("init")
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")
