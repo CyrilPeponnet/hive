@@ -288,10 +288,28 @@ Write commands, one per line as typed in a shell (without `hive`), in one commit
 may span lines; a trailing `\` continues a line; `#` starts a comment. `--name` gives an item an
 address a later line can use. Only writes: `add edit link move tag done delete keep`.
 
-#### `hive mcp [--http [--port N] [--host H]] [--call TOOL NAME=VALUE…]`
+#### `hive mcp [--http [--port N] [--host H]] [--public URL] [--call TOOL NAME=VALUE…]`
 
 The tools for agents, over stdio. `--http` serves them at a URL with a bearer token (printed, with
-the `claude mcp add` line). `--call` runs one tool from a shell; a name given twice is a list.
+the `claude mcp add` line). `--public URL` serves every listed hive to agents anywhere, signed in by
+passkey: see [From outside](#from-outside-hive-mcp---public). `--call` runs one tool from a shell; a
+name given twice is a list.
+
+#### `hive access [invite | remove | group | grant | revoke | disconnect | allow-redirect | rotate]`
+
+Who may reach which hive through `hive mcp --public`. Alone, it lists people (admin or not, their
+passkeys, their agents), groups, grants and the return addresses agents may use.
+
+| | |
+|---|---|
+| `invite NAME [--admin] [--url URL]` | prints a link that saves one passkey, once, within 15 minutes; the URL is remembered. Inviting someone again lets them save another passkey (a lost device). An admin reaches every hive. |
+| `remove NAME` | the person, their passkeys, their grants and their agents |
+| `group NAME [MEMBER…]` | the group's members, replaced; none: the group and its grants are gone |
+| `grant HIVE NAME\|--group G [--write]` | read, or read and write, one hive |
+| `revoke HIVE NAME\|--group G` | |
+| `disconnect NAME [AGENT]` | the person's agents, or the one with that name |
+| `allow-redirect HOST [--remove]` | a host agents may send people back to, besides claude.ai, chatgpt.com and localhost |
+| `rotate` | a new key: every agent connects again, every invite and sign-in is void; passkeys stay |
 
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
 
@@ -330,6 +348,51 @@ person's listed hives; `item="mika:tokyo/x"` too. Read tools (`hive_review` amon
 read-only, `hive_delete` destructive. `hive_undo` takes back the agent's own last change, as
 `hive undo` does a person's.
 
+## From outside: `hive mcp --public`
+
+Agents and chatbots that run elsewhere (claude.ai, ChatGPT, Claude Code on another machine) reach
+your hives through MCP's sign-in (OAuth), with no client id, no secret and no outside service: a
+person signs in with a passkey and allows each agent once. Optional: without it, nothing changes.
+The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
+
+1. `pip install 'hive[public]'` (or `uv tool install --with webauthn …`).
+2. `hive access invite you --admin --url https://hive.example.com`
+3. `hive mcp --public https://hive.example.com` serves on 127.0.0.1:8801 (`--port`, `--host`),
+   behind a proxy that holds the certificate. Open the invite link: your device saves the passkey.
+4. `https://hive.example.com` lists your hives and their addresses. In an agent, add one as an MCP
+   server, `https://hive.example.com/h/NAME/mcp`: it opens a sign-in page, then *Allow*.
+   Claude Code: `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`.
+
+Each hive is its own address, and an agent's token works there only. What an agent may do is what
+its person may, checked on every call: a hive without a grant is not there for them, a read grant
+refuses the tools that write, and other hives (`hive="…"`) are those they may read. A change is
+written as the agent, for its person (`claude-ai/1.0@alex`). Hives listed after it started are served
+after a restart.
+
+Behind Traefik (it passes the host on, as Hive requires):
+
+```yaml
+http:
+  routers:
+    hive:
+      rule: Host(`hive.example.com`)
+      entryPoints: [websecure]
+      tls: {certResolver: letsencrypt}
+      middlewares: [hive-limit]
+      service: hive
+  middlewares:
+    hive-limit:
+      rateLimit: {average: 20, burst: 40}
+  services:
+    hive:
+      loadBalancer:
+        servers: [{url: "http://127.0.0.1:8801"}]
+```
+
+In a container, `--host 0.0.0.0` on a network only the proxy reaches. Passkeys belong to the host
+they were saved on: on `http://localhost:8801` (it works without a certificate there) for a try,
+then again, with a new invite, on the real one.
+
 ## Environment
 
 | Variable | |
@@ -340,6 +403,7 @@ read-only, `hive_delete` destructive. `hive_undo` takes back the agent's own las
 | `HIVE_NOW` | the time to act at (ISO 8601), for examples and tests |
 | `HIVE_CACHE` | the cache (default `~/.cache/hive`): the index, other hives fetched, repositories found |
 | `HIVE_MCP_TOKEN` | the token `hive mcp --http` asks for (else a new one each start) |
+| `HIVE_ACCESS_KEY` | the key `hive mcp --public` signs with, 32 characters or more (else `access/key`, beside `hives.yaml`) |
 | `HIVE_DEBUG` | show the traceback of an unexpected error |
 
 ## Files
@@ -449,6 +513,13 @@ hives:
   mika: ~/hive-mika
 current: research
 ```
+
+### `access/`
+
+Beside `hives.yaml`, for `hive mcp --public`: `access.sqlite` (people, passkeys' public keys, groups,
+grants, agents with their refresh token's hash) and `key`, the one secret. The folder is `0700`, the
+files `0600`, and Hive refuses them when others can read them. Losing it means inviting people again;
+nothing in a hive is lost.
 
 ## Exit codes
 

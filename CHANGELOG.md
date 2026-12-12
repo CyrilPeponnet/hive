@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **Your hives from anywhere, for agents.** `hive mcp --public https://hive.example.com` serves every
+  listed hive at `/h/NAME/mcp` through MCP's sign-in (OAuth), behind your proxy: a person signs in
+  with a passkey and allows each agent, with no client id, secret or outside service. `hive access`
+  invites people (admins see every hive), makes groups, grants a hive to read or write, disconnects
+  agents. Grants are checked on every call, and another hive is reached only within them. Optional:
+  `pip install 'hive[public]'`; without `--public` nothing changes.
 - **Details when adding from the page.** The add box has a *Details* field under the line: with it, the
   line is the note's title and the details its text. Tab moves to it, Enter there starts a new line,
   ⌘Enter adds from any field.
