@@ -9,6 +9,10 @@
   invites people (admins see every hive), makes groups, grants a hive to read or write, disconnects
   agents. Grants are checked on every call, and another hive is reached only within them. Optional:
   `pip install 'hive[public]'`; without `--public` nothing changes.
+- **Your hives from anywhere, in a browser.** Under `hive mcp --public`, *Open* on Your hives shows a
+  hive's page at `/h/NAME/`, signed in with the same passkey: on a read grant it shows everything and
+  changes nothing, on a write grant changes are yours, written as you. Only the hives you may see are
+  listed; sync, adding hives and restarting stay on the server. The sign-in pages look like the page.
 - **Details when adding from the page.** The add box has a *Details* field under the line: with it, the
   line is the note's title and the details its text. Tab moves to it, Enter there starts a new line,
   ⌘Enter adds from any field.

@@ -40,6 +40,18 @@ Allow page and the store behind them.
 - An agent writes to the hive of its address only, and reads the others its person can read.
 - Hives are made on the server, by the `hive` command: there is no tool for it.
 
+## The page, in a browser
+
+A person signed in opens a hive's page at `/h/NAME/`, the page `hive serve` shows (`site()` in
+hive/web/server.py, without its token guard), with the passkey session as the login: no OAuth for
+people. Each request checks the session and the grant again; a hive without a grant answers as one
+that is not there. A read grant sees everything and changes nothing: the server refuses every
+request that is not GET or HEAD, and the page hides what edits. A write grant edits, written as
+the person (`human:alex`). A change must come from this site (Origin and Sec-Fetch-Site). The hive
+list and links to other hives hold only those they may see, and no folder of the server. Its event
+stream ends at the next event or keep-alive once the grant or session is gone. What reaches past
+one hive is not served, admins included: sync, adding or removing hives, restarting the server.
+
 ```
 hive access                                # people, groups, grants, connected agents
 hive access invite alex
@@ -73,6 +85,8 @@ is for and the person's counter; removing a person or rotating the key invalidat
   15 minutes, once.
 - **Passkeys** require user verification and work only on the public host.
 - **The Allow page** takes a form bound to the sign-in and the origin, and is never framed.
+- **The session cookie** is HttpOnly, SameSite=Lax, Secure (and `__Host-`) on https; every change
+  through the page must come from this origin.
 - **Names of hives** are filtered by grant everywhere they are listed or named; an unknown hive
   and a hidden one answer alike.
 - **Challenges in memory** are capped and expire; rate limits belong to the proxy.
@@ -85,13 +99,13 @@ is for and the person's counter; removing a person or rotating the key invalidat
 ## Slices
 
 1. The store, the key, signed tokens, `hive access`.
-2. The pages: invite, sign in, Allow, your hives (each with its MCP address, your agents with
-   Disconnect).
+2. The pages: invite, sign in, Allow, your hives (each with its MCP address and its page, your
+   agents with Disconnect).
 3. `hive mcp --public`: `/h/NAME/mcp` behind OAuth, grants checked live.
 4. Docs; tried with Touch ID and Claude Code on localhost (passkeys work on `http://localhost`).
 5. Behind a real domain: claude.ai, ChatGPT.
 
-Later, if wanted: the page itself behind the same sign-in, with admin-only settings.
+6. The page itself behind the same sign-in, read-only on a read grant.
 
 ## Left out on purpose
 

@@ -101,6 +101,7 @@ const ICONS = {
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
 const BASE = DATA.base || '';
+const WRITES = DATA.live && !DATA.readonly;  // a read grant (hive mcp --public) sees the hive, changes nothing
 const sync = {state: null, bar: null};  // the last hive sync, as hive serve tells it (── Sync)
 async function getJSON(url) {
   const res = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
@@ -366,12 +367,12 @@ function hiveMenu() {
   const row = (name, path, href, here) => el('div', {class: 'hrow'},
     el('a', {role: 'menuitem', href, class: here ? 'here' : '', title: path}, el('span', {class: 'nm', text: name}),
       el('span', {class: 'pth mono', text: shortPath(path)}), here ? ic('check') : null),
-    here ? null : el('button', {class: 'btn icon xs', type: 'button', title: `Take ${name} off your list (its folder stays)`,
+    here || DATA.public ? null : el('button', {class: 'btn icon xs', type: 'button', title: `Take ${name} off your list (its folder stays)`,
       'aria-label': `Remove ${name} from your list`, on: {click: () => changeHives('remove', {name})}}, ic('x')));
   const rows = () => list.replaceChildren(
     ...(DATA.hive ? [] : [row(DATA.name, DATA.path, location.pathname, true)]),
     ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here)),
-    el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…'));
+    ...(DATA.public ? [] : [el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…')]));
   rows();
   at.after(list);
   at.onclick = ev => { ev.stopPropagation(); rows(); list.classList.toggle('hide'); };
@@ -883,7 +884,7 @@ function cleanupBody() {
   const rows = (list, trail) => el('div', {class: 'rows'}, list.map(t => irow(cleanupNode(t), ...trail(t, cleanupNode(t)))));
   const part = (kind, title, hint, trail) => of(kind).length
     ? section(title + ' · ' + of(kind).length, el('div', {class: 'hint', text: hint}), rows(of(kind), trail)) : null;
-  const live = (label, run) => (DATA.live ? doIt(label, run) : null);
+  const live = (label, run) => (WRITES ? doIt(label, run) : null);
   const pins = cleanupRows().find(t => t.kind === 'pins');
   return [
     part('source', 'No source', 'Nothing says where these came from, yet other notes are based on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
@@ -952,7 +953,7 @@ function causeCard(c, alone = false) {
   return el('div', {class: 'isec cause', 'data-id': c.id}, alone ? null : el('h4', {text: causeSaid(c)}),
     el('div', {class: 'hint', text: basedOnIt(c.items.length)}), rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)),
     c.diff ? el('div', {class: 'diffs'}, diffBlock(c.diff, {of: c.id})) : null,
-    DATA.live ? ask({keep: keepAll, update: () => reviewTo(c.id), note: alone,
+    WRITES ? ask({keep: keepAll, update: () => reviewTo(c.id), note: alone,
       keepTip: `Still true for all ${c.items.length}: keep them`, updateTip: 'Not for all of them: go through them one by one'}) : null,
     alsoBlock(c.after.map(id => byId.get(id)).filter(Boolean)));
 }
@@ -1017,7 +1018,7 @@ function pointAt(id) { if (mode === 'hive' && cy) { pointed = id; lightHive(); }
 // asks Still true? (Keep it, or Update it); a to-do is closed, a page to read says what it said; its text is
 // edited where it is shown; the rest is in the ⋯ menu. One panel at a time, under the head.
 const act = {id: null, panel: null, form: null};
-const canAct = n => DATA.live && n && n.id !== '' && !n.external;
+const canAct = n => WRITES && n && n.id !== '' && !n.external;
 // A new version replaces an item of the same kind (`add --replaces`); a to-do is edited or closed instead
 const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
 const asksOld = n => n.old && !n.changed;  // Getting old: Remind me in… is one of its answers
@@ -1500,6 +1501,7 @@ function hereNow() {
   return !n || n.external || n.kind === 'home' ? '' : isTopic(n) ? n.path : n.topic || '';
 }
 function openAdd(text = '') {
+  if (DATA.readonly) return;
   cmd.back = document.activeElement;
   cmd.box.classList.remove('hide');
   cmd.input.value = text; cmd.msg.replaceChildren(); cmd.last = null; askAdd();
@@ -1595,7 +1597,7 @@ const MCP_LINE = 'claude mcp add --scope user hive -- hive mcp';
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 let startWith = null;  // what they are working on: null until asked, '' when skipped
 function renderWelcome() {
-  const on = !DATA.nodes.some(n => !n.external);
+  const on = !DATA.readonly && !DATA.nodes.some(n => !n.external);
   $('app').classList.toggle('first', on);
   $('welcome').classList.toggle('hide', !on);
   if (on) drawWelcome();
@@ -1755,7 +1757,7 @@ function drawDash() {
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
         pending ? null : el('span', {class: 'calm', text: 'All up to date'})))),
     el('div', {id: 'dsync'}, dashSync()),
-    DATA.nodes.some(n => n.agent) ? null : agentsCard(),  // until an agent has written here
+    DATA.public || DATA.nodes.some(n => n.agent) ? null : agentsCard(),  // until an agent has written here; from outside, Your hives says how
     miniFrame(),
     el('div', {class: 'tiles'},
       tile('To review', pending, pending ? 'needs your attention' : 'all up to date', () => showList('review'), 'alert'),
@@ -1890,6 +1892,7 @@ cmd.input.addEventListener('keydown', ev => {
 cmd.box.addEventListener('pointerdown', ev => { if (ev.target === cmd.box) closeAdd(); });
 $('addbtn').append(ic('plus'), el('span', {text: 'Add'}), el('span', {class: 'kbd', text: 'A'}));
 $('addbtn').addEventListener('click', () => openAdd());
+$('addbtn').classList.toggle('hide', !!DATA.readonly);
 $('cmdgo').addEventListener('click', () => sendAdd());
 
 // ── the review queue ─────────────────────────────────────────────────────────
@@ -1974,7 +1977,7 @@ function areasAt(p, paths = areaPaths()) {
 }
 function grabbed(x) {
   const n = byId.get(x.id());
-  grab = n && !isTopic(n) && !n.external && DATA.live ? {id: n.id, from: {...x.position()}, areas: areaPaths()} : null;
+  grab = n && !isTopic(n) && !n.external && WRITES ? {id: n.id, from: {...x.position()}, areas: areaPaths()} : null;
 }
 function topicAt(p, n) {
   const hub = cy.nodes('.topic').filter(h => { const q = h.position(); return Math.hypot(q.x - p.x, q.y - p.y) < 26; })[0];
@@ -2664,7 +2667,7 @@ function buildCy(relayout = false) {
     cy.on('grab', 'node', ev => { grabbed(ev.target); clearAreas(); hideTip(); });
     cy.on('drag', 'node', ev => dragging(ev.target));
     cy.on('free', 'node', ev => { if (dropped(ev.target)) return; if (layout === 'live') settleAround(ev.target); else drawAreas(); });
-    cy.on('tapstart', 'node', ev => { if (ev.originalEvent && ev.originalEvent.shiftKey && DATA.live) wireFrom(ev.target); });
+    cy.on('tapstart', 'node', ev => { if (ev.originalEvent && ev.originalEvent.shiftKey && WRITES) wireFrom(ev.target); });
     cy.on('tapdrag', ev => wireTo(ev.renderedPosition));
     cy.on('tapend', ev => wireEnd(ev.position));
     cy.on('pan zoom', () => hideTip());
@@ -3331,7 +3334,7 @@ async function syncEvery(every) {
   if (!done.ok) { toast(done.said.error || 'It could not be changed.', 'err'); return; }
   showSync(done.said);
 }
-if (DATA.live) {
+if (DATA.live && !DATA.public) {
   getJSON(BASE + '/api/sync').then(showSync).catch(() => {});
   setInterval(() => sync.state && showSync(sync.state), 30000);
 }
@@ -3340,7 +3343,7 @@ if (DATA.live) {
 // service can be restarted from here (it stops; launchd or systemd starts it on the new code)
 let codeNotice = null;
 async function checkCode() {
-  if (!DATA.live || codeNotice) return;
+  if (!DATA.live || DATA.public || codeNotice) return;
   let said;
   try { said = await getJSON('/api/server'); } catch { return; }
   if (!said.outdated) return;

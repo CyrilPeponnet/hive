@@ -86,8 +86,8 @@ class Feed:
 class Hub:
     """One feed, every open page: each listener gets every event, in order."""
 
-    def __init__(self, feed: Feed) -> None:
-        self.feed = feed
+    def __init__(self, feed: Feed, syncs: bool = True) -> None:
+        self.feed, self.syncs = feed, syncs
         self.sharing = Sharing(feed.root)
         self.listeners: set[asyncio.Queue[dict[str, Any]]] = set()
         self.syncing: asyncio.Task[dict[str, Any]] | None = None
@@ -126,7 +126,7 @@ class Hub:
     async def run(self, interval: float = INTERVAL) -> None:
         """Look at the hive every `interval` seconds while the server runs, and sync it when that is due."""
         while True:
-            if (self.syncing is None or self.syncing.done()) and self.sharing.due():
+            if self.syncs and (self.syncing is None or self.syncing.done()) and self.sharing.due():
                 self.syncing = asyncio.create_task(self._share())
             try:
                 events = await asyncio.to_thread(self.feed.poll)
@@ -237,19 +237,26 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
     `restart`, given when it runs as the service, stops it so the service starts it again on Hive's new code.
     """
+    return Guard(site(root, interval, restart), token, port, open_to_network)
+
+
+def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], None] | None = None) -> App:
+    """The page's routes, unguarded. With no `root`, the listed hives under /h/NAME/ only, as `hive mcp --public`
+    serves them to a signed-in person: written as them (scope "hive.person"), read-only unless "hive.write", the
+    stream ends once "hive.still" says no; no server-wide route and no sync."""
     from starlette.applications import Starlette
     from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
     from starlette.routing import Route
 
-    hubs = {root.resolve(): Hub(Feed(root))}
+    hubs = {} if root is None else {root.resolve(): Hub(Feed(root))}
     watching: list[asyncio.Task[None]] = []
 
     def pick(request: Request) -> Path:
         """The hive a request is for: the one served, or a listed one under /h/NAME/."""
         name = request.path_params.get("hive")
-        if name is None:
+        if name is None and root is not None:
             return root
         found = hives.path_of(name)
         if found is None:
@@ -258,14 +265,15 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
     def hub_of(at: Path) -> Hub:
         if at.resolve() not in hubs:
-            hubs[at.resolve()] = hub = Hub(Feed(at))
+            hubs[at.resolve()] = hub = Hub(Feed(at), syncs=root is not None)
             watching.append(asyncio.create_task(hub.run(interval)))
         return hubs[at.resolve()]
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Any) -> AsyncIterator[None]:
-        watching.append(asyncio.create_task(hubs[root.resolve()].run(interval)))
-        for listed in hives.listed().values():  # a listed hive set to sync syncs with no page open
+        for hub in hubs.values():
+            watching.append(asyncio.create_task(hub.run(interval)))
+        for listed in hives.listed().values() if root is not None else ():  # a listed hive set to sync syncs with no page open
             with contextlib.suppress(HiveError, git.GitError, OSError):
                 if Sharing(require_hive(listed)).every:
                     hub_of(listed)
@@ -283,13 +291,18 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except HiveError as error:
             return JSONResponse({"error": str(error)}, 404)
 
+    def person(request: Request) -> str:
+        return str(request.scope.get("hive.person") or web.PERSON)
+
     def page(request: Request) -> Response:  # the page follows the events from the commit it shows
         try:
             at = pick(request)
         except HiveError as error:
             return Response(str(error), 404, media_type="text/plain")
         name = request.path_params.get("hive")
-        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else ""}, visit=True))
+        outside = {} if root is not None else {"public": True, "readonly": not request.scope.get("hive.write")}
+        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else "", **outside},
+                                       visit=True, person=person(request)))
 
     def view(request: Request) -> Response:
         return answer(lambda: web.view(pick(request), request.query_params.get("at", "")))
@@ -301,13 +314,13 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
             return int(query[key]) if query.get(key, "").isdigit() else default
 
         return answer(lambda: web.history(pick(request), query.get("topic", ""), number("limit", 50), query.get("item", ""),
-                                          number("skip", 0)))
+                                          number("skip", 0), person(request)))
 
     def graph(request: Request) -> Response:
         def data() -> dict[str, Any]:
             at = pick(request)
             head = git.head(at)  # read first: a commit made meanwhile is in the data, and is told again
-            return {**web.graph_data(at), "head": head}
+            return {**web.graph_data(at, person=person(request)), "head": head}
 
         return answer(data)
 
@@ -347,7 +360,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         if isinstance(data, Response):
             return data
         try:
-            return JSONResponse(await run_in_threadpool(web.act, pick(request), request.path_params["action"], data))
+            return JSONResponse(await run_in_threadpool(web.act, pick(request), request.path_params["action"], data, person(request)))
         except web.ChangedError as error:
             return JSONResponse({"error": str(error), "diff": error.diff}, 409)
         except git.GitError as error:  # said to the page, not a bare 500 it cannot read
@@ -366,6 +379,7 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
         except HiveError as error:
             return Response(str(error), 404, media_type="text/plain")
         queue = hub.listen()
+        still = request.scope.get("hive.still") or (lambda: True)
 
         async def stream() -> AsyncIterator[bytes]:
             try:
@@ -374,9 +388,10 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
                     try:
                         event = await asyncio.wait_for(queue.get(), PING)
                     except TimeoutError:
-                        yield b": ping\n\n"
-                        continue
-                    yield event_bytes(event)
+                        event = None
+                    if not still():
+                        return
+                    yield event_bytes(event) if event else b": ping\n\n"
             finally:
                 hub.leave(queue)
 
@@ -424,14 +439,15 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
     hived = [("/", page, ["GET"]), ("/api/graph", graph, ["GET"]), ("/api/view", view, ["GET"]),
              ("/api/history", history, ["GET"]), ("/api/change", change, ["GET"]), ("/api/item", one, ["GET"]), ("/api/preview", preview, ["GET"]),
-             ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"]),
-             ("/api/sync", syncing, ["GET", "POST"])]
-    routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")
+             ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"])]
+    routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")[root is None:]
               for path, endpoint, methods in hived]
     routes.append(Route("/static/{name}", library))
-    routes += [Route("/api/server", about, methods=["GET"]), Route("/api/server/restart", restarting, methods=["POST"]),
-               Route("/api/hives/{action}", yours, methods=["POST"])]
-    return Guard(Starlette(routes=routes, lifespan=lifespan), token, port, open_to_network)
+    if root is not None:  # what reaches past one hive: its remote, the machine's list of hives, the server itself
+        routes += [Route(prefix + "/api/sync", syncing, methods=["GET", "POST"]) for prefix in ("", "/h/{hive}")]
+        routes += [Route("/api/server", about, methods=["GET"]), Route("/api/server/restart", restarting, methods=["POST"]),
+                   Route("/api/hives/{action}", yours, methods=["POST"])]
+    return Starlette(routes=routes, lifespan=lifespan)
 
 
 def listen(port: int = 0, host: str = "127.0.0.1") -> socket.socket:

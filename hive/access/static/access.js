@@ -40,3 +40,9 @@ if (go) go.addEventListener('click', async () => {
   try { await (go.dataset.step === 'save' ? save() : signIn(go.dataset.next || '/')); }
   catch (e) { said(e.name === 'NotAllowedError' ? 'Cancelled, or it took too long: try again.' : e.message); go.disabled = false; }
 });
+// Your hives: an agent address, copied
+for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(b.dataset.copy); } catch { getSelection().selectAllChildren(document.getElementById(b.getAttribute('aria-describedby'))); return; }
+  b.textContent = 'Copied'; b.classList.add('done');
+  setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
+});

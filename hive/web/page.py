@@ -47,6 +47,7 @@ from hive.views.lines import WIDTH, Names, age
 
 _ID = re.compile(r"\[([0-9a-f]{4,8})\]")
 _TOPIC = re.compile(r"(?<![\w/.@-])([a-z0-9][a-z0-9._-]*(?:/[a-z0-9._-]+)*)/(?=[\s:)]|$)")
+PERSON = "operator"  # every write from the page is the person's: at this machine, or signed in (human:NAME)
 _MARK = {"!": "flag", "⏱": "old", "✓": "done", "✗": "out", "○": "open", "↗": "read"}
 
 
@@ -116,9 +117,9 @@ def _history_page(cwd: Path, limit: int, skip: int) -> list[tuple[str, str, str,
     return made
 
 
-def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int = 0) -> list[dict[str, str]]:
+def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int = 0, person: str = PERSON) -> list[dict[str, str]]:
     """The newest visible commits touching a topic after skipping `skip` visible changes, or one item
-    (followed through moves)."""
+    (followed through moves); `person`'s are "You"."""
     if item:
         node = links.find_item(iter_nodes(root), _ref(item))
         path = node_path(root, node.address).relative_to(root).as_posix()
@@ -133,10 +134,10 @@ def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int =
                 break
     else:
         made = _history_page(root / topic if topic else root, limit, skip)
-    me = okf.actor(PERSON)
+    me = okf.actor(person)
     base = f"{topic}/" if topic else ""
     now = _moved(root, git.head(root) if made else "")
-    return [{"when": age(stamp), "at": stamp, "what": subject, "by": person(by, me), "change": change, **said(subject),
+    return [{"when": age(stamp), "at": stamp, "what": subject, "by": shown_by(by, me), "change": change, **said(subject),
              "items": [now.get(base + f, base + f).removesuffix(".md") for f in files if f.endswith(".md")]}
             for stamp, subject, by, change, files in made]
 
@@ -182,17 +183,18 @@ def said(subject: str) -> dict[str, str]:
     return {"did": DID[kind], "text": rest} if kind in DID and rest else {"did": "", "text": subject}
 
 
-def person(who: str, me: str) -> str:
+def shown_by(who: str, me: str) -> str:
     """Who did it, as the page says it: You for the person at this machine, an agent without its version."""
     return "You" if who and okf.is_human(who) and who in (me, "human:you") else where.actor(who) if who else ""
 
 
-PERSON = "operator"  # every write from the page is the person's
 TEMPLATE = Path(__file__).with_name("page.html")
 RELS = (BASED_ON, SOURCE)
 
 
 def _home_path(root: Path) -> str:
+    if hives.restricted():  # served outside (hive mcp --public): no folder of this machine
+        return ""
     try:
         return "~/" + root.resolve().relative_to(Path.home().resolve()).as_posix()
     except ValueError:
@@ -205,9 +207,10 @@ def _since_unwatched(node: Node | None) -> str:
     return str(said.get("at") or "unknown") if isinstance(said, dict) else ("unknown" if said else "")
 
 
-def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False) -> dict[str, object]:
+def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False, person: str = PERSON) -> dict[str, object]:
     """Where we are, as the page draws it; every topic's own block too. `visit`: the page opening counts as one."""
-    found = home.look(root, visit, nodes, state, okf.actor(PERSON))
+    me = okf.actor(person)
+    found = home.look(root, visit, nodes, state, me)
     names = Names(nodes)
 
     def topic(s: where.Status) -> dict[str, object]:
@@ -219,7 +222,7 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
 
     blocks = {}
     for path in topics.all_topics(nodes):
-        status = where.status(root, path, nodes, state, found.cutoff, okf.actor(PERSON))
+        status = where.status(root, path, nodes, state, found.cutoff, me)
         blocks[path] = [vars(row) for row in where.block(status, names, state, found.visit)]
     return {"date": found.date, "since": found.since, "cutoff": found.cutoff[:10],
             "review": [vars(n) for n in found.review], "changes": [vars(c) for c in found.changes],
@@ -227,12 +230,12 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
             "inbox": found.inbox, "todo": found.todo, "read": found.read, "blocks": blocks}
 
 
-def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
-    """Topics, items, and what is based on what with whether it changed, as plain data."""
+def graph_data(root: Path, visit: bool = False, person: str = PERSON) -> dict[str, object]:
+    """Topics, items, and what is based on what with whether it changed, as plain data; `person`'s are "You"."""
     nodes = iter_nodes(root)
     state = review(root, nodes)
     ids, gone = handles(nodes), replacements(nodes)
-    me = okf.actor(PERSON)
+    me = okf.actor(person)
     by_address = {n.address: n for n in nodes}
     hubs = topics.all_topics(nodes)
     known = set(hubs)
@@ -249,7 +252,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
             "pinned": bool(n and n.pinned), "url": str(meta.get("resource") or ""),
             "when": str(meta.get("done") or meta.get("created") or ""), "written": str(meta.get("created") or ""),
             "remind": str(meta.get(items.REMIND) or ""), "remind_at": str(meta.get(items.REMIND_AT) or ""),
-            "result": str(meta.get("result") or ""), "by": person(by, me), "agent": bool(by) and not okf.is_human(by),
+            "result": str(meta.get("result") or ""), "by": shown_by(by, me), "agent": bool(by) and not okf.is_human(by),
             "new": bool(n and items.is_new(n)), "flag": state.flagged(n.address) if n else "",
             "unknown_source": state.unknown_source.get(n.address, "") if n else "",
             "elsewhere": state.elsewhere.get(n.address, "") if n else "", "snapshot": _since_unwatched(n),
@@ -287,7 +290,7 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
         seen.add((source, target))
         edges.append({"s": source, "t": target, "rel": rel, "state": dep.state if dep else "",
                       "seen": dep.seen if dep else "", "diff": dep.diff if dep else "",
-                      "reviewed": dep.reviewed if dep else "", "by": person(dep.by, me) if dep else "",
+                      "reviewed": dep.reviewed if dep else "", "by": shown_by(dep.by, me) if dep else "",
                       "evidence": dep.evidence if dep else "", "said": dep.said if dep else ""})
 
     for n in [*claims, *(by_address[a] for a in drawn if a in by_address and by_address[a].kind == "topic")]:
@@ -325,14 +328,14 @@ def graph_data(root: Path, visit: bool = False) -> dict[str, object]:
     here = hives.name_of(root)
     return {"path": _home_path(root), "name": here or root.resolve().name, "generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "nodes": shown,
             "edges": edges, "mentions": mentions, "causes": causes,
-            "cleanup": [vars(t) for t in listing.cleanup(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
+            "cleanup": [vars(t) for t in listing.cleanup(root, nodes, state, context.budget_of(root))], "where": where_data(root, nodes, state, visit, person), "hive": here, "hives": [{"name": name, "path": _home_path(path), "here": name == here}
                                                     for name, path in hives.listed().items()]}
 
 
-def render(root: Path, extra: dict[str, object] | None = None, visit: bool = False) -> str:
+def render(root: Path, extra: dict[str, object] | None = None, visit: bool = False, person: str = PERSON) -> str:
     """The page, with the data embedded; `extra` joins it (`live`, `head`: the page follows the hive). `visit`: the
     person opened it."""
-    payload = json.dumps({**graph_data(root, visit), **(extra or {})}, ensure_ascii=False).replace("</", "<\\/")
+    payload = json.dumps({**graph_data(root, visit, person), **(extra or {})}, ensure_ascii=False).replace("</", "<\\/")
     return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/", payload)
 
 
@@ -420,8 +423,8 @@ def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
     return out
 
 
-def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
-    """One action from the page, through the verb its command calls, as the person: what came of it, the item,
+def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> dict[str, Any]:
+    """One action from the page, through the verb its command calls, as `person`: what came of it, the item,
     and the change it made (its commit), for Undo to take back."""
     def text(key: str) -> str:
         return str(data.get(key) or "").strip()
@@ -435,7 +438,7 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
 
     before = git.head(root)
     if action == "undo":
-        made = verbs.undo(root, text("change"), trigger=PERSON)
+        made = verbs.undo(root, text("change"), trigger=person)
     elif action == "add" and text("line"):  # as `hive add` takes it, in the topic the person is if none is typed
         typed = _typed(text("line"))
         default = text("default").strip("/")
@@ -445,13 +448,13 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         # with details, the line is the note's title and the details its text
         body, title = (text("details"), typed.text) if text("details") else (typed.text, "")
         made = verbs.add(root, body, typed.url, typed.topic, typed.tags, sources=many("source"), title=title,
-                         based_on=many("based_on"), new=bool(data.get("new")), default_topic=default, trigger=PERSON)
+                         based_on=many("based_on"), new=bool(data.get("new")), default_topic=default, trigger=person)
         if start and not typed.topic and any(line == f"New topic {start}/" for line in made.lines):
-            verbs.edit(root, start + "/", text("start"), trigger=PERSON)
+            verbs.edit(root, start + "/", text("start"), trigger=person)
     elif action == "add":
         made = verbs.add(root, text("text"), text("url"), topic("topic"), many("tags"), sources=many("source"),
                          based_on=many("based_on"), replaces=many("replaces"), remind=text("remind"), title=text("title"),
-                         new=bool(data.get("new")), trigger=PERSON)
+                         new=bool(data.get("new")), trigger=person)
     else:
         ref = _ref(text("item"))
         if not ref:
@@ -459,20 +462,20 @@ def act(root: Path, action: str, data: dict[str, Any]) -> dict[str, Any]:
         _unchanged_since(root, ref, text("version"))
         if action == "done":
             made = verbs.done(root, ref, text("result"), based_on=many("based_on"), ruled_out=bool(data.get("ruled_out")),
-                              trigger=PERSON)
+                              trigger=person)
         elif action == "edit":
             made = verbs.edit(root, ref, text("text"), sources=many("source"), append=text("append"),
-                              remind=text("remind"), trigger=PERSON)
+                              remind=text("remind"), trigger=person)
         elif action == "move":
-            made = verbs.move(root, ref, topic("to"), trigger=PERSON)
+            made = verbs.move(root, ref, topic("to"), trigger=person)
         elif action == "link":
-            made = verbs.link(root, ref, text("rel"), many("targets"), remove=bool(data.get("remove")), trigger=PERSON)
+            made = verbs.link(root, ref, text("rel"), many("targets"), remove=bool(data.get("remove")), trigger=person)
         elif action == "delete":
-            made = verbs.delete(root, ref, force=bool(data.get("force")), trigger=PERSON)
+            made = verbs.delete(root, ref, force=bool(data.get("force")), trigger=person)
         elif action == "tag":
-            made = verbs.tag(root, ref, many("add"), many("remove"), trigger=PERSON)
+            made = verbs.tag(root, ref, many("add"), many("remove"), trigger=person)
         elif action == "keep":
-            made = verbs.keep(root, ref, text("note"), trigger=PERSON, snapshot=bool(data.get("snapshot")))
+            made = verbs.keep(root, ref, text("note"), trigger=person, snapshot=bool(data.get("snapshot")))
         else:
             raise HiveError(f"no action {action!r}: add, done, edit, move, link, delete, tag, keep, undo")
     node = made.node or (made.moved[0] if made.moved else None)

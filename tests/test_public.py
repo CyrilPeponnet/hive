@@ -202,7 +202,7 @@ def test_a_person_saves_a_passkey_once_then_signs_in_with_it(served: dict[str, A
     status, _, text = Browser(url)("/passkey/save-options", {"invite": served["invites"]["alex"]})
     assert status == 400 and "used" in text  # an invite saves one passkey
     fresh = Browser(url)
-    assert sign_in(fresh, key)[0] == 200 and "Signed in as alex" in fresh("/")[2]
+    assert sign_in(fresh, key)[0] == 200 and '<div class="who"><span>alex</span>' in fresh("/")[2]
     assert sign_in(Browser(url), key, verified=False)[0] == 400  # Touch ID or a PIN is required
     assert sign_in(Browser(url), SoftKey(url))[0] == 400  # a passkey it never saw
     assert Browser(url)("/passkey/sign-in-options", {}, origin="https://elsewhere.example")[0] == 403
@@ -336,8 +336,8 @@ def test_rotating_the_key_reaches_the_running_server(served: dict[str, Any]) -> 
     access: Access = served["access"]
     browser, key = save_passkey(served["url"], served["invites"]["cyril"])
     access.rotate()
-    assert "Signed in as" not in browser("/")[2]  # the session signed with the old key
-    assert sign_in(browser, key)[0] == 200 and "Signed in as cyril" in browser("/")[2]
+    assert 'class="who"' not in browser("/")[2]  # the session signed with the old key
+    assert sign_in(browser, key)[0] == 200 and '<div class="who"><span>cyril</span>' in browser("/")[2]
     save_passkey(served["url"], access.invite("alex"))  # an invite signed with the new one
 
 
@@ -351,3 +351,94 @@ def test_an_agent_unused_for_a_month_connects_again_and_scopes_survive_a_refresh
     refresh["refresh_token"] = json.loads(text)["refresh_token"]
     access.con.execute("UPDATE agent SET used = '2020-01-01T00:00:00Z'")
     assert agent["agent"]("/token", form=refresh, origin=None)[0] == 400 and access.agents() == []
+
+
+def page_data(text: str) -> dict[str, Any]:
+    return json.loads(text.split("let DATA = ", 1)[1].split(";</script>", 1)[0])
+
+
+def test_a_hive_s_page_wants_a_person_signed_in_and_brings_them_back(served: dict[str, Any]) -> None:
+    url = served["url"]
+    status, headers, _ = Browser(url)("/h/trip/")
+    assert status == 303 and headers["location"] == "/signin?next=" + urllib.parse.quote("/h/trip/", safe="")
+    assert Browser(url)("/h/trip/api/graph")[0] == 401
+    assert Browser(url)("/h/trip")[2] == "" and Browser(url)("/h/trip")[1]["location"] == "/h/trip/"
+    signin = Browser(url)
+    assert 'data-next="/h/trip/"' in signin("/signin?next=" + urllib.parse.quote("/h/trip/", safe=""))[2]
+    for sent in ("/h/trip/../../evil", "/h//evil.example/", "/h/trip/api/act/add", "/h/trip/?x=//evil.example", "//h/trip/"):
+        assert 'data-next="/"' in signin("/signin?next=" + urllib.parse.quote(sent, safe=""))[2], sent
+
+
+def test_a_read_grant_shows_the_page_and_refuses_every_change(served: dict[str, Any]) -> None:
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    status, headers, text = browser("/h/trip/")
+    assert status == 200 and "script-src 'self' 'unsafe-inline'" in headers["content-security-policy"]
+    data = page_data(text)
+    assert data["readonly"] is True and data["public"] is True and data["path"] == ""
+    assert [h["name"] for h in data["hives"]] == ["trip"] and all(h["path"] == "" for h in data["hives"])  # theirs only
+    assert browser("/h/trip/api/graph")[0] == 200 and browser("/h/trip/api/history")[0] == 200
+    for action in ("add", "edit", "delete", "undo"):
+        status, _, text = browser(f"/h/trip/api/act/{action}", {"text": "From the page", "topic": "trip-notes/", "item": "trip-notes/"})
+        assert status == 403 and "alex may read this hive, not change it" in text, action
+    assert not list((served["root"] / "trip" / "trip-notes").glob("from-the-page*.md"))
+
+
+def test_a_write_grant_changes_the_hive_as_the_person_from_this_site_only(served: dict[str, Any]) -> None:
+    served["access"].grant("trip", "alex", False, "write")
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    assert page_data(browser("/h/trip/")[2])["readonly"] is False
+    sent = {"text": "From the page", "topic": "trip-notes/"}
+    assert browser("/h/trip/api/act/add", sent, origin="https://evil.example")[0] == 403
+    assert browser("/h/trip/api/act/add", sent, origin=None)[0] == 403
+    assert browser("/h/trip/api/act/add", sent, **{"sec-fetch-site": "cross-site"})[0] == 403
+    status, _, text = browser("/h/trip/api/act/add", sent)
+    assert status == 200, text
+    written = next((served["root"] / "trip" / "trip-notes").glob("from-the-page*.md")).read_text()
+    assert "human:alex" in written
+    history = json.loads(browser("/h/trip/api/history")[2])
+    assert history[0]["by"] == "You"
+
+
+def test_a_hive_without_a_grant_looks_like_no_hive_on_the_page(served: dict[str, Any]) -> None:
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    for rest in ("/", "/api/graph", "/api/events"):
+        there, nowhere = browser(f"/h/secret{rest}"), browser(f"/h/nope{rest}")
+        assert there[0] == nowhere[0] == 404 and there[2].replace("secret", "nope") == nowhere[2], rest
+    there, nowhere = (browser(f"/h/{name}/api/act/add", {"text": "x"}) for name in ("secret", "nope"))
+    assert there[0] == nowhere[0] == 404 and there[2].replace("secret", "nope") == nowhere[2]
+
+
+def test_what_reaches_past_one_hive_is_not_served_even_to_an_admin(served: dict[str, Any]) -> None:
+    browser, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    assert sorted(h["name"] for h in page_data(browser("/h/trip/")[2])["hives"]) == ["research", "secret", "trip"]
+    for path in ("/api/server/restart", "/api/hives/add", "/api/hives/remove", "/h/trip/api/server/restart",
+                 "/h/trip/api/hives/add", "/h/trip/api/sync", "/api/sync"):
+        assert browser(path, {"name": "x", "path": "/tmp/x", "now": True})[0] == 404, path
+    for path in ("/api/server", "/h/trip/api/sync", "/h/trip/api/server"):
+        assert browser(path)[0] == 404, path
+    assert hives.listed().keys() == {"trip", "research", "secret"}
+
+
+def test_revoking_a_grant_ends_the_page_and_its_stream_at_once(served: dict[str, Any]) -> None:
+    from hive.model import verbs
+
+    access: Access = served["access"]
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    assert browser("/h/trip/api/graph")[0] == 200
+    request = urllib.request.Request(served["url"] + "/h/trip/api/events", headers={"cookie": f"hive={browser.cookies['hive']}"})
+    with urllib.request.urlopen(request, timeout=10) as stream:
+        assert stream.readline().startswith(b"event: hello")
+        access.revoke("trip", "alex", False)
+        assert browser("/h/trip/api/graph")[0] == 404 and browser("/h/trip/")[0] == 404
+        verbs.add(served["root"] / "trip", "After the revoke", topic="trip-notes/")
+        rest = stream.read()  # the next event is not sent: the stream ends
+    assert b"After the revoke" not in rest and b"event: commit" not in rest
+
+
+def test_your_hives_lists_each_with_its_badge_address_and_page(served: dict[str, Any]) -> None:
+    served["access"].grant("research", "alex", False, "write")
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    text = browser("/")[2]
+    assert 'href="/h/trip/">Open</a>' in text and 'href="/h/research/">Open</a>' in text and "/h/secret/" not in text
+    assert ">Read</span>" in text and ">Read and write</span>" in text and 'data-copy="' in text
+    assert "alex</span>" in text and "Sign out" in text

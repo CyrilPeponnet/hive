@@ -362,8 +362,8 @@ The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
 2. `hive access invite you --admin --url https://hive.example.com`
 3. `hive mcp --public https://hive.example.com` serves on 127.0.0.1:8801 (`--port`, `--host`),
    behind a proxy that holds the certificate. Open the invite link: your device saves the passkey.
-4. `https://hive.example.com` lists your hives and their addresses. In an agent, add one as an MCP
-   server, `https://hive.example.com/h/NAME/mcp`: it opens a sign-in page, then *Allow*.
+4. `https://hive.example.com` lists your hives, their addresses and their pages. In an agent, add one
+   as an MCP server, `https://hive.example.com/h/NAME/mcp`: it opens a sign-in page, then *Allow*.
    Claude Code: `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`.
 
 Each hive is its own address, and an agent's token works there only. What an agent may do is what
@@ -371,6 +371,11 @@ its person may, checked on every call: a hive without a grant is not there for t
 refuses the tools that write, and other hives (`hive="…"`) are those they may read. A change is
 written as the agent, for its person (`claude-ai/1.0@alex`). Hives listed after it started are served
 after a restart.
+
+In a browser, *Open* (`https://hive.example.com/h/NAME/`) shows the hive's page, as `hive serve`
+does, signed in with the passkey: on a read grant it changes nothing, on a write grant a change is
+written as the person (`human:alex`). Its list of hives holds those they may see. Sync, adding or
+removing hives and restarting the server are not served there, admins included.
 
 Behind Traefik (it passes the host on, as Hive requires):
 
