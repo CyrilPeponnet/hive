@@ -45,7 +45,8 @@ function agoOf(stamp) {
 }
 const byWho = who => (who === 'You' ? 'you' : who);
 const $ = id => document.getElementById(id);
-const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable
+  || !!document.activeElement.closest('.apanel');
 const store = {
   get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage may be refused */ } },
@@ -507,7 +508,7 @@ function suggest(input, find, pick, show = nodeOption, group = null) {
     let was = null;
     list.replaceChildren(...shown_.flatMap((n, i) => {
       const head = group ? group(n) : null, row = el('div', {class: i === on ? 'on' : '', role: 'option',
-        on: {pointerdown: ev => { ev.preventDefault(); close(); pick(n); }}}, show(n));
+        on: {pointerdown: ev => { ev.preventDefault(); close(); pick(n, ev); }}}, show(n));
       const out = head !== null && head !== was ? [el('div', {class: 'gh', text: head}), row] : [row];
       was = head;
       return out;
@@ -529,10 +530,10 @@ function suggest(input, find, pick, show = nodeOption, group = null) {
   input.addEventListener('focus', () => { if (input.value) update(); });
   input.addEventListener('blur', () => setTimeout(close, 120));
   input.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape') { close(); input.blur(); return; }
-    if (list.classList.contains('hide')) return;
+    if (list.classList.contains('hide')) { if (ev.key === 'Escape' && input.tagName === 'INPUT') input.blur(); return; }
+    if (ev.key === 'Escape') { ev.stopPropagation(); close(); return; }
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); on = (on + (ev.key === 'ArrowDown' ? 1 : shown_.length - 1)) % shown_.length; draw(); }
-    else if ((ev.key === 'Enter' || ev.key === 'Tab') && on >= 0) { ev.preventDefault(); ev.stopPropagation(); const n = shown_[on]; close(); pick(n); }
+    else if ((ev.key === 'Enter' || ev.key === 'Tab') && on >= 0) { ev.preventDefault(); ev.stopPropagation(); const n = shown_[on]; close(); pick(n, ev); }
   });
   return {close};
 }
@@ -1164,6 +1165,32 @@ function textArea(value, placeholder, rows = 3) {
   t.value = value || ''; t.read = () => t.value;
   return t;
 }
+// A note's text: written, or seen as it will look (P); [[ and a few words link a note
+function noteEditor(value, here, placeholder) {
+  const text = grown(textArea(value, placeholder, 8)), view = el('div', {class: 'mdview hide', tabindex: '0'});
+  const hint = el('div', {class: 'hint hide', text: 'Link a note: a few words or its ID · Tab: based on it'});
+  const tabs = seg([['write', 'Write'], ['preview', 'Preview']], 'write', k => {
+    const on = k === 'preview';
+    text.classList.toggle('hide', on); view.classList.toggle('hide', !on); hint.classList.add('hide');
+    if (on) view.replaceChildren(text.value.trim() ? md(text.value, here, () => {}) : el('div', {class: 'prose dim', text: 'Nothing to show yet'}));
+    (on ? view : text).focus();
+  });
+  tabs.title = 'Write · Preview (P)';
+  const flip = ev => { ev.preventDefault(); tabs.children[tabs.value === 'write' ? 1 : 0].click(); };
+  const asked = () => { const m = text.value.slice(0, text.selectionStart).match(/\[\[([^\]|\n]*)$/); return m ? m[1] : null; };
+  const wrap = el('div', {class: 'fieldwrap noteeditor'}, tabs, text, view, hint);
+  suggest(text, () => { const q = asked(); hint.classList.toggle('hide', q === null); return q && q.trim() ? findNodes(q, n => n.id !== here, 6) : []; },
+    (n, ev) => {
+      const at = text.selectionStart, from = text.value.lastIndexOf('[[', at), closed = text.value.startsWith(']]', at);
+      text.setRangeText('[[' + n.ref.replace(/[[\]]/g, '') + (ev.key === 'Tab' ? '||based-on' : '') + ']]', from, at + (closed ? 2 : 0), 'end');
+      hint.classList.add('hide'); text.focus();
+    });
+  text.addEventListener('keydown', ev => { if (ev.key.toLowerCase() === 'p' && (ev.metaKey || ev.ctrlKey)) flip(ev); });
+  view.addEventListener('keydown', ev => { if (ev.key.toLowerCase() === 'p' && !ev.altKey) flip(ev); });
+  wrap.read = () => text.value;
+  wrap.changed = () => text.value !== (value || '');
+  return wrap;
+}
 function seg(options, value, change) {
   const box = el('div', {class: 'seg', role: 'radiogroup'});
   const draw = v => box.replaceChildren(...options.map(([k, label]) => el('button', {type: 'button', role: 'radio', class: k === v ? 'on' : '',
@@ -1176,16 +1203,22 @@ function seg(options, value, change) {
 function panel(title, fields, submit, label, extra, also) {
   const err = el('div', {class: 'ferr hide', role: 'alert'});
   const go = el('button', {class: 'btn primary sm', type: 'submit', text: label});
+  const ask = el('div', {class: 'aask hide', role: 'alert'}, el('span', {text: 'Throw away your changes?'}),
+    el('button', {class: 'btn sm', type: 'button', text: 'Keep writing', on: {click: () => stay()}}),
+    el('button', {class: 'btn sm bad', type: 'button', text: 'Throw away', on: {click: closePanel}}));
+  const stay = () => { ask.classList.add('hide'); form.querySelector('textarea:not(.hide), .mdview:not(.hide), input')?.focus(); };
+  const leave = () => !ask.classList.contains('hide') ? stay()
+    : form.unsaved && form.unsaved() ? (ask.classList.remove('hide'), ask.querySelector('button').focus()) : closePanel();
   const form = el('form', {class: 'apanel'}, title ? el('div', {class: 'atitle', text: title}) : null, extra || null,
-    ...fields.filter(Boolean), err,
-    el('div', {class: 'arow'}, go, also || null, el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: closePanel}}),
+    ...fields.filter(Boolean), err, ask,
+    el('div', {class: 'arow'}, go, also || null, el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: leave}}),
       el('span', {class: 'hint', text: (navigator.platform.includes('Mac') ? '⌘' : 'Ctrl') + '↵'})));
   form.say = (text, ...more) => { err.replaceChildren(el('div', {text}), ...more.filter(Boolean)); err.classList.remove('hide'); };
   form.busy = on => { go.disabled = on; go.textContent = on ? 'Saving…' : label; };
   form.addEventListener('submit', ev => { ev.preventDefault(); submit(form); });
   form.addEventListener('keydown', ev => {
     if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); submit(form); }
-    if (ev.key === 'Escape' && !ev.target.closest('.fieldwrap')?.querySelector('.suggest:not(.hide)')) { ev.preventDefault(); ev.stopPropagation(); closePanel(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); leave(); }
   });
   return form;
 }
@@ -1287,8 +1320,10 @@ async function buildPanel(n, key) {
   }
   const loaded = await loadItem(n);
   if (!loaded) return null;
-  const text = grown(textArea(loaded.content, isTopic(n) ? 'The summary: two or three lines' : 'Its text', 8));
-  return panel('', [text], f => send(f, 'edit', {item: ref, text: text.read() === loaded.content ? '' : text.read(), version: loaded.version}), 'Save');
+  const text = noteEditor(loaded.content, n.id, isTopic(n) ? 'The summary: two or three lines' : 'Its text');
+  const form = panel('', [text], f => send(f, 'edit', {item: ref, text: text.changed() ? text.read() : '', version: loaded.version}), 'Save');
+  form.unsaved = text.changed;
+  return form;
 }
 async function loadItem(n) {
   try { return await getJSON(BASE + '/api/item?id=' + encodeURIComponent(n.id)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
@@ -2008,7 +2043,7 @@ function banner(text, hint) {
 // ── keys ─────────────────────────────────────────────────────────────────────
 // a add · d close it · e edit · m move · t tags · l link · r review · / go to · Esc back · ? all of them
 const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Go to a note or a topic; / first: another of your hives'], ['/', 'Go to, as ⌘K'],
-  ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
+  ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['P', 'See it as it will look'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
   ['R', 'Review what changed, one by one'], ['Y', 'Keep it, while reviewing'], ['U', 'Update it, while reviewing'],
   ['J K', 'Next and previous, while reviewing (or ↓ ↑)'],
   ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the note before in Focus'], ['?', 'This list']];
@@ -2716,7 +2751,7 @@ addEventListener('keydown', ev => {
 const soft = text => text.replace(/([^\n])\n(?![\n\s>#|]|[-*+] |\d+\. )/g, '$1 ');
 
 // A note's text as Markdown (markdown.js): its links to notes open them here
-const md = (text, here = '') => window.noteText ? noteText(text, here, {find: noteOf, open: select, handle: ref => DATA.nodes.find(x => x.ref === ref)})
+const md = (text, here = '', open = select) => window.noteText ? noteText(text, here, {find: noteOf, open, handle: ref => DATA.nodes.find(x => x.ref === ref)})
   : el('div', {class: 'prose', text: soft(text)});
 
 function renderChrome() { renderNav(); renderTree(); renderLegend(); renderWelcome(); }

@@ -34,13 +34,13 @@
       ? el('a', {href: '#node=' + encodeURIComponent(note.id), class: 'mdnote', title: note.title,
         click: ev => { ev.preventDefault(); open(note.id); }}, ...kids)
       : el('span', {class: 'mdgone', title: 'Not in this hive'}, ...kids);
-    const handled = words => {  // [2293] in the text: a note's handle, when one has it
+    const handled = words => {  // [2293] in the text: a note's handle; [[2293|label|type]], not saved yet, a link
       const out = [];
       let at = 0;
-      for (const m of words.matchAll(/\[[0-9a-z]{4,}\]/g)) {
-        const note = handle(m[0]);
-        if (!note) continue;
-        out.push(words.slice(at, m.index), noteLink(note, [m[0]]));
+      for (const m of words.matchAll(/\[\[([^\]|\n]+)(?:\|([^\]|\n]*))?(?:\|[^\]\n]*)?\]\]|\[[0-9a-z]{4,}\]/g)) {
+        const ref = m[1] && m[1].trim(), note = ref ? handle('[' + ref + ']') || find(ref) : handle(m[0]);
+        if (!note && !ref) continue;
+        out.push(words.slice(at, m.index), noteLink(note, [ref ? (m[2] || '').trim() || (note ? note.title : ref) : m[0]]));
         at = m.index + m[0].length;
       }
       return [...out, words.slice(at)].filter(x => x !== '');

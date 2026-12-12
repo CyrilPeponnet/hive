@@ -443,6 +443,11 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .arow .hint{margin-left:auto}
 .apanel .seg{justify-self:start;flex-wrap:wrap}
 .ferr{color:var(--del);font-size:12.5px;display:grid;gap:6px}
+.noteeditor .seg{justify-self:start}
+.mdview{min-height:120px;max-height:60vh;overflow:auto;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
+.mdview:focus{outline:2px solid var(--accent);outline-offset:1px}
+.aask{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.btn.bad{color:var(--del)}
 .fieldwrap{position:relative;display:grid;gap:6px}
 .picks{display:flex;flex-wrap:wrap;gap:4px}
 .picks:empty{display:none}

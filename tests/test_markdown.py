@@ -95,3 +95,10 @@ def test_a_link_reaches_the_note_hive_reads_it_as() -> None:
     done = render(*((f"[x]({h})", "trip/kyoto/plan") for h in hrefs))
     for href, one in zip(hrefs, done, strict=True):
         assert one["found"] == [a for a in [textlinks.to_address(href, "trip/kyoto/plan")] if a], href
+
+
+def test_a_link_not_saved_yet_reads_as_it_will() -> None:
+    [one] = render(("[[ab12]], [[ab12|the fares|based-on]], [[trip/tokyo/hotel]] and [[nope]]", "trip/kyoto/plan"))
+    notes = [e for e in elements(one["tree"]) if e["attrs"].get("class") == "mdnote"]
+    assert [text(n) for n in notes] == ["Fares", "the fares", "Hotel"]
+    assert "[[" not in text(one["tree"]) and any(e["attrs"].get("class") == "mdgone" for e in elements(one["tree"]))
