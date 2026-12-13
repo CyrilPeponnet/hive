@@ -1073,7 +1073,10 @@ function manageBody() {
     return el('div', {class: 'mgitem'}, expander('person:' + p.name, [el('b', {text: p.name}), el('span', {class: 'sub', text: [
       ...(p.admin ? ['admin'] : []), ...grantsSaid(p.grants), p.passkeys ? plural(p.passkeys, 'passkey') : 'no passkey yet',
       ...counted(p.agents, 'agent'), ...(kept ? [`invite expires in ${kept.left} min`] : [])].join(' · ')})],
-      tick('Can manage everything (admin)', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); })),
+      tick('Can manage everything (admin)', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
+      ...(p.keys || []).map(k => el('div', {class: 'mgline'}, el('span', {class: 'sub',
+        text: `Passkey saved ${dayOf(k.created)} · ${k.used ? 'last used ' + used(k) : 'not used yet'}`}), el('span', {class: 'spacer'}),
+        p.keys.length > 1 ? doIt('Remove', () => access('forget', {name: p.name, passkey: k.id})) : null))),
       el('div', {class: 'mgacts'}, kept ? copyLink(kept.link) : null, p.name === s.me ? null : doIt('Remove', () => access('remove', {name: p.name}))));
   };
   const groupRow = g => expander('group:' + g.name, [el('b', {text: g.name}), el('span', {class: 'sub', text: [g.members.join(', '), ...grantsSaid(g.grants)].join(' · ')})],

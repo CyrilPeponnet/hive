@@ -594,7 +594,7 @@ def test_an_admin_invites_and_the_link_is_told_once_and_works(served: dict[str, 
     assert status == 200 and made["link"].startswith(served["url"] + "/invite#") and made["expires"] > time.time() + 800
     token = made["link"].split("#", 1)[1]
     state = cyril("/api/access")[2]
-    assert token not in state and {"name": "sam", "admin": False, "passkeys": 0, "grants": [], "agents": 0} in json.loads(state)["people"]
+    assert token not in state and {"name": "sam", "admin": False, "passkeys": 0, "keys": [], "grants": [], "agents": 0} in json.loads(state)["people"]
     save_passkey(served["url"], token)
     assert Browser(served["url"])("/passkey/save-options", {"invite": token})[0] == 400  # once
     assert manage(cyril, "invite", name="../x")[0] == 400
@@ -712,6 +712,24 @@ def test_the_allow_page_shows_a_short_name_and_the_host_as_the_network_knows_it(
 
     assert len(_short("Claude " * 40)) == 60 and _short("a\n  b") == "a b"
     assert _ascii_host("clаude.ai") == "xn--clude-5ve.ai" and _ascii_host("claude.ai") == "claude.ai"
+
+
+def test_an_admin_removes_one_passkey_with_a_fresh_passkey_and_its_device_is_out(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    phone, phone_key = save_passkey(served["url"], served["invites"]["alex"])
+    assert manage(Browser(served["url"]), "forget", name="alex", passkey="x")[0] == 404
+    cyril, key = save_passkey(served["url"], served["invites"]["cyril"])
+    keys = json.loads(cyril("/api/access")[2])["people"][0]["keys"]
+    assert manage(cyril, "forget", name="alex", passkey=keys[0]["id"])[0] == 400  # the only one
+    laptop, _ = save_passkey(served["url"], access.invite("alex"))
+    first = {"id": b64(phone_key.id)}
+    assert first["id"] in [k["id"] for k in next(p for p in json.loads(cyril("/api/access")[2])["people"] if p["name"] == "alex")["keys"]]
+    stale(served, cyril)
+    assert manage(cyril, "forget", name="alex", passkey=first["id"])[0] == 403
+    assert confirm(cyril, key)[0] == 200
+    assert manage(cyril, "forget", name="alex", passkey=first["id"])[0] == 200
+    assert phone("/h/trip/")[0] in (302, 303) and laptop("/h/trip/")[0] in (302, 303)  # signed out everywhere
+    assert sign_in(phone, phone_key)[0] == 400
 
 
 def test_no_one_removes_themselves_nor_the_last_admin(served: dict[str, Any]) -> None:

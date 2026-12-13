@@ -333,7 +333,7 @@ def cmd_hives(args: argparse.Namespace, root: Path) -> int:
 
 ACCESS_USAGE = ("hive access [invite NAME [--admin] [--url URL] | remove NAME | group NAME [MEMBER…] | "
                 "grant HIVE NAME|--group G [--write] | revoke HIVE NAME|--group G | disconnect NAME [AGENT] | "
-                "allow-redirect HOST [--remove] | rotate]")
+                "forget NAME [N] | allow-redirect HOST [--remove] | rotate]")
 
 
 def cmd_access(args: argparse.Namespace, root: Path) -> int:
@@ -367,6 +367,18 @@ def cmd_access(args: argparse.Namespace, root: Path) -> int:
     elif verb == "disconnect" and len(rest) in (1, 2):
         count = access.disconnect(rest[0], rest[1] if len(rest) == 2 else "")
         ok(f"Disconnected {count} agent{'s' * (count != 1)} of {rest[0]}")
+    elif verb == "forget" and len(rest) in (1, 2):
+        keys = access.passkeys(rest[0])
+        if len(rest) == 1:
+            if access.person(rest[0]) is None:
+                raise HiveError(f"no one named {rest[0]}")
+            for n, key in enumerate(keys, 1):
+                print(f"{n}  saved {key['created'][:10]} · {'last used ' + key['used'][:10] if key['used'] else 'not used yet'}")
+            return 0
+        if not rest[1].isdigit() or not 1 <= int(rest[1]) <= len(keys):
+            raise HiveError(f"{rest[0]} has {len(keys)} passkey{'s' * (len(keys) != 1)}: hive access forget {rest[0]} N, N from the list")
+        access.forget(rest[0], keys[int(rest[1]) - 1]["id"])
+        ok(f"Removed passkey {rest[1]} of {rest[0]}: signed out everywhere; their agents stay connected")
     elif verb == "allow-redirect" and len(rest) == 1:
         access.allow_redirect(rest[0], allow=not args.remove)
         ok(f"Agents may {'no longer ' if args.remove else ''}return to {rest[0]}")

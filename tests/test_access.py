@@ -179,6 +179,19 @@ def test_a_wrong_refresh_token_is_refused_and_only_the_one_before_disconnects(ac
     assert access.holder(token, "client-1") is None and access.agent(agent_id) is None  # the one before: stolen
 
 
+def test_forgetting_a_passkey_signs_its_person_out_and_keeps_the_last_one(access: Access) -> None:
+    access.save_passkey(access.invite("alex"), "phone", b"k", 0)
+    with pytest.raises(HiveError, match="only passkey"):
+        access.forget("alex", "phone")
+    access.save_passkey(access.invite("alex"), "laptop", b"k", 0)
+    session = tokens.sign(access.secret, "session", 60, p="alex", g=access.person("alex").gen, t=0)  # type: ignore[union-attr]
+    access.forget("alex", "phone")
+    assert [p["id"] for p in access.passkeys("alex")] == ["laptop"] and access.passkey("phone") is None
+    assert access.signed(session, "session") is None
+    with pytest.raises(HiveError, match="no such passkey"):
+        access.forget("alex", "phone")
+
+
 def test_hive_access_from_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     from hive.cli.main import main
 

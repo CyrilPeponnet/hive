@@ -206,6 +206,23 @@ class Access:
     def passkey_ids(self, person: str) -> list[str]:
         return [r[0] for r in self.con.execute("SELECT id FROM passkey WHERE person = ?", (person,))]
 
+    def passkeys(self, person: str) -> list[dict[str, str]]:
+        """A person's passkeys, oldest first: their id, when saved, when last used ('' never)."""
+        return [{"id": r[0], "created": r[1], "used": r[2] or ""} for r in
+                self.con.execute("SELECT id, created, used FROM passkey WHERE person = ? ORDER BY created, id", (person,))]
+
+    def forget(self, person: str, credential: str) -> None:
+        """One passkey removed; the person signed out everywhere (their agents renew on their own)."""
+        with self.con:
+            self.con.execute("BEGIN IMMEDIATE")
+            theirs = [p["id"] for p in self.passkeys(person)]
+            if credential not in theirs:
+                raise HiveError(f"{person} has no such passkey")
+            if len(theirs) == 1:
+                raise HiveError(f"this is {person}'s only passkey: remove {person} instead, or invite them for a new one first")
+            self.con.execute("DELETE FROM passkey WHERE id = ?", (credential,))
+            self.con.execute("UPDATE person SET gen = ? WHERE name = ?", (secrets.token_hex(8), person))
+
     def passkey_used(self, credential: str, sign_count: int) -> None:
         self.con.execute("UPDATE passkey SET sign_count = ?, used = ? WHERE id = ?", (sign_count, now(), credential))
 

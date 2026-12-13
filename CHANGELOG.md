@@ -48,6 +48,9 @@
   one on the Map.
 
 ### Security
+- **A lost device, without removing its person.** Open a person in *Manage* (or `hive access forget NAME N`)
+  to remove one passkey: its device signs in no more, the person is signed out everywhere, their agents
+  renew on their own. Their only passkey stays: remove the person instead.
 - **From outside, tighter.** History stays inside the hive asked for. The diff shown when a note changed
   under you comes only from a version of that note. A file outside any repository, or one git ignores, is
   kept as its fingerprint only: never its content. A note's text can no longer stop the page from

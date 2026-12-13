@@ -322,6 +322,7 @@ passkeys, their agents), groups, grants and the return addresses agents may use.
 | `grant HIVE NAME\|--group G [--write]` | read, or read and write, one hive |
 | `revoke HIVE NAME\|--group G` | |
 | `disconnect NAME [AGENT]` | the person's agents, or the one with that name |
+| `forget NAME [N]` | alone, the person's passkeys, numbered; with N, that one removed (a lost device): they are signed out everywhere, their agents renew on their own. Not their only one: remove the person instead. |
 | `allow-redirect HOST [--remove]` | a host agents may send people back to, over https, besides claude.ai, chatgpt.com and this machine (http there); that host only, `*.example.com` for any under it |
 | `rotate` | a new key: every agent connects again, every invite and sign-in is void; passkeys stay |
 
@@ -403,7 +404,8 @@ only, and on this machine (with `--public`) for whoever has the page's token. *H
 open one to switch each between *Read* and *Read and write*, *Remove* them, or *Add a person or
 group*. *People*: *Invite…* (their name; *Can manage everything (admin)*) shows the link once, with
 *Copy*: send it, it works once, for 15 minutes; this browser tab keeps it, so the row has *Copy link*
-until it expires. Open a person to make them an admin or not; *Remove*. *Groups*: *New group…*, open
+until it expires. Open a person to make them an admin or not, or remove one of their passkeys (a lost device; not their
+only one): they are signed out everywhere, their agents stay connected; *Remove*. *Groups*: *New group…*, open
 one to change its members. *Agents*: every connected agent, with *Disconnect*. *Emergency*: *Reset all tokens…*
 (type "reset"): every agent is disconnected and everyone signed out; invites not used yet stop working; people,
 passkeys and grants stay. *New hive…* asks only a

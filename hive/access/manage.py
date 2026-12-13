@@ -60,7 +60,8 @@ class Manage:
         self.making = threading.Lock()  # one new hive at a time: the list of hives is one file
         self.actions: dict[str, Callable[[str, bool, dict[str, Any]], dict[str, Any]]] = {
             "invite": self.invite, "remove": self.remove, "admin": self.admin, "group": self.group, "grant": self.grant,
-            "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive}
+            "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive,
+            "forget": self.forget}
 
     def state(self, me: str) -> dict[str, Any]:
         """Everything the view shows, `me` the admin asking ('' on this machine); no folder of the server."""
@@ -75,7 +76,8 @@ class Manage:
             "hives": [{"name": name, "agents": sum(a.hive == name for a in agents),
                        "grants": [{"who": w, "group": g, "level": level} for w, g, level in grants.get(name, [])]}
                       for name in self.public.served],
-            "people": [{"name": p.name, "admin": p.admin, "passkeys": len(p.passkeys), "grants": given(p.name, False),
+            "people": [{"name": p.name, "admin": p.admin, "passkeys": len(p.passkeys), "keys": self.access.passkeys(p.name),
+                        "grants": given(p.name, False),
                         "agents": sum(a.person == p.name for a in agents)} for p in self.access.people()],
             "groups": [{"name": name, "members": members, "grants": given(name, True)} for name, members in self.access.groups().items()],
             "agents": [{"id": a.id, "name": a.name, "person": a.person, "hive": a.hive, "used": a.used} for a in agents],
@@ -111,6 +113,16 @@ class Manage:
         token = self.access.invite(name, admin=admin)
         claims = tokens.check(self.access.secret, token, "invite") or {}
         return {"link": f"{self.public.url}/invite#{token}", "name": name, "expires": claims.get("exp", 0)}
+
+    def forget(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
+        name, passkey = _name(body), str(body.get("passkey", ""))
+        if passkey not in [p["id"] for p in self.access.passkeys(name)]:
+            raise HiveError(f"{name} has no such passkey")
+        if len(self.access.passkeys(name)) > 1 and not sure:
+            raise ConfirmError(f"Remove this passkey? The device that holds it can no longer sign in as {name}. "
+                               f"{name} is signed out everywhere; their agents stay connected.")
+        self.access.forget(name, passkey)
+        return {"done": f"Removed a passkey of {name}"}
 
     def remove(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         name = _name(body)
