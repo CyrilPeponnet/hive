@@ -84,7 +84,7 @@ hive batch -m "together" < commands.txt     # several commands, one commit or no
 hive mcp                   # the server agents connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell
 hive access invite you --admin --url https://hive.example.com   # then: hive serve --install --public URL
-hive access grant trip --group eng --write  # who reaches which hive from outside
+hive access grant trip --group eng --write  # who reaches which hive from outside; or Manage (the cog); docs/OUTSIDE.md
 eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, items, mika:…
 ```
 

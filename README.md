@@ -187,6 +187,7 @@ The [guide](docs/GUIDE.md#see-it-in-the-browser) shows every screen.
 | The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as agents commit; To review asks if each is still true: ✓ keeps it, ✗ updates it; ⌘K goes to a note, a topic or another hive |
 | Sharing | `hive sync`: clones of a hive merge item by item, with nothing to resolve by hand; in the browser, Sync now or every few minutes, and a git remote added there |
 | Other hives | Base a note on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
+| From outside | `hive serve --public URL`: agents anywhere sign in with OAuth, people with a passkey; each hive shared to read or write, from *Manage* in the page ([guide](docs/OUTSIDE.md)) |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 
 ## Project status
@@ -203,6 +204,7 @@ change before 1.0.
 | [Learn Hive](docs/learn/1-start.md) | Four short pages, one story (moving house), with your assistant doing the legwork |
 | [docs/GUIDE.md](docs/GUIDE.md) | A trip planned with an assistant over three months, every feature with real output |
 | [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | Research, a feature and a bug fix across two repositories, with coding agents |
+| [docs/OUTSIDE.md](docs/OUTSIDE.md) | Your hives from outside: agents anywhere, people by passkey, *Manage*, behind a proxy |
 | [docs/CHEATSHEET.md](docs/CHEATSHEET.md) | Every command on one page |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Everything in detail: commands, tools, files, settings |
 
