@@ -563,7 +563,7 @@ def test_when_one_listener_stops_the_other_does(both: dict[str, Any]) -> None:
 
 # ── Manage: /api/access, for admins from outside, for the token's holder here ──
 
-ACTIONS = ("invite", "remove", "admin", "group", "grant", "revoke", "disconnect", "new-key", "new-hive")
+ACTIONS = ("invite", "remove", "admin", "group", "grant", "revoke", "disconnect", "new-key", "new-hive", "github", "clone")
 
 
 def stale(served: dict[str, Any], browser: Browser, name: str = "cyril") -> None:

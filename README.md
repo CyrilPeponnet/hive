@@ -205,6 +205,7 @@ change before 1.0.
 | [docs/GUIDE.md](docs/GUIDE.md) | A trip planned with an assistant over three months, every feature with real output |
 | [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | Research, a feature and a bug fix across two repositories, with coding agents |
 | [docs/OUTSIDE.md](docs/OUTSIDE.md) | Your hives from outside: agents anywhere, people by passkey, *Manage*, behind a proxy |
+| [docs/GITHUB.md](docs/GITHUB.md) | Sync with GitHub as a GitHub App: no SSH key or personal token on a server |
 | [docs/CHEATSHEET.md](docs/CHEATSHEET.md) | Every command on one page |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Everything in detail: commands, tools, files, settings |
 

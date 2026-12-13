@@ -41,7 +41,7 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.com
           git config --global commit.gpgsign false
-      - run: uv sync --frozen --extra dev --extra mcp --extra public
+      - run: uv sync --frozen --extra dev --extra mcp --extra public --extra github
       - run: uv run pytest -p no:cacheprovider -n auto -q
 
   guides:
@@ -54,7 +54,7 @@ jobs:
       - run: |
           git config --global user.name ci
           git config --global user.email ci@example.com
-      - run: uv sync --frozen --extra mcp --extra public
+      - run: uv sync --frozen --extra mcp --extra public --extra github
       - run: uv run python docs/build_guide.py --check
       - name: The guides say what Hive prints now
         run: git diff --exit-code -- docs

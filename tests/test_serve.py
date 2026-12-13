@@ -667,7 +667,7 @@ def _sync(app: Any, **fields: Any) -> tuple[int, dict[str, Any]]:
 
 def test_a_hive_with_no_remote_is_not_shared_and_a_sync_does_nothing(app: Any, root: Path) -> None:
     head = git.head(root)
-    assert _sync(app) == (200, {"shared": False, "every": 0, "choices": list(sharing.EVERY), "running": False,
+    assert _sync(app) == (200, {"shared": False, "github": False, "every": 0, "choices": list(sharing.EVERY), "running": False,
                                 "last": None})
     assert _sync(app, now=True)[1]["last"] is None
     assert git.head(root) == head
@@ -693,6 +693,23 @@ def test_sync_from_the_page_gets_what_others_shared_and_shares_what_was_written_
         assert git.head(a) == subprocess.run(["git", "rev-parse", "main"], cwd=h.up, capture_output=True,
                                              text=True, check=True).stdout.strip()
         assert _sync(app, now=True)[1]["last"]["state"] == "even"
+
+
+def test_with_a_github_app_sync_lists_its_empty_repositories_to_share_to(app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive.core import github
+
+    def query(path: str) -> tuple[int, dict[str, Any]]:  # path: the query
+        status, _, body = _request(app, "/api/sync", query=path, authorization=f"Bearer {TOKEN}")
+        return status, json.loads(body)
+
+    monkeypatch.setattr(github, "empty", lambda: [{"name": "alex/notes", "private": True, "empty": True}])
+    assert query("repos=1") == (200, {"repos": [{"name": "alex/notes", "private": True, "empty": True}]})
+
+    def unreachable() -> list[Any]:
+        raise HiveError("GitHub could not be reached: timed out")
+
+    monkeypatch.setattr(github, "empty", unreachable)
+    assert query("repos=1") == (400, {"error": "GitHub could not be reached: timed out"})
 
 
 def test_how_often_to_sync_is_this_clones_choice_kept_in_its_git_config(app: Any, root: Path) -> None:

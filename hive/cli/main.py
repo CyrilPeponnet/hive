@@ -59,6 +59,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("use", "this folder's work goes to a topic (.hive.yaml)"),
         ("hives", "your hives by name: hives add NAME PATH, hives switch NAME, --hive NAME, NAME:address"),
         ("sync", "share it through its git remote: merge what others pushed, check, push (--setup, --check)"),
+        ("github", "sync with GitHub as a GitHub App, no SSH key or token: setup, repos, share OWNER/REPO, clone OWNER/REPO"),
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server agents connect to"),
         ("access", "who may reach which hive from outside (hive mcp --public): people, groups, grants, agents"),
@@ -86,6 +87,8 @@ EXAMPLES = {
     "access": ["hive access invite cyril --admin --url https://hive.example.com", "hive access group eng alex sam",
                "hive access grant trip --group eng --write", "hive access grant research alex",
                "hive access revoke trip --group eng", "hive access disconnect alex claude.ai", "hive access remove alex"],
+    "github": ["hive github setup --app-id 123456 --key ~/Downloads/my-hive.private-key.pem", "hive github repos",
+               "hive github share you/trip-notes", "hive github clone you/trip-notes ~/notes/trip --name trip"],
     "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive hives switch research", "hive --hive research list",
               "hive read research:literature/token-cost/", "hive hives remove research"],
 }
@@ -445,6 +448,59 @@ def cmd_sync(args: argparse.Namespace, root: Path) -> int:
     return 2 if done.state == "refused" else 0
 
 
+GITHUB_USAGE = "hive github [setup --app-id N --key FILE | repos | share OWNER/REPO | clone OWNER/REPO [PATH] [--name NAME]]"
+
+
+def cmd_github(args: argparse.Namespace, root: Path) -> int:
+    from hive.core import github
+
+    verb, rest = (args.what[0], args.what[1:]) if args.what else ("", [])
+    if verb == "credential":  # git asks: hive github credential get
+        return github.credential(rest[0] if rest else "", sys.stdin, sys.stdout)
+    if verb == "setup" and not rest and args.app_id and args.key:
+        ok(f"Signs in to GitHub as {github.setup(args.app_id, Path(args.key).expanduser())}; kept in {github.folder()}")
+        hint("its repositories: hive github repos")
+        return 0
+    if verb == "repos" and not rest:
+        found = github.repos()
+        for repo in found:
+            console.print(repo["name"] + "  [dim]" + " · ".join(
+                w for w, on in (("private", repo["private"]), ("empty", repo["empty"])) if on) + "[/dim]")
+        if not found:
+            hint("The App reaches no repository yet: add some to it on GitHub (Configure, Repository access)")
+        return 0
+    repo = github.repo_of(rest[0]) if rest else None
+    if verb == "share" and repo and len(rest) == 1:
+        from hive.web.sharing import Sharing
+
+        require_hive(root)
+        try:
+            last = Sharing(root).connect(github.address(*repo))["last"]
+        except ValueError as error:
+            raise HiveError(str(error)) from None
+        ok(f"Shared through {'/'.join(repo)}" + (f" · {last['said']}" if last and last["said"] else ""),
+           *(("✗", "red") if last and last["state"] == "refused" else ()))
+        return 2 if last and last["state"] == "refused" else 0
+    if verb == "clone" and repo and len(rest) in (1, 2):
+        name = hives.check_name(args.name or repo[1])
+        if name in hives.listed():
+            raise HiveError(f"there is a hive named {name} already: --name ANOTHER")
+        where = github.clone(*repo, Path(rest[1] if len(rest) == 2 else repo[1]))
+        hives.add(name, str(where))
+        ok(f"Cloned {'/'.join(repo)}: the hive in {where}, listed as {name}")
+        hint(f"hive --hive {name} sync gets what others push")
+        return 0
+    if verb or rest:
+        raise HiveError(GITHUB_USAGE)
+    if github.app() is None:
+        hint("No GitHub App yet: hive github setup --app-id N --key app.pem (docs/GITHUB.md)")
+        return 0
+    found = github.about()
+    ok(f"{found['name']}, installed on {', '.join(found['installed']) or 'nothing yet'}")
+    hint(found["url"])
+    return 0
+
+
 def cmd_merge_driver(args: argparse.Namespace, root: Path) -> int:
     from hive.core import merge
 
@@ -642,11 +698,11 @@ HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
     "keep": cmd_keep, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
-    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "batch": cmd_batch, "reindex": cmd_reindex,
+    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "github": cmd_github, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
-NO_HIVE = {"init", "completion", "mcp", "hives", "access", "merge-driver"}
+NO_HIVE = {"init", "completion", "mcp", "hives", "access", "github", "merge-driver"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
@@ -783,6 +839,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--group", default="", help="with grant and revoke: a group instead of a person")
     p.add_argument("--write", action="store_true", help="with grant: read and write (default: read)")
     p.add_argument("--remove", action="store_true", help="with allow-redirect: no longer allowed")
+
+    p = command("github")
+    p.add_argument("what", nargs="*", metavar="setup | repos | share OWNER/REPO | clone OWNER/REPO [PATH]")
+    p.add_argument("--app-id", default="", help="with setup: the App's id, on its page on GitHub")
+    p.add_argument("--key", default="", help="with setup: the App's private key file (.pem)")
+    p.add_argument("--name", default="", help="with clone: the name it is listed under (default: the repository's)")
 
     p = command("init")
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")

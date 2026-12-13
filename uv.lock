@@ -303,6 +303,9 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
 ]
+github = [
+    { name = "cryptography" },
+]
 mcp = [
     { name = "mcp" },
 ]
@@ -318,6 +321,7 @@ web = [
 [package.metadata]
 requires-dist = [
     { name = "argcomplete", specifier = ">=3.0" },
+    { name = "cryptography", marker = "extra == 'github'", specifier = ">=42" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.0" },
     { name = "mcp", marker = "extra == 'public'", specifier = ">=2.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
@@ -329,7 +333,7 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.31" },
     { name = "webauthn", marker = "extra == 'public'", specifier = ">=2.5" },
 ]
-provides-extras = ["mcp", "web", "public", "dev"]
+provides-extras = ["mcp", "web", "public", "github", "dev"]
 
 [[package]]
 name = "httpcore2"

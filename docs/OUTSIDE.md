@@ -217,7 +217,7 @@ everything that lasts in one volume, `/data`:
 | `hives/` | The hives, one folder each; *New hive…* in *Manage* makes them here |
 | `config/` | The list of hives, the page's token, and `access/` (people, passkeys' public half, the key) |
 | `cache/` | The index, rebuilt from the hives when lost |
-| `home/` | Its home: an SSH key or git settings for `hive sync`, if you give it some |
+| `home/` | Its home: an SSH key or git settings for `hive sync`, if you give it some; or a GitHub App ([GITHUB.md](GITHUB.md)) |
 
 [docker/compose.yaml](../docker/compose.yaml) runs it behind Traefik. Set the address and your name, then:
 

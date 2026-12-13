@@ -205,7 +205,7 @@ With a remote, *Sync* at the bottom of the side panel runs `hive sync` now, or e
 serves (the menu next to it), with or without a page open; how often is this clone's choice, kept in its
 git config (`hive.syncEvery`, in seconds), not in the hive. It says what the last one did, and a note kept
 in two versions by a merge has a button to review it. With no remote, *Add a git remote to share it* adds
-one as `origin` and pushes the hive to it; one that cannot be reached is taken off again. After a sync the
+one as `origin` and pushes the hive to it; one that cannot be reached, or holds something else, is taken off again. With a GitHub App (`hive github`), it lists the App's empty repositories to pick from. After a sync the
 page reads the hive again; without one it follows each change as it is made (*Live*). The logo folds the
 side panel to its icons and their counts.
 
@@ -296,6 +296,18 @@ items. Exit 2 when the merge does not check (nothing is pushed) or git fails.
 What a merge could not combine is kept, both versions, and the item tagged `@merge-conflict`: `hive
 review` lists it as *two versions kept by a merge* until someone reads it and keeps it (`hive keep
 ITEM`, or `hive tag ITEM --remove @merge-conflict`).
+
+#### `hive github [setup --app-id N --key FILE | repos | share OWNER/REPO | clone OWNER/REPO [PATH] [--name NAME]]`
+
+Sync with GitHub as a GitHub App ([guide](GITHUB.md)): no SSH key or personal token, and a token per
+repository that lasts an hour, with *Contents: write* only. `setup` checks the App's id and key with GitHub
+and keeps them in `github/` beside `hives.yaml` (`HIVE_GITHUB_APP_ID` and `HIVE_GITHUB_APP_KEY`, a key
+file, instead). Without a word: the App and where it is installed. `repos`: every repository it reaches,
+private or empty. `share`: this hive through `https://github.com/OWNER/REPO.git`, an empty repository or
+one holding this hive. `clone`: the hive in it (at its top or in one of its folders), at PATH (default: the repository's name), listed as
+`--name` (default: the repository's). A hive whose remote the App reaches asks it, and only it, for
+github.com (its own git config); every other remote uses this machine's SSH key or saved token. Hive
+never creates or deletes a repository. Needs the `github` extra.
 
 #### `hive batch [-m MESSAGE] [--evidence TEXT] < commands`
 
@@ -412,7 +424,10 @@ one to change its members. *Agents*: every connected agent, with *Disconnect*. *
 passkeys and grants stay. *New hive…* asks only a
 name: the hive is made (as `hive init` does) in the folder given by `--hives-folder DIR`, listed, and
 served at once; without that flag it is not offered. Removing a hive from the list stays on the
-server.
+server. *On GitHub*, with a GitHub App (`hive github`): the hives on GitHub that are not here
+yet (the App's repositories with something in them that no listed hive syncs with), each with *Clone*: a
+name, and the hive is cloned in that folder, listed and served at once; without the flag, the row gives
+the `hive github clone` command instead.
 
 From outside, anyone but an admin gets "Not Found" from its data (`/api/access`). Making someone an
 admin, removing a person and a new key want the passkey used in the last 5 minutes: else *Confirm it

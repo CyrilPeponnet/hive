@@ -684,7 +684,7 @@ addEventListener('popstate', () => { if (seen.length) inspectBack(); });
 let listing = null;
 function showList(key) {
   listing = key;
-  if (key === 'manage') loadAccess();
+  if (key === 'manage') { mg.github = null; loadAccess(); }
   state.hiveSel = null; lightHive();
   showMain();
   inspect({kind: 'list', key});
@@ -1086,6 +1086,7 @@ function manageBody() {
   const opens = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: run}});
   return [
     mgPart('Hives', s.newHive ? opens('New hive…', newHive) : null, s.hives.map(hiveRow)),
+    s.github ? mgPart('On GitHub', null, onGitHub()) : null,
     mgPart('People', opens('Invite…', invite), s.people.map(personRow)),
     mgPart('Groups', opens('New group…', () => newGroup(s.people)), s.groups.length ? s.groups.map(groupRow) : el('p', {class: 'mgnone', text: 'No groups yet.'})),
     mgPart('Agents', null, s.agents.length ? s.agents.map(a => el('div', {class: 'mgline'}, el('b', {text: a.name}),
@@ -1106,6 +1107,27 @@ function newHive() {
   const where = at ? el('p', {class: 'dsub'}) : null, tell = () => { if (where) where.textContent = `It goes in ${at}/${name.value.trim() || 'NAME'}`; };
   name.addEventListener('input', tell); tell();
   dialog('New hive', [label, where], 'Create', async say => !!await access('new-hive', {name: name.value.trim()}, say));
+}
+// The hives on GitHub that are not here, from the GitHub App's repositories: asked for when Manage opens
+function onGitHub() {
+  const g = mg.github;
+  if (!g) { mg.github = {}; access('github', {}, text => { mg.github = {error: text}; drawList(); }).then(got => { if (got) { mg.github = got; drawList(); } }); }
+  if (!g || (!g.repos && !g.error)) return el('p', {class: 'mgnone', text: 'Looking…'});
+  if (g.error) return el('p', {class: 'mgnone', text: g.error});
+  if (!g.repos.length) return el('p', {class: 'mgnone', text: 'Every hive the GitHub App reaches is here.'});
+  return g.repos.map(r => el('div', {class: 'mgline'}, el('b', {text: r.name}), r.private ? chip('kind', 'private') : null, el('span', {class: 'spacer'}),
+    g.clone ? el('button', {class: 'btn sm', type: 'button', text: 'Clone', on: {click: () => cloneHive(r.name)}})
+      : el('code', {class: 'sub', text: 'hive github clone ' + r.name})));
+}
+function cloneHive(repo) {
+  const [label, name] = dfield('Name of the hive', {value: repo.split('/')[1].replace(/[^A-Za-z0-9_-]/g, '-')}), at = mg.state.hivesAt;
+  const where = at ? el('p', {class: 'dsub'}) : null, tell = () => { if (where) where.textContent = `It goes in ${at}/${name.value.trim() || 'NAME'}`; };
+  name.addEventListener('input', tell); tell();
+  dialog('Clone ' + repo, [label, where], 'Clone', async say => {
+    const done = await access('clone', {repo, name: name.value.trim()}, say);
+    if (done) { mg.github = null; drawList(); toast('Cloned: ' + done.done); }
+    return !!done;
+  });
 }
 function newGroup(people) {
   const [label, name] = dfield('Name of the new group'), box = members(people);
@@ -3471,6 +3493,7 @@ function shareForm() {
     'aria-label': 'The address of a git remote'});
   const said = el('div', {class: 'hint'}, 'It pushes this hive there, and from then on gets what others push.');
   const go = el('button', {class: 'btn sm primary', type: 'submit', text: 'Share'});
+  const picks = el('div', {class: 'picks hide'}), typed = el('div', {class: 'dlabel hide', text: 'Or type an address'});
   const form = el('form', {class: 'menu shareform hide', on: {click: ev => ev.stopPropagation(), submit: async ev => {
     ev.preventDefault();
     if (!input.value.trim()) { input.focus(); return; }
@@ -3481,12 +3504,24 @@ function shareForm() {
     form.classList.add('hide'); input.value = '';
     showSync(done.said);
     toast('Shared: ' + syncSaid(done.said.last));
-  }}}, el('label', {class: 'shead', text: 'Share this hive through a git remote'}), input, said, el('div', {class: 'row'}, go));
+  }}}, el('label', {class: 'shead', text: 'Share this hive through a git remote'}), picks, typed, input, said, el('div', {class: 'row'}, go));
   const open = el('button', {class: 'btn sm', type: 'button', 'aria-haspopup': 'true', on: {click: ev => {
     ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== form && m.classList.add('hide'));
-    form.classList.toggle('hide'); if (!form.classList.contains('hide')) input.focus(); }}, title: 'Add a git remote to share it'},
+    form.classList.toggle('hide'); if (form.classList.contains('hide')) return;
+    input.focus(); if (sync.state && sync.state.github) repoPicks(picks, typed, input); }}, title: 'Add a git remote to share it'},
     ic('sync'), el('span', {class: 'lbl', text: 'Add a git remote to share it'}));
   return el('div', {class: 'menuwrap sharewrap'}, open, form);
+}
+// With a GitHub App: its empty repositories, one click to fill the address
+async function repoPicks(picks, typed, input) {
+  picks.classList.remove('hide'); typed.classList.remove('hide');
+  picks.replaceChildren(el('div', {class: 'dlabel', text: 'Your empty GitHub repositories'}), el('div', {class: 'hint', text: 'Looking…'}));
+  let repos;
+  try { repos = (await getJSON(BASE + '/api/sync?repos=1')).repos; } catch (e) { picks.lastChild.textContent = e.message; return; }
+  picks.lastChild.replaceWith(repos.length ? el('div', {class: 'picklist'}, repos.map(r => el('button', {class: 'pick', type: 'button',
+    on: {click: () => { input.value = `https://github.com/${r.name}.git`; picks.querySelectorAll('.pick').forEach(b => b.classList.toggle('on', b.dataset.name === r.name)); }},
+    'data-name': r.name}, el('span', {text: r.name}), r.private ? chip('kind', 'private') : null)))
+    : el('div', {class: 'hint', text: "No empty repository yet: make one on GitHub and add it to the App's Repository access."}));
 }
 function showSync(state) {
   sync.state = state;

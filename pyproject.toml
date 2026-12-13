@@ -19,6 +19,8 @@ mcp = ["mcp>=2.0"]
 web = ["starlette>=0.48", "uvicorn>=0.31"]
 # `hive mcp --public` — agents from anywhere, signed in by passkey (docs/design/ACCESS.md)
 public = ["mcp>=2.0", "webauthn>=2.5"]
+# `hive github` — sync as a GitHub App (docs/GITHUB.md): it signs with the App's RSA key
+github = ["cryptography>=42"]
 dev = [
     "pytest>=8.0",
     "pytest-xdist>=3.6",

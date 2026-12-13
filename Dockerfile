@@ -7,7 +7,7 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/hive UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY hive ./hive
-RUN uv sync --frozen --no-dev --no-editable --extra mcp --extra public
+RUN uv sync --frozen --no-dev --no-editable --extra mcp --extra public --extra github
 
 FROM python:3.13-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client tini \

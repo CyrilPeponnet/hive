@@ -21,7 +21,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from hive.access import tokens
 from hive.access.store import LEVELS
-from hive.core import git, hives
+from hive.core import git, github, hives
 from hive.core.store import HiveError, init_hive
 
 if TYPE_CHECKING:
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 FRESH = 5 * tokens.MINUTE  # a passkey used this recently: no need to confirm it is them
 WORDS = "reset"
 NOT_FOUND = PlainTextResponse("Not Found", 404)
+SLOW = {"new-hive", "github", "clone"}  # git or GitHub: off the event loop
 
 
 class ConfirmError(Exception):
@@ -61,7 +62,7 @@ class Manage:
         self.actions: dict[str, Callable[[str, bool, dict[str, Any]], dict[str, Any]]] = {
             "invite": self.invite, "remove": self.remove, "admin": self.admin, "group": self.group, "grant": self.grant,
             "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive,
-            "forget": self.forget}
+            "forget": self.forget, "github": self.github, "clone": self.clone}
 
     def state(self, me: str) -> dict[str, Any]:
         """Everything the view shows, `me` the admin asking ('' on this machine); no folder of the server."""
@@ -71,7 +72,7 @@ class Manage:
             return [{"hive": hive, "level": level} for hive, rows in grants.items() for w, g, level in rows if w == who and g == group]
 
         return {
-            "me": me, "newHive": self.public.hives_folder is not None,
+            "me": me, "newHive": self.public.hives_folder is not None, "github": github.ready(),
             "hivesAt": _home(self.public.hives_folder) if self.public.hives_folder is not None and not me else "",
             "hives": [{"name": name, "agents": sum(a.hive == name for a in agents),
                        "grants": [{"who": w, "group": g, "level": level} for w, g, level in grants.get(name, [])]}
@@ -96,7 +97,7 @@ class Manage:
             if not isinstance(body, dict):
                 raise HiveError("send the change as an object")
             run = functools.partial(self.actions[action], me, fresh if me else body.get("sure") is True, body)
-            return JSONResponse(await run_in_threadpool(run) if action == "new-hive" else run())  # git: off the event loop
+            return JSONResponse(await run_in_threadpool(run) if action in SLOW else run())  # git, GitHub: off the event loop
         except ConfirmError as error:
             return JSONResponse({"error": "Confirm it is you" if me else str(error), "confirm": "passkey" if me else "ask"}, 403)
         except (HiveError, ValueError) as error:
@@ -186,6 +187,32 @@ class Manage:
             raise ConfirmError("Reset all tokens?")
         self.access.rotate()
         return {"done": "Reset"}
+
+    def github(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
+        """The hives on GitHub that are not here: the GitHub App's repositories no listed hive syncs with."""
+        return {"repos": github.to_clone(), "clone": self.public.hives_folder is not None}
+
+    def clone(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
+        """A hive on GitHub cloned in --hives-folder, by the name given, listed and served at once."""
+        folder, repo = self.public.hives_folder, github.repo_of(str(body.get("repo") or ""))
+        if folder is None:
+            raise HiveError("hives are not cloned from this page: the server has no --hives-folder")
+        if repo is None:
+            raise HiveError("pick a repository")
+        name = hives.check_name(_name(body))
+        with self.making:
+            if name in hives.listed():
+                raise HiveError(f"there is a hive named {name} already")
+            if (folder / name).exists():
+                raise HiveError(f"a folder named {name} is there already: pick another name")
+            if "/".join(repo).lower() in github.here():
+                raise HiveError(f"{'/'.join(repo)} is here already")
+            try:
+                hives.add(name, str(github.clone(*repo, folder / name)))
+            except (git.GitError, OSError) as error:
+                logging.getLogger("hive").warning("%s could not be cloned: %s", "/".join(repo), error)
+                raise HiveError(f"{'/'.join(repo)} could not be cloned: the server's log may say why") from None
+        return {"done": name}
 
     def new_hive(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         """A hive made in --hives-folder, by its name alone, listed and served at once; no path is taken or told."""

@@ -10,6 +10,9 @@ services:
       HIVE_PUBLIC_URL: https://hive.example.com
       HIVE_ADMIN: you            # the first admin, invited at the first start
       # HIVE_NAME: notes         # the first hive's name
+      # HIVE_GITHUB_APP_ID: "123456"                 # sync with GitHub as an App (docs/GITHUB.md)
+      # HIVE_GITHUB_APP_KEY: /run/secrets/github-app
+    # secrets: [github-app]
     volumes:
       - hive-data:/data
     ports:
@@ -32,3 +35,7 @@ networks:
 
 volumes:
   hive-data:
+
+# secrets:
+#   github-app:
+#     file: ./my-hive.private-key.pem

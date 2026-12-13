@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- **Sync with GitHub as a GitHub App.** `hive github setup --app-id N --key app.pem`, then `hive github
+  share you/notes` or `hive github clone you/notes`: git gets a token for that one repository, for an hour,
+  with *Contents: write* only; no SSH key or personal token on the server. Your SSH keys and saved
+  tokens keep working for every other remote. Hive never creates or deletes a repository, and pushes a
+  hive only to an empty repository or one holding that hive ([docs/GITHUB.md](docs/GITHUB.md)). On the page,
+  *Add a git remote to share it* lists the App's empty repositories, and *Manage* lists the hives on GitHub
+  that are not here yet, under *On GitHub*, with *Clone*.
 - **Hive in a container.** `ghcr.io/cyrilpeponnet/hive`, for amd64 and arm64, runs `hive serve --public` as
   a user of its own, everything that lasts in `/data`; the first start makes a hive and invites the first
   admin. `docker/compose.yaml` runs it behind Traefik. `hive serve --public-host 0.0.0.0` lets a proxy

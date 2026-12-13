@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-from hive.core import code, git, hives
+from hive.core import code, git, github, hives
 from hive.core.store import HiveError, require_hive
 from hive.model.verbs import ForceError, RepeatError
 from hive.web import page as web
@@ -422,6 +422,11 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
             hub = hub_of(pick(request))
         except HiveError as error:
             return JSONResponse({"error": str(error)}, 404)
+        if request.method == "GET" and "repos" in request.query_params:  # where a hive not shared yet can go
+            try:
+                return JSONResponse({"repos": await run_in_threadpool(github.empty)})
+            except HiveError as error:
+                return JSONResponse({"error": str(error)}, 400)
         if request.method == "GET":
             return JSONResponse(await run_in_threadpool(hub.sharing.state))
         data = await fields(request)
