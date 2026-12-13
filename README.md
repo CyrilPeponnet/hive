@@ -216,7 +216,12 @@ pytest
 ruff check .
 python3 docs/build_guide.py --check   # every guide's output regenerated from its example, then checked
 uv run --with playwright python docs/outside_shots.py   # the pictures of docs/OUTSIDE.md, from made-up hives
+docker build -t hive .                # the image: Dockerfile, docker/
 ```
+
+CI runs all of it on each push to main and each pull request (lint, the tests on Linux and macOS with
+Python 3.12 and 3.13, the guides, the image started once). A tag `vX.Y.Z`, the version in `pyproject.toml`,
+publishes the image to `ghcr.io/cyrilpeponnet/hive` for amd64 and arm64.
 
 The commands in the guides are written by hand; everything they print is generated from the
 examples in `examples/`, so the guides cannot drift from what Hive does. `--screenshots` retakes
