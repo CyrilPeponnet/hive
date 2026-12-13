@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- **Docs for newcomers.** A four-step quick start in the README, then *Where next*. New:
+  [Connect your agents](docs/AGENTS.md) (on this machine in one command, or from anywhere with a passkey)
+  and [Hive in Docker](docs/DOCKER.md). [docs/OUTSIDE.md](docs/OUTSIDE.md) is now *Put Hive online, safely*,
+  in four steps.
+- **Hive in Docker, on your machine only.** Without `HIVE_PUBLIC_URL`, the image serves just the page, on
+  port 8800, with its token. `docker/hive` is the `hive` command for it: every command, `hive open` in your
+  browser, and `hive mcp` for your agents, run in the container (`HIVE_CONTAINER`, default `hive`, the
+  name `docker/compose.yaml` now gives it).
 - **Sync with GitHub as a GitHub App.** `hive github setup --app-id N --key app.pem`, then `hive github
   share you/notes` or `hive github clone you/notes`: git gets a token for that one repository, for an hour,
   with *Contents: write* only; no SSH key or personal token on the server. Your SSH keys and saved

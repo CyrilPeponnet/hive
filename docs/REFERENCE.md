@@ -456,7 +456,7 @@ http:
 ```
 
 In a container, `--public-host 0.0.0.0` (`hive serve`; `--host` for `hive mcp --public`) on a network only the
-proxy reaches; the image `ghcr.io/cyrilpeponnet/hive` does it for you ([OUTSIDE.md](OUTSIDE.md#5-or-in-a-container)).
+proxy reaches; the image `ghcr.io/cyrilpeponnet/hive` does it for you ([DOCKER.md](DOCKER.md#put-it-online)).
 Passkeys belong to the host
 they were saved on: on `http://localhost:8801` (it works without a certificate there) for a try,
 then again, with a new invite, on the real one.

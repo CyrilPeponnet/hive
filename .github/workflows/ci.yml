@@ -79,3 +79,13 @@ jobs:
           curl -fsS http://localhost:8801/signin | grep -q "Sign in"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8801/api/server)" = 404
           test "$(docker exec hive id -u)" = 1000
+      - name: Without HIVE_PUBLIC_URL, the page alone, behind its token; docker/hive runs commands and the MCP server in it
+        run: |
+          docker run -d --name local -p 8800:8800 hive:ci
+          for _ in $(seq 30); do curl -sS -o /dev/null http://localhost:8800/ 2>/dev/null && break; sleep 1; done
+          docker logs local
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8800/)" = 401
+          HIVE_CONTAINER=local docker/hive add "From CI" ci/ </dev/null
+          HIVE_CONTAINER=local docker/hive list ci/ </dev/null | grep -q "From CI"
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            | timeout 30 env HIVE_CONTAINER=local docker/hive mcp | grep -q '"result"'

@@ -80,6 +80,7 @@ hive use api/              # this folder's work goes to api/ (.hive.yaml); hive 
 hive hives add mika ~/hive-mika             # your hives by name: --hive mika, mika:tokyo/x
 hive hives switch mika                      # work in mika from now on
 hive sync                  # with its git remote: merge, check, push; --busy, --setup, --check
+hive github share you/notes                 # sync through a GitHub App: setup, repos, share, clone; docs/GITHUB.md
 hive batch -m "together" < commands.txt     # several commands, one commit or none
 hive mcp                   # the server agents connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell

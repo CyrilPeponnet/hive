@@ -1,0 +1,24 @@
+#!/bin/sh
+# `hive` on your machine, run in the Hive container: every command, `hive mcp` for your agents included.
+#   curl -fsSL https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docker/hive --create-dirs -o ~/.local/bin/hive
+#   chmod +x ~/.local/bin/hive
+# HIVE_CONTAINER names the container (default: hive). Paths are the container's: files on your machine
+# are not there.
+container=${HIVE_CONTAINER:-hive}
+PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"  # docker, for apps started without your shell's PATH
+if [ "${1:-}" = open ]; then  # the browser is on this machine, not in the container
+    shift
+    address=$(docker exec "$container" hive open "$@" 2>/dev/null | sed -n 's/.*Opening //p')
+    [ -n "$address" ] || exec docker exec "$container" hive open "$@"
+    echo "Opening $address"
+    if command -v open >/dev/null 2>&1; then exec open "$address"; else exec xdg-open "$address"; fi
+fi
+set -- hive "$@"
+if [ -t 0 ] && [ -t 1 ]; then
+    set -- -t -e COLUMNS="$(tput cols 2>/dev/null || echo 100)" "$container" "$@"
+else
+    set -- "$container" "$@"
+fi
+name=$(git config user.name 2>/dev/null || true)
+# who is writing: you, or the agent that runs this (Claude Code and others say so in these)
+exec docker exec -i -e GIT_AUTHOR_NAME="${name:-${USER:-someone}}" -e HIVE_TRIGGER -e AI_AGENT -e CLAUDECODE "$@"

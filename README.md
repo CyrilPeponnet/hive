@@ -63,22 +63,80 @@ editor; `git log` is the history of why things changed.
 
 ## Quick start
 
-**Requirements:** Python 3.12+ and git. Try it first, without installing anything:
+**1. Install it**, your way. Either one keeps Hive running, and comes back after a restart.
+
+<table>
+<tr>
+<th width="50%">On your machine</th>
+<th width="50%">In Docker</th>
+</tr>
+<tr>
+<td valign="top">
+
+You need [uv](https://docs.astral.sh/uv/) and git, on macOS or Linux.
 
 ```bash
-uvx --from "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive" hive --help
+uv tool install \
+  "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"
+hive init
+hive serve --install
 ```
 
-Then install it:
+A service (launchd on macOS, systemd on Linux), started at login. Your hive is in `~/.hive`. `hive` not
+found? `uv tool update-shell`, then open a new terminal.
+
+</td>
+<td valign="top">
+
+You need Docker.
 
 ```bash
-uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # or pipx, or pip
-hive init                                  # creates ~/.hive (or $HIVE_HOME, or --hive PATH)
-claude mcp add --scope user hive -- hive mcp   # give your agents the tools (any MCP client works)
-eval "$(hive completion zsh)"              # optional, in ~/.zshrc: Tab completes commands and topics
+docker run -d --name hive --restart unless-stopped \
+  -p 127.0.0.1:8800:8800 -v hive-data:/data \
+  ghcr.io/cyrilpeponnet/hive
+curl -fsSL https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docker/hive \
+  --create-dirs -o ~/.local/bin/hive && chmod +x ~/.local/bin/hive
 ```
 
-Then, from a terminal:
+The `curl` line gives you the `hive` command, which runs in the container (one or the other: both are
+`hive`). Your hive is in the volume `hive-data`. [More](docs/DOCKER.md)
+
+</td>
+</tr>
+</table>
+
+From here on, everything is the same.
+
+**2. Open it**
+
+```bash
+hive open
+```
+
+**3. Give your agent the tools**
+
+```bash
+claude mcp add --scope user hive -- hive mcp
+```
+
+Claude Desktop, Cursor, claude.ai, ChatGPT: see [Connect your agents](docs/AGENTS.md).
+
+**4. Ask your agent**: *"Plan a weekend in Kyoto and keep what you find in my hive."* Watch the page fill in.
+
+### Where next
+
+| I want to… | Read |
+|---|---|
+| Learn Hive in ten minutes | [Learn Hive](docs/learn/1-start.md) |
+| Connect Claude Desktop, Cursor, claude.ai or ChatGPT | [Connect your agents](docs/AGENTS.md) |
+| Run it in Docker | [Hive in Docker](docs/DOCKER.md) |
+| Use my hives from claude.ai or ChatGPT, and share them | [Put Hive online, safely](docs/OUTSIDE.md) |
+| Keep my hives on GitHub | [Sync with GitHub](docs/GITHUB.md) |
+| See every command | [Cheat sheet](docs/CHEATSHEET.md) |
+
+## A taste
+
+Everything your agent does, you can do from a terminal:
 
 ```bash
 hive add https://smart-ex.jp/en/ trip/getting-around/            # a page to read
@@ -91,15 +149,9 @@ hive list trip/getting-around/     # the topic: to review, to do, to read, decis
 hive review                        # what is to review after a change, then what to clean up
 hive keep a176 "still the bus"     # it is still true: kept, with what you checked
 hive undo                          # take back your last change, as a new commit
-hive serve                         # the same, in the browser, live
 ```
 
-To keep the browser one click away, run it as a service, at login and whenever it stops
-(launchd on macOS, systemd on Linux), at an address that stays the same:
-
-```bash
-hive serve --install               # then hive open, or bookmark the address it prints
-```
+Tab completes commands and topics: `eval "$(hive completion zsh)"` in your `~/.zshrc`.
 
 A topic, as `hive list` shows it, after an assistant read the pages and settled the rail pass:
 
@@ -146,21 +198,9 @@ The [guide](docs/GUIDE.md#see-it-in-the-browser) shows every screen.
 
 ## How it works
 
-```
-   you, in a terminal          your agents, over MCP         you, in the browser
-   hive add · list · done      hive_add · hive_list · …      hive serve (live)
-            │                           │                            │
-            └───────────────────────────┼────────────────────────────┘
-                                        ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│ THE HIVE: a git repository of markdown files, one folder per topic        │
-│ notes · findings · decisions · to-dos · who wrote what, and why           │
-└──────────────────────────────────────┬────────────────────────────────────┘
-                                       │ something an item is based on changes
-                                       ▼
-                     hive review: what is to review, with the diff,
-                     until someone keeps it (hive keep, with what they checked) or updates it
-```
+<img src="docs/img/how-it-works.svg" alt="How Hive works: you in a terminal, your agents over MCP and you in the browser all write to one hive, a git repository of markdown files with notes, findings, decisions, to-dos and pages to read. Hive watches each source; when a file, a line of code or a note in another hive changes, or a note gets old, every note based on it is to review with the diff, until someone keeps it or updates it." width="800">
+
+What you write decides what it is:
 
 | You write | It is | Closed by |
 | --------- | ----- | --------- |
@@ -185,9 +225,10 @@ The [guide](docs/GUIDE.md#see-it-in-the-browser) shows every screen.
 | Session context | `hive context`: what is pinned, what is to review and the topic, within a budget, cut from the bottom |
 | `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for agents there |
 | The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as agents commit; To review asks if each is still true: ✓ keeps it, ✗ updates it; ⌘K goes to a note, a topic or another hive |
-| Sharing | `hive sync`: clones of a hive merge item by item, with nothing to resolve by hand; in the browser, Sync now or every few minutes, and a git remote added there |
+| Sharing | `hive sync`: clones of a hive merge item by item, with nothing to resolve by hand; in the browser, Sync now or every few minutes, and a git remote added there; with GitHub through your SSH key or a GitHub App ([guide](docs/GITHUB.md)) |
 | Other hives | Base a note on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
 | From outside | `hive serve --public URL`: agents anywhere sign in with OAuth, people with a passkey; each hive shared to read or write, from *Manage* in the page ([guide](docs/OUTSIDE.md)) |
+| Docker | `ghcr.io/cyrilpeponnet/hive`, with a `hive` command that runs in it, agents included ([guide](docs/DOCKER.md)) |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 
 ## Project status
@@ -204,7 +245,9 @@ change before 1.0.
 | [Learn Hive](docs/learn/1-start.md) | Four short pages, one story (moving house), with your assistant doing the legwork |
 | [docs/GUIDE.md](docs/GUIDE.md) | A trip planned with an assistant over three months, every feature with real output |
 | [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | Research, a feature and a bug fix across two repositories, with coding agents |
-| [docs/OUTSIDE.md](docs/OUTSIDE.md) | Your hives from outside: agents anywhere, people by passkey, *Manage*, behind a proxy |
+| [docs/AGENTS.md](docs/AGENTS.md) | Connect your agents: on this machine in one command, or from anywhere with a passkey |
+| [docs/DOCKER.md](docs/DOCKER.md) | Hive in Docker: the `hive` command, your agents, your data, online |
+| [docs/OUTSIDE.md](docs/OUTSIDE.md) | Put Hive online, safely: agents anywhere, people by passkey, *Manage*, behind a proxy |
 | [docs/GITHUB.md](docs/GITHUB.md) | Sync with GitHub as a GitHub App: no SSH key or personal token on a server |
 | [docs/CHEATSHEET.md](docs/CHEATSHEET.md) | Every command on one page |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Everything in detail: commands, tools, files, settings |

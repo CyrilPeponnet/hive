@@ -5,8 +5,8 @@ SSH key, a token your keychain keeps. That keeps working as it is.
 
 A GitHub App is another way, for a server or a container where you would rather not leave a key that
 can do everything you can. The App may only read and write the contents of the repositories you pick.
-Hive asks GitHub for a token for one repository at a time; it lasts an hour and is never written in a
-hive.
+For git, Hive asks GitHub for a token for one repository at a time; it lasts an hour and is never
+written in a hive. (To list the repositories, it asks for a read-only one.)
 
 Hive never creates, renames or deletes a repository: you make the repository on GitHub, Hive pushes and
 pulls.
@@ -47,10 +47,10 @@ from a secret (below).
 ## 3. Share a hive, or clone one
 
 For a hive that is not shared yet, make an **empty** repository on GitHub (no README, no licence), add it
-to the App, then:
+to the App, then share the hive (your current one, or `--hive NAME`):
 
 ```bash
-hive github share you/trip-notes
+hive --hive trip github share you/trip-notes
 ```
 
 It adds `https://github.com/you/trip-notes.git` as `origin` and pushes the hive there. From then on
@@ -69,8 +69,9 @@ On the page:
 - **Share a hive:** *Add a git remote to share it*, at the bottom of the side panel, lists your empty GitHub
   repositories: pick one, then *Share*. Or type any git address.
 - **Clone a hive:** *Manage* (the cog) lists, under *On GitHub*, the hives on GitHub that are not here yet:
-  *Clone*, give it a name, and it is served at once. It needs a folder for new hives (`--hives-folder`; the
-  container has one).
+  *Clone*, give it a name, and it is served at once. *Manage* is there when Hive is online
+  ([OUTSIDE.md](OUTSIDE.md)) with a folder for new hives (`--hives-folder`; the online container has one).
+  Otherwise: `hive github clone`.
 
 A repository can hold just the hive, or the hive in one of its folders.
 
@@ -105,7 +106,10 @@ secrets:
     file: ./my-hive.private-key.pem
 ```
 
-Then, once: `docker compose run --rm hive hive --hive notes github share you/notes`.
+Apply it with `docker compose up -d` (a container started with `docker run`: remove it and start it again
+with these `-e`, and the key mounted with `-v`). The key file must be readable by the container's user
+(uid 1000). Then, with the [`hive` command for Docker](DOCKER.md#the-hive-command):
+`hive github share you/notes`.
 
 ## Or a deploy key, for one hive
 
@@ -145,12 +149,12 @@ volume, and add GitHub's host key, checked against the fingerprints GitHub publi
 fingerprints* in GitHub's docs):
 
 ```bash
-docker compose run --rm hive sh -c 'mkdir -p -m 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -C hive-notes -f ~/.ssh/hive-notes && cat ~/.ssh/hive-notes.pub'
-docker compose run --rm hive sh -c 'ssh-keyscan github.com >> ~/.ssh/known_hosts && ssh-keygen -lf ~/.ssh/known_hosts'
+docker exec hive sh -c 'mkdir -p -m 700 ~/.ssh && ssh-keygen -t ed25519 -N "" -C hive-notes -f ~/.ssh/hive-notes && cat ~/.ssh/hive-notes.pub'
+docker exec hive sh -c 'ssh-keyscan github.com >> ~/.ssh/known_hosts && ssh-keygen -lf ~/.ssh/known_hosts'
 ```
 
 Paste the printed key in *Deploy keys* as above, and write the same `Host` block in
-`/data/home/.ssh/config` (`docker compose run --rm hive sh -c 'cat >> ~/.ssh/config'`, then paste it and
+`/data/home/.ssh/config` (`docker exec -i hive sh -c 'cat >> ~/.ssh/config'`, then paste it and
 press Ctrl-D).
 
 Avoid a personal access token on a server: it acts as you, reaches what you reach (a classic one, every
@@ -160,8 +164,8 @@ repository), and the server stops syncing when it expires or you leave the organ
 
 | It says | Why, and what to do |
 |---|---|
-| `the GitHub App cannot reach you/x` | The App is not installed on that repository: add it in the App's *Configure*, *Repository access*. |
+| `the GitHub App cannot reach you/x`, or, when sharing, `It could not be reached` | The App is not installed on that repository: add it in the App's *Configure*, *Repository access*. |
 | `It holds something else already` | The repository is not empty: make an empty one, or clone the hive it holds. |
 | `holds no hive yet` | `clone` found an empty repository, or one without a hive: share a hive to it instead. |
 | `GitHub said 401` | The App id and the key do not go together, or the key was deleted on GitHub. |
-| `needs cryptography` | Install Hive with the extra: `pip install 'hive[github]'` (the image has it). |
+| `needs cryptography` | Install Hive with the extra: `uv tool install --reinstall "hive[mcp,github] @ git+https://github.com/CyrilPeponnet/hive"` (the image has it). |

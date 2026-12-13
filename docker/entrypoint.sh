@@ -1,16 +1,18 @@
 #!/bin/sh
-# With a command (docker compose run hive hive access …), that command; else hive serve, from outside at
-# $HIVE_PUBLIC_URL. The first start makes the hive ($HIVE_NAME, default notes) and, with $HIVE_ADMIN, the
-# first admin's invite, printed here.
+# With a command (docker exec hive hive add …), that command; else hive serve: the page on port 8800 with
+# its token, and, with $HIVE_PUBLIC_URL, from outside on 8801 too. The first start makes the hive
+# ($HIVE_NAME, default notes) and, with $HIVE_PUBLIC_URL and $HIVE_ADMIN, the first admin's invite, printed here.
 set -eu
 mkdir -p /data/hives /data/config /data/cache /data/home
 if [ "$#" -gt 0 ]; then
     exec "$@"
 fi
-: "${HIVE_PUBLIC_URL:?set HIVE_PUBLIC_URL: the address people and agents use, like https://hive.example.com}"
 if [ ! -d "$HIVE_HOME/.git" ]; then
     hive init
     hive hives add "${HIVE_NAME:-notes}" "$HIVE_HOME"
+fi
+if [ -z "${HIVE_PUBLIC_URL:-}" ]; then  # this machine only: publish 8800 on 127.0.0.1
+    exec hive serve --no-open --port 8800 --host 0.0.0.0
 fi
 if ! python -c 'from hive.access.store import Access; raise SystemExit(not Access().has_admin())'; then
     if [ -z "${HIVE_ADMIN:-}" ]; then

@@ -1,40 +1,57 @@
-# Your hives from outside
+# Put Hive online, safely
 
-By default, Hive stays on your machine: the page at `127.0.0.1`, with a token in its address, and agents
-started on this machine. This guide opens your hives to the outside world, on your terms:
+By default Hive stays on your machine, and only the agents running there can use it.
 
-- **Agents that run elsewhere** (claude.ai, ChatGPT, Claude Code on another machine) add a hive as an
-  MCP server. The first time, a page asks you to sign in and *Allow* that agent.
-- **People** open a hive's page in their browser and sign in with a passkey. They see the hives you share
-  with them, read-only or with the right to change them.
-- **You**, as an admin, decide who reaches what from *Manage*, the cog at the bottom left of the page.
+**Why put it online? To use your hives from the cloud apps:** claude.ai and ChatGPT run on their servers,
+not on your computer, so they can only reach a hive that is on the internet. Once it is:
 
-There are no passwords, client ids or secrets to hand out, and no outside service. Each person signs in
-with a passkey, and each agent is allowed once by its person.
+- **claude.ai, ChatGPT and agents on other machines** connect to your hives as MCP servers;
+- **people you invite** open your hives in their browser, read-only or with the right to change them;
+- **you** decide who reaches what, from *Manage* in the page.
 
-Everything here is optional: without `--public`, Hive serves nothing outside your machine.
-The reference has every flag ([From outside](REFERENCE.md#from-outside-hive-mcp---public)), and
-[design/ACCESS.md](design/ACCESS.md) explains why it works this way.
+**What you need:** your hive reachable at a public **HTTPS** address, like `https://hive.example.com`. That
+means a machine that stays on, a domain name, and a proxy that handles the certificate (Caddy or
+Traefik). Setting those up is out of scope here; [step 3](#3-go-live-behind-a-proxy) shows the few lines
+Hive needs.
 
-- [1. Try it on this machine](#1-try-it-on-this-machine)
-- [2. Connect an agent](#2-connect-an-agent)
-- [3. Invite people and share hives](#3-invite-people-and-share-hives)
-- [4. Go live, behind a proxy](#4-go-live-behind-a-proxy)
-- [5. Or in a container](#5-or-in-a-container)
-- [Passkeys](#passkeys)
-- [Safety](#safety)
-- [When something does not work](#when-something-does-not-work)
+**How it stays safe:** everything from outside is behind a sign-in, with a **passkey** (Touch ID, Face ID, a
+PIN) instead of a password:
+
+| | Who | Signs in with |
+|---|---|---|
+| **The page** | People you invite | Their passkey |
+| **The MCP server** | claude.ai, ChatGPT, any agent | OAuth, the standard sign-in for apps: its person signs in with their passkey once and chooses *Allow* |
+
+No passwords, no client ids or secrets to hand out, no outside service. An agent can never do more than its
+person, and a hive not shared with you does not exist for your agents. Details in [Safety](#safety).
+
+Try it on your own machine first: it takes five minutes.
+
+1. [Try it on this machine](#1-try-it-on-this-machine)
+2. [Invite people and share hives](#2-invite-people-and-share-hives)
+3. [Go live, behind a proxy](#3-go-live-behind-a-proxy)
+4. [Connect your agents](#4-connect-your-agents)
+
+Then: [Passkeys](#passkeys) · [Safety](#safety) · [When something does not work](#when-something-does-not-work).
+Running Hive in Docker? [DOCKER.md](DOCKER.md#put-it-online) does steps 1 and 3 for you.
 
 ## 1. Try it on this machine
 
-Install Hive with the `public` extra, which adds passkeys:
+Install Hive with the `public` extra, which adds passkeys (`--reinstall` adds it to the Hive you have):
 
 ```bash
-uv tool install "hive[mcp,public] @ git+https://github.com/CyrilPeponnet/hive"
+uv tool install --reinstall "hive[mcp,public] @ git+https://github.com/CyrilPeponnet/hive"
+```
+
+Give your hive a name: Hive serves only the hives listed by name, each at `/h/NAME/`. The quick start's
+hive is in `~/.hive`:
+
+```bash
+hive hives add notes ~/.hive
 ```
 
 Invite yourself as an admin, giving the address people will use. For a try, that address is
-`http://localhost:8801`:
+`http://localhost:8801`. Put your own name for `you` (letters, digits, `-` or `_`):
 
 ```bash
 hive access invite you --admin --url http://localhost:8801
@@ -43,21 +60,22 @@ hive access invite you --admin --url http://localhost:8801
 This prints a link that works once, for 15 minutes. Hive remembers the address, so later invites do not
 need `--url`.
 
-Then start the server:
+Then serve your hives from outside too. This installs the service again (as in the quick start), with
+`--public`:
 
 ```bash
-hive serve --public http://localhost:8801 --port 8800
+hive serve --install --public http://localhost:8801
 ```
 
-One process now listens in two places:
+The same process now listens in two places:
 
 | Address | For | Signed in by |
 |---|---|---|
 | `http://127.0.0.1:8800/?token=…` | you, on this machine: the page as before | the token in the address |
 | `http://localhost:8801` | everyone from outside: people and agents | a passkey |
 
-The outside address never accepts the token. It also never serves what reaches past one hive: sync,
-adding or removing hives, restarting the server.
+The outside address never accepts the token. It also never serves what reaches past one hive (sync,
+the list of hives, restarting the server), except an admin's *New hive…* and *Clone* in *Manage*.
 
 Open the invite link. *Save a passkey* asks your device to make one (Touch ID, Face ID, a PIN, or your
 password manager):
@@ -74,54 +92,10 @@ hives (top left) lists only the hives shared with you:
 
 ![The trip hive from outside: the same page, with alex · Sign out at the bottom left](img/outside-hive-page.png)
 
-Two things to know:
+To stop serving from outside, install it again without `--public`: `hive serve --install`. The outside
+port is 8801 (`--public-port` for another).
 
-- **Use `--port`.** Without `--install` or `--port`, the page on this machine takes any free port
-  (the address is printed). The outside port is always 8801, unless you pass `--public-port`.
-- **Keep it running.** `hive serve --install --public URL` installs the same server as a service
-  (launchd on macOS, systemd on Linux), started at login. The page on this machine is then on port
-  8800. `hive serve --install` again, without `--public`, stops serving from outside.
-
-## 2. Connect an agent
-
-Each hive has its own address for agents: `URL/h/NAME/mcp`. On the page on this machine, the menu of
-your hives (top left) lists each one under *From outside*, with *Copy*:
-
-![The menu of your hives on this machine: each hive, then From outside with each one's address and Copy](img/outside-local-addresses.png)
-
-**Claude Code** (on any machine that reaches the URL):
-
-```bash
-claude mcp add --transport http trip http://localhost:8801/h/trip/mcp
-```
-
-Then run `/mcp` in Claude Code and choose *Authenticate*. A browser page opens. Sign in with your passkey,
-check what the agent asks for, and choose *Allow*:
-
-![Allow this agent?: the agent's name, the hive, what it can do, and where it returns, with Allow and Deny](img/outside-allow.png)
-
-*It can* is what your grant allows on that hive: *read*, or *read and write*. *Returns to* is where the
-agent is waiting: allow it only if you started the connection there. The agent is connected; nothing
-else to copy or paste.
-
-**claude.ai, ChatGPT and other chat apps:** add a custom connector (or an MCP server) with the same
-address. They need the real address from [step 4](#4-go-live-behind-a-proxy), since they cannot reach
-your `localhost`. They open the same sign-in page and *Allow*.
-
-What an agent may do is what its person may do, checked on every call:
-
-- A hive that is not shared with you does not exist for your agent.
-- With a read grant, the tools that write are refused.
-- What the agent writes is signed as the agent, for you (`claude-ai/1.0@alex`). It shows as "New from"
-  that agent until a person keeps it.
-
-An agent stays connected while it is used. After 30 days without use, it must sign in again.
-To see or disconnect your agents, use *Your agents* in the menu of your hives, from outside. An admin sees
-every agent in *Manage*.
-
-![From outside, the menu of your hives: the hives, their addresses for agents, and Your agents with Disconnect](img/outside-your-agents.png)
-
-## 3. Invite people and share hives
+## 2. Invite people and share hives
 
 Open *Manage*: the cog at the bottom left of the page. It appears on this machine when the server runs
 with `--public`, and from outside for admins only.
@@ -160,13 +134,17 @@ they see everything and change nothing. With a write grant, their changes are wr
 (`human:alex`). Someone with nothing shared sees "No hive is shared with you yet: ask an admin."
 
 Some changes in *Manage* are sensitive: making someone an admin or taking it away, a new passkey for
-someone already there, removing a person, resetting all tokens. From outside, they ask for your passkey
+someone already there, removing one of someone's passkeys, removing a person, resetting all tokens. From outside, they ask for your passkey
 again if you did not use it in the last 5 minutes. On this machine, they ask a plain yes.
 
-## 4. Go live, behind a proxy
+## 3. Go live, behind a proxy
 
 Hive serves plain HTTP on `127.0.0.1:8801`. Put a proxy in front of it that handles HTTPS for your
 domain and passes the `Host` header on (both Traefik and Caddy do by default).
+
+A passkey belongs to the address it was saved on: the one saved on `http://localhost:8801` does not work
+on `https://hive.example.com`. So invite yourself again, with the real address, and save a new passkey
+there:
 
 ```bash
 hive access invite you --admin --url https://hive.example.com
@@ -201,43 +179,19 @@ http:
         servers: [{url: "http://127.0.0.1:8801"}]
 ```
 
-A passkey belongs to the address it was saved on. A passkey saved on `http://localhost:8801` does not work
-on `https://hive.example.com`. Invite yourself again with the real address, and save a new passkey there.
+The service listens on `127.0.0.1` only, so the proxy must run on this machine (a Traefik in Docker: with
+host networking). A proxy elsewhere, or in a Docker network: run Hive in Docker next to it
+([DOCKER.md](DOCKER.md#put-it-online)). Hive itself has no TLS.
 
-When the proxy runs on another machine or in a container, `--public-host 0.0.0.0` makes the outside port
-listen beyond this machine: only on a network that just the proxy reaches. Hive itself has no TLS.
+The service is a launchd agent on macOS, which needs you logged in on the Mac, or a systemd user unit on
+Linux: on a server, run `loginctl enable-linger $USER` once so it starts at boot and keeps running after you
+log out.
 
-## 5. Or in a container
+## 4. Connect your agents
 
-The image `ghcr.io/cyrilpeponnet/hive` (amd64 and arm64) runs the same server, as a user of its own, with
-everything that lasts in one volume, `/data`:
-
-| In `/data` | What |
-|---|---|
-| `hives/` | The hives, one folder each; *New hive…* in *Manage* makes them here |
-| `config/` | The list of hives, the page's token, and `access/` (people, passkeys' public half, the key) |
-| `cache/` | The index, rebuilt from the hives when lost |
-| `home/` | Its home: an SSH key or git settings for `hive sync`, if you give it some; or a GitHub App ([GITHUB.md](GITHUB.md)) |
-
-[docker/compose.yaml](../docker/compose.yaml) runs it behind Traefik. Set the address and your name, then:
-
-```bash
-docker compose up -d
-docker compose logs hive        # the first start prints your invite: open it within 15 minutes
-```
-
-The first start makes a hive (`notes`, or `HIVE_NAME`) and invites `HIVE_ADMIN` as an admin. The proxy
-reaches the outside port, 8801. The page with its token is on port 8800, published on `127.0.0.1` only:
-open `http://127.0.0.1:8800/?token=…` with the token from the logs, or from `/data/config/token`. Every
-`hive` command runs there too:
-
-```bash
-docker compose run --rm hive hive access invite sam
-docker compose run --rm hive hive access grant notes sam --write
-```
-
-Back up the volume: it is your hives, and the access store. Without a proxy, for a try:
-`docker run -e HIVE_PUBLIC_URL=http://localhost:8801 -e HIVE_ADMIN=you -p 127.0.0.1:8801:8801 -p 127.0.0.1:8800:8800 -v hive-data:/data ghcr.io/cyrilpeponnet/hive`.
+Each hive has an address for agents, `https://hive.example.com/h/NAME/mcp`, listed with *Copy* in the menu
+of your hives. Add it to Claude Code, claude.ai or ChatGPT, sign in once with your passkey, and choose
+*Allow*. [AGENTS.md](AGENTS.md#from-anywhere) walks through each app.
 
 ## Passkeys
 
@@ -286,7 +240,7 @@ no one a way in.
 - **Signing out** ends that session at once, even in a copy of its cookie. A session lasts 12 hours.
 - **Sensitive changes** ask for the passkey again when it was not used in the last 5 minutes: making or
   unmaking an admin, a new passkey for someone already there (whoever opens that link signs in as them),
-  removing a person, resetting all tokens.
+  removing one of someone's passkeys, removing a person, resetting all tokens.
 - **Limits.** A request from outside carries 1 MB at most. The page from outside runs only Hive's own
   scripts, and cannot be shown inside another site.
 
@@ -294,13 +248,13 @@ no one a way in.
 
 | You see | Why, and what to do |
 |---|---|
-| Nothing answers on port 8801 | The invite only makes a link. The server must run too: `hive serve --public URL`. |
-| "--public needs the extra: pip install 'hive[public]'" | Install again with `[mcp,public]`, as in step 1. |
-| The page on this machine opens on a strange port | Without `--install`, it takes any free port: pass `--port 8800`. |
+| Nothing answers on port 8801 | The invite only makes a link. The server must run too: `hive serve --install --public URL`. |
+| "--public needs the extra: pip install 'hive[public]'" | Install again with `[mcp,public]`, as in step 1 (`uv tool install --reinstall`). |
+| No hive at `/h/NAME/`, nothing in *Manage* → *Hives* | Only listed hives are served: `hive hives add NAME PATH`. |
 | Links from the page lead nowhere | The URL given to `--public` and `--public-port` disagree (8081 instead of 8801?). Use the same port in both, or the proxy's address. |
 | "this invite is not valid, or was used" | An invite works once, for 15 minutes: invite again. |
 | "this passkey is not known here" | The person was removed, or the passkey was saved for another Hive: ask for an invite. |
 | The browser does not offer the passkey | The passkey was saved on another address (localhost or the real one), or in another password manager. See [Passkeys](#passkeys). |
-| An agent says the sign-in failed after *Allow* | The agent's return address is not allowed: `hive access allow-redirect HOST`. |
+| Adding a connector fails: "does not send people back to HOST" | The app returns to an address Hive does not know: `hive access allow-redirect HOST`. |
 | *Manage* is missing | On this machine, the server must run with `--public`. From outside, only admins see it. |
 | *New hive…* is missing | Start the server with `--hives-folder DIR`. |

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>How Hive works: you in a terminal, your agents over MCP and you in the browser all write to one hive, a git repository of markdown files. Hive watches what each note is based on; when a file or a note in another hive changes, or a note gets old, the notes are to review, until someone keeps or updates them.</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8c6a2a"/>
+    </marker>
+    <marker id="soft" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8a939c"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font-size: 17px; font-weight: 650; fill: #1f2328; }
+    .sub { font-size: 14px; fill: #59636e; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; fill: #59636e; }
+    .label { font-size: 13px; fill: #6e5320; font-weight: 600; }
+    .quiet { font-size: 13px; fill: #6b737c; }
+    .card { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.2; }
+    .chip { fill: #ffffff; stroke: #e3c48a; stroke-width: 1; }
+    .chiptext { font-size: 13px; fill: #6e5320; font-weight: 600; }
+  </style>
+
+  <rect width="960" height="600" rx="18" fill="#f6f8fa"/>
+
+  <!-- who writes -->
+  <g>
+    <rect class="card" x="40" y="32" width="260" height="92" rx="12"/>
+    <text class="title" x="60" y="64">You, in a terminal</text>
+    <text class="code" x="60" y="90">hive add · list · done</text>
+    <text class="sub" x="60" y="110">anything, in any order</text>
+
+    <rect class="card" x="350" y="32" width="260" height="92" rx="12"/>
+    <text class="title" x="370" y="64">Your agents, over MCP</text>
+    <text class="code" x="370" y="90">hive_add · hive_list · …</text>
+    <text class="sub" x="370" y="110">signed with their own name</text>
+
+    <rect class="card" x="660" y="32" width="260" height="92" rx="12"/>
+    <text class="title" x="680" y="64">You, in the browser</text>
+    <text class="code" x="680" y="90">hive open</text>
+    <text class="sub" x="680" y="110">live as everyone writes</text>
+  </g>
+
+  <path d="M170 126 V176" stroke="#8c6a2a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <path d="M480 126 V176" stroke="#8c6a2a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <path d="M790 126 V176" stroke="#8c6a2a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- the hive -->
+  <rect x="40" y="180" width="880" height="190" rx="16" fill="#fdf3e1" stroke="#c98a1b" stroke-width="2"/>
+  <g transform="translate(66 206)">
+    <path d="M14 0 L26 7 V21 L14 28 L2 21 V7 Z" fill="#e0a030"/>
+  </g>
+  <text x="104" y="228" font-size="22" font-weight="700" fill="#1f2328">Your hive</text>
+  <text class="sub" x="66" y="262">A git repository of plain markdown files, one folder per topic. Edit them anywhere.</text>
+
+  <g>
+    <rect class="chip" x="66" y="282" width="80" height="30" rx="15"/>
+    <text class="chiptext" x="106" y="302" text-anchor="middle">note</text>
+    <rect class="chip" x="158" y="282" width="170" height="30" rx="15"/>
+    <text class="chiptext" x="243" y="302" text-anchor="middle">finding ← its source</text>
+    <rect class="chip" x="340" y="282" width="240" height="30" rx="15"/>
+    <text class="chiptext" x="460" y="302" text-anchor="middle">decision ← what it is based on</text>
+    <rect class="chip" x="592" y="282" width="80" height="30" rx="15"/>
+    <text class="chiptext" x="632" y="302" text-anchor="middle">to-do</text>
+    <rect class="chip" x="684" y="282" width="128" height="30" rx="15"/>
+    <text class="chiptext" x="748" y="302" text-anchor="middle">page to read</text>
+  </g>
+  <text class="sub" x="66" y="346">Every change is a commit: who wrote what, and why. <tspan fill="#8c6a2a" font-weight="600">git log</tspan> is the history of why.</text>
+
+  <!-- the loop -->
+  <path d="M170 372 V426" stroke="#8a939c" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#soft)"/>
+  <text class="quiet" x="182" y="404">watches each source</text>
+
+  <rect class="card" x="40" y="430" width="260" height="104" rx="12"/>
+  <text class="title" x="60" y="462">Something changes</text>
+  <text class="sub" x="60" y="488">a line of code, a friend's note,</text>
+  <text class="sub" x="60" y="508">or a note just gets old</text>
+
+  <path d="M302 482 H346" stroke="#8c6a2a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+
+  <rect class="card" x="350" y="430" width="260" height="104" rx="12"/>
+  <text class="title" x="370" y="462">To review</text>
+  <text class="sub" x="370" y="488">every note based on it,</text>
+  <text class="sub" x="370" y="508">with the diff</text>
+
+  <path d="M612 482 H656" stroke="#8c6a2a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+
+  <rect class="card" x="660" y="430" width="260" height="104" rx="12"/>
+  <text class="title" x="680" y="462">Still true?</text>
+  <text class="sub" x="680" y="488">✓ keep it, with what you checked</text>
+  <text class="sub" x="680" y="508">✗ update it</text>
+
+  <path d="M790 428 V374" stroke="#8c6a2a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <text class="label" x="802" y="404">back in the hive</text>
+
+  <text class="quiet" x="480" y="570" text-anchor="middle">Nothing is lost when a chat ends, and nobody redoes what is already done.</text>
+</svg>

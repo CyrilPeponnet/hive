@@ -1,10 +1,12 @@
 # Hive behind Traefik: https://hive.example.com for people and agents, the page with its token on this
-# machine only (http://127.0.0.1:8800, token in docker compose logs or /data/config/token).
+# machine only (hive open, with docker/hive; the address the log prints is the container's own).
+# Needs a Traefik already running on the external network proxy (entrypoint websecure, resolver letsencrypt).
 #   docker compose up -d                 # the first start prints the admin's invite: docker compose logs hive
-#   docker compose run --rm hive hive access invite sam
+#   hive access invite sam               # with docker/hive, the hive command run in it (docs/DOCKER.md)
 services:
   hive:
     image: ghcr.io/cyrilpeponnet/hive:latest
+    container_name: hive         # the name docker/hive, your hive command, runs in
     restart: unless-stopped
     environment:
       HIVE_PUBLIC_URL: https://hive.example.com

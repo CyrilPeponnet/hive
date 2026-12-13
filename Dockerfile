@@ -26,5 +26,5 @@ VOLUME /data
 # 8801: from outside, for your proxy; 8800: the page with its token, publish it on 127.0.0.1 only
 EXPOSE 8801 8800
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-    CMD python -c "import socket; socket.create_connection(('127.0.0.1', 8801), 3).close()"
+    CMD python -c "import socket; socket.create_connection(('127.0.0.1', 8800), 3).close()"
 ENTRYPOINT ["tini", "--", "hive-entrypoint"]
