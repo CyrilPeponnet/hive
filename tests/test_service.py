@@ -151,6 +151,9 @@ def test_installed_with_public_it_serves_from_outside_too_until_installed_again_
     service.install(root, _free_port(), public="https://hive.example.com", public_port=outside, platform="linux", home=home, run=run)
     unit = (home / ".config" / "systemd" / "user" / "hive.service").read_text()
     assert f"--public https://hive.example.com --public-port {outside}" in unit
+    service.install(root, _free_port(), public="https://hive.example.com", public_port=_free_port(), hives_folder=tmp_path / "made",
+                    platform="darwin", home=home, run=run)
+    assert plistlib.loads(plist.read_bytes())["ProgramArguments"][-2:] == ["--hives-folder", str(tmp_path / "made")]
 
 
 def test_it_is_not_installed_with_public_where_something_listens_on_its_port(root: Path, tmp_path: Path) -> None:

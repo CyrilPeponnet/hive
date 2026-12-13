@@ -39,7 +39,8 @@ Allow page and the store behind them.
 - Tools check the grant live: read tools need read, the others write. A change of grant applies
   at the next call; no scope is kept in tokens.
 - An agent writes to the hive of its address only, and reads the others its person can read.
-- Hives are made on the server, by the `hive` command: there is no tool for it.
+- Hives are made on the server: by the `hive` command, or by an admin on Manage, by name only, in the one
+  folder the server was started with (`--hives-folder`); no agent tool makes one.
 
 ## The page, in a browser
 
@@ -69,6 +70,38 @@ hive access remove alex                    # the person, their passkeys and agen
 hive access allow-redirect agents.example.com
 hive access rotate                         # a new key: every agent connects again
 ```
+
+## Manage
+
+*Manage* is a view of the page (hive/web/static/page.js), on its data at `/api/access`
+(hive/access/manage.py): `hive access` in the browser, the same store functions, each change a JSON
+POST to `/api/access/ACTION`. It is served on both listeners of `hive serve --public`:
+
+- **From outside**, to an admin signed in by passkey, checked on every request; anyone else gets the
+  404 of a route that is not there. Each change must come from this origin. The session token
+  carries `t`, when a passkey was last used: making someone an admin, removing a person and a new key
+  want it within 5 minutes, else 403 `confirm: passkey`, and the page runs the sign-in ceremony again
+  for that person's passkeys only (`/passkey/confirm`), which renews `t`, then sends the change again.
+  A new key signs the admin's session again with it. The listener from outside never takes the page's
+  token.
+- **On this machine**, to the token's holder, who has `hive access` in a shell anyway; only with
+  `--public` (else nobody could use the store from outside, and the view is not shown). There is no
+  passkey there: the same three changes answer 403 `confirm: ask` with a question, and the page asks
+  it before sending the change again with `sure`.
+
+The last admin cannot be removed or lose admin, and no one removes themselves. An invite's link is
+shown once, to the admin who made it; the server keeps no invite token (only the used ones' ids). The
+browser tab keeps it in sessionStorage until it expires, for *Copy link*.
+
+*New hive…* takes a name, checked as a hive name (no `/`, no `.`), made in `--hives-folder` (fixed
+at start, never a path from the browser), refused when that folder or name is taken. The list of
+hives is read again at each request; each hive's MCP app is made and started the first time an
+agent reaches it (one at a time, under a lock) and runs until the hive leaves the list or is listed
+from another folder (it is stopped, and made again from there, at the next call), or the server
+stops. No folder of the server is shown.
+
+Signed in, `/` opens the hive the person opened last; their own agents are in the page's menu of
+hives (`/api/agents`, with Disconnect). Sign in, saving a passkey and Allow stay pages of their own.
 
 ## The store
 
@@ -100,17 +133,21 @@ is for and the person's counter; removing a person or rotating the key invalidat
 - An agent's name is what it says it is: a change is the person's, through that agent.
 - The shell on the server is the root of trust: `hive access invite NAME --admin` there always
   recovers a lost passkey.
+- **Manage** is for admins only, checked on every request; what cannot be taken back (a new admin, a
+  person removed, a new key) wants a passkey used in the last 5 minutes.
 
 ## Slices
 
 1. The store, the key, signed tokens, `hive access`.
-2. The pages: invite, sign in, Allow, your hives (each with its MCP address and its page, your
-   agents with Disconnect).
+2. The pages: invite, sign in, Allow; signed in, the hive's page, its menu with each MCP address
+   and your agents (Disconnect).
 3. `hive mcp --public`: `/h/NAME/mcp` behind OAuth, grants checked live.
 4. Docs; tried with Touch ID and Claude Code on localhost (passkeys work on `http://localhost`).
 5. Behind a real domain: claude.ai, ChatGPT.
 
 6. The page itself behind the same sign-in, read-only on a read grant.
+7. Manage, a view of the page: `hive access` in the browser for admins (and here, with the token),
+   and a new hive by name (`--hives-folder`).
 
 ## Left out on purpose
 

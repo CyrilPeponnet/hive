@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 
@@ -413,6 +414,31 @@ def test_a_change_sent_against_an_old_version_is_refused_with_what_changed(app: 
     assert _act(app, "edit", item=fact, text="Each key refills 110 tokens a minute.", version=fresh["version"])[0] == 200
 
 
+def test_the_diff_of_a_change_comes_only_from_a_version_the_item_had(app: Any, root: Path) -> None:
+    fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
+    (root / "outside.txt").write_text("API_KEY = 'not for the page'\n")
+    subprocess.run(["git", "add", "outside.txt"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "x", "--no-gpg-sign"], cwd=root, check=True)
+    other = subprocess.run(["git", "rev-parse", "HEAD:outside.txt"], cwd=root, capture_output=True, text=True).stdout.strip()
+    for version in ("HEAD:outside.txt", other, "HEAD"):
+        status, said = _act(app, "edit", item=fact, text="Each key refills 110 tokens a minute.", version=version)
+        assert status == 409 and said["diff"] == "" and "API_KEY" not in json.dumps(said), version
+
+
+def test_history_stays_inside_the_hive(app: Any, root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    for topic in ("..", "../x", "limits/../..", str(root.parent), "/etc"):
+        status, _, body = _request(app, "/api/history", query=urlencode({"topic": topic}), **auth)
+        assert status == 404 and b"no topic" in body, topic
+
+
+def test_no_note_can_end_the_page_s_data_early(app: Any, root: Path) -> None:
+    verbs.add(root, "Hello <!--<script> and </script><b>", topic="limits/")
+    _, _, shell = _request(app, authorization=f"Bearer {TOKEN}")
+    data = shell.decode().split('<script type="application/json" id="data">', 1)[1].split("</script>", 1)[0]
+    assert "<" not in data and any("<!--<script>" in n["title"] for n in json.loads(data)["nodes"])
+
+
 def test_a_link_comes_off_and_an_item_is_deleted_from_the_page(app: Any, root: Path) -> None:
     fact = _act(app, "add", text="Each key refills 100 tokens a minute.", topic="limits/", source=["design"])[1]["id"]
     plan = _act(app, "add", text="Buckets in Redis", topic="limits/", based_on=[fact], source=["the redis docs"])[1]["id"]
@@ -712,7 +738,7 @@ def test_the_page_says_where_agents_reach_the_hives_from_outside_only_when_it_is
     auth = {"authorization": f"Bearer {TOKEN}"}
 
     def data(app: Any) -> dict[str, Any]:
-        return json.loads(_request(app, **auth)[2].decode().split("let DATA = ", 1)[1].split(";</script>", 1)[0])
+        return json.loads(_request(app, **auth)[2].decode().split('<script type="application/json" id="data">', 1)[1].split("</script>", 1)[0])
 
     alone = data(server.application(root, TOKEN, PORT))
     assert "outside" not in alone and "signed" not in alone and "public" not in alone
@@ -727,6 +753,8 @@ def test_public_port_goes_with_public(root: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(service, "install", lambda *a, **k: pytest.fail("not installed"))
     assert main(["serve", "--public-port", "9001", "--no-open"]) != 0
     assert "--public-port goes with --public" in capsys.readouterr().err
+    assert main(["serve", "--hives-folder", "made", "--no-open"]) != 0 and main(["mcp", "--hives-folder", "made"]) != 0
+    assert capsys.readouterr().err.count("--hives-folder goes with --public") == 2
     assert main(["serve", "--install", "--public", "https://hive.example.com"]) != 0  # nobody can sign in there yet
     said = capsys.readouterr().err
     assert "no admin yet" in said or "--public needs the extra" in said

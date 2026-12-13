@@ -81,15 +81,19 @@ class Passkeys:
                                                  require_user_verification=True)
         except Exception as error:  # noqa: BLE001  # the library's errors are many; each is a refusal
             raise HiveError(f"this passkey was not accepted: {error}") from None
-        person = self.access.use_invite(challenge.invite)
-        self.access.add_passkey(person.name, _b64(made.credential_id), made.credential_public_key, made.sign_count)
-        return person
+        return self.access.save_passkey(challenge.invite, _b64(made.credential_id), made.credential_public_key, made.sign_count)
 
-    def sign_in_options(self) -> tuple[dict, str]:
+    def sign_in_options(self, person: str = "") -> tuple[dict, str]:
+        """What the browser needs to sign in; with `person`, to confirm it is them, with one of their passkeys."""
         from webauthn import generate_authentication_options, options_to_json
-        from webauthn.helpers.structs import UserVerificationRequirement
+        from webauthn.helpers.structs import (
+            PublicKeyCredentialDescriptor,
+            UserVerificationRequirement,
+        )
 
-        options = generate_authentication_options(rp_id=self.rp_id, user_verification=UserVerificationRequirement.REQUIRED)
+        theirs = [PublicKeyCredentialDescriptor(id=_unb64(c)) for c in self.access.passkey_ids(person)] if person else None
+        options = generate_authentication_options(rp_id=self.rp_id, allow_credentials=theirs,
+                                                  user_verification=UserVerificationRequirement.REQUIRED)
         return json.loads(options_to_json(options)), self._keep(_Challenge(options.challenge, time.time() + TTL, "sign-in"))
 
     def sign_in(self, ticket: str, credential: dict) -> Person:

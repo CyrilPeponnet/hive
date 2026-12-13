@@ -24,7 +24,9 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 What follows `--source` and `--based-on` is read in this order: `@tag` (its items, now), another
 hive's URL, a URL (`https://…`, a page: its address is kept), `topic/` (its page), a file (`config/limits.yaml`,
 `~/notes/a.md`; one outside home and outside any repository is refused), an item, else words: a
-text source, or, for `--based-on`, a new note with those words.
+text source, or, for `--based-on`, a new note with those words. A file outside any repository, or one
+git ignores (`.env`), is kept as its fingerprint only: a change puts what is based on it to review,
+without the diff.
 
 ## What an item is
 
@@ -166,7 +168,7 @@ folder's. `--about WORDS` adds the current notes most about them (a question, wo
 `llama.cpp` or `Q4_K_M`, an [id]; a replaced note is left out), each with what it is based on and its sources one
 step down, and whether they changed since it was kept.
 
-#### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N]] [--install | --uninstall]`
+#### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N] [--hives-folder DIR]] [--install | --uninstall]`
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
@@ -194,7 +196,9 @@ does, in the same process: a second listener on 127.0.0.1:8801 (`--public-port`)
 never takes the token and serves nothing that reaches past one hive. `--host` is for the page on this
 machine only. With `--install --public URL` the service serves both; `hive serve --install` again
 without `--public` stops serving from outside. The page here then lists, in the menu of your hives,
-each one's address for agents (*From outside*, with *Copy*) and a link to *Your hives* there.
+each one's address for agents (*From outside*, with *Copy*), and the cog at the bottom left opens
+[*Manage*](#manage): who reaches which hive from outside. `--hives-folder DIR`: where hives made from
+the page go (*New hive…* on *Manage*); kept in the service too.
 
 With a remote, *Sync* at the bottom of the side panel runs `hive sync` now, or every 1 minute to 2 hours while it
 serves (the menu next to it), with or without a page open; how often is this clone's choice, kept in its
@@ -298,7 +302,7 @@ Write commands, one per line as typed in a shell (without `hive`), in one commit
 may span lines; a trailing `\` continues a line; `#` starts a comment. `--name` gives an item an
 address a later line can use. Only writes: `add edit link move tag done delete keep`.
 
-#### `hive mcp [--http [--port N] [--host H]] [--public URL] [--call TOOL NAME=VALUE…]`
+#### `hive mcp [--http [--port N] [--host H]] [--public URL [--hives-folder DIR]] [--call TOOL NAME=VALUE…]`
 
 The tools for agents, over stdio. `--http` serves them at a URL with a bearer token (printed, with
 the `claude mcp add` line). `--public URL` serves every listed hive to agents anywhere, signed in by
@@ -318,7 +322,7 @@ passkeys, their agents), groups, grants and the return addresses agents may use.
 | `grant HIVE NAME\|--group G [--write]` | read, or read and write, one hive |
 | `revoke HIVE NAME\|--group G` | |
 | `disconnect NAME [AGENT]` | the person's agents, or the one with that name |
-| `allow-redirect HOST [--remove]` | a host agents may send people back to, besides claude.ai, chatgpt.com and localhost |
+| `allow-redirect HOST [--remove]` | a host agents may send people back to, over https, besides claude.ai, chatgpt.com and this machine (http there); that host only, `*.example.com` for any under it |
 | `rotate` | a new key: every agent connects again, every invite and sign-in is void; passkeys stay |
 
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
@@ -363,7 +367,7 @@ read-only, `hive_delete` destructive. `hive_undo` takes back the agent's own las
 Agents and chatbots that run elsewhere (claude.ai, ChatGPT, Claude Code on another machine) reach
 your hives through MCP's sign-in (OAuth), with no client id, no secret and no outside service: a
 person signs in with a passkey and allows each agent once. Optional: without it, nothing changes.
-The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
+Step by step, with passkeys and what to do when something fails: [OUTSIDE.md](OUTSIDE.md). The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
 
 1. `pip install 'hive[public]'` (or `uv tool install --with webauthn …`).
 2. `hive access invite you --admin --url https://hive.example.com`
@@ -372,23 +376,46 @@ The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
    on 127.0.0.1:8801 (`--public-port`). Point the proxy (Traefik, below) at 8801. Open the invite
    link: your device saves the passkey. `hive mcp --public https://hive.example.com` serves the
    outside part alone (`--port`, `--host`), without the page here; run one or the other, not both.
-4. `https://hive.example.com` lists your hives, their addresses and *Open Hive*, which opens the one
-   you opened last. In an agent, add one as an MCP server, `https://hive.example.com/h/NAME/mcp`: it
-   opens a sign-in page, then *Allow*. Claude Code:
+4. `https://hive.example.com`, signed in, opens the hive you opened last. Its menu of hives (top
+   left) lists your hives, each one's address for agents (*From outside*, with *Copy*) and *Your
+   agents*, with *Disconnect*. In an agent, add one as an MCP server, `https://hive.example.com/h/NAME/mcp`:
+   it opens a sign-in page, then *Allow*. Claude Code:
    `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`. On this machine, the
    menu of your hives on the page lists the same addresses, with *Copy*.
 
 Each hive is its own address, and an agent's token works there only. What an agent may do is what
 its person may, checked on every call: a hive without a grant is not there for them, a read grant
 refuses the tools that write, and other hives (`hive="…"`) are those they may read. A change is
-written as the agent, for its person (`claude-ai/1.0@alex`). Hives listed after it started are served
-after a restart.
+written as the agent, for its person (`claude-ai/1.0@alex`). A hive listed while it runs is served at
+once, here and on the page on this machine; one listed again under the same name with another folder
+is served from the new folder at the next call.
 
-In a browser, *Open Hive* (`https://hive.example.com/h/NAME/`) shows the hive's page, as `hive serve`
-does, signed in with the passkey: on a read grant it changes nothing, on a write grant a change is
-written as the person (`human:alex`). Its list of hives holds those they may see; top right, *NAME ·
-Sign out* and *Your hives*. Sync, adding or removing hives and restarting the server are not served
-there, admins included.
+In a browser, `https://hive.example.com/h/NAME/` shows the hive's page, as `hive serve` does, signed
+in with the passkey: on a read grant it changes nothing, on a write grant a change is written as the
+person (`human:alex`). Its list of hives holds those they may see; bottom left, *NAME · Sign out*.
+Someone with no hive shared sees "No hive is shared with you yet: ask an admin." Sync, adding or
+removing hives and restarting the server are not served there, admins included.
+
+#### Manage
+
+*Manage*, the cog at the bottom left of the page, is `hive access` in the browser: from outside for admins
+only, and on this machine (with `--public`) for whoever has the page's token. *Hives*: each with who reaches it ("2 people · 1 group · 3 agents", or "only admins");
+open one to switch each between *Read* and *Read and write*, *Remove* them, or *Add a person or
+group*. *People*: *Invite…* (their name; *Can manage everything (admin)*) shows the link once, with
+*Copy*: send it, it works once, for 15 minutes; this browser tab keeps it, so the row has *Copy link*
+until it expires. Open a person to make them an admin or not; *Remove*. *Groups*: *New group…*, open
+one to change its members. *Agents*: every connected agent, with *Disconnect*. *Emergency*: *Reset all tokens…*
+(type "reset"): every agent is disconnected and everyone signed out; invites not used yet stop working; people,
+passkeys and grants stay. *New hive…* asks only a
+name: the hive is made (as `hive init` does) in the folder given by `--hives-folder DIR`, listed, and
+served at once; without that flag it is not offered. Removing a hive from the list stays on the
+server.
+
+From outside, anyone but an admin gets "Not Found" from its data (`/api/access`). Making someone an
+admin, removing a person and a new key want the passkey used in the last 5 minutes: else *Confirm it
+is you* asks for it again. On this machine there is no passkey: the page asks a plain yes first
+("Remove sam? …"). No one removes themselves, nor the last admin, nor takes admin away from the last
+admin.
 
 Behind Traefik (it passes the host on, as Hive requires):
 

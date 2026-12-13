@@ -53,15 +53,16 @@ def test_the_key_can_come_from_the_environment(monkeypatch: pytest.MonkeyPatch, 
 
 def test_an_invite_is_used_once_and_dies_with_its_person(access: Access) -> None:
     invite = access.invite("cyril", admin=True)
-    assert access.use_invite(invite).name == "cyril"
+    assert access.save_passkey(invite, "key-1", b"k", 0).name == "cyril"
     with pytest.raises(HiveError, match="used already"):
-        access.use_invite(invite)
+        access.save_passkey(invite, "key-2", b"k", 0)
     again = access.invite("cyril")
     assert access.person("cyril").admin  # type: ignore[union-attr]  # inviting again keeps an admin one
+    access.invite("dana", admin=True)
     access.remove("cyril")
     access.invite("cyril")
     with pytest.raises(HiveError, match="not valid"):
-        access.use_invite(again)  # from before the removal
+        access.save_passkey(again, "key-3", b"k", 0)  # from before the removal
 
 
 def test_an_expired_invite_is_refused(access: Access, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,7 +70,7 @@ def test_an_expired_invite_is_refused(access: Access, monkeypatch: pytest.Monkey
     later = time.time() + 16 * 60
     monkeypatch.setattr(tokens.time, "time", lambda: later)
     with pytest.raises(HiveError, match="not valid"):
-        access.use_invite(invite)
+        access.save_passkey(invite, "key-4", b"k", 0)
 
 
 def test_what_a_person_may_do_in_a_hive(access: Access) -> None:
@@ -135,6 +136,49 @@ def test_rotating_the_key_voids_what_it_signed(access: Access) -> None:
     assert tokens.check(access.secret, session, "session") is None
 
 
+def test_a_key_too_short_to_sign_with_is_refused(access: Access) -> None:
+    (access.folder / "key").write_text("")
+    with pytest.raises(HiveError, match="too short"):
+        _ = access.secret
+    access.rotate()
+    assert len(access.secret) >= 32 and not list(access.folder.glob(".key.*"))
+
+
+def test_a_group_left_empty_by_a_removal_takes_its_grants_with_it(access: Access) -> None:
+    for name in ("cyril", "alex", "bob"):
+        access.invite(name, admin=name == "cyril")
+    access.group("ops", ["alex"])
+    access.grant("secret", "ops", True, "write")
+    access.remove("alex")
+    access.group("ops", ["bob"])
+    assert access.level("bob", "secret") is None
+
+
+def test_the_last_admin_is_kept(access: Access) -> None:
+    access.invite("cyril", admin=True)
+    for change in (lambda: access.remove("cyril"), lambda: access.set_admin("cyril", False)):
+        with pytest.raises(HiveError, match="last admin"):
+            change()
+
+
+def test_return_addresses_are_hosts_with_a_dot_and_a_star_for_those_under_one(access: Access) -> None:
+    for host in ("com", "localhost2", "a b.com", "*.com", "https://x.com"):
+        with pytest.raises(HiveError):
+            access.allow_redirect(host)
+    access.allow_redirect("agents.example.com")
+    access.allow_redirect("*.tools.example.org")
+
+
+def test_a_wrong_refresh_token_is_refused_and_only_the_one_before_disconnects(access: Access) -> None:
+    access.invite("alex")
+    token = access.connect("alex", "trip", "client-1", "agent")
+    agent_id = token.split(".")[0]
+    assert access.holder(f"{agent_id}.guessed", "client-1") is None and access.agent(agent_id) is not None
+    refreshed = access.refresh(token, "client-1")
+    assert refreshed is not None
+    assert access.holder(token, "client-1") is None and access.agent(agent_id) is None  # the one before: stolen
+
+
 def test_hive_access_from_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     from hive.cli.main import main
 
@@ -159,3 +203,17 @@ def test_hive_access_from_the_command_line(tmp_path: Path, monkeypatch: pytest.M
     assert run("revoke", "trip", "--group", "eng")[0] == 0 and run("revoke", "trip", "--group", "eng")[0] == 2
     assert run("remove", "alex")[0] == 0 and run("remove", "alex")[0] == 2
     assert run("frobnicate")[0] == 2
+
+
+def test_the_last_admin_stays_one(access: Access) -> None:
+    access.invite("cyril", admin=True)
+    access.invite("alex")
+    assert access.last_admin("cyril") and not access.last_admin("alex")
+    with pytest.raises(HiveError, match="last admin"):
+        access.set_admin("cyril", False)
+    access.set_admin("alex", True)
+    assert not access.last_admin("cyril")
+    access.set_admin("cyril", False)
+    assert not access.person("cyril").admin and access.last_admin("alex")  # type: ignore[union-attr]
+    with pytest.raises(HiveError, match="no one named"):
+        access.set_admin("sam", True)

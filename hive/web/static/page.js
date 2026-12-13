@@ -1,4 +1,5 @@
 'use strict';
+let DATA = JSON.parse(document.getElementById('data').textContent);
 // The hive in a browser. Two drawings in the middle (Map: one item and what is around it; Whole hive:
 // every topic an area, every item a mark), the topics and tags on the left, and an inspector on the
 // right for whatever is selected. Everything that comes from the hive is inserted as text, never as HTML.
@@ -96,11 +97,15 @@ const ICONS = {
   sync: '<path d="M20 11A8 8 0 0 0 6.3 6.3L4 8.5M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 13.7 4.7l2.3-2.2M20 20v-4.5h-4.5"/>',
   reload: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>',
   free: '<circle cx="6" cy="7" r="2"/><circle cx="17" cy="5" r="2"/><circle cx="11" cy="13" r="2"/><circle cx="18" cy="17" r="2"/><circle cx="5" cy="18" r="2"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.3c1.8.8 3 2.6 3 4.7"/>',
   trees: '<circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7.2 12H17M7 10.8l10-5M7 13.2l10 5"/>',
 };
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
 const BASE = DATA.base || '';
+// What the server says about the page itself, kept when the hive's data comes again
+const SAID = Object.fromEntries(['base', 'outside', 'public', 'readonly', 'signed', 'manage'].filter(k => k in DATA).map(k => [k, DATA[k]]));
 const WRITES = DATA.live && !DATA.readonly;  // a read grant (hive mcp --public) sees the hive, changes nothing
 const sync = {state: null, bar: null};  // the last hive sync, as hive serve tells it (── Sync)
 async function getJSON(url) {
@@ -376,17 +381,27 @@ function hiveMenu() {
     ...outsideRows(listed));
   rows();
   at.after(list);
-  at.onclick = ev => { ev.stopPropagation(); rows(); list.classList.toggle('hide'); };
+  at.onclick = ev => {
+    ev.stopPropagation(); rows(); list.classList.toggle('hide');
+    if (DATA.signed && !list.classList.contains('hide')) getJSON('/api/agents').then(got => { yours.agents = got; rows(); }, () => null);
+  };
+  yours.rows = rows;
 }
-// With hive serve --public, on this machine: the address an agent elsewhere adds for each listed hive, and the
-// page where people sign in, see their hives and disconnect agents
-const outsideRows = listed => !DATA.outside || !listed.length ? [] : [el('div', {class: 'msep', text: 'From outside'}),
-  ...listed.map(h => { const at = `${DATA.outside}/h/${encodeURIComponent(h.name)}/mcp`;
-    return el('div', {class: 'orow'}, el('span', {class: 'nm', text: h.name}), el('code', {class: 'mono', text: at}), copyButton(at)); }),
-  el('a', {class: 'outlink', href: DATA.outside + '/', target: '_blank', rel: 'noopener'}, el('span', {class: 'nm', text: 'Your hives'}), ic('external'))];
-// From outside, signed in: who, Sign out, and back to their hives
+// With --public, the address an agent elsewhere adds for each hive; from outside, the person's own agents too
+const yours = {agents: [], rows: () => null};
+const outsideRows = listed => [
+  ...(!DATA.outside || !listed.length ? [] : [el('div', {class: 'msep', text: 'From outside'}),
+    ...listed.map(h => { const at = `${DATA.outside}/h/${encodeURIComponent(h.name)}/mcp`;
+      return el('div', {class: 'orow'}, el('span', {class: 'nm', text: h.name}), el('code', {class: 'mono', text: at}), copyButton(at)); })]),
+  ...(!yours.agents.length ? [] : [el('div', {class: 'msep', text: 'Your agents'}), ...yours.agents.map(a => el('div', {class: 'orow'},
+    el('span', {class: 'nm', text: a.name}), el('span', {class: 'sub', text: a.hive + ' · Connected ' + dayOf(a.created)}),
+    el('button', {class: 'btn sm', type: 'button', text: 'Disconnect', on: {click: async () => {
+      const {ok, said} = await postTo('/api/agents', {agent: a.id});
+      if (!ok) return toast(said.error || 'It did not work', 'err');
+      yours.agents = said; yours.rows();
+    }}})))])];
+// From outside, signed in: who, and Sign out
 if (DATA.signed) {
-  $('insptoggle').after(el('div', {class: 'who'}, el('a', {class: 'btn sm', href: '/', text: 'Your hives'})));
   $('dock').prepend(el('div', {class: 'dockwho'},
     el('span', {class: 'whoname', text: DATA.signed}), el('span', {'aria-hidden': 'true', text: '·'}),
     el('button', {class: 'linkish', type: 'button', text: 'Sign out', on: {click: async () => {
@@ -441,6 +456,7 @@ const LISTS = {
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), about: ['Pages saved to read later.', '↗ opens the page, ✓ marks it read. Pick one to say what it said: that becomes a finding.'], says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
   cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean), about: ['Hive can only watch what a note says it came from.', 'Add a source and Hive tells you when it changes. Split a topic too big to read in one go.']},
   pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned), about: ['Every agent reads these first, in full, in every session.', 'Keep them short, and true everywhere.'], says: 'pinned', none: ['Nothing pinned', 'Tag a note @pinned and every agent reads it first.']},
+  manage: {title: 'Manage', icon: 'cog', of: () => [], about: ['Who reaches your hives from outside, what they may do, and their agents.']},
   files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file'), about: ['The files your notes cite.', 'When one changes, the notes that cite it are to review.'], says: 'cited', none: ['No cited files', 'A note that cites a file, like src/pricing.py:14, is to review when the file changes.']},
 };
 // What `hive check` lists under Tidy up, from the server: an item with no source, a topic whose where
@@ -450,6 +466,9 @@ const cleanupNode = t => (t.address ? byId.get(t.address) : t.topic ? topicNodes
 const listCount = key => (key === 'review' ? reviewCount() : key === 'cleanup' ? cleanupRows().length : listOf(key).of().length);
 const listOf = key => (key.startsWith('@') ? {title: key, icon: null, of: () => DATA.nodes.filter(n => n.tags.includes(key.slice(1)))} : LISTS[key]);
 
+// Manage: a cog at the bottom of the side pane, for whoever may manage
+if (DATA.manage) $('theme').before(el('button', {class: 'btn ghost icon', id: 'managebtn', type: 'button', 'data-key': 'manage',
+  title: 'Manage: who reaches your hives from outside', 'aria-label': 'Manage', on: {click: () => showList('manage')}}, ic('cog')));
 function renderNav() {
   const row = (key, label, icon, n, alert, title) => el('button', {type: 'button', 'data-key': key, title: title || (n ? `${label}: ${n}` : label), on: {click: () => (key === 'home' ? goHome() : showList(key))}},
     ic(icon), el('span', {text: label}), n ? el('span', {class: 'n' + (alert ? ' alert' : ''), text: String(n)}) : null);
@@ -507,7 +526,7 @@ function applyTags() {
 function markSide() {
   const key = shown.kind === 'list' ? shown.key : shown.kind === 'review' ? 'review' : shown.kind === 'node' && shown.id === '' ? 'home' : '';
   const id = shown.kind === 'node' ? shown.id : null;
-  document.querySelectorAll('#nav button, #tags .row, #files .row').forEach(b => b.classList.toggle('on', b.dataset.key === key));
+  document.querySelectorAll('#nav button, #tags .row, #files .row, #managebtn').forEach(b => b.classList.toggle('on', b.dataset.key === key));
   document.querySelectorAll('#topics .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
   const at = shown.kind === 'review' ? shown.key : id;
   document.querySelectorAll('#listview [data-id]').forEach(r => r.classList.toggle('on', r.dataset.id === at));
@@ -665,6 +684,7 @@ addEventListener('popstate', () => { if (seen.length) inspectBack(); });
 let listing = null;
 function showList(key) {
   listing = key;
+  if (key === 'manage') loadAccess();
   state.hiveSel = null; lightHive();
   showMain();
   inspect({kind: 'list', key});
@@ -869,6 +889,7 @@ const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text
 // What a list says about itself, and what can be done with it all: in the inspector while nothing in it is picked
 function listHead(key) {
   const count = listCount(key);
+  if (key === 'manage') return [];
   if (key === 'cleanup') return [chip(count ? 'warn' : 'good', count ? count + ' to clean up' : 'All clean')];
   if (key !== 'review') return [chip('kind', listOf(key).says ? count + ' ' + listOf(key).says : plural(count, 'note'))];
   const notes = toReview().length;
@@ -933,6 +954,7 @@ async function closeIt(n, said) {
 function listBody(key) {
   const list = listOf(key).of();
   if (key === 'cleanup') return cleanupBody();
+  if (key === 'manage') return manageBody();
   if (key === 'review') {
     const part = (title, f) => { const l = sortKids(list.filter(f)); return l.length ? section(title + ' · ' + l.length, l.map(askRow)) : null; };
     return [el('p', {class: 'intro', text: 'Hive watches what your notes are based on. When something changes, or a note gets old, it shows up here.'}),
@@ -957,6 +979,151 @@ function drawList() {
       el('span', {class: 'spacer'}), listActions(key)),
     ...listBody(key).filter(Boolean)));
   markSide();
+}
+
+// ── Manage: who reaches the hives from outside ───────────────────────────────
+// What `hive access` does, for an admin signed in from outside, or on this machine with --public (/api/access).
+// Making an admin, removing a person and a new key are confirmed first: from outside with the passkey again
+// (Confirm it is you), here with a plain yes.
+const mg = {state: null, open: new Set()};
+async function loadAccess() {
+  try { mg.state = await getJSON('/api/access'); } catch (e) { mg.state = {error: e.message}; }
+  if (listing === 'manage') drawList();
+}
+// One change; `say` tells what went wrong (a toast, or the dialog it came from). The answer, or null.
+async function access(action, body, say = text => toast(text, 'err')) {
+  let res = await postTo('/api/access/' + action, body);
+  if (res.status === 403 && res.said.confirm) {
+    if (!await confirmed(res.said)) { say('Cancelled: nothing was changed.'); return null; }
+    res = await postTo('/api/access/' + action, {...body, sure: true});
+  }
+  if (!res.ok) { say(res.said.error || 'It did not work'); return null; }
+  await loadAccess();
+  return res.said;
+}
+// A dialog of the page: a title, fields, the button that runs it (true: done, it closes) and Cancel; Esc cancels
+function dialog(title, body, go, run, danger = false) {
+  return new Promise(resolve => {
+    const said = el('p', {class: 'dsaid', role: 'status'}), button = el('button', {class: danger ? 'btn danger' : 'btn primary', type: 'submit', text: go});
+    let done = false;
+    const box = el('dialog', {class: 'mdlg', 'aria-label': title, on: {keydown: ev => ev.stopPropagation(), close: () => { box.remove(); resolve(done); }}},
+      el('form', {on: {submit: async ev => {
+        ev.preventDefault(); button.disabled = true; said.textContent = '';
+        try { if (await run(text => { said.textContent = text; }, box)) { done = true; box.close(); } } catch (e) { said.textContent = e.message; }
+        button.disabled = false;
+      }}}, el('h2', {text: title}), ...body, said,
+      el('div', {class: 'arow'}, button, el('button', {class: 'btn', type: 'button', text: 'Cancel', on: {click: () => box.close()}}))));
+    document.body.append(box);
+    box.showModal();
+  });
+}
+const confirmed = asked => asked.confirm === 'passkey'
+  ? dialog('Confirm it is you', [el('p', {text: 'Your device asks for Touch ID, a PIN or the like.'})], 'Confirm',
+    async say => { try { await passkey.use('confirm'); return true; } catch (e) { say(passkey.failed(e)); return false; } })
+  : dialog(asked.error, [], 'Confirm', async () => true);
+const dfield = (label, attrs = {}) => {
+  const input = el('input', {class: 'field', autocomplete: 'off', spellcheck: 'false', required: '', ...attrs});
+  return [el('label', {class: 'dlabel'}, el('span', {text: label}), input), input];
+};
+const tick = (label, on, change) => el('label', {class: 'dcheck'}, el('input', {type: 'checkbox', checked: on ? '' : null, on: change ? {change} : {}}), label);
+const members = (people, now = []) => el('fieldset', {class: 'dmembers'}, el('legend', {text: 'Members'}),
+  people.map(p => tick(p.name, now.includes(p.name))));
+const membersOf = box => [...box.querySelectorAll('.dmembers input:checked')].map(c => c.parentElement.textContent);
+const counted = (n, one, many) => (n ? [plural(n, one, many)] : []);
+// An invite's link is never kept by the server: this tab keeps it until it expires, for Copy link
+const INVITE = 'hive-invite:';
+function inviteKept(name) {
+  const kept = JSON.parse(sessionStorage.getItem(INVITE + name) || 'null'), left = kept ? Math.ceil((kept.until * 1000 - Date.now()) / 60000) : 0;
+  if (left > 0) return {link: kept.link, left};
+  sessionStorage.removeItem(INVITE + name);
+  return null;
+}
+function expander(key, summary, ...panel) {
+  return el('details', {class: 'mgx', open: mg.open.has(key) ? '' : null, on: {toggle: ev => { mg.open[ev.target.open ? 'add' : 'delete'](key); }}},
+    el('summary', {}, ...summary), el('div', {class: 'mgpanel'}, ...panel));
+}
+const mgPart = (title, button, rows) => el('div', {class: 'isec mgsec'}, el('h4', {}, el('span', {text: title}), el('span', {class: 'spacer'}), button),
+  el('div', {class: 'mgrows'}, rows));
+const grantsSaid = list => list.map(g => g.hive + ': ' + g.level);
+function manageBody() {
+  const s = mg.state;
+  if (!s) return [];
+  if (s.error) return [empty('', s.error)];
+  const target = g => (g.group ? 'group:' : 'person:') + g.who;
+  const hiveRow = h => {
+    const persons = h.grants.filter(g => !g.group).length, groups = h.grants.length - persons;
+    const taken = new Set(h.grants.map(target)), free = (kind, names) => names.map(n => kind + ':' + n).filter(x => !taken.has(x));
+    const who = el('select', {class: 'field', 'aria-label': 'Add a person or group'},
+      [['People', free('person', s.people.filter(p => !p.admin).map(p => p.name))], ['Groups', free('group', s.groups.map(g => g.name))]]
+        .map(([label, all]) => all.length ? el('optgroup', {label}, all.map(x => el('option', {value: x, text: x.split(':')[1]}))) : null));
+    const reach = [...counted(persons, 'person', 'people'), ...counted(groups, 'group')];
+    const level = el('select', {class: 'field', 'aria-label': 'Access'}, el('option', {value: 'read', text: 'Read'}), el('option', {value: 'write', text: 'Read and write'}));
+    return expander('hive:' + h.name, [el('b', {text: h.name}), el('span', {class: 'sub', text: [...(reach.length ? reach : ['only admins']), ...counted(h.agents, 'agent')].join(' · ')})],
+      ...h.grants.map(g => el('div', {class: 'mgline'}, el('b', {text: g.who}), g.group ? chip('kind', 'group') : null, el('span', {class: 'spacer'}),
+        el('div', {class: 'seg', role: 'group', 'aria-label': 'Access'}, ...[['read', 'Read'], ['write', 'Read and write']].map(([value, text]) =>
+          el('button', {type: 'button', class: g.level === value ? 'on' : '', 'aria-pressed': String(g.level === value), text,
+            on: {click: () => g.level !== value && access('grant', {hive: h.name, who: target(g), level: value})}}))),
+        doIt('Remove', () => access('revoke', {hive: h.name, who: target(g)})))),
+      who.options.length ? el('form', {class: 'mgadd', on: {submit: ev => { ev.preventDefault(); access('grant', {hive: h.name, who: who.value, level: level.value}); }}},
+        el('span', {class: 'dlabel', text: 'Add a person or group'}), el('div', {class: 'mgline'}, who, level, el('button', {class: 'btn', type: 'submit', text: 'Add'})))
+        : h.grants.length ? null : el('p', {class: 'mgnone', text: 'Only admins reach it. Invite someone, then add them here.'}));
+  };
+  const personRow = p => {
+    const kept = p.passkeys ? null : inviteKept(p.name);
+    return el('div', {class: 'mgitem'}, expander('person:' + p.name, [el('b', {text: p.name}), el('span', {class: 'sub', text: [
+      ...(p.admin ? ['admin'] : []), ...grantsSaid(p.grants), p.passkeys ? plural(p.passkeys, 'passkey') : 'no passkey yet',
+      ...counted(p.agents, 'agent'), ...(kept ? [`invite expires in ${kept.left} min`] : [])].join(' · ')})],
+      tick('Can manage everything (admin)', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); })),
+      el('div', {class: 'mgacts'}, kept ? copyLink(kept.link) : null, p.name === s.me ? null : doIt('Remove', () => access('remove', {name: p.name}))));
+  };
+  const groupRow = g => expander('group:' + g.name, [el('b', {text: g.name}), el('span', {class: 'sub', text: [g.members.join(', '), ...grantsSaid(g.grants)].join(' · ')})],
+    el('form', {on: {submit: ev => { ev.preventDefault(); access('group', {name: g.name, members: membersOf(ev.target)}); }}},
+      members(s.people, g.members), el('button', {class: 'btn', type: 'submit', text: 'Save'})));
+  const used = a => new Date(a.used).toDateString() === new Date().toDateString() ? 'today' : dayOf(a.used);
+  const opens = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: run}});
+  return [
+    mgPart('Hives', s.newHive ? opens('New hive…', newHive) : null, s.hives.map(hiveRow)),
+    mgPart('People', opens('Invite…', invite), s.people.map(personRow)),
+    mgPart('Groups', opens('New group…', () => newGroup(s.people)), s.groups.length ? s.groups.map(groupRow) : el('p', {class: 'mgnone', text: 'No groups yet.'})),
+    mgPart('Agents', null, s.agents.length ? s.agents.map(a => el('div', {class: 'mgline'}, el('b', {text: a.name}),
+      el('span', {class: 'sub', text: `${a.person} · ${a.hive} · last used ${used(a)}`}), el('span', {class: 'spacer'}),
+      doIt('Disconnect', () => access('disconnect', {agent: a.id})))) : el('p', {class: 'mgnone', text: 'No agents connected yet.'})),
+    el('div', {class: 'isec mgsec mgdanger'}, el('h4', {text: 'Emergency'}), el('div', {class: 'mgline'},
+      el('div', {class: 'mgwhat'}, el('b', {text: 'Reset all tokens'}), el('p', {text: 'If you think a token or a link leaked. It disconnects every agent listed above and signs everyone out; invites not used yet stop working. People, passkeys and grants stay.'})),
+      el('button', {class: 'btn sm danger', type: 'button', text: 'Reset all tokens…', on: {click: resetTokens}})))];
+}
+function copyLink(link) {
+  const b = copyButton(link);
+  b.lastChild.textContent = 'Copy link';
+  b.addEventListener('click', () => setTimeout(() => { b.lastChild.textContent = 'Copy link'; }, 1700));
+  return b;
+}
+function newHive() {
+  const [label, name] = dfield('Name of the new hive'), at = mg.state.hivesAt;
+  const where = at ? el('p', {class: 'dsub'}) : null, tell = () => { if (where) where.textContent = `It goes in ${at}/${name.value.trim() || 'NAME'}`; };
+  name.addEventListener('input', tell); tell();
+  dialog('New hive', [label, where], 'Create', async say => !!await access('new-hive', {name: name.value.trim()}, say));
+}
+function newGroup(people) {
+  const [label, name] = dfield('Name of the new group'), box = members(people);
+  dialog('New group', [label, box], 'Create', async say => !!await access('group', {name: name.value.trim(), members: membersOf(box), new: true}, say));
+}
+function resetTokens() {
+  const [label, words] = dfield('Type "reset" to go on.');
+  dialog('Reset all tokens?', [label], 'Reset', async say => !!await access('new-key', {words: words.value}, say), true);
+}
+function invite() {
+  const [label, name] = dfield('Their name'), admin = tick('Can manage everything (admin)', false);
+  dialog('Invite', [label, admin], 'Create invite', async (say, box) => {
+    const made = await access('invite', {name: name.value.trim(), admin: admin.firstChild.checked}, say);
+    if (!made) return false;
+    sessionStorage.setItem(INVITE + made.name, JSON.stringify({link: made.link, until: made.expires}));
+    drawList();
+    const code = el('code', {class: 'mono dlink', text: made.link});
+    box.firstChild.replaceChildren(el('h2', {text: 'Invite'}), el('p', {text: 'Send this link; it works once, for 15 minutes'}), code,
+      el('div', {class: 'arow'}, copyButton(made.link), el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
+    return false;
+  });
 }
 // A change several notes are based on: said once, what changed in view, kept for all of them at once; `alone`
 // in the review, under its own head, with a note to say what you checked
@@ -1774,7 +1941,7 @@ function drawDash() {
       el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
         pending ? null : el('span', {class: 'calm', text: 'All up to date'})))),
     el('div', {id: 'dsync'}, dashSync()),
-    DATA.public || DATA.nodes.some(n => n.agent) ? null : agentsCard(),  // until an agent has written here; from outside, Your hives says how
+    DATA.public || DATA.nodes.some(n => n.agent) ? null : agentsCard(),  // until an agent has written here; from outside, the menu of hives has their addresses
     miniFrame(),
     el('div', {class: 'tiles'},
       tile('To review', pending, pending ? 'needs your attention' : 'all up to date', () => showList('review'), 'alert'),
@@ -2603,7 +2770,7 @@ const FORCES = {
 let fitNext = false;
 // A layout that has nothing to move may never say it stopped: settle it anyway, a little after it should have
 function watch(run, ms) {
-  setTimeout(() => { if (cyRun === run) { run.stop(); if (cyRun === run) settled(); } }, ms);
+  setTimeout(() => { if (run && cyRun === run) { run.stop(); if (cyRun === run) settled(); } }, ms);
 }
 function settled() { cyRun = null; keepSpots(); drawAreas(); lightHive(); fitLabels(); if (fitNext) { fitNext = false; fitAll(); } }
 // Zoomed out on a big hive, the topics' names keep a size you can read; the items' names wait until you zoom in
@@ -3199,7 +3366,7 @@ loadFeed();
 // again and every view is drawn again from it, each where it was; what the change touched lights up.
 function refresh(data, touched) {
   const before = current === null ? [] : ancestry(current);
-  DATA = data; derive(); searched.clear();
+  DATA = {...data, ...SAID}; derive(); searched.clear();
   renderChrome();
   loadFeed();
   for (let i = trail.length - 1; i >= 0; i--) if (nodeOf(trail[i]) === undefined) trail.splice(i, 1);

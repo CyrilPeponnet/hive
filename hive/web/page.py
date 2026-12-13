@@ -133,7 +133,10 @@ def history(root: Path, topic: str, limit: int = 50, item: str = "", skip: int =
             if status.strip().startswith("C"):  # written as a copy of another item: its history is not this one's
                 break
     else:
-        made = _history_page(root / topic if topic else root, limit, skip)
+        where = (root / topic).resolve() if topic else root
+        if topic and (Path(topic).is_absolute() or not where.is_relative_to(root.resolve())):
+            raise HiveError(f"no topic {topic} here")
+        made = _history_page(where, limit, skip)
     me = okf.actor(person)
     base = f"{topic}/" if topic else ""
     now = _moved(root, git.head(root) if made else "")
@@ -335,7 +338,7 @@ def graph_data(root: Path, visit: bool = False, person: str = PERSON) -> dict[st
 def render(root: Path, extra: dict[str, object] | None = None, visit: bool = False, person: str = PERSON) -> str:
     """The page, with the data embedded; `extra` joins it (`live`, `head`: the page follows the hive). `visit`: the
     person opened it."""
-    payload = json.dumps({**graph_data(root, visit, person), **(extra or {})}, ensure_ascii=False).replace("</", "<\\/")
+    payload = json.dumps({**graph_data(root, visit, person), **(extra or {})}, ensure_ascii=False).replace("<", "\\u003c")
     return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/", payload)
 
 
@@ -368,7 +371,11 @@ def _ref(ref: str) -> str:
     return ref.removesuffix(topics.PAGE) if ref.endswith("/" + topics.PAGE) else ref
 
 
+VERSION = re.compile(r"[0-9a-f]{40}")
+
+
 def _unchanged_since(root: Path, ref: str, version: str) -> None:
+    """Refused when the item changed since `version`; the diff only from a version the item's file had."""
     if not version:
         return
     node = links.find_item(iter_nodes(root), ref)
@@ -376,7 +383,9 @@ def _unchanged_since(root: Path, ref: str, version: str) -> None:
         return
     import difflib
 
-    then = git._run("cat-file", "-p", version, cwd=root, check=False).stdout
+    path = node_path(root, node.address).relative_to(root).as_posix()
+    held = git._run("log", "--format=", "--raw", "--no-abbrev", "--", path, cwd=root, check=False).stdout.split()
+    then = git._run("cat-file", "blob", version, cwd=root, check=False).stdout if VERSION.fullmatch(version) and version in held else ""
     now = node_path(root, node.address).read_text(encoding="utf-8")
     diff = "\n".join(difflib.unified_diff(_body(then), _body(now), "as you opened it", "now", lineterm="")) if then else ""
     raise ChangedError(node.title, diff)

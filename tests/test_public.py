@@ -21,6 +21,7 @@ import cbor2  # noqa: E402
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
 
+from hive.access import tokens  # noqa: E402
 from hive.access.public import Public  # noqa: E402
 from hive.access.store import Access  # noqa: E402
 from hive.cli.main import main  # noqa: E402
@@ -108,8 +109,8 @@ def three_hives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.
     capsys.readouterr()
 
 
-@pytest.fixture
-def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Iterator[dict[str, Any]]:
+def _served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+            hives_folder: Path | None = None) -> Iterator[dict[str, Any]]:
     import uvicorn
 
     from hive.web import server as web
@@ -120,7 +121,7 @@ def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captu
     access = Access()
     invites = {name: access.invite(name, admin=name == "cyril") for name in ("cyril", "alex")}
     access.grant("trip", "alex", False, "read")
-    server = uvicorn.Server(uvicorn.Config(Public(url, access).app(), log_level="warning", lifespan="on"))
+    server = uvicorn.Server(uvicorn.Config(Public(url, access, hives_folder).app(), log_level="warning", lifespan="on"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     while not server.started:
@@ -128,6 +129,17 @@ def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captu
     yield {"url": url, "access": access, "invites": invites, "root": tmp_path}
     server.should_exit = True
     thread.join(5)
+
+
+@pytest.fixture
+def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Iterator[dict[str, Any]]:
+    yield from _served(tmp_path, monkeypatch, capsys)
+
+
+@pytest.fixture
+def making(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Iterator[dict[str, Any]]:
+    """Served with --hives-folder: hives made from the page go to tmp_path/made."""
+    yield from _served(tmp_path, monkeypatch, capsys, tmp_path / "made")
 
 
 def save_passkey(url: str, invite: str) -> tuple[Browser, SoftKey]:
@@ -202,11 +214,11 @@ def call(served: dict[str, Any], at: str, token: str, tool: str, client: str = "
 def test_a_person_saves_a_passkey_once_then_signs_in_with_it(served: dict[str, Any]) -> None:
     url = served["url"]
     browser, key = save_passkey(url, served["invites"]["alex"])
-    assert "alex" in browser("/")[2] and "/h/trip/mcp" in browser("/")[2] and "/h/research/mcp" not in browser("/")[2]
+    assert browser("/")[1]["location"] == "/h/trip/" and page_data(browser("/h/trip/")[2])["signed"] == "alex"
     status, _, text = Browser(url)("/passkey/save-options", {"invite": served["invites"]["alex"]})
     assert status == 400 and "used" in text  # an invite saves one passkey
     fresh = Browser(url)
-    assert sign_in(fresh, key)[0] == 200 and '<div class="who"><span>alex</span>' in fresh("/")[2]
+    assert sign_in(fresh, key)[0] == 200 and fresh("/")[1]["location"] == "/h/trip/"
     assert sign_in(Browser(url), key, verified=False)[0] == 400  # Touch ID or a PIN is required
     assert sign_in(Browser(url), SoftKey(url))[0] == 400  # a passkey it never saw
     assert Browser(url)("/passkey/sign-in-options", {}, origin="https://elsewhere.example")[0] == 403
@@ -265,8 +277,11 @@ def test_removing_a_person_or_disconnecting_an_agent_ends_its_calls(served: dict
     browser, _ = save_passkey(served["url"], served["invites"]["alex"])
     first, second = connect(served, browser), connect(served, browser)
     agents = access.agents("alex")
-    status, _, _ = browser("/disconnect", form={"agent": agents[0].id})
-    assert status == 303 and len(access.agents("alex")) == 1
+    status, _, text = browser("/api/agents", {"agent": agents[0].id})
+    assert status == 200 and [a["id"] for a in json.loads(text)] == [agents[1].id] and len(access.agents("alex")) == 1
+    assert browser("/api/agents", {"agent": agents[1].id}, origin="https://evil.example")[0] == 403
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    assert cyril("/api/agents", {"agent": agents[1].id})[0] == 404 and Browser(served["url"])("/api/agents")[0] == 401  # theirs only
     assert call(served, "trip", first["access_token"], "hive_list")[0] == 401
     access.remove("alex")
     assert call(served, "trip", second["access_token"], "hive_list")[0] == 401
@@ -340,8 +355,8 @@ def test_rotating_the_key_reaches_the_running_server(served: dict[str, Any]) -> 
     access: Access = served["access"]
     browser, key = save_passkey(served["url"], served["invites"]["cyril"])
     access.rotate()
-    assert 'class="who"' not in browser("/")[2]  # the session signed with the old key
-    assert sign_in(browser, key)[0] == 200 and '<div class="who"><span>cyril</span>' in browser("/")[2]
+    assert browser("/api/agents")[0] == 401  # the session signed with the old key
+    assert sign_in(browser, key)[0] == 200 and browser("/api/agents")[0] == 200
     save_passkey(served["url"], access.invite("alex"))  # an invite signed with the new one
 
 
@@ -358,7 +373,7 @@ def test_an_agent_unused_for_a_month_connects_again_and_scopes_survive_a_refresh
 
 
 def page_data(text: str) -> dict[str, Any]:
-    return json.loads(text.split("let DATA = ", 1)[1].split(";</script>", 1)[0])
+    return json.loads(text.split('<script type="application/json" id="data">', 1)[1].split("</script>", 1)[0])
 
 
 def test_a_hive_s_page_wants_a_person_signed_in_and_brings_them_back(served: dict[str, Any]) -> None:
@@ -376,7 +391,7 @@ def test_a_hive_s_page_wants_a_person_signed_in_and_brings_them_back(served: dic
 def test_a_read_grant_shows_the_page_and_refuses_every_change(served: dict[str, Any]) -> None:
     browser, _ = save_passkey(served["url"], served["invites"]["alex"])
     status, headers, text = browser("/h/trip/")
-    assert status == 200 and "script-src 'self' 'unsafe-inline'" in headers["content-security-policy"]
+    assert status == 200 and "script-src 'self';" in headers["content-security-policy"]  # nothing inline runs
     data = page_data(text)
     assert data["readonly"] is True and data["public"] is True and data["path"] == ""
     assert [h["name"] for h in data["hives"]] == ["trip"] and all(h["path"] == "" for h in data["hives"])  # theirs only
@@ -439,26 +454,29 @@ def test_revoking_a_grant_ends_the_page_and_its_stream_at_once(served: dict[str,
     assert b"After the revoke" not in rest and b"event: commit" not in rest
 
 
-def test_your_hives_lists_each_with_its_badge_and_address_and_open_hive_opens_the_last_one(served: dict[str, Any]) -> None:
-    served["access"].grant("research", "alex", False, "write")
+def test_signed_in_the_address_opens_the_hive_opened_last(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    access.grant("research", "alex", False, "write")
     browser, _ = save_passkey(served["url"], served["invites"]["alex"])
-    text = browser("/")[2]
-    assert text.count("Open Hive</a>") == 1 and 'href="/h/trip/">Open Hive</a>' in text  # none opened yet: the first
-    assert ">Open</a>" not in text and "/h/secret/" not in text and "/h/research/mcp" in text
-    assert ">Read</span>" in text and ">Read and write</span>" in text and 'data-copy="' in text
-    assert "alex</span>" in text and "Sign out" in text
+    assert browser("/")[0] == 303 and browser("/")[1]["location"] == "/h/trip/"  # none opened yet: the first
     assert browser("/h/research/")[0] == 200
     assert browser("/h/trip/api/graph")[0] == 200 and browser.cookies["hive-last"] == "research"  # the page only
-    assert 'href="/h/research/">Open Hive</a>' in browser("/")[2]
+    assert browser("/")[1]["location"] == "/h/research/"
     browser.cookies["hive-last"] = "secret"  # not theirs: the first again
-    assert 'href="/h/trip/">Open Hive</a>' in browser("/")[2]
+    assert browser("/")[1]["location"] == "/h/trip/"
+    access.revoke("trip", "alex", False)
+    access.revoke("research", "alex", False)
+    status, _, text = browser("/")
+    assert status == 200 and "No hive is shared with you yet: ask an admin." in text and "Sign out" in text
 
 
 def test_the_hive_page_from_outside_says_who_is_signed_in(served: dict[str, Any]) -> None:
     browser, _ = save_passkey(served["url"], served["invites"]["alex"])
     data = page_data(browser("/h/trip/")[2])
-    assert data["signed"] == "alex" and "outside" not in data
+    assert data["signed"] == "alex" and data["outside"] == served["url"] and data["manage"] is False
     assert b"DATA.signed" in urllib.request.urlopen(served["url"] + "/static/page.js", timeout=5).read()
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    assert page_data(cyril("/h/trip/")[2])["manage"] is True
 
 
 # ── hive serve --public: one process, two listeners ──────────────────────────
@@ -502,8 +520,8 @@ def test_hive_serve_public_serves_the_page_here_and_the_hives_from_outside_in_on
     assert local("/api/server", **bearer)[0] == 200 and local("/")[0] == 401
     outside, _ = save_passkey(both["url"], both["invite"])
     data = page_data(outside("/h/trip/")[2])
-    assert data["signed"] == "cyril" and "outside" not in data and data["public"] is True
-    assert outside("/")[0] == 200 and outside("/h/trip/mcp", {"jsonrpc": "2.0", "id": 1, "method": "ping"}, origin=None)[0] == 401
+    assert data["signed"] == "cyril" and data["outside"] == both["url"] and data["public"] is True
+    assert outside("/")[0] == 303 and outside("/h/trip/mcp", {"jsonrpc": "2.0", "id": 1, "method": "ping"}, origin=None)[0] == 401
 
 
 def test_the_listener_from_outside_never_takes_the_token_nor_serves_what_reaches_past_a_hive(both: dict[str, Any]) -> None:
@@ -527,3 +545,298 @@ def test_when_one_listener_stops_the_other_does(both: dict[str, Any]) -> None:
     public.should_exit = True
     both["thread"].join(10)
     assert not both["thread"].is_alive() and both["servers"][0][0].should_exit
+
+
+# ── Manage: /api/access, for admins from outside, for the token's holder here ──
+
+ACTIONS = ("invite", "remove", "admin", "group", "grant", "revoke", "disconnect", "new-key", "new-hive")
+
+
+def stale(served: dict[str, Any], browser: Browser, name: str = "cyril") -> None:
+    """The browser's session, its passkey used 10 minutes ago."""
+    access: Access = served["access"]
+    person = access.person(name)
+    assert person is not None
+    browser.cookies["hive"] = tokens.sign(access.secret, "session", 3600, p=name, g=person.gen, t=int(time.time()) - 600)
+
+
+def confirm(browser: Browser, key: SoftKey) -> tuple[int, str]:
+    asked = json.loads(browser("/passkey/confirm-options", {})[2])
+    status, _, text = browser("/passkey/confirm", {"ticket": asked["ticket"], "credential": key.get(asked["options"])})
+    return status, text
+
+
+def manage(browser: Browser, action: str, **body: Any) -> tuple[int, dict[str, Any]]:
+    status, _, text = browser(f"/api/access/{action}", body)
+    return status, json.loads(text) if text.startswith("{") else {"text": text}
+
+
+def test_manage_is_not_there_for_anyone_but_an_admin(served: dict[str, Any]) -> None:
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    nowhere = alex("/nowhere")
+    assert alex("/api/access")[:1] == nowhere[:1] == (404,) and alex("/api/access")[2] == nowhere[2]
+    for action in ACTIONS:
+        assert alex(f"/api/access/{action}", {"name": "alex", "words": "reset", "sure": True})[0] == 404, action
+    stranger = Browser(served["url"])
+    assert stranger("/api/access")[0] == 404 and all(stranger(f"/api/access/{a}", {"name": "x"})[0] == 404 for a in ACTIONS)
+    assert served["access"].person("alex").admin is False  # type: ignore[union-attr]
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    state = json.loads(cyril("/api/access")[2])
+    assert state["me"] == "cyril" and state["newHive"] is False and [h["name"] for h in state["hives"]] == ["trip", "research", "secret"]
+    assert {"who": "alex", "group": False, "level": "read"} in state["hives"][0]["grants"]
+    assert str(served["root"]) not in json.dumps(state)  # no folder of the server
+    assert cyril("/api/access/nope", {})[0] == 404
+
+
+def test_an_admin_invites_and_the_link_is_told_once_and_works(served: dict[str, Any]) -> None:
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    status, made = manage(cyril, "invite", name="sam")
+    assert status == 200 and made["link"].startswith(served["url"] + "/invite#") and made["expires"] > time.time() + 800
+    token = made["link"].split("#", 1)[1]
+    state = cyril("/api/access")[2]
+    assert token not in state and {"name": "sam", "admin": False, "passkeys": 0, "grants": [], "agents": 0} in json.loads(state)["people"]
+    save_passkey(served["url"], token)
+    assert Browser(served["url"])("/passkey/save-options", {"invite": token})[0] == 400  # once
+    assert manage(cyril, "invite", name="../x")[0] == 400
+
+
+def test_an_admin_grants_switches_and_revokes_and_makes_groups(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    access.invite("sam")
+    assert manage(cyril, "grant", hive="research", who="person:alex", level="read")[0] == 200
+    assert access.level("alex", "research") == "read"
+    assert manage(cyril, "grant", hive="research", who="person:alex", level="write")[0] == 200
+    assert access.level("alex", "research") == "write"
+    assert manage(cyril, "revoke", hive="research", who="person:alex")[0] == 200 and access.level("alex", "research") is None
+    assert manage(cyril, "grant", hive="nope", who="person:alex", level="read")[0] == 400
+    assert manage(cyril, "grant", hive="trip", who="person:alex", level="admin")[0] == 400
+    assert manage(cyril, "grant", hive="trip", who="alex", level="read")[0] == 400
+    assert manage(cyril, "group", name="family", members=["alex", "sam"], new=True)[0] == 200
+    status, said = manage(cyril, "group", name="family", members=["alex"], new=True)
+    assert status == 400 and "already" in said["error"]
+    assert manage(cyril, "group", name="empty", members=[], new=True)[0] == 400
+    assert manage(cyril, "grant", hive="secret", who="group:family", level="write")[0] == 200
+    assert access.level("sam", "secret") == "write"
+    assert manage(cyril, "group", name="family", members=["alex"])[0] == 200 and access.level("sam", "secret") is None
+    state = json.loads(cyril("/api/access")[2])
+    assert {"name": "family", "members": ["alex"], "grants": [{"hive": "secret", "level": "write"}]} in state["groups"]
+
+
+def test_an_admin_disconnects_any_agent(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    agent = connect(served, alex)
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    state = json.loads(cyril("/api/access")[2])
+    assert [(a["name"], a["person"], a["hive"]) for a in state["agents"]] == [("Test agent", "alex", "trip")] and state["hives"][0]["agents"] == 1
+    status, _ = manage(cyril, "disconnect", agent=access.agents()[0].id)
+    assert status == 200 and access.agents() == [] and call(served, "trip", agent["access_token"], "hive_list")[0] == 401
+    assert manage(cyril, "disconnect", agent="nope")[0] == 400
+
+
+def test_removing_and_making_an_admin_want_a_passkey_used_in_the_last_minutes(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    _, alex_key = save_passkey(served["url"], served["invites"]["alex"])
+    cyril, key = save_passkey(served["url"], served["invites"]["cyril"])
+    stale(served, cyril)
+    for action, body in (("remove", {"name": "alex"}), ("admin", {"name": "alex", "admin": True}),
+                         ("invite", {"name": "sam", "admin": True}), ("new-key", {"words": "reset"})):
+        status, said = manage(cyril, action, **body, sure=True)  # from outside, only a passkey says it
+        assert status == 403 and said == {"error": "Confirm it is you", "confirm": "passkey"}, action
+    assert access.person("alex").admin is False and access.person("sam") is None  # type: ignore[union-attr]
+    assert manage(cyril, "invite", name="sam")[0] == 200  # not an admin: no need
+    assert confirm(cyril, alex_key)[0] == 400  # someone else's passkey
+    assert confirm(cyril, key)[0] == 200
+    assert manage(cyril, "admin", name="alex", admin=True)[0] == 200 and access.person("alex").admin  # type: ignore[union-attr]
+    assert manage(cyril, "admin", name="alex", admin=False)[0] == 200
+    assert manage(cyril, "remove", name="alex")[0] == 200 and access.person("alex") is None
+
+
+def test_a_new_passkey_for_someone_there_already_or_taking_admin_away_wants_a_fresh_passkey(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    save_passkey(served["url"], served["invites"]["alex"])
+    access.invite("dana", admin=True)
+    cyril, key = save_passkey(served["url"], served["invites"]["cyril"])
+    stale(served, cyril)
+    for action, body in (("invite", {"name": "cyril"}), ("invite", {"name": "alex"}), ("invite", {"name": "dana"}),
+                         ("admin", {"name": "dana", "admin": False})):
+        assert manage(cyril, action, **body)[0] == 403, body
+    assert access.person("dana").admin  # type: ignore[union-attr]
+    assert confirm(cyril, key)[0] == 200
+    assert manage(cyril, "invite", name="alex")[0] == 200 and manage(cyril, "admin", name="dana", admin=False)[0] == 200
+
+
+def test_signing_out_ends_the_session_even_where_it_was_copied(served: dict[str, Any]) -> None:
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    copied = Browser(served["url"])
+    copied.cookies = dict(browser.cookies)
+    assert copied("/h/trip/")[0] == 200
+    assert browser("/signout", form={"x": "1"})[0] == 303
+    assert copied("/h/trip/")[0] in (302, 303)
+
+
+def test_a_body_too_large_is_refused_before_it_is_read(served: dict[str, Any]) -> None:
+    import http.client
+
+    sent = http.client.HTTPConnection(*urllib.parse.urlsplit(served["url"]).netloc.split(":"), timeout=10)
+    sent.putrequest("POST", "/passkey/sign-in-options")
+    sent.putheader("content-length", str(2 * 1024 * 1024))
+    sent.putheader("origin", served["url"])
+    sent.endheaders()  # the body never comes: the answer must not wait for it
+    assert sent.getresponse().status == 413
+
+
+def test_manage_takes_json_only(served: dict[str, Any]) -> None:
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    request = urllib.request.Request(served["url"] + "/api/access/invite", b'{"name": "sam"}',
+                                     {"cookie": f"hive={cyril.cookies['hive']}", "origin": served["url"], "content-type": "text/plain"})
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request, timeout=10)
+    assert refused.value.code == 415 and served["access"].person("sam") is None
+
+
+def test_return_addresses_are_https_or_this_machine_and_hosts_match_exactly(served: dict[str, Any]) -> None:
+    agent = Browser(served["url"])
+    served["access"].allow_redirect("agents.example.com")
+    for uri in ("http://claude.ai/cb", "javascript://claude.ai/%0aalert(1)", "evilapp://localhost/cb",
+                "https://evil.agents.example.com/cb", "https://evil.claude.ai/cb"):
+        status, _, text = agent("/register", {"redirect_uris": [uri], "token_endpoint_auth_method": "none"}, origin=None)
+        assert status == 400 and "invalid_redirect_uri" in text, uri
+    for uri in ("https://claude.ai/cb", "http://localhost:5555/cb", "http://127.0.0.1:5555/cb", "https://agents.example.com/cb"):
+        assert agent("/register", {"redirect_uris": [uri], "token_endpoint_auth_method": "none"}, origin=None)[0] == 201, uri
+
+
+def test_the_allow_page_shows_a_short_name_and_the_host_as_the_network_knows_it() -> None:
+    from hive.access.public import _ascii_host, _short
+
+    assert len(_short("Claude " * 40)) == 60 and _short("a\n  b") == "a b"
+    assert _ascii_host("clаude.ai") == "xn--clude-5ve.ai" and _ascii_host("claude.ai") == "claude.ai"
+
+
+def test_no_one_removes_themselves_nor_the_last_admin(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    status, said = manage(cyril, "remove", name="cyril")
+    assert status == 400 and "yourself" in said["error"]
+    status, said = manage(cyril, "admin", name="cyril", admin=False)
+    assert status == 400 and "last admin" in said["error"] and access.person("cyril").admin  # type: ignore[union-attr]
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    access.set_admin("alex", True)
+    assert manage(alex, "admin", name="cyril", admin=False)[0] == 200
+    status, said = manage(alex, "remove", name="alex")
+    assert status == 400 and "yourself" in said["error"]
+    assert manage(alex, "admin", name="alex", admin=False)[0] == 400
+
+
+def test_a_new_key_wants_the_words_typed_and_a_fresh_passkey(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    cyril, key = save_passkey(served["url"], served["invites"]["cyril"])
+    before = access.secret
+    for words in ("", "Reset", "reset ", "new key"):
+        status, said = manage(cyril, "new-key", words=words)
+        assert status == 400 and said["error"] == 'Type "reset" to go on.', words
+    stale(served, cyril)
+    assert manage(cyril, "new-key", words="reset")[0] == 403 and access.secret == before
+    assert confirm(cyril, key)[0] == 200
+    assert manage(cyril, "new-key", words="reset")[0] == 200 and access.secret != before
+    assert cyril("/api/access")[0] == 200  # still signed in, with the new key
+    assert alex("/api/agents")[0] == 401  # everyone else signs in again
+
+
+def test_a_new_hive_is_made_in_the_hives_folder_and_served_at_once(making: dict[str, Any]) -> None:
+    cyril, _ = save_passkey(making["url"], making["invites"]["cyril"])
+    assert json.loads(cyril("/api/access")[2])["newHive"] is True
+    for bad in ("../evil", "/tmp/evil", "a/b", "x", "", "-x", "trip"):
+        status, said = manage(cyril, "new-hive", name=bad)
+        assert status == 400 and str(making["root"]) not in said["error"], bad
+    (making["root"] / "made" / "taken").mkdir()
+    status, said = manage(cyril, "new-hive", name="taken")
+    assert status == 400 and "A folder named taken is there already" in said["error"]
+    assert not (making["root"] / "evil").exists() and not (making["root"] / "made" / "trip").exists()
+    status, said = manage(cyril, "new-hive", name="garden")
+    assert status == 200, said
+    where = making["root"] / "made" / "garden"
+    assert hives.listed()["garden"] == where and (where / "index.md").is_file() and (where / ".git").is_dir()
+    assert cyril("/h/garden/")[0] == 200 and "garden" in [h["name"] for h in json.loads(cyril("/api/access")[2])["hives"]]
+    agent = connect(making, cyril, hive="garden")
+    status, text = call(making, "garden", agent["access_token"], "hive_add", text="Seeds", topic="beds/")
+    assert status == 200 and "Seeds" in text, text
+
+
+def test_without_a_hives_folder_no_hive_is_made_from_outside(served: dict[str, Any]) -> None:
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    status, said = manage(cyril, "new-hive", name="garden")
+    assert status == 400 and "--hives-folder" in said["error"] and "garden" not in hives.listed()
+
+
+def test_manage_takes_changes_from_this_site_only(served: dict[str, Any]) -> None:
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    for action in ACTIONS:
+        body = {"name": "sam", "words": "reset"}
+        assert cyril(f"/api/access/{action}", body, origin="https://evil.example")[0] == 403, action
+        assert cyril(f"/api/access/{action}", body, origin=None)[0] == 403, action
+        assert cyril(f"/api/access/{action}", body, **{"sec-fetch-site": "cross-site"})[0] == 403, action
+    assert served["access"].person("sam") is None
+
+
+def test_a_hive_listed_again_elsewhere_is_served_from_there_to_agents(served: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+                                                                     capsys: pytest.CaptureFixture[str]) -> None:
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    token = connect(served, cyril)["access_token"]
+    assert "In trip" in call(served, "trip", token, "hive_list", topic="trip-notes/")[1]
+    other = served["root"] / "elsewhere"
+    monkeypatch.setenv("HIVE_HOME", str(other))
+    assert main(["init"]) == 0 and main(["add", "Somewhere else", "else-notes/"]) == 0
+    assert main(["hives", "remove", "trip"]) == 0
+    assert call(served, "trip", token, "hive_list")[0] == 401  # off the list: not there
+    assert main(["hives", "add", "trip", str(other)]) == 0
+    capsys.readouterr()
+    status, text = call(served, "trip", token, "hive_list", topic="else-notes/")
+    assert status == 200 and "Somewhere else" in text and "In trip" not in text
+
+
+def test_manage_on_this_machine_takes_the_token_and_asks_a_plain_yes(both: dict[str, Any]) -> None:
+    from hive.access.store import Access as Store
+
+    local, bearer = Browser(both["local"]), {"authorization": f"Bearer {both['token']}"}
+    assert page_data(local("/", **bearer)[2])["manage"] is True
+    assert local("/api/access")[0] == 401  # the token, or nothing
+    state = json.loads(local("/api/access", **bearer)[2])
+    assert state["me"] == "" and [p["name"] for p in state["people"]] == ["cyril"]
+    status, said = (lambda r: (r[0], json.loads(r[2])))(local("/api/access/invite", {"name": "sam", "admin": True}, **bearer))
+    assert status == 403 and said == {"error": "Make sam an admin? They can manage everything.", "confirm": "ask"}
+    assert local("/api/access/invite", {"name": "sam", "admin": True, "sure": True}, **bearer)[0] == 200
+    assert Store().person("sam").admin  # type: ignore[union-attr]
+    assert local("/api/access/remove", {"name": "sam"}, origin="https://evil.example", **bearer)[0] == 403
+    assert local("/api/access/remove", {"name": "sam", "sure": True}, **bearer)[0] == 200
+    assert local("/api/access/remove", {"name": "cyril", "sure": True}, **bearer)[0] == 400  # the last admin
+    outside = Browser(both["url"])  # the listener from outside never takes the token
+    assert outside("/api/access", **bearer)[0] == 404 and outside("/api/access/invite", {"name": "x"}, **bearer)[0] == 404
+
+
+def test_without_public_there_is_no_manage_here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    from hive.web import server as web
+    from hive.web import service
+
+    three_hives(tmp_path, monkeypatch, capsys)
+    servers = web.listeners(tmp_path / "trip", 0)
+    thread = threading.Thread(target=web.run, args=(servers,), daemon=True)
+    thread.start()
+    while not all(one.started for one, _ in servers):
+        time.sleep(0.02)
+    local, bearer = Browser(f"http://127.0.0.1:{servers[0][1].getsockname()[1]}"), {"authorization": f"Bearer {service.token()}"}
+    assert "manage" not in page_data(local("/", **bearer)[2]) and local("/api/access", **bearer)[0] == 404
+    servers[0][0].should_exit = True
+    thread.join(10)
+
+
+def test_a_hive_listed_after_the_start_is_served_here_and_from_outside(both: dict[str, Any], tmp_path: Path,
+                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HIVE_HOME", str(tmp_path / "later"))
+    assert main(["init"]) == 0 and main(["hives", "add", "later", str(tmp_path / "later")]) == 0
+    local = Browser(both["local"])
+    assert local("/h/later/", authorization=f"Bearer {both['token']}")[0] == 200
+    outside, _ = save_passkey(both["url"], both["invite"])
+    assert outside("/h/later/")[0] == 200 and "later" in [h["name"] for h in page_data(outside("/h/trip/")[2])["hives"]]

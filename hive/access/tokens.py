@@ -42,13 +42,21 @@ def key(folder: Path) -> bytes:
         _write_key(file)
     if file.stat().st_mode & 0o077:
         raise HiveError(f"{file} can be read by others: chmod 600 {file}")
-    return file.read_bytes().strip()
+    found = file.read_bytes().strip()
+    if len(found) < 32:  # an empty key would sign for anyone
+        raise HiveError(f"{file} is too short to sign with: hive access rotate")
+    return found
 
 
 def _write_key(file: Path) -> None:
-    fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    """Written beside it, then put in its place: a server reading it never sees it half written."""
+    new = file.with_name(f".{file.name}.{secrets.token_hex(4)}")
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as out:
         out.write(secrets.token_urlsafe(48))
+        out.flush()
+        os.fsync(out.fileno())
+    new.replace(file)
 
 
 def rotate(folder: Path) -> None:

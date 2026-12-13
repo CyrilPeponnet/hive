@@ -124,9 +124,11 @@ def opening(root: Path, topic: str = "") -> str:
 # ── the service ──────────────────────────────────────────────────────────────
 
 
-def _program(root: Path, port: int, public: str = "", public_port: int = PUBLIC_PORT) -> list[str]:
+def _program(root: Path, port: int, public: str = "", public_port: int = PUBLIC_PORT, hives_folder: Path | None = None) -> list[str]:
     exe = sys.argv[0] if Path(sys.argv[0]).name == "hive" else shutil.which("hive") or sys.argv[0]
     outside = ["--public", public, "--public-port", str(public_port)] if public else []
+    if public and hives_folder is not None:
+        outside += ["--hives-folder", str(hives_folder.expanduser().absolute())]
     return [str(Path(exe).absolute()), "--hive", str(root.resolve()), "serve", "--service", "--no-open", "--port", str(port), *outside]
 
 
@@ -149,9 +151,10 @@ def _systemd(home: Path) -> Path:
     return home / ".config" / "systemd" / "user" / UNIT
 
 
-def unit_text(platform: str, root: Path, port: int, home: Path, public: str = "", public_port: int = PUBLIC_PORT) -> str:
+def unit_text(platform: str, root: Path, port: int, home: Path, public: str = "", public_port: int = PUBLIC_PORT,
+              hives_folder: Path | None = None) -> str:
     """The service's file: a launchd property list, or a systemd unit."""
-    program = _program(root, port, public, public_port)
+    program = _program(root, port, public, public_port, hives_folder)
     if platform == "darwin":
         log = str(home / "Library" / "Logs" / "hive.log")
         return plistlib.dumps({"Label": LABEL, "ProgramArguments": program, "RunAtLoad": True, "KeepAlive": True,
@@ -174,8 +177,8 @@ def _supported(platform: str) -> None:
         raise HiveError(f"no service for {platform}: keep `hive serve --no-open --port {PORT}` running yourself")
 
 
-def install(root: Path, port: int = PORT, *, public: str = "", public_port: int = PUBLIC_PORT, platform: str = sys.platform,
-            home: Path | None = None, run: Run = _run) -> str:
+def install(root: Path, port: int = PORT, *, public: str = "", public_port: int = PUBLIC_PORT, hives_folder: Path | None = None,
+            platform: str = sys.platform, home: Path | None = None, run: Run = _run) -> str:
     """Keep `hive serve` running for the hive at `root`, at login and whenever it stops; its address. With `public`,
     it serves from outside too (--public); installed again without it, it no longer does."""
     _supported(platform)
@@ -190,12 +193,12 @@ def install(root: Path, port: int = PORT, *, public: str = "", public_port: int 
         file.parent.mkdir(parents=True, exist_ok=True)
         (home / "Library" / "Logs").mkdir(parents=True, exist_ok=True)
         run(["launchctl", "bootout", f"{domain}/{LABEL}"])  # an older one, if any
-        file.write_text(unit_text(platform, root, port, home, public, public_port))
+        file.write_text(unit_text(platform, root, port, home, public, public_port, hives_folder))
         _checked(run, ["launchctl", "bootstrap", domain, str(file)])
     else:
         file = _systemd(home)
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(unit_text(platform, root, port, home, public, public_port))
+        file.write_text(unit_text(platform, root, port, home, public, public_port, hives_folder))
         _checked(run, ["systemctl", "--user", "daemon-reload"])
         _checked(run, ["systemctl", "--user", "enable", "--now", UNIT])
     return url(port)

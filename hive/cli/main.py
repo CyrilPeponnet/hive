@@ -450,15 +450,17 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
         return 0
     port = service.PORT if args.port is None and (args.install or args.service) else args.port or 0
     public, public_port = args.public.rstrip("/"), args.public_port or service.PUBLIC_PORT
-    if args.public_port and not public:
-        raise HiveError("--public-port goes with --public URL")
+    folder = Path(args.hives_folder).expanduser().absolute() if args.hives_folder else None
+    for flag, given in (("--public-port", args.public_port), ("--hives-folder", folder)):
+        if given and not public:
+            raise HiveError(f"{flag} goes with --public URL")
     if args.install:
         if public:
-            server.public_side().Public(public)  # what it needs, checked now rather than at every start
+            server.public_side().Public(public, hives_folder=folder)  # what it needs, checked now rather than at every start
             if os.environ.get("HIVE_ACCESS_KEY", "").strip():
                 warn("The service does not get HIVE_ACCESS_KEY: it signs with access/key, beside hives.yaml.")
         ok(f"Installed: hive serve runs at login and whenever it stops, at "
-           f"{service.install(root, port, public=public, public_port=public_port)}")
+           f"{service.install(root, port, public=public, public_port=public_port, hives_folder=folder)}")
         if public:
             ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from 127.0.0.1:{public_port} behind your proxy")
         hint("hive open opens it; hive serve --uninstall takes it away" + ("" if public else "; --public URL serves it from outside too"))
@@ -476,7 +478,7 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
     with contextlib.suppress(KeyboardInterrupt):
         topic = topics.resolve(iter_nodes(root), args.topic).path if args.topic else ""
         server.serve(root, port, topic, on_ready=ready, host=args.host, as_service=args.service,
-                     public=public, public_port=public_port)
+                     public=public, public_port=public_port, hives_folder=folder)
     return 0
 
 
@@ -505,6 +507,8 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
             given[name] = value if held is None else [*([held] if isinstance(held, str) else held), value]
         print(server.call(root, args.call, given))
         return 0
+    if args.hives_folder and not args.public:
+        raise HiveError("--hives-folder goes with --public URL")
     if args.public:
         from hive.web import service
 
@@ -518,7 +522,8 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
             hint("hive access shows who may reach which hive")
 
         with contextlib.suppress(KeyboardInterrupt):
-            public.serve(args.public, args.port or service.PUBLIC_PORT, args.host, listening)
+            public.serve(args.public, args.port or service.PUBLIC_PORT, args.host, listening,
+                         Path(args.hives_folder).expanduser() if args.hives_folder else None)
         return 0
     if args.http:
         def ready(url: str, token: str) -> None:
@@ -775,6 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="also serve every listed hive from outside at URL, as hive mcp --public does; "
                         "with --install, until installed again without it")
     p.add_argument("--public-port", type=int, default=0, help="with --public, where the proxy reaches it (default: 8801)")
+    p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go")
     p.add_argument("--install", action="store_true", help="keep it running: at login, and whenever it stops")
     p.add_argument("--uninstall", action="store_true", help="stop the one --install keeps running")
     p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # run by the service: the page can restart it
@@ -795,6 +801,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--public", metavar="URL", default="",
                    help="every listed hive at URL/h/NAME/mcp, signed in by passkey (hive access), behind a proxy for TLS")
     p.add_argument("--port", type=int, default=0, help="with --http (default: any free port) or --public (default: 8801)")
+    p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go")
     p.add_argument("--host", default="127.0.0.1", help="with --http or --public")
     p.add_argument("params", nargs="*", metavar="NAME=VALUE", help="the tool's parameters; a name twice is a list")
     command("reindex")

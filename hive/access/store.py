@@ -7,20 +7,22 @@ new one (removed, or added again) invalidates everything they held.
 """
 
 import os
+import re
 import secrets
 import sqlite3
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from hive.access import tokens
-from hive.core import hives
+from hive.core import hives, okf
 from hive.core.store import HiveError, now
 
 INVITE_TTL = 15 * tokens.MINUTE
 REFRESH_TTL = 30 * tokens.DAY  # an agent unused this long connects again
+REDIRECT_HOST = re.compile(r"(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+")
 DEFAULT_REDIRECTS = ("claude.ai", "chatgpt.com", "localhost", "127.0.0.1")
 LEVELS = ("read", "write")
 MIGRATIONS = [
@@ -39,6 +41,11 @@ MIGRATIONS = [
     CREATE TABLE client (id TEXT PRIMARY KEY, info TEXT NOT NULL, created TEXT NOT NULL);
     CREATE TABLE used_invite (id TEXT PRIMARY KEY, at TEXT NOT NULL);
     CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    """,
+    """
+    CREATE TABLE signed_out (id TEXT PRIMARY KEY, until INTEGER NOT NULL);
+    ALTER TABLE agent ADD COLUMN previous TEXT NOT NULL DEFAULT '';
+    DELETE FROM grant_ WHERE is_group = 1 AND who NOT IN (SELECT grp FROM member);
     """,
 ]
 
@@ -135,33 +142,62 @@ class Access:
         found = self.signed(token, "invite")
         return found[1] if found and not self._one("SELECT 1 FROM used_invite WHERE id = ?", found[0]["id"]) else None
 
-    def use_invite(self, token: str) -> Person:
+    def save_passkey(self, token: str, credential: str, public_key: bytes, sign_count: int) -> Person:
+        """The invite used and its passkey saved, both or neither."""
         found = self.signed(token, "invite")
         if found is None:
             raise HiveError("this invite is not valid: ask for a new one")
         claims, person = found
-        try:
+        with self.con:
+            self.con.execute("BEGIN IMMEDIATE")
+            if self._one("SELECT 1 FROM used_invite WHERE id = ?", claims["id"]):
+                raise HiveError("this invite was used already: ask for a new one")
+            if self._one("SELECT 1 FROM passkey WHERE id = ?", credential):
+                raise HiveError("this passkey is saved here already: sign in with it")
             self.con.execute("INSERT INTO used_invite (id, at) VALUES (?, ?)", (claims["id"], now()))
-        except sqlite3.IntegrityError:
-            raise HiveError("this invite was used already: ask for a new one") from None
+            self.con.execute("INSERT INTO passkey (id, person, public_key, sign_count, created) VALUES (?, ?, ?, ?, ?)",
+                             (credential, person.name, public_key, sign_count, now()))
         return person
 
     def remove(self, name: str) -> None:
-        if self.person(name) is None:
-            raise HiveError(f"no one named {name}")
+        """The person, their passkeys, grants and agents; a group they leave empty goes, with its grants."""
         with self.con:
-            self.con.execute("BEGIN")
+            self.con.execute("BEGIN IMMEDIATE")
+            if self.person(name) is None:
+                raise HiveError(f"no one named {name}")
+            if self.last_admin(name):
+                raise HiveError(f"{name} is the last admin: make someone else one first")
             self.con.execute("DELETE FROM person WHERE name = ?", (name,))
             self.con.execute("DELETE FROM grant_ WHERE who = ? AND is_group = 0", (name,))
+            self.con.execute("DELETE FROM grant_ WHERE is_group = 1 AND who NOT IN (SELECT grp FROM member)")
 
     def has_admin(self) -> bool:
         return self._one("SELECT 1 FROM person WHERE admin") is not None
 
-    # ── passkeys ──────────────────────────────────────────────────────────────
+    def last_admin(self, name: str) -> bool:
+        """Whether `name` is the only admin: removed, or no longer an admin, no one could manage access from outside."""
+        return [r[0] for r in self.con.execute("SELECT name FROM person WHERE admin")] == [name]
 
-    def add_passkey(self, person: str, credential: str, public_key: bytes, sign_count: int) -> None:
-        self.con.execute("INSERT INTO passkey (id, person, public_key, sign_count, created) VALUES (?, ?, ?, ?, ?)",
-                         (credential, person, public_key, sign_count, now()))
+    def set_admin(self, name: str, admin: bool) -> None:
+        with self.con:  # checked and changed at once: two admins demoting each other leave one
+            self.con.execute("BEGIN IMMEDIATE")
+            if self.person(name) is None:
+                raise HiveError(f"no one named {name}")
+            if not admin and self.last_admin(name):
+                raise HiveError(f"{name} is the last admin: make someone else one first")
+            self.con.execute("UPDATE person SET admin = ? WHERE name = ?", (int(admin), name))
+
+    # ── sessions signed out ───────────────────────────────────────────────────
+
+    def sign_out(self, session: str, until: int) -> None:
+        """That session ends now, not when it expires."""
+        self.con.execute("DELETE FROM signed_out WHERE until < ?", (int(time.time()),))
+        self.con.execute("INSERT OR IGNORE INTO signed_out (id, until) VALUES (?, ?)", (session, until))
+
+    def signed_out(self, session: str) -> bool:
+        return self._one("SELECT 1 FROM signed_out WHERE id = ?", session) is not None
+
+    # ── passkeys ──────────────────────────────────────────────────────────────
 
     def passkey(self, credential: str) -> tuple[str, bytes, int] | None:
         row = self._one("SELECT person, public_key, sign_count FROM passkey WHERE id = ?", credential)
@@ -235,16 +271,21 @@ class Access:
         return [*DEFAULT_REDIRECTS, *(r[0] for r in self.con.execute("SELECT host FROM redirect ORDER BY host"))]
 
     def allow_redirect(self, host: str, allow: bool = True) -> None:
+        """A host agents may send people back to, that one only; `*.example.com`: any name under it."""
         host = host.strip().lower()
-        if not host or "/" in host or host in DEFAULT_REDIRECTS:
-            raise HiveError(f"{host!r}: give a host name, like agents.example.com" if host not in DEFAULT_REDIRECTS
-                            else f"{host} is always allowed")
+        if host in DEFAULT_REDIRECTS:
+            raise HiveError(f"{host} is always allowed")
+        if allow and not REDIRECT_HOST.fullmatch(host):
+            raise HiveError(f"{host!r}: give a host name with a dot, like agents.example.com or *.example.com")
         sql = "INSERT OR IGNORE INTO redirect (host) VALUES (?)" if allow else "DELETE FROM redirect WHERE host = ?"
         self.con.execute(sql, (host,))
 
     # ── clients: what agents registered as (RFC 7591) ──────────────────────────
 
     def add_client(self, client_id: str, info: str) -> None:
+        """Kept; one that connected no agent within a day goes."""
+        day_ago = okf.timestamp(datetime.fromtimestamp(time.time() - tokens.DAY, UTC))
+        self.con.execute("DELETE FROM client WHERE created < ? AND id NOT IN (SELECT client FROM agent)", (day_ago,))
         self.con.execute("INSERT OR REPLACE INTO client (id, info, created) VALUES (?, ?, ?)", (client_id, info, now()))
 
     def client(self, client_id: str) -> str | None:
@@ -261,16 +302,17 @@ class Access:
         return f"{agent}.{secret}"
 
     def holder(self, token: str, client: str) -> Agent | None:
-        """The agent a refresh token is the current one of; an old one, used again, disconnects its agent."""
+        """The agent a refresh token is the current one of; the one before, used again (stolen?), disconnects
+        its agent; any other is refused."""
         agent_id, _, secret = token.partition(".")
-        row = self._one("SELECT refresh, client FROM agent WHERE id = ?", agent_id)
+        row = self._one("SELECT refresh, client, previous FROM agent WHERE id = ?", agent_id)
         if row is None or row[1] != client:
             return None
-        agent = self.agent(agent_id)
-        if row[0] != tokens.digest(secret) or agent is None or _age(agent.used) > REFRESH_TTL:
+        agent, given = self.agent(agent_id), tokens.digest(secret)
+        if given == row[2] or (given == row[0] and agent is not None and _age(agent.used) > REFRESH_TTL):
             self.disconnect_agent(agent_id)
             return None
-        return agent
+        return agent if given == row[0] else None
 
     def refresh(self, token: str, client: str) -> tuple[Agent, str] | None:
         """The agent of a refresh token and its next one."""
@@ -278,7 +320,8 @@ class Access:
         if agent is None:
             return None
         fresh = secrets.token_urlsafe(32)
-        self.con.execute("UPDATE agent SET refresh = ?, used = ? WHERE id = ?", (tokens.digest(fresh), now(), agent.id))
+        self.con.execute("UPDATE agent SET previous = refresh, refresh = ?, used = ? WHERE id = ?",
+                         (tokens.digest(fresh), now(), agent.id))
         return agent, f"{agent.id}.{fresh}"
 
     def agent(self, agent_id: str) -> Agent | None:

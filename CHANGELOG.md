@@ -3,22 +3,34 @@
 ## Unreleased
 
 ### Added
+- **Manage, in the page.** *Manage*, the cog at the bottom left, is `hive access` in the browser: for admins
+  from outside, and on this machine with `--public`. Each hive with who reaches it, switched between
+  *Read* and *Read and write*, or removed, or someone added; *Invite…* shows the link once, with
+  *Copy*; groups and their members; every agent, with *Disconnect*; *Reset all tokens…*. Making someone an
+  admin, removing a person and a new key ask for the passkey again when it was not used in the last
+  5 minutes (*Confirm it is you*), or, on this machine, a plain yes. *New hive…* makes a hive by its
+  name in the folder given by `--hives-folder DIR` (`hive serve --public`, `hive mcp --public`), served
+  at once. A hive listed while the server runs is served from outside at once, no restart, and one
+  listed again elsewhere is served from there.
+- **From outside, straight to your hive.** Signed in, `https://hive.example.com` opens the hive you
+  opened last; the menu of your hives has each one's address for agents and *Your agents*, with
+  *Disconnect*.
 - **One command for here and outside.** `hive serve --install --public https://hive.example.com` keeps
   one process running: the page on this machine, as before, and what `hive mcp --public` serves, on
   127.0.0.1:8801 for your proxy (`--public-port`), which never takes the page's token. The menu of your
-  hives on the page lists each one's address for agents, with *Copy*, and links to *Your hives* there.
-  From outside, *Open Hive* opens the hive you opened last, and the page says who is signed in, with
-  *Sign out*. `hive serve --install` without `--public` stops serving from outside.
+  hives on the page lists each one's address for agents, with *Copy*. From outside, the page says who
+  is signed in, with *Sign out*. `hive serve --install` without `--public` stops serving from outside.
 - **Your hives from anywhere, for agents.** `hive mcp --public https://hive.example.com` serves every
   listed hive at `/h/NAME/mcp` through MCP's sign-in (OAuth), behind your proxy: a person signs in
   with a passkey and allows each agent, with no client id, secret or outside service. `hive access`
   invites people (admins see every hive), makes groups, grants a hive to read or write, disconnects
   agents. Grants are checked on every call, and another hive is reached only within them. Optional:
   `pip install 'hive[public]'`; without `--public` nothing changes.
-- **Your hives from anywhere, in a browser.** Under `hive mcp --public`, *Open* on Your hives shows a
-  hive's page at `/h/NAME/`, signed in with the same passkey: on a read grant it shows everything and
-  changes nothing, on a write grant changes are yours, written as you. Only the hives you may see are
-  listed; sync, adding hives and restarting stay on the server. The sign-in pages look like the page.
+- **Your hives from anywhere, in a browser.** Under `hive mcp --public`, `/h/NAME/` shows a hive's
+  page, signed in with the same passkey: on a read grant it shows everything and changes nothing, on a
+  write grant changes are yours, written as you. Only the hives you may see are listed; sync, adding
+  hives and restarting stay on the server. Signing in is one card: the passkey, from this computer or
+  a phone, and whom to ask for an invite. [docs/OUTSIDE.md](docs/OUTSIDE.md) walks through it all.
 - **Details when adding from the page.** The add box has a *Details* field under the line: with it, the
   line is the note's title and the details its text. Tab moves to it, Enter there starts a new line,
   ⌘Enter adds from any field.
@@ -34,6 +46,17 @@
   same things that it is not linked to: a hint, never a link.
 - **Latest changes on Home.** The ten latest changes of the hive, as the Map lists them; a click replays
   one on the Map.
+
+### Security
+- **From outside, tighter.** History stays inside the hive asked for. The diff shown when a note changed
+  under you comes only from a version of that note. A file outside any repository, or one git ignores, is
+  kept as its fingerprint only: never its content. A note's text can no longer stop the page from
+  loading, and the page runs no inline script. A new passkey for someone already there, and taking admin
+  away, ask for the passkey again. Signing out ends the session at once. Agents return over https, to the
+  host allowed exactly (`*.example.com` for those under it), or to this machine. A group left empty takes
+  its grants with it. A key file too short to sign with is refused, and a new one is written whole. A
+  wrong refresh token is refused; only the one before disconnects its agent. Requests from outside carry
+  1 MB at most; the Allow page shows a short agent name and its host as the network knows it.
 
 ### Changed
 - **Finding by subject finds better.** `hive context --about` (`hive_context about=`) searches the index:

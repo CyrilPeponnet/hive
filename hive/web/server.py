@@ -19,6 +19,7 @@ It can read everything in the hive, so it is guarded:
 import asyncio
 import contextlib
 import json
+import logging
 import secrets
 import socket
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
@@ -38,7 +39,7 @@ INTERVAL = 1.0  # seconds between two looks at the hive
 STATIC = Path(__file__).parent / "static"
 LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
              "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js", "markdown-it.min.js")
-OWN = {"page.js": "text/javascript", "markdown.js": "text/javascript", "page.css": "text/css", "logo-32.png": "image/png", "logo-64.png": "image/png"}  # the page's own script and style
+OWN = {"page.js": "text/javascript", "markdown.js": "text/javascript", "passkey.js": "text/javascript", "page.css": "text/css", "logo-32.png": "image/png", "logo-64.png": "image/png"}  # the page's own script and style
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
 
@@ -50,7 +51,7 @@ App = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 #: Sent with every answer (see the module docstring)
 HEADERS = [
-    (b"content-security-policy", b"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    (b"content-security-policy", b"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                                  b"img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
                                  b"frame-ancestors 'none'"),
     (b"x-content-type-options", b"nosniff"),
@@ -236,21 +237,24 @@ async def _answer(send: Send, status: int, text: str, extra: list[tuple[bytes, b
 
 
 def application(root: Path, token: str, port: int, interval: float = INTERVAL, open_to_network: bool = False,
-                restart: Callable[[], None] | None = None, outside: str = "", hubs: Hubs | None = None) -> App:
+                restart: Callable[[], None] | None = None, outside: str = "", hubs: Hubs | None = None,
+                manage: Any = None) -> App:
     """The hive at `root` as a guarded ASGI application, answering at 127.0.0.1:`port` (or any address, if open).
 
     `restart`, given when it runs as the service, stops it so the service starts it again on Hive's new code.
     `outside`: where the same process serves the hives from outside (--public), for the page to say.
+    `manage` (hive.access.manage, with --public): who reaches what from outside, for the token's holder.
     """
-    return Guard(site(root, interval, restart, outside, hubs), token, port, open_to_network)
+    return Guard(site(root, interval, restart, outside, hubs, manage), token, port, open_to_network)
 
 
 def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], None] | None = None, outside: str = "",
-         hubs: Hubs | None = None) -> App:
+         hubs: Hubs | None = None, manage: Any = None) -> App:
     """The page's routes, unguarded. With no `root`, the listed hives under /h/NAME/ only, as `hive mcp --public`
     serves them to a signed-in person: written as them (scope "hive.person"), read-only unless "hive.write", the
-    stream ends once "hive.still" says no; no server-wide route. `hubs`, shared by the two listeners of one
-    `hive serve --public`: one feed per hive, which syncs as `hive serve` does; alone, the public side never syncs."""
+    stream ends once "hive.still" says no, Manage for an admin ("hive.admin"); no server-wide route. `hubs`, shared
+    by the two listeners of one `hive serve --public`: one feed per hive, which syncs as `hive serve` does; alone,
+    the public side never syncs."""
     from starlette.applications import Starlette
     from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
@@ -308,9 +312,12 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
         except HiveError as error:
             return Response(str(error), 404, media_type="text/plain")
         name = request.path_params.get("hive")
-        said = {"outside": outside} if outside else {}  # on this machine only: where agents reach the hives from outside
+        said: dict[str, Any] = {"outside": outside} if outside else {}  # where agents reach the hives from outside
         if root is None:
-            said = {"public": True, "readonly": not request.scope.get("hive.write"), "signed": request.scope.get("hive.signed", "")}
+            said |= {"public": True, "readonly": not request.scope.get("hive.write"), "signed": request.scope.get("hive.signed", ""),
+                     "manage": bool(request.scope.get("hive.admin"))}
+        elif manage is not None:
+            said["manage"] = True
         return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else "", **said},
                                        visit=True, person=person(request)))
 
@@ -373,8 +380,11 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
             return JSONResponse(await run_in_threadpool(web.act, pick(request), request.path_params["action"], data, person(request)))
         except web.ChangedError as error:
             return JSONResponse({"error": str(error), "diff": error.diff}, 409)
-        except git.GitError as error:  # said to the page, not a bare 500 it cannot read
-            return JSONResponse({"error": str(error)}, 500)
+        except git.GitError as error:  # said to the page, not a bare 500 it cannot read; from outside, no paths
+            said = "It could not be saved. Ask an admin to check the server's log." if hives.restricted() else str(error)
+            if hives.restricted():
+                logging.getLogger("hive").warning("%s", error)
+            return JSONResponse({"error": said}, 500)
         except RepeatError as error:  # the page can send it again, marked new
             return JSONResponse({"error": str(error)[:1].upper() + str(error)[1:] + ".", "same": error.ref,
                                  "id": error.node.address, "again": "new"}, 409)
@@ -432,6 +442,12 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
             hub.publish([{"type": "sync", **hub.sharing.state()}])
         return JSONResponse(await hub.share() if data.get("now") else await run_in_threadpool(hub.sharing.state))
 
+    async def access(request: Request) -> Response:  # Manage, for the token's holder: what `hive access` does
+        assert manage is not None
+        if request.method == "GET":
+            return JSONResponse(manage.state(""))
+        return await manage.answer(request, "", False)
+
     def about(_: Request) -> Response:  # which code it runs, and whether the page can restart it
         return JSONResponse({"outdated": code.changed(), "service": restart is not None})
 
@@ -457,6 +473,8 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
         routes += [Route(prefix + "/api/sync", syncing, methods=["GET", "POST"]) for prefix in ("", "/h/{hive}")]
         routes += [Route("/api/server", about, methods=["GET"]), Route("/api/server/restart", restarting, methods=["POST"]),
                    Route("/api/hives/{action}", yours, methods=["POST"])]
+        if manage is not None:
+            routes += [Route("/api/access", access), Route("/api/access/{action}", access, methods=["POST"])]
     return Starlette(routes=routes, lifespan=lifespan)
 
 
@@ -474,7 +492,7 @@ def listen(port: int = 0, host: str = "127.0.0.1") -> socket.socket:
 
 
 def server(root: Path, sock: socket.socket, token: str, interval: float = INTERVAL, service_: bool = False,
-           outside: str = "", hubs: Hubs | None = None) -> Any:
+           outside: str = "", hubs: Hubs | None = None, manage: Any = None) -> Any:
     """A uvicorn server for the hive at `root` on `sock`; `.run(sockets=[sock])` serves it.
 
     Run as the service (`service_`), the page can stop it, and the service starts it again.
@@ -489,7 +507,8 @@ def server(root: Path, sock: socket.socket, token: str, interval: float = INTERV
     made: list[Any] = []
     stop = (lambda: setattr(made[0], "should_exit", True)) if service_ else None
     config = uvicorn.Config(
-        application(root, token, port, interval, open_to_network=where != "127.0.0.1", restart=stop, outside=outside, hubs=hubs),
+        application(root, token, port, interval, open_to_network=where != "127.0.0.1", restart=stop, outside=outside, hubs=hubs,
+                    manage=manage),
         log_level="warning", lifespan="on",
         timeout_graceful_shutdown=2,  # an open event stream must not hold the server up
     )
@@ -514,10 +533,12 @@ def address(sock: socket.socket, topic: str = "") -> str:
 
 
 def listeners(root: Path, port: int = 0, host: str = "127.0.0.1", as_service: bool = False, public: str = "",
-              public_port: int = service.PUBLIC_PORT, interval: float = INTERVAL) -> list[tuple[Any, socket.socket]]:
+              public_port: int = service.PUBLIC_PORT, interval: float = INTERVAL,
+              hives_folder: Path | None = None) -> list[tuple[Any, socket.socket]]:
     """The servers `hive serve` runs, each on its own socket: the page on this machine, behind the token; with
     `public`, what `hive mcp --public` serves too, on 127.0.0.1:`public_port`, an app of its own that knows no
-    token and no server-wide route. The two share the hives' feeds."""
+    token and no server-wide route. The two share the hives' feeds. `hives_folder`: where an admin makes hives
+    from outside."""
     try:
         import starlette  # noqa: F401
     except ModuleNotFoundError as error:
@@ -527,9 +548,10 @@ def listeners(root: Path, port: int = 0, host: str = "127.0.0.1", as_service: bo
     hubs: Hubs = {}
     outside = None
     if public:
-        outside = public_side().Public(public)  # checked before anything listens
+        outside = public_side().Public(public, hives_folder=hives_folder)  # checked before anything listens
     sock = listen(port, host)
-    made = [(server(root, sock, service.token(), interval, as_service, outside.url if outside else "", hubs), sock)]
+    made = [(server(root, sock, service.token(), interval, as_service, outside.url if outside else "", hubs,
+                    outside.manage if outside else None), sock)]
     if outside is not None:
         try:
             other = listen(public_port)
@@ -564,12 +586,12 @@ def run(servers: list[tuple[Any, socket.socket]]) -> None:
 
 def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,
           interval: float = INTERVAL, host: str = "127.0.0.1", as_service: bool = False, public: str = "",
-          public_port: int = service.PUBLIC_PORT) -> None:
+          public_port: int = service.PUBLIC_PORT, hives_folder: Path | None = None) -> None:
     """Serve the hive at `root` until interrupted; `on_ready` gets the address to open.
 
     It wants the token kept for every `hive serve` (`service.token`), and says it runs while it does.
     """
-    servers = listeners(root, port, host, as_service, public, public_port, interval)
+    servers = listeners(root, port, host, as_service, public, public_port, interval, hives_folder)
     socks = [sock for _, sock in servers]
     told = service.announce(socks[0].getsockname()[1], root, as_service,
                             socks[1].getsockname()[1] if len(socks) > 1 else None)

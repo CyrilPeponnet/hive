@@ -57,8 +57,12 @@ class Provider:
         return name if rest.startswith(prefix) and tail == "mcp" and name else ""
 
     def allowed(self, uri: object) -> bool:
-        host = host_of(uri)
-        return any(host == h or host.endswith("." + h) for h in self.access.redirects())
+        """https to a host allowed (by name; `*.name`: under it); http to this machine only."""
+        scheme, host = urlsplit(str(uri)).scheme.lower(), host_of(uri)
+        local = host in ("localhost", "127.0.0.1")
+        if scheme != "https" and not (scheme == "http" and local):
+            return False
+        return any(host == h or (h.startswith("*.") and host.endswith(h[1:])) for h in self.access.redirects())
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         info = self.access.client(client_id)
