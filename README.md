@@ -215,6 +215,7 @@ uv pip install -e ".[dev,mcp]"
 pytest
 ruff check .
 python3 docs/build_guide.py --check   # every guide's output regenerated from its example, then checked
+uv run --with playwright python docs/outside_shots.py   # the pictures of docs/OUTSIDE.md, from made-up hives
 ```
 
 The commands in the guides are written by hand; everything they print is generated from the

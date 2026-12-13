@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Retake the pictures of docs/OUTSIDE.md: signing in, Allow, the hive from outside, Manage.
+
+    uv run --with playwright python docs/outside_shots.py [--public-port 8801]
+
+Everything happens in a folder of its own, deleted at the end: its own home, list of hives, cache, access
+store and git identity, so nothing of yours is read or written. Two made-up hives (trip, research), three
+people (alex, an admin; sam; kim, invited on screen) and three agents. The browser has a passkey in
+software. The pictures go to docs/img/outside-*.png. The port matches the guide's addresses: stop your own
+`hive serve --public` while it runs.
+"""
+
+import argparse
+import asyncio
+import base64
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+IMG = Path(__file__).resolve().parent / "img"
+HIVE = shutil.which("hive", path=str(Path(sys.executable).parent)) or "hive"  # this checkout's, under uv run
+
+
+def setup(top: Path, public: str) -> dict[str, str]:
+    """The made-up hives and people; the environment every command of this run uses."""
+    home = top / "home"
+    home.mkdir()
+    (top / "gitconfig").write_text("[user]\n\tname = alex\n\temail = alex@example.com\n[commit]\n\tgpgsign = false\n"
+                                   "[init]\n\tdefaultBranch = main\n")
+    env = {**os.environ, "HOME": str(home), "HIVE_CONFIG": str(top / "config" / "hives.yaml"), "HIVE_CACHE": str(top / "cache"),
+           "HIVE_ACCESS_KEY": secrets.token_urlsafe(40), "HIVE_HOME": str(home / "trip"), "HIVE_TRIGGER": "human:alex",
+           "GIT_CONFIG_GLOBAL": str(top / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}
+    for name in ("AI_AGENT", "CLAUDECODE"):
+        env.pop(name, None)
+
+    def hive(*args: str, **more: str) -> str:
+        return subprocess.run([HIVE, *args], env={**env, **more}, check=True, capture_output=True, text=True).stdout
+
+    research = {"HIVE_HOME": str(home / "research")}
+    hive("init"), hive("hives", "add", "trip", str(home / "trip"))
+    hive("add", "Kyoto in April: book the ryokan before February", "kyoto/")
+    hive("add", "Rail pass or single tickets?", "@todo", "getting-around/")
+    hive("add", "Single tickets come to ¥51,000 for the whole trip", "getting-around/", "--source", "https://smart-ex.jp/en/")
+    hive("add", "Sam prefers a ryokan to a hotel for the Kyoto nights", "kyoto/", HIVE_TRIGGER="human:sam")
+    hive("init", **research), hive("hives", "add", "research", str(home / "research"))
+    hive("add", "Small models summarise well under 4k tokens", "models/", **research)
+    link = lambda said: next(w for w in said.split() if "/invite#" in w)  # noqa: E731
+    env["ALEX"] = link(hive("access", "invite", "alex", "--admin", "--url", public))
+    env["SAM"] = link(hive("access", "invite", "sam"))
+    hive("access", "group", "family", "sam"), hive("access", "grant", "trip", "--group", "family", "--write")
+    hive("access", "grant", "research", "sam")
+    (home / "hives").mkdir()
+    return env
+
+
+def post(public: str, path: str, data: dict, form: bool = False) -> dict:
+    body = urllib.parse.urlencode(data).encode() if form else json.dumps(data).encode()
+    kind = "application/x-www-form-urlencoded" if form else "application/json"
+    return json.loads(urllib.request.urlopen(urllib.request.Request(public + path, body, {"content-type": kind})).read())
+
+
+async def shots(public: str, local: str, env: dict[str, str], chromium: str = "") -> list[str]:
+    errors: list[str] = []
+
+    async def page(browser, height=800, key=False):
+        context = await browser.new_context(viewport={"width": 1280, "height": height}, device_scale_factor=2, color_scheme="light")
+        p = await context.new_page()
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        if key:  # a passkey in software: says yes, with user verification
+            cdp = await context.new_cdp_session(p)
+            await cdp.send("WebAuthn.enable")
+            await cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
+                "protocol": "ctap2", "transport": "internal", "hasResidentKey": True, "hasUserVerification": True,
+                "isUserVerified": True, "automaticPresenceSimulation": True}})
+        return p
+
+    async def connect(p, hive, name, back, shot=""):
+        """An agent connected to `hive` as a client of MCP's sign-in does; `shot`: the Allow page, first."""
+        client = post(public, "/register", {"redirect_uris": [back], "client_name": name, "token_endpoint_auth_method": "none",
+                                            "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]})["client_id"]
+        verifier = secrets.token_urlsafe(48)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        resource, got = f"{public}/h/{hive}/mcp", {}
+        p.on("request", lambda r: r.url.startswith(back + "?") and got.setdefault("url", r.url))
+        query = urllib.parse.urlencode({"response_type": "code", "client_id": client, "redirect_uri": back, "state": "s",
+                                        "code_challenge": challenge, "code_challenge_method": "S256", "resource": resource})
+        await p.goto(f"{public}/authorize?{query}")
+        await p.wait_for_timeout(600)
+        if shot:
+            await p.screenshot(path=IMG / shot)
+        await p.click("button[value=allow]")
+        await p.wait_for_timeout(1000)
+        code = urllib.parse.parse_qs(urllib.parse.urlsplit(got["url"]).query)["code"][0]
+        post(public, "/token", {"grant_type": "authorization_code", "code": code, "client_id": client, "redirect_uri": back,
+                                "code_verifier": verifier, "resource": resource}, form=True)
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(executable_path=chromium or None)
+        p = await page(browser)
+        await p.goto(public + "/")
+        await p.wait_for_timeout(600)
+        await p.screenshot(path=IMG / "outside-sign-in.png")
+        sam = await page(browser, key=True)
+        await sam.goto(env["SAM"])
+        await sam.click("#go")
+        await sam.wait_for_timeout(1500)
+        a = await page(browser, key=True)
+        await a.goto(env["ALEX"])
+        await a.wait_for_timeout(600)
+        await a.screenshot(path=IMG / "outside-save-passkey.png")
+        await a.click("#go")
+        await a.wait_for_timeout(2500)
+        await connect(a, "trip", "Claude Code", "http://localhost:33418/callback", shot="outside-allow.png")
+        await connect(a, "research", "Claude", "https://claude.ai/api/mcp/auth_callback")
+        await connect(sam, "trip", "ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect")
+        await a.goto(public + "/h/trip/")
+        await a.wait_for_timeout(2500)
+        await a.screenshot(path=IMG / "outside-hive-page.png")
+        await a.click("#path")
+        await a.wait_for_timeout(1000)
+        await a.screenshot(path=IMG / "outside-your-agents.png")
+        await a.keyboard.press("Escape")
+        await a.mouse.click(700, 500)
+        await a.set_viewport_size({"width": 1280, "height": 1180})
+        await a.click("#managebtn")
+        await a.wait_for_timeout(1000)
+        await a.locator(".mgx summary").first.click()
+        await a.wait_for_timeout(500)
+        await a.screenshot(path=IMG / "outside-manage.png")
+        await a.set_viewport_size({"width": 1280, "height": 800})
+        await a.get_by_role("button", name="Invite…").click()
+        await a.wait_for_timeout(400)
+        await a.keyboard.type("kim", delay=20)
+        await a.get_by_role("button", name="Create invite").click()
+        await a.wait_for_timeout(800)
+        await a.screenshot(path=IMG / "outside-invite.png")
+        await a.locator("dialog").get_by_role("button", name="Close").click()
+        await a.get_by_role("button", name="Reset all tokens…").click()
+        await a.wait_for_timeout(500)
+        await a.screenshot(path=IMG / "outside-reset.png")
+        here = await page(browser)
+        await here.goto(local)
+        await here.wait_for_timeout(2500)
+        await here.click("#path")
+        await here.wait_for_timeout(800)
+        await here.screenshot(path=IMG / "outside-local-addresses.png")
+        await browser.close()
+    return errors
+
+
+def main() -> None:
+    global IMG
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--public-port", type=int, default=8801, help="the outside port the guide shows (default 8801)")
+    parser.add_argument("--chromium", default="", help="a Chromium to use, if not Playwright's own (playwright install chromium)")
+    parser.add_argument("--out", type=Path, default=IMG, help="where the pictures go (default docs/img)")
+    args = parser.parse_args()
+    IMG = args.out
+    public = f"http://localhost:{args.public_port}"
+    with tempfile.TemporaryDirectory(prefix="hive-shots-") as folder:
+        top = Path(folder)
+        env = setup(top, public)
+        log = (top / "serve.log").open("w")  # noqa: SIM115
+        server = subprocess.Popen([HIVE, "serve", "--no-open", "--public", public, "--public-port", str(args.public_port),
+                                   "--hives-folder", str(top / "home" / "hives")], env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(100):
+                said = (top / "serve.log").read_text()
+                if "Serving at " in said and "From outside" in said:
+                    break
+                if server.poll() is not None:
+                    raise SystemExit(f"hive serve stopped:\n{said}")
+                time.sleep(0.1)
+            local = said.split("Serving at ")[1].split()[0]
+            errors = asyncio.run(shots(public, local, env, args.chromium))
+        finally:
+            server.terminate()
+            server.wait(10)
+    print("\n".join(f"page error: {e}" for e in errors) or f"9 pictures in {IMG}")
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()
