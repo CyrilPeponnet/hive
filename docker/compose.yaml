@@ -1,0 +1,34 @@
+# Hive behind Traefik: https://hive.example.com for people and agents, the page with its token on this
+# machine only (http://127.0.0.1:8800, token in docker compose logs or /data/config/token).
+#   docker compose up -d                 # the first start prints the admin's invite: docker compose logs hive
+#   docker compose run --rm hive hive access invite sam
+services:
+  hive:
+    image: ghcr.io/cyrilpeponnet/hive:latest
+    restart: unless-stopped
+    environment:
+      HIVE_PUBLIC_URL: https://hive.example.com
+      HIVE_ADMIN: you            # the first admin, invited at the first start
+      # HIVE_NAME: notes         # the first hive's name
+    volumes:
+      - hive-data:/data
+    ports:
+      - "127.0.0.1:8800:8800"    # the page with its token: this machine only
+    networks: [proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.hive.rule: Host(`hive.example.com`)
+      traefik.http.routers.hive.entrypoints: websecure
+      traefik.http.routers.hive.tls.certresolver: letsencrypt
+      traefik.http.routers.hive.middlewares: hive-limit
+      traefik.http.middlewares.hive-limit.ratelimit.average: "20"
+      traefik.http.middlewares.hive-limit.ratelimit.burst: "40"
+      traefik.http.services.hive.loadbalancer.server.port: "8801"
+
+networks:
+  proxy:
+    external: true
+
+volumes:
+  hive-data:

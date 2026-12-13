@@ -540,6 +540,20 @@ def test_the_listener_from_outside_never_takes_the_token_nor_serves_what_reaches
     assert stranger("/", host=f"127.0.0.1:{port}")[0] == 421  # the local address is not served there
 
 
+def test_the_listener_from_outside_listens_where_it_is_told(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                         capsys: pytest.CaptureFixture[str]) -> None:
+    from hive.web import server as web
+
+    three_hives(tmp_path, monkeypatch, capsys)
+    Access().invite("cyril", admin=True)
+    servers = web.listeners(tmp_path / "trip", 0, public="http://localhost:9", public_port=0, public_host="0.0.0.0")
+    try:
+        assert servers[0][1].getsockname()[0] == "127.0.0.1" and servers[1][1].getsockname()[0] == "0.0.0.0"
+    finally:
+        for _, sock in servers:
+            sock.close()
+
+
 def test_when_one_listener_stops_the_other_does(both: dict[str, Any]) -> None:
     public, _ = both["servers"][1]
     public.should_exit = True

@@ -168,7 +168,7 @@ folder's. `--about WORDS` adds the current notes most about them (a question, wo
 `llama.cpp` or `Q4_K_M`, an [id]; a replaced note is left out), each with what it is based on and its sources one
 step down, and whether they changed since it was kept.
 
-#### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N] [--hives-folder DIR]] [--install | --uninstall]`
+#### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N] [--public-host H] [--hives-folder DIR]] [--install | --uninstall]`
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
@@ -194,7 +194,8 @@ away.
 `--public URL` also serves every listed hive from outside, as [`hive mcp --public`](#from-outside-hive-mcp---public)
 does, in the same process: a second listener on 127.0.0.1:8801 (`--public-port`) for your proxy, which
 never takes the token and serves nothing that reaches past one hive. `--host` is for the page on this
-machine only. With `--install --public URL` the service serves both; `hive serve --install` again
+machine only; `--public-host` is the outside listener's (`0.0.0.0` in a container, never with
+`--install`). With `--install --public URL` the service serves both; `hive serve --install` again
 without `--public` stops serving from outside. The page here then lists, in the menu of your hives,
 each one's address for agents (*From outside*, with *Copy*), and the cog at the bottom left opens
 [*Manage*](#manage): who reaches which hive from outside. `--hives-folder DIR`: where hives made from
@@ -439,7 +440,9 @@ http:
         servers: [{url: "http://127.0.0.1:8801"}]
 ```
 
-In a container, `--host 0.0.0.0` on a network only the proxy reaches. Passkeys belong to the host
+In a container, `--public-host 0.0.0.0` (`hive serve`; `--host` for `hive mcp --public`) on a network only the
+proxy reaches; the image `ghcr.io/cyrilpeponnet/hive` does it for you ([OUTSIDE.md](OUTSIDE.md#5-or-in-a-container)).
+Passkeys belong to the host
 they were saved on: on `http://localhost:8801` (it works without a certificate there) for a try,
 then again, with a new invite, on the real one.
 

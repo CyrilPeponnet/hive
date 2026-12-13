@@ -755,6 +755,10 @@ def test_public_port_goes_with_public(root: Path, monkeypatch: pytest.MonkeyPatc
     assert "--public-port goes with --public" in capsys.readouterr().err
     assert main(["serve", "--hives-folder", "made", "--no-open"]) != 0 and main(["mcp", "--hives-folder", "made"]) != 0
     assert capsys.readouterr().err.count("--hives-folder goes with --public") == 2
+    assert main(["serve", "--public-host", "0.0.0.0", "--no-open"]) != 0
+    assert "--public-host goes with --public" in capsys.readouterr().err
+    assert main(["serve", "--install", "--public", "https://hive.example.com", "--public-host", "0.0.0.0"]) != 0
+    assert "--public-host is for a container" in capsys.readouterr().err
     assert main(["serve", "--install", "--public", "https://hive.example.com"]) != 0  # nobody can sign in there yet
     said = capsys.readouterr().err
     assert "no admin yet" in said or "--public needs the extra" in said

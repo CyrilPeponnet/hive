@@ -534,9 +534,9 @@ def address(sock: socket.socket, topic: str = "") -> str:
 
 def listeners(root: Path, port: int = 0, host: str = "127.0.0.1", as_service: bool = False, public: str = "",
               public_port: int = service.PUBLIC_PORT, interval: float = INTERVAL,
-              hives_folder: Path | None = None) -> list[tuple[Any, socket.socket]]:
+              hives_folder: Path | None = None, public_host: str = "127.0.0.1") -> list[tuple[Any, socket.socket]]:
     """The servers `hive serve` runs, each on its own socket: the page on this machine, behind the token; with
-    `public`, what `hive mcp --public` serves too, on 127.0.0.1:`public_port`, an app of its own that knows no
+    `public`, what `hive mcp --public` serves too, on `public_host`:`public_port`, an app of its own that knows no
     token and no server-wide route. The two share the hives' feeds. `hives_folder`: where an admin makes hives
     from outside."""
     try:
@@ -554,10 +554,10 @@ def listeners(root: Path, port: int = 0, host: str = "127.0.0.1", as_service: bo
                     outside.manage if outside else None), sock)]
     if outside is not None:
         try:
-            other = listen(public_port)
+            other = listen(public_port, public_host)
         except HiveError:
             sock.close()
-            raise HiveError(f"cannot listen on 127.0.0.1:{public_port} for --public: is hive mcp --public running? "
+            raise HiveError(f"cannot listen on {public_host}:{public_port} for --public: is hive mcp --public running? "
                             "Stop it, or give another --public-port") from None
         made.append((public_side().server(outside, hubs), other))
     return made
@@ -586,12 +586,12 @@ def run(servers: list[tuple[Any, socket.socket]]) -> None:
 
 def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,
           interval: float = INTERVAL, host: str = "127.0.0.1", as_service: bool = False, public: str = "",
-          public_port: int = service.PUBLIC_PORT, hives_folder: Path | None = None) -> None:
+          public_port: int = service.PUBLIC_PORT, hives_folder: Path | None = None, public_host: str = "127.0.0.1") -> None:
     """Serve the hive at `root` until interrupted; `on_ready` gets the address to open.
 
     It wants the token kept for every `hive serve` (`service.token`), and says it runs while it does.
     """
-    servers = listeners(root, port, host, as_service, public, public_port, interval, hives_folder)
+    servers = listeners(root, port, host, as_service, public, public_port, interval, hives_folder, public_host)
     socks = [sock for _, sock in servers]
     told = service.announce(socks[0].getsockname()[1], root, as_service,
                             socks[1].getsockname()[1] if len(socks) > 1 else None)

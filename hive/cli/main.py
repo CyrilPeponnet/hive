@@ -463,9 +463,12 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
     port = service.PORT if args.port is None and (args.install or args.service) else args.port or 0
     public, public_port = args.public.rstrip("/"), args.public_port or service.PUBLIC_PORT
     folder = Path(args.hives_folder).expanduser().absolute() if args.hives_folder else None
-    for flag, given in (("--public-port", args.public_port), ("--hives-folder", folder)):
+    for flag, given in (("--public-port", args.public_port), ("--hives-folder", folder),
+                        ("--public-host", args.public_host != "127.0.0.1")):
         if given and not public:
             raise HiveError(f"{flag} goes with --public URL")
+    if args.install and args.public_host != "127.0.0.1":
+        raise HiveError("--public-host is for a container; the service listens on 127.0.0.1, for a proxy on this machine")
     if args.install:
         if public:
             server.public_side().Public(public, hives_folder=folder)  # what it needs, checked now rather than at every start
@@ -483,14 +486,14 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
         if args.host != "127.0.0.1":
             warn(f"Open to your network on {args.host}: the traffic is not encrypted.")
         if public:
-            ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from 127.0.0.1:{public_port} behind your proxy")
+            ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from {args.public_host}:{public_port} behind your proxy")
         if not args.no_open:
             webbrowser.open(address)
 
     with contextlib.suppress(KeyboardInterrupt):
         topic = topics.resolve(iter_nodes(root), args.topic).path if args.topic else ""
         server.serve(root, port, topic, on_ready=ready, host=args.host, as_service=args.service,
-                     public=public, public_port=public_port, hives_folder=folder)
+                     public=public, public_port=public_port, hives_folder=folder, public_host=args.public_host)
     return 0
 
 
@@ -793,6 +796,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "with --install, until installed again without it")
     p.add_argument("--public-port", type=int, default=0, help="with --public, where the proxy reaches it (default: 8801)")
     p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go")
+    p.add_argument("--public-host", default="127.0.0.1",
+                   help="with --public, the address it listens on for the proxy (0.0.0.0 in a container)")
     p.add_argument("--install", action="store_true", help="keep it running: at login, and whenever it stops")
     p.add_argument("--uninstall", action="store_true", help="stop the one --install keeps running")
     p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # run by the service: the page can restart it

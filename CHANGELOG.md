@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- **Hive in a container.** `ghcr.io/cyrilpeponnet/hive`, for amd64 and arm64, runs `hive serve --public` as
+  a user of its own, everything that lasts in `/data`; the first start makes a hive and invites the first
+  admin. `docker/compose.yaml` runs it behind Traefik. `hive serve --public-host 0.0.0.0` lets a proxy
+  elsewhere reach the outside port.
+- **CI.** Each push and pull request: lint, the tests on Linux and macOS, the guides, the image; a tag
+  publishes the image.
 - **Manage, in the page.** *Manage*, the cog at the bottom left, is `hive access` in the browser: for admins
   from outside, and on this machine with `--public`. Each hive with who reaches it, switched between
   *Read* and *Read and write*, or removed, or someone added; *Invite…* shows the link once, with

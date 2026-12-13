@@ -20,6 +20,7 @@ The reference has every flag ([From outside](REFERENCE.md#from-outside-hive-mcp-
 - [2. Connect an agent](#2-connect-an-agent)
 - [3. Invite people and share hives](#3-invite-people-and-share-hives)
 - [4. Go live, behind a proxy](#4-go-live-behind-a-proxy)
+- [5. Or in a container](#5-or-in-a-container)
 - [Passkeys](#passkeys)
 - [Safety](#safety)
 - [When something does not work](#when-something-does-not-work)
@@ -203,8 +204,40 @@ http:
 A passkey belongs to the address it was saved on. A passkey saved on `http://localhost:8801` does not work
 on `https://hive.example.com`. Invite yourself again with the real address, and save a new passkey there.
 
-When the proxy runs on another machine or in a container, give Hive `--host 0.0.0.0` only on a network
-that just the proxy reaches. Hive itself has no TLS.
+When the proxy runs on another machine or in a container, `--public-host 0.0.0.0` makes the outside port
+listen beyond this machine: only on a network that just the proxy reaches. Hive itself has no TLS.
+
+## 5. Or in a container
+
+The image `ghcr.io/cyrilpeponnet/hive` (amd64 and arm64) runs the same server, as a user of its own, with
+everything that lasts in one volume, `/data`:
+
+| In `/data` | What |
+|---|---|
+| `hives/` | The hives, one folder each; *New hive…* in *Manage* makes them here |
+| `config/` | The list of hives, the page's token, and `access/` (people, passkeys' public half, the key) |
+| `cache/` | The index, rebuilt from the hives when lost |
+| `home/` | Its home: an SSH key or git settings for `hive sync`, if you give it some |
+
+[docker/compose.yaml](../docker/compose.yaml) runs it behind Traefik. Set the address and your name, then:
+
+```bash
+docker compose up -d
+docker compose logs hive        # the first start prints your invite: open it within 15 minutes
+```
+
+The first start makes a hive (`notes`, or `HIVE_NAME`) and invites `HIVE_ADMIN` as an admin. The proxy
+reaches the outside port, 8801. The page with its token is on port 8800, published on `127.0.0.1` only:
+open `http://127.0.0.1:8800/?token=…` with the token from the logs, or from `/data/config/token`. Every
+`hive` command runs there too:
+
+```bash
+docker compose run --rm hive hive access invite sam
+docker compose run --rm hive hive access grant notes sam --write
+```
+
+Back up the volume: it is your hives, and the access store. Without a proxy, for a try:
+`docker run -e HIVE_PUBLIC_URL=http://localhost:8801 -e HIVE_ADMIN=you -p 127.0.0.1:8801:8801 -p 127.0.0.1:8800:8800 -v hive-data:/data ghcr.io/cyrilpeponnet/hive`.
 
 ## Passkeys
 
