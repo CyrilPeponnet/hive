@@ -272,7 +272,8 @@ def _kept(blob: str) -> Path:
 
 
 def _keep(top: Path, blob: str, data: bytes) -> None:
-    """Keep the pinned version when git does not hold it (a file not committed yet), so its diff can be shown.
+    """Keep the pinned version of a file in a repository, not ignored, when git does not hold it (not committed
+    yet), so its diff can be shown.
 
     In Hive's cache, not in the repository: pinning never writes to someone's repository.
     """
@@ -358,12 +359,15 @@ def pin(sources: list[str], start: Path | None = None, trigger: str = "") -> lis
                 continue
             if name != HOME:
                 _remember(name, top)
-            # The version it says it read, when it says one; else the file as it is now
-            blob = _blob_at(top, path, version) if version else ""
+            # The version it says it read, when it says one; else the file as it is now. A file outside any
+            # repository, or one git ignores (.env, secrets): its fingerprint only, never what it holds
+            held = name != HOME and _git(top, "check-ignore", "-q", "--", path).returncode != 0
+            blob = _blob_at(top, path, version) if version and held else ""
             if not blob:
                 data = found.read_bytes()
                 blob = blob_id(data)
-                _keep(top, blob, data)
+                if held:
+                    _keep(top, blob, data)
             if part:  # a heading the file does not have, or lines past its end: the whole file
                 held = _version(top, blob)
                 if held is None or span(_text(held), part) is None:

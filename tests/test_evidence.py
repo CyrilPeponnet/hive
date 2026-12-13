@@ -1,5 +1,6 @@
 """Evidence files: a note pinned to the files it was written from, and what a change to them does."""
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -158,6 +159,25 @@ def test_a_file_not_committed_keeps_its_diff_in_the_cache_not_in_the_repository(
     assert "-LIMIT = 10" in diff and "+LIMIT = 20" in diff
     blob = evidence.pins_of(load(root, address))[0]["blob"]
     assert subprocess.run(["git", "cat-file", "-e", blob], cwd=shop).returncode != 0  # nothing written to the repo
+
+
+def test_a_file_git_ignores_or_outside_any_repository_keeps_its_fingerprint_only(
+    root: Path, shop: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (shop / ".gitignore").write_text("secrets.yml\n")
+    (shop / "secrets.yml").write_text("TOKEN=first-secret\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "notes.txt").write_text("PASSWORD=home-secret\n")
+    empty = subprocess.run(["git", "hash-object", "-t", "blob", "--stdin"], input=b"", cwd=shop, capture_output=True).stdout.decode().strip()
+    secret = _note(root, "The token is set.", f"secrets.yml @ {empty}")
+    home = _note(root, "The password is set.", str(tmp_path / "notes.txt"))
+    (shop / "secrets.yml").write_text("TOKEN=second-secret\n")
+    (tmp_path / "notes.txt").write_text("PASSWORD=other\n")
+    for address in (secret, home):
+        assert set(_states(root, address).values()) == {deps.CHANGED}, address
+        said = json.dumps([vars(c) for c in deps.check(root, load(root, address))], default=str)
+        assert "-secret" not in said and "PASSWORD" not in said, said
+    assert not any("-secret" in p.read_text(errors="ignore") for p in (tmp_path / "cache").rglob("*") if p.is_file())
 
 
 def test_without_any_copy_of_the_pinned_version_it_still_says_it_changed(
