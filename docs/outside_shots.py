@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Retake the pictures of docs/OUTSIDE.md: signing in, Allow, the hive from outside, Manage.
+"""Retake the pictures of docs/OUTSIDE.md and docs/GITHUB.md: signing in, Allow, the hive from outside, Manage.
 
     uv run --with playwright python docs/outside_shots.py [--public-port 8801]
 
 Everything happens in a folder of its own, deleted at the end: its own home, list of hives, cache, access
 store and git identity, so nothing of yours is read or written. Two made-up hives (trip, research), three
 people (alex, an admin; sam; kim, invited on screen) and three agents. The browser has a passkey in
-software. The pictures go to docs/img/outside-*.png. The port matches the guide's addresses: stop your own
+software. A made-up GitHub, on this machine, has a GitHub App installed on four repositories. The pictures go
+to docs/img/outside-*.png and github-*.png. The port matches the guide's addresses: stop your own
 `hive serve --public` while it runs.
 """
 
@@ -21,11 +22,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from playwright.async_api import async_playwright
 
 IMG = Path(__file__).resolve().parent / "img"
@@ -64,13 +69,61 @@ def setup(top: Path, public: str) -> dict[str, str]:
     return env
 
 
+REPOS = [("alex/family-hive", 0), ("alex/notes", 0), ("alex/garden", 12), ("acme/team-hive", 40)]  # size 0: empty
+
+
+class GitHub(BaseHTTPRequestHandler):
+    """The calls Hive makes, answered for a GitHub App installed on REPOS; no signature checked."""
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+    def _answer(self, data: object, status: int = 200) -> None:
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = self.path.split("?")[0]
+        if path == "/app":
+            self._answer({"name": "my-hive", "html_url": "https://github.com/apps/my-hive"})
+        elif path == "/app/installations":
+            self._answer([{"id": 1, "account": {"login": "alex"}}])
+        elif path == "/installation/repositories":
+            self._answer({"repositories": [{"full_name": n, "private": n != "alex/garden", "size": size} for n, size in REPOS]})
+        elif path.endswith("/branches"):
+            self._answer({"message": "Git Repository is empty."}, 409)
+        else:
+            self._answer({"message": "Not Found"}, 404)
+
+    def do_POST(self) -> None:  # noqa: N802
+        self.rfile.read(int(self.headers["content-length"] or 0))
+        self._answer({"token": "ghs_made_up"}, 201)
+
+
+def github(top: Path) -> dict[str, str]:
+    """The made-up GitHub, running; what tells hive serve to sign in to it as an App."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    (top / "app.pem").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                                    serialization.NoEncryption()))
+    return {"HIVE_GITHUB_API": f"http://127.0.0.1:{server.server_address[1]}", "HIVE_GITHUB_APP_ID": "1",
+            "HIVE_GITHUB_APP_KEY": str(top / "app.pem")}
+
+
 def post(public: str, path: str, data: dict, form: bool = False) -> dict:
     body = urllib.parse.urlencode(data).encode() if form else json.dumps(data).encode()
     kind = "application/x-www-form-urlencoded" if form else "application/json"
     return json.loads(urllib.request.urlopen(urllib.request.Request(public + path, body, {"content-type": kind})).read())
 
 
-async def shots(public: str, local: str, env: dict[str, str], chromium: str = "") -> list[str]:
+async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> list[str]:
+    """`start(more)`: hive serve started again, with `more` in its environment; its address here."""
+    local = start({})
     errors: list[str] = []
 
     async def page(browser, height=800, key=False):
@@ -155,6 +208,20 @@ async def shots(public: str, local: str, env: dict[str, str], chromium: str = ""
         await here.click("#path")
         await here.wait_for_timeout(800)
         await here.screenshot(path=IMG / "outside-local-addresses.png")
+        local = start(github(Path(env["HOME"]).parent))  # with a GitHub App from here on
+        await here.goto(local)
+        await here.wait_for_timeout(2500)
+        await here.locator(".sharewrap > button").click()
+        await here.wait_for_timeout(1500)
+        await here.locator(".sharewrap .picks .pick").nth(1).click()
+        await here.wait_for_timeout(300)
+        await here.screenshot(path=IMG / "github-share.png")
+        await a.reload()
+        await a.wait_for_timeout(1500)
+        await a.click("#managebtn")
+        await a.wait_for_timeout(2500)
+        await a.get_by_role("heading", name="On GitHub").scroll_into_view_if_needed()
+        await a.screenshot(path=IMG / "github-manage.png")
         await browser.close()
     return errors
 
@@ -171,23 +238,32 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="hive-shots-") as folder:
         top = Path(folder)
         env = setup(top, public)
-        log = (top / "serve.log").open("w")  # noqa: SIM115
-        server = subprocess.Popen([HIVE, "serve", "--no-open", "--public", public, "--public-port", str(args.public_port),
-                                   "--hives-folder", str(top / "home" / "hives")], env=env, stdout=log, stderr=subprocess.STDOUT)
-        try:
+        servers: list[subprocess.Popen] = []
+
+        def start(more: dict[str, str]) -> str:
+            for running in servers:
+                running.terminate()
+                running.wait(10)
+            log = (top / "serve.log").open("w")  # noqa: SIM115
+            servers.append(subprocess.Popen([HIVE, "serve", "--no-open", "--public", public, "--public-port", str(args.public_port),
+                                             "--hives-folder", str(top / "home" / "hives")], env={**env, **more}, stdout=log,
+                                            stderr=subprocess.STDOUT))
             for _ in range(100):
                 said = (top / "serve.log").read_text()
                 if "Serving at " in said and "From outside" in said:
-                    break
-                if server.poll() is not None:
+                    return said.split("Serving at ")[1].split()[0]
+                if servers[-1].poll() is not None:
                     raise SystemExit(f"hive serve stopped:\n{said}")
                 time.sleep(0.1)
-            local = said.split("Serving at ")[1].split()[0]
-            errors = asyncio.run(shots(public, local, env, args.chromium))
+            raise SystemExit(f"hive serve did not start:\n{said}")
+
+        try:
+            errors = asyncio.run(shots(public, start, env, args.chromium))
         finally:
-            server.terminate()
-            server.wait(10)
-    print("\n".join(f"page error: {e}" for e in errors) or f"9 pictures in {IMG}")
+            for running in servers:
+                running.terminate()
+                running.wait(10)
+    print("\n".join(f"page error: {e}" for e in errors) or f"11 pictures in {IMG}")
     sys.exit(1 if errors else 0)
 
 

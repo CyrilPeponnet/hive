@@ -68,10 +68,15 @@ On the page:
 
 - **Share a hive:** *Add a git remote to share it*, at the bottom of the side panel, lists your empty GitHub
   repositories: pick one, then *Share*. Or type any git address.
+
+  ![Add a git remote to share it, open: the empty GitHub repositories alex/family-hive and alex/notes, alex/notes picked and its address filled in](img/github-share.png)
+
 - **Clone a hive:** *Manage* (the cog) lists, under *On GitHub*, the hives on GitHub that are not here yet:
   *Clone*, give it a name, and it is served at once. *Manage* is there when Hive is online
   ([OUTSIDE.md](OUTSIDE.md)) with a folder for new hives (`--hives-folder`; the online container has one).
   Otherwise: `hive github clone`.
+
+  ![Manage, On GitHub: acme/team-hive and alex/garden, each with Clone](img/github-manage.png)
 
 A repository can hold just the hive, or the hive in one of its folders.
 
