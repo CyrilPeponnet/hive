@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.1 — 2026-12-14
 
 ### Changed
 - **A first screen to write on.** An empty hive opens on one box, *What would you like to save?*, saved to
