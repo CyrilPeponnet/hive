@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.2 — 2026-12-14
 
 ### Changed
 - **Based on names notes that exist.** `--based-on` (`based_on=` in `hive_add`, `hive_done`, `hive_link`, and
