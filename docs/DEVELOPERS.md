@@ -632,7 +632,7 @@ hive mcp --call hive_add tags=@todo \
 ```
 </details>
 
-Back to you. The topic reads in the order to act, and it is all up to date:
+Back to you. The topic reads in the order to act, and nothing is waiting for review:
 
 ```bash
 cd ~/acme
@@ -654,18 +654,18 @@ Done         ✓ Bug: Northwind's nightly import fails with 429 after 20 request
              ✓ Read: Scaling your API with rate limiters (Stripe) [b614] → found: A token bucket allows a burst up to its size, then a steady ra…
              ✓ Read: Token bucket (Wikipedia) [09e6] → found: A token bucket allows a burst up to its size, then a steady ra…
 
-All up to date
+Nothing waiting for review
 ```
 
 ---
 
 ## In the browser
 
-`hive serve` opens the same hive in a browser. *Where we are* shows the three topics as bubbles,
+`hive serve` opens the same hive in a browser. *Home* shows the three topics as bubbles,
 what needs your attention (nothing: the session reviewed what the bug changed), and what the
 agent did this week:
 
-![Where we are: api/, rate-limits/ and web/, all up to date](img/dev-home.png)
+![Home: api/, rate-limits/ and web/, nothing waiting for review](img/dev-home.png)
 
 A topic shows what is in it, with its summary, decisions, findings and history in the panel; the
 *Map* draws what is based on what, across the repositories:

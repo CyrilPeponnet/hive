@@ -54,7 +54,7 @@ hive list trip/ ryokan --since 7d
 hive read itinerary --diff # one item: source, based on, whether they changed, used by
 hive read "git+file:///Users/you/hive-mika#tokyo/haneda.md"   # an item in another hive
 hive read mika:tokyo/haneda  # the same, once mika is in hive hives
-hive context trip/         # what an agent gets first
+hive context trip/         # what an assistant gets first
 hive serve trip            # the same pages in the browser, with History, Focus and the Map
 hive serve --install       # keep it running, at login and whenever it stops; --uninstall
 hive open trip             # open the browser on the one that runs
@@ -82,7 +82,7 @@ hive hives switch mika                      # work in mika from now on
 hive sync                  # with its git remote: merge, check, push; --busy, --setup, --check
 hive github share you/notes                 # sync through a GitHub App: setup, repos, share, clone; docs/GITHUB.md
 hive batch -m "together" < commands.txt     # several commands, one commit or none
-hive mcp                   # the server agents connect to; --http for a URL
+hive mcp                   # the server assistants connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell
 hive access invite you --admin --url https://hive.example.com   # then: hive serve --install --public URL
 hive access grant trip --group eng --write  # who reaches which hive from outside; or Manage (the cog); docs/OUTSIDE.md
@@ -101,7 +101,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `↗` | to read |
 | `←` | its source, or what it is based on · `→` what came of it |
 
-## The agent's tools (MCP)
+## The assistant's tools (MCP)
 
 | Tool | Does |
 |---|---|

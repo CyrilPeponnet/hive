@@ -6,7 +6,7 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 - [Naming things](#naming-things)
 - [What an item is](#what-an-item-is)
 - [Commands](#commands): [Write](#write) · [Look](#look) · [Review](#review) · [Set up](#set-up)
-- [The agent's tools (MCP)](#the-agents-tools-mcp)
+- [The assistant's tools (MCP)](#the-assistants-tools-mcp)
 - [Environment](#environment)
 - [Files](#files)
 - [Exit codes](#exit-codes)
@@ -46,7 +46,9 @@ Inferred from how it is written; never declared.
 
 A topic's page lists, in order: To review, Pinned, To do, To read, Decisions, Findings, Notes,
 Done, Ruled out, Topics. A long group is cut (`--all` shows every line); To review and Ruled out
-never are.
+never are. In the browser, a topic reads as a notebook page with the same groups in words: *Needs review*,
+*Pinned*, *What we know* (findings and notes), *What we decided*, *What's next* (to-dos), *To read*,
+*Completed work* and *Ruled out*.
 
 States are set by commands and filtered by, never typed: `@done`, `@ruled-out` and `@decided` by
 `hive done`; `@unread` picks what is to read. `@todo` and `@pinned` are typed.
@@ -135,10 +137,10 @@ too. Run again, it takes back the change before.
 
 A topic as one page, starting with its summary (your sentence, then the newest decision,
 to-do, change and what is new, one line each); with tags or words, what they pick across topics;
-with nothing, the home, *Where we are*: To review (one entry per change, what rests on a decision first, then
+with nothing, *Home*: To review (one entry per change, what rests on a decision first, then
 open work), Since you were here (against your last visit, kept in `visits.json` beside `hives.yaml`; what came of
 the work first: decisions, to-dos done and their results, leads ruled out), then each topic, the ones that need you
-first, quiet ones folded. Run by an agent, `hive` and `hive list` with nothing give its overview, as `hive context`.
+first, quiet ones folded. Run by an assistant, `hive` and `hive list` with nothing give its overview, as `hive context`.
 
 | Option | |
 |---|---|
@@ -150,7 +152,7 @@ first, quiet ones folded. Run by an agent, `hive` and `hive list` with nothing g
 
 #### `hive read ITEM… [--diff] [--related] [--json]`
 
-One item in full: its text, *Source* and *Based on* with whether each changed since it was kept
+One item in full: its text, *Source* and *Based on* with whether each changed since it was last checked
 ("kept by you, 3 Dec: what you checked"), the files it cites, what it is *used by*, *Remind* (when it
 asks again), what replaced it or it replaces, what mentions it, its tags. `topic/` reads a topic's page; a URL reads an item in another hive. `--diff` shows what changed;
 `--related` adds up to five current notes about the same things that it is not linked to (a search, not
@@ -158,24 +160,25 @@ evidence; nothing is written); `--json` prints the stored fields.
 
 #### `hive context [topic/] [--about WORDS] [--budget CHARS]`
 
-What an agent gets first: the instructions, what is pinned ("Pinned: every agent sees these"),
+What an assistant gets first: the instructions, what is pinned ("Pinned: every assistant sees these"),
 what is to review (not to build on until kept, each with what changed and what rests on it, by id), the topic as
-`list` shows it, the other lines of work with what is next in each, and what others did since this agent's own
-last change here (from git; agents have no visits). Cut from the bottom to the
+`list` shows it, the other lines of work with what is next in each, and what others did since this assistant's own
+last change here (from git; assistants have no visits). Cut from the bottom to the
 budget (default 16000, or `context_budget` in `index.md`); the header, To review and Ruled out are
 never cut. No topic: the
 folder's. `--about WORDS` adds the current notes most about them (a question, words, names as written such as
 `llama.cpp` or `Q4_K_M`, an [id]; a replaced note is left out), each with what it is based on and its sources one
-step down, and whether they changed since it was kept.
+step down, and whether they changed since it was last checked.
 
 #### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N] [--public-host H] [--hives-folder DIR]] [--install | --uninstall]`
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
-source changed, or that is getting old, if it is still true: ✓ keeps it (`hive keep`), or ✗ updates it (an edit,
-which keeps it); for a change several notes are based on, ✓ keeps them all and ✗ goes through them one by one; *Stop watching* (beside ✓ and ✗) makes
+source changed, or that is getting old, if it still applies: *Still applies* keeps it (`hive keep`), *Update note* edits it
+(which keeps it), *Leave for now* moves on and writes nothing; for a change several notes are based on, *Go through them one
+by one* or *All N still apply*; *Stop watching* (beside them) makes
 it a snapshot (`--snapshot`), *Remind me in…* sets `--remind`. Each action's note has *Undo*
-(`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K goes to a
+(`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K (Search) finds a
 note or a topic as you type, and with `/` first to another of your hives; A adds. Listens on
 127.0.0.1, on any free port, with a token in the address; `--host` opens it to your network
 (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=review` what is to review
@@ -197,7 +200,7 @@ never takes the token and serves nothing that reaches past one hive. `--host` is
 machine only; `--public-host` is the outside listener's (`0.0.0.0` in a container, never with
 `--install`). With `--install --public URL` the service serves both; `hive serve --install` again
 without `--public` stops serving from outside. The page here then lists, in the menu of your hives,
-each one with *MCP*, which copies its address for agents, and the cog at the bottom left opens
+each one with *MCP*, which copies its address for assistants, and the cog at the bottom left opens
 [*Manage*](#manage): who reaches which hive from outside. `--hives-folder DIR`: where hives made from
 the page go (*New hive…* on *Manage*); kept in the service too.
 
@@ -237,9 +240,9 @@ says how many, and `hive review --elsewhere` lists them with what they name ("no
 changed: pin_of"). A note naming nothing the file holds, or only numbers, still flags; so does a
 file git moved. A whole file of more than 150 lines cited when a note is written gets a hint to name
 the lines or the heading read (`agent.py:120-160`, `agent.py#a-heading`), so only a change there
-flags it. Nothing to review says **All up to date**.
+flags it. Nothing to review says **Nothing waiting for review**.
 
-**Clean up**: notes whose *source unknown* that something is based on or that an agent wrote
+**Clean up**: notes whose *source unknown* that something is based on or that an assistant wrote
 ("source unknown · 1 note based on it"), groups
 too long to show, pins that no longer fit the context. What is done or ruled out is never to review;
 a decided to-do is. In a folder with `.hive.yaml`, its topic comes first.
@@ -248,7 +251,7 @@ a decided to-do is. In a folder with `.hive.yaml`, its topic comes first.
 
 Still true: kept, with what you checked (the note is optional). Everything it is based on that
 changed is pinned again (a file git moved, at its new path; the source keeps the name it was cited
-by), one getting old is reminded again for its `--remind`, and a person keeping an agent's note
+by), one getting old is reminded again for its `--remind`, and a person keeping an assistant's note
 (*New from* it) adds it to `verified`. The commit says `keep:`. Refused when there is nothing to
 review on it. An edit of a note to review keeps it too.
 
@@ -270,14 +273,14 @@ Create the hive. `--in-repo`: a folder of the git repository it is in, next to t
 #### `hive use [topic/] [--remove]`
 
 Write `.hive.yaml` in this folder: work started here goes to that topic (`add`, `context`,
-`review`, and the agent's tools). No topic: show which one this folder uses. `--remove` deletes
+`review`, and the assistant's tools). No topic: show which one this folder uses. `--remove` deletes
 the nearest `.hive.yaml`.
 
 #### `hive hives [add NAME PATH | switch NAME | remove NAME]`
 
 Your hives by name, in `~/.config/hive/hives.yaml` (`$HIVE_CONFIG`), not in any hive. No
 argument: the names and their paths, `*` on the one in use. `add` checks there is a hive there;
-`switch` makes it the one every command uses, without `--hive` or `$HIVE_HOME` (agents already running keep
+`switch` makes it the one every command uses, without `--hive` or `$HIVE_HOME` (assistants already running keep
 theirs); `remove` takes the name off the list and leaves the hive as it is. A name is a letter, then
 letters, digits, `-` and `_`. Then `--hive NAME`, `NAME:address` for an item there, and the
 browser's list of hives (`/h/NAME/`, the same token).
@@ -288,7 +291,7 @@ Share the hive through its git remote, with no conflict for anyone to resolve: f
 clones pushed, check the result, push; again when another clone pushed first. Items are merged by
 Hive's merge driver (below); a file edited on one side and deleted on the other keeps the edit; an item
 moved on one side and changed on the other is one item again where it was moved to. `--busy` leaves
-HEAD and the working tree alone (an agent mid-work): the merge is made in git's objects and pushed, and
+HEAD and the working tree alone (an assistant mid-work): the merge is made in git's objects and pushed, and
 the clone catches up at its next idle sync. `--setup` only sets this clone up (`hive init` does it for a
 new hive); `--check` only checks: every file reads, no key twice, no conflict marker, no handle on two
 items. Exit 2 when the merge does not check (nothing is pushed) or git fails.
@@ -317,27 +320,27 @@ address a later line can use. Only writes: `add edit link move tag done delete k
 
 #### `hive mcp [--http [--port N] [--host H]] [--public URL [--hives-folder DIR]] [--call TOOL NAME=VALUE…]`
 
-The tools for agents, over stdio. `--http` serves them at a URL with a bearer token (printed, with
-the `claude mcp add` line). `--public URL` serves every listed hive to agents anywhere, signed in by
+The tools for assistants, over stdio. `--http` serves them at a URL with a bearer token (printed, with
+the `claude mcp add` line). `--public URL` serves every listed hive to assistants anywhere, signed in by
 passkey: see [From outside](#from-outside-hive-mcp---public). `--call` runs one tool from a shell; a
 name given twice is a list.
 
 #### `hive access [invite | remove | group | grant | revoke | disconnect | allow-redirect | rotate]`
 
 Who may reach which hive through `hive mcp --public`. Alone, it lists people (admin or not, their
-passkeys, their agents), groups, grants and the return addresses agents may use.
+passkeys, their assistants), groups, grants and the return addresses assistants may use.
 
 | | |
 |---|---|
 | `invite NAME [--admin] [--url URL]` | prints a link that saves one passkey, once, within 15 minutes; the URL is remembered. Inviting someone again lets them save another passkey (a lost device). An admin reaches every hive. |
-| `remove NAME` | the person, their passkeys, their grants and their agents |
+| `remove NAME` | the person, their passkeys, their grants and their assistants |
 | `group NAME [MEMBER…]` | the group's members, replaced; none: the group and its grants are gone |
 | `grant HIVE NAME\|--group G [--write]` | read, or read and write, one hive |
 | `revoke HIVE NAME\|--group G` | |
-| `disconnect NAME [AGENT]` | the person's agents, or the one with that name |
-| `forget NAME [N]` | alone, the person's passkeys, numbered; with N, that one removed (a lost device): they are signed out everywhere, their agents renew on their own. Not their only one: remove the person instead. |
-| `allow-redirect HOST [--remove]` | a host agents may send people back to, over https, besides claude.ai, chatgpt.com and this machine (http there); that host only, `*.example.com` for any under it |
-| `rotate` | a new key: every agent connects again, every invite and sign-in is void; passkeys stay |
+| `disconnect NAME [AGENT]` | the person's assistants, or the one with that name |
+| `forget NAME [N]` | alone, the person's passkeys, numbered; with N, that one removed (a lost device): they are signed out everywhere, their assistants renew on their own. Not their only one: remove the person instead. |
+| `allow-redirect HOST [--remove]` | a host assistants may send people back to, over https, besides claude.ai, chatgpt.com and this machine (http there); that host only, `*.example.com` for any under it |
+| `rotate` | a new key: every assistant connects again, every invite and sign-in is void; passkeys stay |
 
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
 
@@ -347,9 +350,9 @@ Rebuild the cache index from the files · print the shell completion setup: add
 names of your hives after `--hive` and in `hive hives remove`, and `mika:` completes what is in
 that hive.
 
-## The agent's tools (MCP)
+## The assistant's tools (MCP)
 
-An agent writes as itself (its client's name, e.g. `claude-code/2.1`), never as a person: what it
+An assistant writes as itself (its client's name, e.g. `claude-code/2.1`), never as a person: what it
 writes shows "New from" it until a person keeps it. A topic is required for `hive_add` unless
 the folder's `.hive.yaml` names one, or the call corroborates an existing item. List parameters take a list, or the same name twice with
 `--call`. An error is one line starting with `error:`, saying what to do instead.
@@ -373,14 +376,14 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 
 `corroborate=true` adds the caller's source to the item it repeats. `hive="mika"` reads one of the
 person's listed hives; `item="mika:tokyo/x"` too. Read tools (`hive_review` among them) are marked
-read-only, `hive_delete` destructive. `hive_undo` takes back the agent's own last change, as
+read-only, `hive_delete` destructive. `hive_undo` takes back the assistant's own last change, as
 `hive undo` does a person's.
 
 ## From outside: `hive mcp --public`
 
-Agents and chatbots that run elsewhere (claude.ai, ChatGPT, Claude Code on another machine) reach
+Assistants and chatbots that run elsewhere (claude.ai, ChatGPT, Claude Code on another machine) reach
 your hives through MCP's sign-in (OAuth), with no client id, no secret and no outside service: a
-person signs in with a passkey and allows each agent once. Optional: without it, nothing changes.
+person signs in with a passkey and allows each assistant once. Optional: without it, nothing changes.
 Step by step, with passkeys and what to do when something fails: [OUTSIDE.md](OUTSIDE.md). The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
 
 1. `pip install 'hive[public]'` (or `uv tool install --with webauthn …`).
@@ -391,16 +394,16 @@ Step by step, with passkeys and what to do when something fails: [OUTSIDE.md](OU
    link: your device saves the passkey. `hive mcp --public https://hive.example.com` serves the
    outside part alone (`--port`, `--host`), without the page here; run one or the other, not both.
 4. `https://hive.example.com`, signed in, opens the hive you opened last. Its menu of hives (top
-   left) lists your hives, each with *MCP*, which copies its address for agents, and *Your
-   agents*, with *Disconnect*. In an agent, add one as an MCP server, `https://hive.example.com/h/NAME/mcp`:
+   left) lists your hives, each with *MCP*, which copies its address for assistants, and *Your
+   assistants*, with *Disconnect*. In an assistant, add one as an MCP server, `https://hive.example.com/h/NAME/mcp`:
    it opens a sign-in page, then *Allow*. Claude Code:
    `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`. On this machine, the
    menu of your hives on the page has the same *MCP* next to each hive.
 
-Each hive is its own address, and an agent's token works there only. What an agent may do is what
+Each hive is its own address, and an assistant's token works there only. What an assistant may do is what
 its person may, checked on every call: a hive without a grant is not there for them, a read grant
 refuses the tools that write, and other hives (`hive="…"`) are those they may read. A change is
-written as the agent, for its person (`claude-ai/1.0@alex`). A hive listed while it runs is served at
+written as the assistant, for its person (`claude-ai/1.0@alex`). A hive listed while it runs is served at
 once, here and on the page on this machine; one listed again under the same name with another folder
 is served from the new folder at the next call.
 
@@ -413,14 +416,14 @@ removing hives and restarting the server are not served there, admins included.
 #### Manage
 
 *Manage*, the cog at the bottom left of the page, is `hive access` in the browser: from outside for admins
-only, and on this machine (with `--public`) for whoever has the page's token. *Hives*: each with who reaches it ("2 people · 1 group · 3 agents", or "only admins");
+only, and on this machine (with `--public`) for whoever has the page's token. *Hives*: each with who reaches it ("2 people · 1 group · 3 assistants", or "only admins");
 open one to switch each between *Read* and *Read and write*, *Remove* them, or *Add a person or
 group*. *People*: *Invite…* (their name; *Can manage everything (admin)*) shows the link once, with
 *Copy*: send it, it works once, for 15 minutes; this browser tab keeps it, so the row has *Copy link*
 until it expires. Open a person to make them an admin or not, or remove one of their passkeys (a lost device; not their
-only one): they are signed out everywhere, their agents stay connected; *Remove*. *Groups*: *New group…*, open
-one to change its members. *Agents*: every connected agent, with *Disconnect*. *Emergency*: *Reset all tokens…*
-(type "reset"): every agent is disconnected and everyone signed out; invites not used yet stop working; people,
+only one): they are signed out everywhere, their assistants stay connected; *Remove*. *Groups*: *New group…*, open
+one to change its members. *Assistants*: every connected assistant, with *Disconnect*. *Emergency*: *Reset all tokens…*
+(type "reset"): every assistant is disconnected and everyone signed out; invites not used yet stop working; people,
 passkeys and grants stay. *New hive…* asks only a
 name: the hive is made (as `hive init` does) in the folder given by `--hives-folder DIR`, listed, and
 served at once; without that flag it is not offered. Removing a hive from the list stays on the
@@ -585,7 +588,7 @@ current: research
 ### `access/`
 
 Beside `hives.yaml`, for `hive mcp --public`: `access.sqlite` (people, passkeys' public keys, groups,
-grants, agents with their refresh token's hash) and `key`, the one secret. The folder is `0700`, the
+grants, assistants with their refresh token's hash) and `key`, the one secret. The folder is `0700`, the
 files `0600`, and Hive refuses them when others can read them. Losing it means inviting people again;
 nothing in a hive is lost.
 

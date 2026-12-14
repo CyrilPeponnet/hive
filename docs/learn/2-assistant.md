@@ -1,20 +1,32 @@
-# 2. Your assistant uses it too
+# 2. Pick up with your assistant
 
-You have a to-do: get quotes from removal companies. That's legwork your assistant can do. And
-because it writes what it finds in the notebook, the next session, tomorrow or next week,
-starts where this one stopped.
+**Goal:** hand a task to your AI assistant, and have its findings waiting for you, and for the next
+conversation.
+
+**Situation:** you still need quotes from removal companies. That's legwork your assistant can do.
 
 ---
 
-## Ask it
+## 1. Connect your assistant
 
-In Claude Code (or any assistant connected to Hive), ask:
+Connect your assistant to Hive once. Claude Code was connected in the setup of lesson 1; any
+assistant that supports MCP can be connected the same way.
+
+Connecting it does not record your conversations. Your assistant reads and writes Hive only when it
+uses it, so ask it to: "look at move/ in my hive" is enough.
+
+---
+
+## 2. Ask it to read the topic and do the work
+
+Ask your assistant:
 
 > *Look at move/ in my hive and get quotes from three removal companies.*
 
-It looks first, so it knows what's already there: it sees the van was ruled out, and doesn't try
-again. Then it writes each quote as a finding, with where it found it, and closes the to-do with
-what came of it:
+It reads `move/` first. It sees the van idea was ruled out, so it doesn't try it again. Then it
+looks up three companies.
+
+<details><summary>What the assistant does</summary>
 
 <!-- agent: a-look a-swift a-box a-vango a-done -->
 ```
@@ -42,6 +54,8 @@ hive_done(item="get quotes", result="Three quotes. Swift Movers is cheapest and 
 → Done "Get quotes from removal companies" [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
 ```
 
+</details>
+
 <details>
 <summary><b>No assistant yet?</b> Type the same calls yourself.</summary>
 
@@ -64,13 +78,23 @@ hive mcp --call hive_done item="get quotes" \
 
 ---
 
-## The next day, a new session
+## 3. It saves what it found, with sources and an outcome
 
-A new session remembers nothing of yesterday's chat, but the notebook does. Ask:
+Each quote is a note with the page it came from. The to-do is closed with what came of it: Swift
+Movers is cheapest and includes packing.
+
+---
+
+## 4. A new conversation continues
+
+The next day, start a fresh conversation. It remembers nothing of yesterday's chat, but the
+notebook does. Ask:
 
 > *What's left for the move?*
 
-It looks at `move/` and finds the quotes already there, so it doesn't search again:
+It reads `move/`, finds the quotes already there, and doesn't search again.
+
+<details><summary>What the assistant does</summary>
 
 <!-- agent: a-next -->
 ```
@@ -86,6 +110,8 @@ hive_list(topic="move/")
   Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
+</details>
+
 <details>
 <summary><b>No assistant yet?</b> Type it yourself.</summary>
 
@@ -98,7 +124,14 @@ hive mcp --call hive_list topic=move/
 
 ---
 
-## You look, and decide
+## 5. Check what it wrote
+
+Open Home. What your assistant wrote is marked "New from claude-code" until you keep it, so you
+always know who wrote what.
+
+![Home: what your assistant did this week](../img/learn-agent.png)
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive list move/
@@ -116,12 +149,17 @@ Done         ✓ Get quotes from removal companies [3ebc] → Three quotes. Swif
 Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
-`hive read ITEM` shows one item in full, with who wrote it: what your assistant wrote says "New
-from claude-code" until you keep it (`hive keep ITEM`), so you always know who wrote what. You decide,
-and write the next step:
+`hive read NOTE` shows one note in full, with who wrote it; `hive keep NOTE` keeps it.
 
-![Where we are: what your assistant did this week](../img/learn-agent.png)
+</details>
 
+---
+
+## 6. Decide the next step
+
+You pick Swift Movers. Add the next thing to do: book them for moving day.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive add "Book Swift Movers for moving day" @todo move/
@@ -131,6 +169,14 @@ hive add "Book Swift Movers for moving day" @todo move/
 ✓ To do "Book Swift Movers for moving day" [9e76] in move/
 ```
 
+</details>
+
+---
+
+**Why it matters:** the work your assistant did is saved where you and the next conversation can
+read it, with where each quote came from. You don't explain the move again, and nobody redoes the
+search.
+
 ## Next
 
-[3. Plans based on facts](3-based-on.md): the moving day changes. What else has to change?
+[3. Review what changed](3-based-on.md): the moving day changes. Which plans need another look?

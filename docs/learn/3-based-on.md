@@ -1,14 +1,31 @@
-# 3. Plans based on facts
+# 3. Review what changed
 
-Bookings are built on facts. When a fact changes, something built on it may now be wrong, and
-it's easy to forget one. Hive can tell you which.
+**Goal:** when a fact changes, see every plan based on it, and check each one.
+
+**Situation:** you book the movers and a parking permit for their van, both for moving day. Then
+the buyers ask for one more week.
 
 ---
 
-## Say what it is based on
+## 1. Source, and Based on
 
-You book the movers and the van's parking permit, both for moving day. Say so with `--based-on`:
-the booking is based on moving day. An item based on another is a **decision**.
+A note can point to two kinds of thing:
+
+- **Source**: where it came from. A page, a person, a document. The moving day came from the sale
+  contract.
+- **Based on**: what a plan depends on. The booking depends on the moving day.
+
+A note based on another note is a decision.
+
+---
+
+## 2. Record your decisions
+
+Save the booking and the permit, each based on the moving day. Close the to-do to book the movers.
+
+You see two decisions in `move/`, each showing the moving day it is based on.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive add "Swift Movers booked for Saturday 14 March, 8am." move/ --name booking --based-on moving-day
@@ -22,14 +39,21 @@ hive done "book swift movers" "Booked for the 14th, 8am"
 ✓ Done "Book Swift Movers for moving day" [9e76] → Booked for the 14th, 8am
 ```
 
-Two words for two kinds of link: `--source` is where you got something (a page, a person, a
-document), `--based-on` is what a decision follows from.
+</details>
 
 ---
 
-## A fact changes
+## 3. The moving day changes
 
-The buyers ask for one more week. Update moving day, and say where the new date came from:
+Edit the moving day to Saturday 21 March, and give the new source: the buyers asked for one more
+week.
+
+Open *To review*. Hive shows the change once, with the two notes based on it, and asks if they
+still apply. You can go through them one by one, or say they all still apply.
+
+![To review: moving day changed, two notes based on it](../img/learn-to-review.png)
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive edit moving-day "Moving day: Saturday 21 March." --source "the buyers asked for one more week"
@@ -45,21 +69,21 @@ To review · 1
       Parking permit for the van on moving day. [4660]
 ```
 
-`hive review` lists what is **to review**: the booking and the permit were made for the old date,
-so their source changed, and they are listed together under the change they are based on.
 `hive review --diff` also shows what changed, line by line.
 
-In the browser, *To review* shows the change once, with the notes based on it, and asks if they are
-still true: ✓ keeps them all, ✗ goes through them one by one.
+</details>
 
-![To review: moving day changed, two notes based on it](../img/learn-to-review.png)
+Hive does not watch web pages. It flags a note when something it is based on in the notebook
+changes, or a file it names as its source.
 
 ---
 
-## Update it, or keep it
+## 4. Update the booking
 
-Is it still true? The booking is not: call the movers, and **update** it. Editing a note to review
-keeps it:
+The booking says 14 March, so it is now wrong. Call the movers, then choose **Update note** and
+change the date. Updating a note settles its review.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive edit booking "Swift Movers booked for Saturday 21 March, 8am."
@@ -69,13 +93,21 @@ hive edit booking "Swift Movers booked for Saturday 21 March, 8am."
 ✓ Updated "Swift Movers booked for Saturday 21 March, 8am." [d292] · kept
 ```
 
-The permit says "on moving day": its words are still true once the council has the new date. Leave
-that to your assistant. Ask it:
+</details>
+
+---
+
+## 5. Say the permit still applies
+
+The permit says "on moving day", so its words are still true once the council has the new date.
+You can move the permit yourself and choose **Still applies**, or leave it to your assistant:
 
 > *The move is now on the 21st. Review what needs changing in my hive.*
 
-It asks Hive what is to review, moves the permit on the council's website, and **keeps** the note,
-saying what it checked:
+It asks Hive what is to review, moves the permit on the council's website, and marks the note as
+still applying, with what it checked. That is a record that someone looked, not proof.
+
+<details><summary>What the assistant does</summary>
 
 <!-- agent: r-a-status r-a-confirm -->
 ```
@@ -87,8 +119,7 @@ hive_keep(item="permit", note="moved the permit to the 21st on the council's web
 → Kept "Parking permit for the van on moving day.": moved the permit to the 21st on the council's website
 ```
 
-`hive keep ITEM "what you checked"` (or `hive_keep` for an assistant) records that someone looked,
-and what they checked: a note of who kept it, not a proof.
+</details>
 
 <details>
 <summary><b>No assistant yet?</b> Type the same calls yourself.</summary>
@@ -101,20 +132,36 @@ hive mcp --call hive_keep item=permit note="moved the permit to the 21st on the 
 
 </details>
 
+Not sure yet? **Leave for now** skips a note and changes nothing; it stays to review.
+
+---
+
+## 6. Nothing left to review
+
+Home says there is nothing waiting for review.
+
+![Home, nothing waiting for review](../img/learn-up-to-date.png)
+
+<details><summary>In the terminal</summary>
+
 ```bash
 hive review
 ```
 <!-- out: r-status-2 -->
 ```
-All up to date
+Nothing waiting for review
 ```
 
-All up to date. Hive only flags what was recorded: something that never said it is based on
-moving day can't be flagged, so say it when you write it. And a change you did not mean,
-`hive undo` takes back.
+`hive keep NOTE "what you checked"` says a note still applies.
 
-![Where we are, all up to date](../img/learn-up-to-date.png)
+</details>
+
+---
+
+**Why it matters:** a changed date is easy to fix in one place and forget in another. Hive points
+at every note based on it, so nothing is missed. It can only flag what was recorded, so say what a
+plan is based on when you save it.
 
 ## Next
 
-[4. Clean up](4-clean-up.md): pins, tags of your own, and a summary on top.
+[4. Keep a topic useful](4-clean-up.md): pins, tags, a summary on top, and history.

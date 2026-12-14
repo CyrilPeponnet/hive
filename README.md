@@ -1,10 +1,9 @@
 <div align="center">
 
-<img src="docs/img/banner.png" alt="Hive: a notebook you share with your agents" width="800">
+<img src="docs/img/banner.png" alt="Hive: a notebook you share with your assistants" width="800">
 
-**A notebook you share with your AI agents.**<br>
-Notes, findings, decisions and to-dos in plain markdown, kept in git, outside any one conversation,
-and told when what they are based on changes.
+**A notebook you share with your AI assistants.**<br>
+Keep what matters. Remember why. Know what needs another look.
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -15,51 +14,37 @@ and told when what they are based on changes.
 
 <br>
 
-<img src="docs/img/hero.png" alt="Hive in the browser, on Where we are: the hive as one bubble per topic, what is to review, to do and to read, and what needs your attention: a decision whose source, a friend's note, changed">
+<img src="docs/img/hero.png" alt="Hive in the browser, on Home: the hive as one bubble per topic, what is to review, to do and to read, and what needs your attention: a decision whose source, a friend's note, changed">
 
 </div>
 
 ## Why Hive
 
-Agents forget everything between sessions, and so do we, more slowly. The same thing gets
-researched twice, a lead that went nowhere gets tried again, and a decision outlives the fact it
-was built on.
+You and your assistants read and write the same notebook. What you find, decide and learn stays
+there across conversations, assistants and people, in Markdown files you control.
 
-Hive is one place where you and your agents write it down, and it keeps track of what is based on
-what. An agent with an empty context, or you three weeks later, sees each topic's summary, what is
-left to do and what was already tried, with why.
+- **Keep what matters.** Ideas, links, findings, decisions and things to do, in one place that
+  outlives any conversation.
+- **Remember why.** Where each thing came from, why a decision was made, and what was tried and
+  ruled out.
+- **Know what needs another look.** When something a note is based on changes, Hive shows you
+  which notes to check.
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### One date changes. Two plans need checking.
 
-**One verb writes.** `hive add` takes text, a URL, a `topic/` and `@tags`, in any order.
-What you wrote decides what it is: a note, a finding, a decision, a to-do, a page to read.
+You're moving house. You save the moving day, then two plans based on it: the movers' booking and
+the parking permit for their van. Later, the moving day changes.
 
-</td>
-<td width="50%" valign="top">
+Hive shows you both plans, because they're based on the date you changed. You check each one,
+update what needs updating, and carry on. The next assistant you talk to reads the new date, the
+decisions and what's left to do from the same notebook: nothing to explain again.
 
-**It knows what is based on what.** A finding names its source, a decision what it is based on, a
-note about code the file it read. When one of them changes, whatever is based on it is *to review*,
-with the diff.
+### Start with anything worth keeping
 
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**Built for agents.** Your agents get the same verbs over MCP. Every write is signed with
-who made it, and shows "New from" the agent until you keep it.
-
-</td>
-<td valign="top">
-
-**Plain files in git.** One markdown file per item, in the [Open Knowledge Format][okf], folders for topics. Edit them in any
-editor; `git log` is the history of why things changed.
-
-</td>
-</tr>
-</table>
+Save an idea, a useful link or something to do. Add where it came from when that matters. Base a
+decision on what it depends on when you want to know if that changes. There is no required
+workflow: a single note is a good start. [Learn Hive](docs/learn/1-start.md) walks through the move
+in four short pages.
 
 ## Quick start
 
@@ -113,22 +98,22 @@ From here on, everything is the same.
 hive open
 ```
 
-**3. Give your agent the tools**
+**3. Give your assistant the tools**
 
 ```bash
 claude mcp add --scope user hive -- hive mcp
 ```
 
-Claude Desktop, Cursor, claude.ai, ChatGPT: see [Connect your agents](docs/AGENTS.md).
+Claude Desktop, Cursor, claude.ai, ChatGPT: see [Connect your assistants](docs/AGENTS.md).
 
-**4. Ask your agent**: *"Plan a weekend in Kyoto and keep what you find in my hive."* Watch the page fill in.
+**4. Ask your assistant**: *"Plan a weekend in Kyoto and keep what you find in my hive."* Watch the page fill in.
 
 ### Where next
 
 | I want to… | Read |
 |---|---|
 | Learn Hive in ten minutes | [Learn Hive](docs/learn/1-start.md) |
-| Connect Claude Desktop, Cursor, claude.ai or ChatGPT | [Connect your agents](docs/AGENTS.md) |
+| Connect Claude Desktop, Cursor, claude.ai or ChatGPT | [Connect your assistants](docs/AGENTS.md) |
 | Run it in Docker | [Hive in Docker](docs/DOCKER.md) |
 | Use my hives from claude.ai or ChatGPT, and share them | [Put Hive online, safely](docs/OUTSIDE.md) |
 | Keep my hives on GitHub | [Sync with GitHub](docs/GITHUB.md) |
@@ -136,7 +121,7 @@ Claude Desktop, Cursor, claude.ai, ChatGPT: see [Connect your agents](docs/AGENT
 
 ## A taste
 
-Everything your agent does, you can do from a terminal:
+Everything your assistant does, you can do from a terminal:
 
 ```bash
 hive add https://smart-ex.jp/en/ trip/getting-around/            # a page to read
@@ -144,7 +129,7 @@ hive add "Rail pass or single tickets?" @todo getting-around/      # a to-do; to
 hive add "Single tickets cost ¥51,000 each" getting-around/ --source smart-ex
 hive done "rail pass" "Single tickets" --based-on "single tickets cost"   # decided, with why
 
-hive                               # where we are: what is to review, since you were here, each topic
+hive                               # Home: what is to review, since you were here, each topic
 hive list trip/getting-around/     # the topic: to review, to do, to read, decisions, findings
 hive review                        # what is to review after a change, then what to clean up
 hive keep a176 "still the bus"     # it is still true: kept, with what you checked
@@ -182,23 +167,56 @@ To review · 2
 
 ## In the browser
 
-`hive serve` shows the same hive, live as you and your agents write. It opens on *Where we are*: what
+`hive serve` shows the same hive, live as you and your assistants write. It opens on *Home*: what
 needs your attention (one entry per change, with what it affects), what came of the work since you were
 here (decisions, finished to-dos and their results, leads ruled out), and where each topic stands. *To review*
-lists each note whose source changed or that is getting old, with why under it, and asks *Still
-true?*: ✓ keeps it in one click, ✗ updates it with the change in view, ⏰ asks again later. Each topic has its
+lists each note whose source changed or that is getting old, with why under it: *Still applies*
+records that you checked it, *Update note* edits it with the change in view, *Leave for now* moves on
+and writes nothing, ⏰ asks again later. Each topic has its
 summary and its history; *Focus* shows one item with its source, what it is based on and what uses
 it; the *Map*, the whole hive, one bubble per topic. Add, close, link and delete from the page, and
 undo any of it from the note it leaves; with `hive hives`, switch between your hives from its top
 left.
 
-<img src="docs/img/guide-to-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each with ✓ and ✗">
+<img src="docs/img/guide-to-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each with Still applies and Update note">
 
 The [guide](docs/GUIDE.md#see-it-in-the-browser) shows every screen.
 
 ## How it works
 
-<img src="docs/img/how-it-works.svg" alt="How Hive works: you in a terminal, your agents over MCP and you in the browser all write to one hive, a git repository of markdown files with notes, findings, decisions, to-dos and pages to read. Hive watches each source; when a file, a line of code or a note in another hive changes, or a note gets old, every note based on it is to review with the diff, until someone keeps it or updates it." width="800">
+<img src="docs/img/how-it-works.svg" alt="How Hive works: you in a terminal, your assistants over MCP and you in the browser all write to one hive, a git repository of markdown files with notes, findings, decisions, to-dos and pages to read. Hive watches each source; when a file, a line of code or a note in another hive changes, or a note gets old, every note based on it is to review with the diff, until someone keeps it or updates it." width="800">
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**One verb writes.** `hive add` takes text, a URL, a `topic/` and `@tags`, in any order.
+What you wrote decides what it is: a note, a finding, a decision, a to-do, a page to read.
+
+</td>
+<td width="50%" valign="top">
+
+**It knows what is based on what.** A finding names its source, a decision what it is based on, a
+note about code the file it read. When one of them changes, whatever is based on it is *to review*,
+with the diff.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Built for assistants.** Your assistants get the same verbs over MCP. Every write is signed with
+who made it, and shows "New from" the assistant until you keep it.
+
+</td>
+<td valign="top">
+
+**Plain files in git.** One markdown file per item, in the [Open Knowledge Format][okf], folders for topics. Edit them in any
+editor; `git log` is the history of why things changed.
+
+</td>
+</tr>
+</table>
 
 What you write decides what it is:
 
@@ -221,14 +239,14 @@ What you write decides what it is:
 | Files as sources | A note citing `src/pricing.py:14` is to review when that line changes; `src/pricing.py` alone, when the file does |
 | Review | `hive review`: *To review*, then *Clean up*; `hive keep ITEM "note"` keeps it, `--snapshot` makes it true then; exit 1 while something is to review |
 | Undo | `hive undo` takes back your last change, or the one named, as a new commit; refused while a later change holds its files |
-| Agents over MCP | Fourteen tools, the same verbs; every write signed with the agent's name, "New from" it until a person keeps it |
+| Assistants over MCP | Fourteen tools, the same verbs; every write signed with the assistant's name, "New from" it until a person keeps it |
 | Session context | `hive context`: what is pinned, what is to review and the topic, within a budget, cut from the bottom |
-| `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for agents there |
-| The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as agents commit; To review asks if each is still true: ✓ keeps it, ✗ updates it; ⌘K goes to a note, a topic or another hive |
+| `hive use` | A folder of code sends its work to a topic (`.hive.yaml`), for you and for assistants there |
+| The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as assistants commit; To review asks if each still applies, or updates it; ⌘K goes to a note, a topic or another hive |
 | Sharing | `hive sync`: clones of a hive merge item by item, with nothing to resolve by hand; in the browser, Sync now or every few minutes, and a git remote added there; with GitHub through your SSH key or a GitHub App ([guide](docs/GITHUB.md)) |
 | Other hives | Base a note on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
-| From outside | `hive serve --public URL`: agents anywhere sign in with OAuth, people with a passkey; each hive shared to read or write, from *Manage* in the page ([guide](docs/OUTSIDE.md)) |
-| Docker | `ghcr.io/cyrilpeponnet/hive`, with a `hive` command that runs in it, agents included ([guide](docs/DOCKER.md)) |
+| From outside | `hive serve --public URL`: assistants anywhere sign in with OAuth, people with a passkey; each hive shared to read or write, from *Manage* in the page ([guide](docs/OUTSIDE.md)) |
+| Docker | `ghcr.io/cyrilpeponnet/hive`, with a `hive` command that runs in it, assistants included ([guide](docs/DOCKER.md)) |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 
 ## Project status
@@ -245,9 +263,9 @@ change before 1.0.
 | [Learn Hive](docs/learn/1-start.md) | Four short pages, one story (moving house), with your assistant doing the legwork |
 | [docs/GUIDE.md](docs/GUIDE.md) | A trip planned with an assistant over three months, every feature with real output |
 | [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | Research, a feature and a bug fix across two repositories, with coding agents |
-| [docs/AGENTS.md](docs/AGENTS.md) | Connect your agents: on this machine in one command, or from anywhere with a passkey |
-| [docs/DOCKER.md](docs/DOCKER.md) | Hive in Docker: the `hive` command, your agents, your data, online |
-| [docs/OUTSIDE.md](docs/OUTSIDE.md) | Put Hive online, safely: agents anywhere, people by passkey, *Manage*, behind a proxy |
+| [docs/AGENTS.md](docs/AGENTS.md) | Connect your assistants: on this machine in one command, or from anywhere with a passkey |
+| [docs/DOCKER.md](docs/DOCKER.md) | Hive in Docker: the `hive` command, your assistants, your data, online |
+| [docs/OUTSIDE.md](docs/OUTSIDE.md) | Put Hive online, safely: assistants anywhere, people by passkey, *Manage*, behind a proxy |
 | [docs/GITHUB.md](docs/GITHUB.md) | Sync with GitHub as a GitHub App: no SSH key or personal token on a server |
 | [docs/CHEATSHEET.md](docs/CHEATSHEET.md) | Every command on one page |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Everything in detail: commands, tools, files, settings |

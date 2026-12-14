@@ -1,14 +1,24 @@
-# 1. Write, look, close
+# 1. Save what matters
 
-Hive is a notebook that you and your AI assistant share. You both write in it and read it, and it
-remembers everything between sessions: your assistant never starts from zero, and neither do you.
+**Goal:** keep the facts, links and things to do for one project in one place, with where each
+fact came from.
 
-These four short pages follow one story: **moving house**, over a few weeks. Each page adds one
-idea, in the same notebook.
+**Situation:** you're moving house. The sale contract gives you a date, and the list of things to
+do is growing.
+
+Hive is a notebook you share with your AI assistants. These four short lessons follow the same
+move over a few weeks, in the same notebook. You can do all of it in the browser.
 
 ---
 
-## Set it up
+## 1. Open your notebook
+
+Hive is installed once, then runs in your browser. An empty notebook shows one box: *What would
+you like to save?*
+
+![An empty notebook in the browser: one box, What would you like to save?](../img/learn-welcome.png)
+
+<details><summary>In the terminal</summary>
 
 ```bash
 uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # installs `hive`
@@ -16,23 +26,22 @@ hive init                                      # creates your notebook in ~/.hiv
 claude mcp add --scope user hive -- hive mcp   # lets Claude Code use it (any MCP client works)
 ```
 
-Your notebook is a folder of plain text files at `~/.hive`, kept in git. Your assistant uses the
-same one.
+`hive serve` opens the notebook in the browser. `hive serve --install` keeps it running, at login
+and whenever it stops; `hive open` then opens it. The notebook is a folder of plain text files in
+`~/.hive`.
 
-You can also start in the browser: `hive serve` opens it, and an empty notebook asks what you
-are working on, then takes your first line. `hive serve --install` keeps it running, at login and
-whenever it stops; `hive open` then opens it.
-
-![An empty notebook in the browser asks what you are working on](../img/learn-welcome.png)
+</details>
 
 ---
 
-## Write things down
+## 2. Save a fact, and where it came from
 
-Everything you write is an **item**, and it lives in a **topic**: a folder, written with a slash at
-the end. Here, `move/`. You don't create topics; the first item in one makes it.
+Type the moving day and put it in a topic called `move/`. A topic is a folder for one project; the
+first note you put in it creates it. Say where the fact came from: the sale contract.
 
-What you know, and where it came from, is a **finding**: `--source` says how you know it.
+You see a new topic, `move/`, with one note in it. The note shows its source.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive add "Moving day: Saturday 14 March." move/ --name moving-day --source "the sale contract"
@@ -43,10 +52,22 @@ hive add "Moving day: Saturday 14 March." move/ --name moving-day --source "the 
 ✓ Finding "Moving day: Saturday 14 March." [8703] in move/ · source: the sale contract
 ```
 
-`--name` gives it a short name to use later: `moving-day`.
+`--name` gives the note a short name to use later: `moving-day`.
 
-With `@todo`, an item is a **to-do**, something left to do. A web address alone is a **page to
-read** later:
+</details>
+
+A note you save without a topic goes to the Inbox. Sort it into a topic later.
+
+---
+
+## 3. Add things to do, and a link
+
+Add `@todo` to what you type and it becomes something to do. Paste a web address on its own and it
+becomes something to read later.
+
+You see three things to do and one link in `move/`.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive add "Get quotes from removal companies" @todo move/
@@ -62,15 +83,21 @@ hive add https://www.example.com/moving-checklist move/ --title "A checklist to 
 ✓ To read "Read: A checklist to go through" [8ecb] in move/
 ```
 
-Each item gets a short id in brackets, like `[3ebc]`. Wherever Hive asks for an item, give the id,
-its name, or a few words of it.
+Each note gets a short id in brackets, like `[3ebc]`. Wherever Hive asks for a note, give the id,
+its name, or a few words of it. `hive move NOTE move/` moves a note out of the Inbox.
 
-Text with no topic goes to `inbox/`, to sort out later with `hive move ITEM move/`. Text with no
-`--source` is a plain **note**.
+</details>
 
 ---
 
-## Look
+## 4. Look at the topic
+
+Open `move/`. What is still to do comes first, then what is left to read, then the facts with
+where they came from. Pick a note to see it in the panel beside the list.
+
+![The move/ topic in the browser](../img/learn-topic.png)
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive list move/
@@ -85,20 +112,22 @@ To read      ↗ Read: A checklist to go through [8ecb]
 Findings     Moving day: Saturday 14 March. [8703] ← the sale contract
 ```
 
-What is still open comes first, then what was found, then what is left to read. `hive` on its own
-shows what is to review and where you left off; `hive list @todo` shows every open to-do, in every
-topic.
+`hive` on its own shows what is to review and where you left off; `hive list @todo` shows every
+open to-do, in every topic.
 
-In the browser, the topic is the same list, with the note you pick in the panel beside it:
-
-![The move/ topic in the browser](../img/learn-topic.png)
+</details>
 
 ---
 
-## Close what's done
+## 5. Close what's done, and what went nowhere
 
-Say what came of it, so whoever reads it next knows. A to-do that went nowhere is worth closing
-too: `--ruled-out` keeps why, so nobody tries it again:
+The bank is done: close it and say how it went. Nobody has a van big enough: rule that idea out
+and say why, so nobody tries it again.
+
+Both stay in the topic, with what came of them. Home now shows what is to do and to read, and
+where each topic stands.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive done "tell the bank" "Done online; new cards arrive in a week"
@@ -110,10 +139,17 @@ hive done "borrow a van" "Nobody has one big enough for a sofa" --ruled-out
 ✓ Ruled out "Borrow a van from a friend" [97bd] → Nobody has one big enough for a sofa
 ```
 
-The browser opens on *Where we are*: what is to review, to do and to read, and where each topic stands.
+</details>
 
-![Where we are, after the first day](../img/learn-home.png)
+![Home, after the first day](../img/learn-home.png)
+
+---
+
+**Why it matters:** the date, the open tasks and the dead ends are in one place, each with where it
+came from or how it ended. Next week you, or your assistant, can pick up from here without asking
+again.
 
 ## Next
 
-[2. Your assistant uses it too](2-assistant.md): let it do the legwork, and pick up where it left off.
+[2. Pick up with your assistant](2-assistant.md): let your assistant do the legwork, and continue
+in a new conversation.

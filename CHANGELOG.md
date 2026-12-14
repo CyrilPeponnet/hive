@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **A first screen to write on.** An empty hive opens on one box, *What would you like to save?*, saved to
+  the inbox unless you pick a topic; no topic to name first. A topic folder with nothing written in it no
+  longer hides it. The first note saved opens on Home, beside it.
+- **The button says what it saves.** *Save note*, *Save finding*, *Save decision*, *Save to-do* or *Save to
+  read*, by the same rule as `hive add` and `hive_add`. A link with words asks: *Save a finding* (the rule's
+  default) or *Read later* (it adds `@todo`). One save at a time; a failed save keeps the draft, and closing
+  the box keeps it too. After saving: *Saved to Inbox.*, *Added to To read.*, *Decision saved to …*
+- **Review in words.** *Still applies* and *Update note* instead of ✓ and ✗; *Leave for now* moves to the
+  next and writes nothing. For a change several notes rest on, *Go through them one by one* comes first,
+  *All N still apply* second.
+- **Home.** *Where we are* is *Home*, on the page and in `hive`; *Nothing waiting for review* instead of *All
+  up to date*, there and in `hive review` and `hive context`; *Where things stand* is *Your topics*, and an
+  empty *Needs your attention* or *Since you were here* is left out.
+- **Assistants.** The page, the CLI help and the docs say assistant where they said agent, Manage and the
+  Allow page included; an assistant is named as people read it: *Claude Code*, not `claude-code`.
+- **A note reads first.** Under its title, who added it and when, and the last time someone checked it.
+  *Source* (where it came from), *Based on* (what it depends on) and *Used by* (what depends on this) each
+  say what they mean. A web address says Hive keeps it but does not watch the page.
+- **Needs review.** A note whose basis changed says *Needs review*, not *Source changed*, on the page and on
+  what depends on it. A new note from an assistant asks *Looks right*.
+- **A topic reads as a notebook page.** *Needs review* first, then *What we know*, *What we decided*,
+  *What's next*, *To read*, *Completed work* and *Ruled out*; the summary says it is as written.
+- **Home.** The counts come first, then the map, then what needs you and what happened; each change to review shows what it
+  was and what it is now (*14 March → 21 March*) and the notes to check. A topic shows its summary, what is
+  next and how much is open.
+- **What Hive is for, at a glance.** The first screen says it in four rows with an icon each: *Remember*,
+  *Share*, *Understand*, *Stay informed*.
+- **Try it first.** The empty hive offers *Try it: one date changes, two plans need checking*: the review,
+  played in the page; nothing of it is saved.
+- **Search.** *Go to* is *Search*.
+- **Touch and motion.** Bigger controls on touch screens, nothing only on hover there, less motion when the
+  system asks for it, and errors read out at once.
+- **The lessons** follow what you get from each: save what matters, pick up with your assistant, review
+  what changed, keep a topic useful; the terminal steps fold away.
+- **The README** starts with what Hive is for, and the moving-house story, before installing it.
+
 ## 0.14.0 — 2026-12-13
 
 ### Added

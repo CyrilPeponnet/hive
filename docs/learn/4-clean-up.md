@@ -1,14 +1,21 @@
-# 4. Clean up
+# 4. Keep a topic useful
 
-Two weeks before the move, `move/` is full. Four small habits keep it easy to read, for you and
-your assistant.
+**Goal:** keep a busy topic quick to read, for you and your assistant, without losing anything.
+
+**Situation:** two weeks before the move, `move/` is full of quotes, tasks and decisions.
 
 ---
 
-## Pin what always matters
+## 1. Pin what always matters
 
-Your assistant should never have to look up the moving day. **Pin** it with `@pinned`, and every
-session sees it from the start:
+Pin the moving day. Pinned notes come first, and your assistant sees them at the start of every
+conversation.
+
+You see the moving day under *Pinned*. Keep pins few; you can unpin a note at any time.
+
+![Pinned, in the browser](../img/learn-pinned.png)
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive tag moving-day @pinned
@@ -18,17 +25,20 @@ hive tag moving-day @pinned
 ✓ Tagged 1 note: +@pinned
 ```
 
-Keep pins few: `hive review` says under Clean up when they no longer fit. `hive tag moving-day --remove @pinned`
-unpins it.
+`hive tag moving-day --remove @pinned` unpins it.
 
-![Pinned, in the browser](../img/learn-pinned.png)
+</details>
 
 ---
 
-## Tags of your own
+## 2. Group notes with your own tags
 
-A topic is where an item lives; a **tag** is a group of your own, across topics. Any word with an
-`@` will do:
+A topic is where a note lives. A tag is a group of your own, across topics: any word that starts
+with `@`. Add two tasks tagged `@this-week`, and tag the booking too.
+
+Open the tag and you see everything for this week, whatever its topic.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive add "Pack the kitchen" @todo @this-week move/
@@ -45,8 +55,6 @@ To do        ○ Cancel the internet [f04b] · move/
              ○ Pack the kitchen [f66c] · move/
 ```
 
-`hive tag` gives a tag to something already written. The booking is this week too:
-
 ```bash
 hive tag booking @this-week
 ```
@@ -57,12 +65,19 @@ hive tag booking @this-week
 
 `--remove` takes a tag off again.
 
+</details>
+
 ---
 
-## Fold findings into one
+## 3. Fold old notes into one
 
-The three quotes have done their job. Fold them into one finding with `--replaces`, naming each
-with a few of its words (or its id). A finding keeps its sources, so give them again:
+The three quotes have done their job. Write one note that replaces all three, and keep their
+sources.
+
+The old quotes leave the topic, but they are not deleted. Open one and you still see it, and what
+replaced it.
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive add "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked Swift." move/ \
@@ -74,15 +89,23 @@ hive add "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100
 ✓ Finding "Quotes: Swift Movers £850 with packing, Box & Co £990, VanGo £1,100. Booked…" [b8e5] in move/ · sources: swiftmovers.example.com, price calculator, boxandco.example.com, quote form, vango.example.com, price list · replaces Swift Movers: £850 for a two-bedroom flat, packing included. [eede], Box & Co: £990, packing £150 extra. [e473], VanGo: £1,100, insurance included. [0142]
 ```
 
-The old findings leave every list, but they're not deleted: `hive read vango` still shows them,
-and what replaced them.
+`hive read vango` still shows an old quote, and what replaced it.
+
+</details>
 
 ---
 
-## Write a summary
+## 4. Write a summary
 
-A topic has a few lines of its own: its **summary**. It comes first wherever the topic
-shows up, for you and your assistant:
+Give `move/` a few lines of its own: where things stand. The summary comes first wherever the topic
+shows up, for you and your assistant.
+
+Open the topic and its panel starts with the summary, then what is pinned, open, done or ruled out,
+the decisions and the facts.
+
+![The move/ topic, with its summary](../img/learn-summary.png)
+
+<details><summary>In the terminal</summary>
 
 ```bash
 hive edit move/ "Moving on Saturday 21 March with Swift Movers, 8am. Bank and permit done. This week: pack the kitchen, cancel the internet."
@@ -109,29 +132,39 @@ Done         ✓ Book Swift Movers for moving day [9e76] → Booked for the 14th
 Ruled out    ✗ Borrow a van from a friend [97bd] → Nobody has one big enough for a sofa
 ```
 
-What is pinned comes first, then what is open, what is done (✓) or ruled out (✗) with what came of
-it, the decisions with what they are based on, and the findings with where they came from.
+✓ is done, ✗ is ruled out. Decisions show what they are based on, facts where they came from.
 
-In the browser, the topic's panel opens on its summary:
-
-![The move/ topic, with its summary](../img/learn-summary.png)
+</details>
 
 ---
 
-## That's it
+## 5. Look back, or undo
 
-You know Hive. Five commands do most of it:
+Every note keeps its history: open it and the *History* section shows each change and who made
+it. Changed something by mistake? Choose **Undo** in the message that appears after the change, or
+ask your assistant to undo it. Undo adds a new change that takes the old one back, so nothing is
+lost.
+
+<details><summary>In the terminal</summary>
+
+`hive undo` takes back your last change. The commands from these lessons:
 
 | Command | What it does |
 |---|---|
-| `hive add "…" topic/` | Write something down: `--source` where it came from, `--based-on` what it follows from, `@todo` to do |
-| `hive list topic/` | See a topic; `hive list @tag` a tag across topics; `hive` where we are |
-| `hive done "…" "what came of it"` | Close a to-do; `--ruled-out` if it went nowhere, `--based-on` to decide |
+| `hive add "…" topic/` | Save something: `--source` where it came from, `--based-on` what it depends on, `@todo` to do |
+| `hive list topic/` | See a topic; `hive list @tag` a tag across topics; `hive` where you left off |
+| `hive done "…" "what came of it"` | Close a to-do; `--ruled-out` if it went nowhere |
 | `hive tag "…" @tag` | Tag something later: your own tags, or `@pinned` |
-| `hive review` | What is to review because its source changed; `hive keep "…"` if it is still true |
+| `hive review` | What to review because something it is based on changed; `hive keep "…"` if it still applies |
 
-The rest your assistant does: ask it to look first, write down what it finds, and close what it
-finishes.
+</details>
 
-For the whole picture in one longer story, read [the full guide](../GUIDE.md). If you work with
-coding agents, read [the developer guide](../DEVELOPERS.md).
+---
+
+**Why it matters:** a topic that stays short and current is one you and your assistant read
+correctly the first time. Nothing you fold or undo is lost: it stays in the history.
+
+## Next
+
+That's the basics. For the whole picture in one longer story, read [the full guide](../GUIDE.md).
+If you work with coding assistants, read [the developer guide](../DEVELOPERS.md).

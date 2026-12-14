@@ -65,7 +65,7 @@ class Shot:
 NAV = ".nav button[data-key={}]"
 REVIEW, TODO, CLEANUP, PINNED, HOME = (NAV.format(k) for k in ("review", "open", "cleanup", "pinned", "home"))
 TOPIC = "#topics .row:has-text('{}') >> nth=0"
-GO_THROUGH, NO, LATER = ".lhead .btn", "#insp .yn.no >> nth=0", "#insp .yn.later >> nth=0"
+GO_THROUGH, NO, LATER = ".lhead .btn", "#insp .ans.no >> nth=0", "#insp .yn.later >> nth=0"
 TAG = "#tags .row:has-text('{}') >> nth=0"
 
 
@@ -96,7 +96,7 @@ GUIDES = {
     "2-assistant": Guide("learn/2-assistant.md", "learn/move.sh", "hive-move", "", "Swift Movers is cheapest",
                          (Shot("learn-agent", snap="quotes"),), after="1-start"),
     "3-based-on": Guide("learn/3-based-on.md", "learn/move.sh", "hive-move", "",
-                        "All up to date", (Shot("learn-to-review", (f"click {REVIEW}",), snap="changed"),
+                        "Nothing waiting for review", (Shot("learn-to-review", (f"click {REVIEW}",), snap="changed"),
                                            Shot("learn-up-to-date", snap="reviewed")), after="2-assistant"),
     "4-clean-up": Guide("learn/4-clean-up.md", "learn/move.sh", "hive-move", "", "Pinned       Moving day: Saturday 21 March.",
                         (Shot("learn-pinned", (f"click {PINNED}",)),
@@ -120,7 +120,7 @@ GUIDES = {
                    Shot("guide-add", ("key a", "type Book the onsen in Kyoto @todo")),
                    Shot("guide-phone", size=(400, 860)),
                    Shot("guide-dark", (f"click {REVIEW}",), dark=True))),
-    "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "All up to date",
+    "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "Nothing waiting for review",
                  (Shot("dev-decision", opened("Rate limits"), snap="researched"),
                   Shot("dev-map", ("click #mode-hive", "wait 1500"), snap="built"),
                   Shot("dev-to-review", (f"click {REVIEW}",), snap="bugged"),

@@ -5,7 +5,7 @@ runs inside the container.
 
 - [Start it](#start-it)
 - [The `hive` command](#the-hive-command)
-- [Your agents](#your-agents)
+- [Your assistants](#your-assistants)
 - [Your data](#your-data)
 - [Put it online](#put-it-online)
 
@@ -52,15 +52,15 @@ it first if you like, it is twenty lines ([docker/hive](../docker/hive)).
 - Another hive: `hive --hive NAME …` each time; `hive hives switch` does not change the container's hive.
 - The container already runs the server: no `hive serve`.
 
-## Your agents
+## Your assistants
 
-Your agents use the same command:
+Your assistants use the same command:
 
 ```bash
 claude mcp add --scope user hive -- hive mcp
 ```
 
-Each agent starts `hive mcp` in the container and talks to it directly. Other apps:
+Each assistant starts `hive mcp` in the container and talks to it directly. Other apps:
 [AGENTS.md](AGENTS.md#on-this-machine). Desktop apps need the script's full path,
 `~/.local/bin/hive` written out (`/Users/you/.local/bin/hive`).
 
@@ -129,7 +129,7 @@ volumes:
 
 | Port | For |
 |---|---|
-| 8801 | Everyone from outside, through the proxy: people sign in with a passkey, agents with OAuth |
+| 8801 | Everyone from outside, through the proxy: people sign in with a passkey, assistants with OAuth |
 | 8800 | You, on this machine only, with the page's token (`hive open`) |
 
 The rest, inviting people, sharing hives, the proxy and safety, is in [OUTSIDE.md](OUTSIDE.md). To sync your

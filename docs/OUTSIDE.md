@@ -1,11 +1,11 @@
 # Put Hive online, safely
 
-By default Hive stays on your machine, and only the agents running there can use it.
+By default Hive stays on your machine, and only the assistants running there can use it.
 
 **Why put it online? To use your hives from the cloud apps:** claude.ai and ChatGPT run on their servers,
 not on your computer, so they can only reach a hive that is on the internet. Once it is:
 
-- **claude.ai, ChatGPT and agents on other machines** connect to your hives as MCP servers;
+- **claude.ai, ChatGPT and assistants on other machines** connect to your hives as MCP servers;
 - **people you invite** open your hives in their browser, read-only or with the right to change them;
 - **you** decide who reaches what, from *Manage* in the page.
 
@@ -20,17 +20,17 @@ PIN) instead of a password:
 | | Who | Signs in with |
 |---|---|---|
 | **The page** | People you invite | Their passkey |
-| **The MCP server** | claude.ai, ChatGPT, any agent | OAuth, the standard sign-in for apps: its person signs in with their passkey once and chooses *Allow* |
+| **The MCP server** | claude.ai, ChatGPT, any assistant | OAuth, the standard sign-in for apps: its person signs in with their passkey once and chooses *Allow* |
 
-No passwords, no client ids or secrets to hand out, no outside service. An agent can never do more than its
-person, and a hive not shared with you does not exist for your agents. Details in [Safety](#safety).
+No passwords, no client ids or secrets to hand out, no outside service. An assistant can never do more than its
+person, and a hive not shared with you does not exist for your assistants. Details in [Safety](#safety).
 
 Try it on your own machine first: it takes five minutes.
 
 1. [Try it on this machine](#1-try-it-on-this-machine)
 2. [Invite people and share hives](#2-invite-people-and-share-hives)
 3. [Go live, behind a proxy](#3-go-live-behind-a-proxy)
-4. [Connect your agents](#4-connect-your-agents)
+4. [Connect your assistants](#4-connect-your-assistants)
 
 Then: [Passkeys](#passkeys) · [Safety](#safety) · [When something does not work](#when-something-does-not-work).
 Running Hive in Docker? [DOCKER.md](DOCKER.md#put-it-online) does steps 1 and 3 for you.
@@ -72,7 +72,7 @@ The same process now listens in two places:
 | Address | For | Signed in by |
 |---|---|---|
 | `http://127.0.0.1:8800/?token=…` | you, on this machine: the page as before | the token in the address |
-| `http://localhost:8801` | everyone from outside: people and agents | a passkey |
+| `http://localhost:8801` | everyone from outside: people and assistants | a passkey |
 
 The outside address never accepts the token. It also never serves what reaches past one hive (sync,
 the list of hives, restarting the server), except an admin's *New hive…* and *Clone* in *Manage*.
@@ -100,14 +100,14 @@ port is 8801 (`--public-port` for another).
 Open *Manage*: the cog at the bottom left of the page. It appears on this machine when the server runs
 with `--public`, and from outside for admins only.
 
-![Manage: Hives (trip open, the family group with Read and write), People, Groups, Agents, and Emergency in red](img/outside-manage.png)
+![Manage: Hives (trip open, the family group with Read and write), People, Groups, Assistants, and Emergency in red](img/outside-manage.png)
 
 | Part | What you do there |
 |---|---|
 | **Hives** | Each hive with who reaches it. Open one to *Add a person or group*, switch each between *Read* and *Read and write*, or *Remove* them. A hive with no one listed is reached by admins only. |
 | **People** | *Invite…* gives a link that works once, for 15 minutes: send it to them. Tick *Can manage everything (admin)* for an admin, who reaches every hive. Open a person to make them an admin or not, remove one of their passkeys (a lost device), or remove them. |
 | **Groups** | *New group…*, then share hives with the group instead of one person at a time. |
-| **Agents** | Every connected agent, with *Disconnect*. |
+| **Assistants** | Every connected assistant, with *Disconnect*. |
 | **New hive…** | Makes a hive by its name and serves it at once. It is offered only when the server runs with `--hives-folder DIR`, where new hives go. |
 | **Emergency** | *Reset all tokens…*: see [Safety](#safety). |
 
@@ -125,8 +125,8 @@ hive access group eng alex sam                # the group eng is alex and sam
 hive access grant trip --group eng --write    # eng reads and changes trip
 hive access grant research alex               # alex reads research
 hive access revoke research alex
-hive access disconnect alex                   # all of alex's agents
-hive access remove alex                       # alex, their passkeys, grants and agents
+hive access disconnect alex                   # all of alex's assistants
+hive access remove alex                       # alex, their passkeys, grants and assistants
 ```
 
 When someone you invited opens the link, they save a passkey and land on their hive. With a read grant,
@@ -187,9 +187,9 @@ The service is a launchd agent on macOS, which needs you logged in on the Mac, o
 Linux: on a server, run `loginctl enable-linger $USER` once so it starts at boot and keeps running after you
 log out.
 
-## 4. Connect your agents
+## 4. Connect your assistants
 
-Each hive has an address for agents, `https://hive.example.com/h/NAME/mcp`: click **MCP** next to the hive,
+Each hive has an address for assistants, `https://hive.example.com/h/NAME/mcp`: click **MCP** next to the hive,
 in the menu of your hives, to copy it. Add it to Claude Code, claude.ai or ChatGPT, sign in once with your passkey, and choose
 *Allow*. [AGENTS.md](AGENTS.md#from-anywhere) walks through each app.
 
@@ -210,7 +210,7 @@ no one a way in.
 - **Several devices, a lost device.** One person can have several passkeys. Ask an admin for a new invite
   and save another passkey on the new device. A device lost: in *Manage*, open the person and *Remove*
   that passkey (or `hive access forget NAME`, then `hive access forget NAME N`). They are signed out
-  everywhere and sign in again with the passkeys they still have; their agents stay connected. To remove
+  everywhere and sign in again with the passkeys they still have; their assistants stay connected. To remove
   someone's access entirely, remove the person.
 - **Signed in for 12 hours.** After that, the page asks for the passkey again. *Sign out* is at the
   bottom left.
@@ -218,14 +218,14 @@ no one a way in.
 ## Safety
 
 - **What is exposed.** Only the outside port, behind your proxy. It serves each hive to the people and
-  agents it is shared with, plus the sign-in pages. The page on this machine and its token never leave
+  assistants it is shared with, plus the sign-in pages. The page on this machine and its token never leave
   `127.0.0.1`.
-- **The secret.** Hive signs every session, invite and agent token with one key, `access/key`, beside
+- **The secret.** Hive signs every session, invite and assistant token with one key, `access/key`, beside
   `hives.yaml` (or `$HIVE_ACCESS_KEY`). The `access/` folder also holds `access.sqlite`: people, the public
-  half of their passkeys, groups, grants and agents. Hive refuses to run if others can read them. Back
+  half of their passkeys, groups, grants and assistants. Hive refuses to run if others can read them. Back
   up `access/` with your hives. Losing it means inviting people again. Nothing in a hive is lost.
 - **Reset all tokens.** If you think a token or the key leaked, use *Manage* → *Emergency* →
-  *Reset all tokens…* (type "reset"), or `hive access rotate`. Hive makes a new key: every agent must
+  *Reset all tokens…* (type "reset"), or `hive access rotate`. Hive makes a new key: every assistant must
   connect again, everyone is signed out, and invites not yet used stop working. People, their passkeys and
   grants stay, so everyone just signs in again.
 
