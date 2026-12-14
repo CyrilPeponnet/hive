@@ -51,7 +51,12 @@ def app() -> App | None:
             raise HiveError("set both HIVE_GITHUB_APP_ID and HIVE_GITHUB_APP_KEY (the App's key file)")
         return App(given, Path(key))
     saved = folder() / "app.json"
-    return App(str(json.loads(saved.read_text())["id"]), folder() / "app.pem") if saved.exists() else None
+    if not saved.exists():
+        return None
+    try:
+        return App(str(json.loads(saved.read_text())["id"]), folder() / "app.pem")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise HiveError(f"{saved} could not be read ({error}): run hive github setup again") from None
 
 
 def _needed() -> App:
@@ -64,7 +69,7 @@ def _needed() -> App:
 def repo_of(address: str) -> tuple[str, str] | None:
     """(owner, name) of a github.com repository given as owner/name or its https address; else None."""
     found = _REPO.match(address.strip())
-    return (found[1], found[2]) if found else None
+    return (found[1], found[2]) if found and found[2].strip(".") else None
 
 
 def slug(url: str) -> str:
@@ -111,13 +116,14 @@ def _private_key(file: Path) -> Any:
 
 def jwt(found: App, now: int | None = None) -> str:
     """What GitHub takes as the App for ten minutes at most: RS256, issued by its id."""
+    key = _private_key(found.key)  # first: it says when cryptography is missing
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding
 
     now = int(time.time()) if now is None else now
     head = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
     body = _b64(json.dumps({"iat": now - 60, "exp": now + 540, "iss": found.id}).encode())
-    signed = _private_key(found.key).sign(f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    signed = key.sign(f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
     return f"{head}.{body}.{_b64(signed)}"
 
 
@@ -197,8 +203,18 @@ def repos() -> list[dict[str, Any]]:
                        {"permissions": {"contents": "read"}})["token"]
         for repo in _pages("/installation/repositories", reader, "repositories"):
             found[repo["full_name"]] = {"name": repo["full_name"], "private": bool(repo.get("private")),
-                                        "empty": not repo.get("size")}
+                                        "empty": not repo.get("size") and _bare(repo["full_name"], reader)}
     return [found[name] for name in sorted(found, key=str.lower)]
+
+
+def _bare(full: str, reader: str) -> bool:
+    """No branch at all: GitHub's size lags behind a first push, so a size of 0 is checked."""
+    try:
+        return not _call("GET", f"/repos/{full}/branches?per_page=1", reader)
+    except GitHubError as error:
+        if error.status == 409:  # "Git Repository is empty"
+            return True
+        raise
 
 
 def to_clone() -> list[dict[str, Any]]:
@@ -307,10 +323,13 @@ def clone(owner: str, name: str, where: Path) -> Path:
     if done.returncode:
         said = (done.stderr.strip().splitlines() or ["git clone failed"])[-1].removeprefix("fatal: ")
         raise HiveError(f"{owner}/{name} could not be cloned: {said}")
-    found = where if _is_index(where / "index.md") else hive_inside(where)
-    if found is None:
-        shutil.rmtree(where)
-        raise HiveError(f"{owner}/{name} holds no hive yet: share one there from its page")
-    wire(where)
-    sync.setup(found)
+    try:
+        found = where if _is_index(where / "index.md") else hive_inside(where)
+        if found is None:
+            raise HiveError(f"{owner}/{name} holds no hive yet: share one there from its page")
+        wire(where)
+        sync.setup(found)
+    except BaseException:
+        shutil.rmtree(where, ignore_errors=True)
+        raise
     return found

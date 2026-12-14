@@ -2,7 +2,7 @@
 # Everything that lasts is in /data: hives/ (the hives), config/ (the list, the token, access/), cache/, home/.
 # docker/compose.yaml runs it behind Traefik; docs/OUTSIDE.md says how.
 FROM python:3.13-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.10.7 /uv /bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/hive UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md LICENSE ./

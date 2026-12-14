@@ -27,7 +27,8 @@ from hive.core import git, github, hives  # noqa: E402
 from hive.core.store import HiveError, init_hive  # noqa: E402
 from hive.web.sharing import Sharing  # noqa: E402
 
-INSTALLED = {1: ("alex", ["alex/trip", "alex/empty"]), 2: ("acme", ["acme/notes"])}
+INSTALLED = {1: ("alex", ["alex/trip", "alex/empty", "alex/fresh"]), 2: ("acme", ["acme/notes"])}
+SIZE_LAGS = "alex/fresh"  # pushed to a moment ago: GitHub says size 0 still
 
 
 def _unb64(text: str) -> bytes:
@@ -65,8 +66,12 @@ class GitHub(BaseHTTPRequestHandler):
         token = self.headers["authorization"].removeprefix("Bearer ")
         if path == "/installation/repositories" and token.startswith("ghs_"):
             given = INSTALLED[int(token.split("_")[1])][1]
-            self._answer(200, {"repositories": [{"full_name": n, "private": n != "alex/trip", "size": 0 if "empty" in n else 9}
-                                                for n in given]})
+            self._answer(200, {"repositories": [{"full_name": n, "private": n != "alex/trip",
+                                                 "size": 0 if n in ("alex/empty", SIZE_LAGS) else 9} for n in given]})
+        elif path.startswith("/repos/") and path.endswith("/branches") and token.startswith("ghs_"):
+            name = path.removeprefix("/repos/").removesuffix("/branches")
+            self._answer(409, {"message": "Git Repository is empty."}) if name == "alex/empty" \
+                else self._answer(200, [{"name": "main"}])
         elif not self._as_app():
             self._answer(401, {"message": "A JSON web token could not be decoded"})
         elif path == "/app":
@@ -183,6 +188,7 @@ def test_a_token_is_for_one_repository_and_its_contents_only(app: github.App) ->
 def test_repos_lists_every_repository_the_app_reaches_wherever_it_is_installed(app: github.App) -> None:
     assert github.repos() == [{"name": "acme/notes", "private": True, "empty": False},
                               {"name": "alex/empty", "private": True, "empty": True},
+                              {"name": "alex/fresh", "private": True, "empty": False},  # its branches say so
                               {"name": "alex/trip", "private": False, "empty": False}]
     reads = [body for verb, _, body in GitHub.asked if verb == "POST"]
     assert reads == [{"permissions": {"contents": "read"}}] * 2
@@ -192,7 +198,8 @@ def test_a_repository_is_owner_and_name_or_its_https_address() -> None:
     assert github.repo_of("alex/trip") == ("alex", "trip")
     assert github.repo_of("https://github.com/alex/trip.git") == ("alex", "trip")
     assert github.repo_of("alex/trip.git") == ("alex", "trip")
-    for other in ("git@github.com:alex/trip.git", "https://gitlab.com/alex/trip", "trip", "a/b/c", "../x/y y"):
+    for other in ("git@github.com:alex/trip.git", "https://gitlab.com/alex/trip", "trip", "a/b/c", "../x/y y", "alex/..",
+                  "alex/.", "https://github.com/alex/...git"):
         assert github.repo_of(other) is None
     assert github.address("alex", "trip") == "https://github.com/alex/trip.git"
     for written in ("https://github.com/Alex/Trip.git", "git@github.com:alex/trip.git", "ssh://git@github.com/alex/trip", "https://github.com/alex/trip/"):
@@ -317,7 +324,7 @@ def test_the_hives_on_github_not_here_are_those_with_something_in_them_no_listed
     _git(root, "remote", "add", "origin", "git@github.com:Alex/Trip.git")  # here, by SSH
     hives.add("trip", str(root))
     assert github.here() == {"alex/trip": "trip"}
-    assert [r["name"] for r in github.to_clone()] == ["acme/notes"]
+    assert [r["name"] for r in github.to_clone()] == ["acme/notes", "alex/fresh"]
     assert [r["name"] for r in github.empty()] == ["alex/empty"]
     assert github.ready()
 
@@ -345,7 +352,7 @@ def test_manage_clones_a_hive_from_github_into_the_hives_folder(remote: Path, ap
         nowhere.clone("", True, {"repo": "alex/trip", "name": "trip"})
     assert nowhere.github("", True, {})["clone"] is False
     manage = Manage(SimpleNamespace(access=None, hives_folder=folder))  # type: ignore[arg-type]
-    assert [r["name"] for r in manage.github("", True, {})["repos"]] == ["acme/notes", "alex/trip"]
+    assert [r["name"] for r in manage.github("", True, {})["repos"]] == ["acme/notes", "alex/fresh", "alex/trip"]
     for bad in ({"repo": "", "name": "trip"}, {"repo": "alex/trip", "name": "../x"}, {"repo": "-x", "name": "x"}):
         with pytest.raises(HiveError):
             manage.clone("", True, bad)
@@ -356,3 +363,80 @@ def test_manage_clones_a_hive_from_github_into_the_hives_folder(remote: Path, ap
     with pytest.raises(HiveError, match="holds no hive yet: share one there from its page"):
         manage.clone("", True, {"repo": "alex/plain", "name": "plain"})
     assert not (folder / "plain").exists()
+
+
+def test_sharing_through_a_repository_the_app_reaches_wires_it_and_a_refusal_unwires_it(
+        root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(github, "reaches", lambda url: True)
+    up = tmp_path / "empty.git"
+    _git(tmp_path, "init", "-q", "--bare", str(up))
+    monkeypatch.setattr(github, "address", lambda owner, name: str(up))
+    Sharing(root).connect("alex/empty")  # owner/name, as the picker gives it
+    assert _git(root, "remote", "get-url", "origin") == str(up)
+    assert _helpers(root) == ["", github.helper()]
+
+    other = tmp_path / "other"
+    init_hive(other)  # another history: refused
+    with pytest.raises(ValueError, match="holds something else already"):
+        Sharing(other).connect(str(up))
+    assert not Sharing(other).shared() and _helpers(other) == []
+
+
+def test_sharing_takes_the_remote_off_whatever_goes_wrong_and_waits_for_a_sync_running(
+        root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sharing = Sharing(root)
+    with sharing.lock, pytest.raises(ValueError, match="A sync is running"):
+        sharing.connect(str(tmp_path / "up.git"))
+    assert not sharing.shared()
+
+    def broken() -> str:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(sharing, "_fits", broken)
+    with pytest.raises(RuntimeError):
+        sharing.connect(str(tmp_path / "up.git"))
+    assert not sharing.shared() and not sharing.lock.locked()
+
+
+def test_a_clone_that_cannot_be_set_up_leaves_nothing(remote: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hive.core import sync
+
+    def broken(_: Path) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sync, "setup", broken)
+    with pytest.raises(OSError):
+        github.clone("alex", "trip", tmp_path / "trip")
+    assert not (tmp_path / "trip").exists()
+
+
+def test_manage_tells_an_admin_from_outside_no_server_detail(remote: Path, app: github.App, tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp_path / "hives"
+    manage = Manage(SimpleNamespace(access=None, hives_folder=folder))  # type: ignore[arg-type]
+
+    def full(name: str, path: str) -> None:
+        raise OSError(f"{path} is full")
+
+    monkeypatch.setattr(hives, "add", full)
+    with pytest.raises(HiveError, match="is full"):  # this machine's page: the words of the server
+        manage.clone("", True, {"repo": "alex/trip", "name": "trip"})
+    assert not (folder / "trip").exists()
+    with pytest.raises(HiveError) as said:
+        manage.clone("sam", True, {"repo": "alex/trip", "name": "trip"})
+    assert str(said.value) == "alex/trip could not be cloned: the server's log may say why"
+    with pytest.raises(HiveError, match="holds no hive yet"):  # nothing of the server's in it: said as it is
+        manage.clone("sam", True, {"repo": "alex/plain", "name": "plain"})
+
+    monkeypatch.setenv("HIVE_GITHUB_API", "http://127.0.0.1:9")  # nothing there
+    with pytest.raises(HiveError, match="could not be reached"):
+        manage.github("", True, {})
+    with pytest.raises(HiveError, match="GitHub could not be asked: the server's log may say why"):
+        manage.github("sam", True, {})
+
+
+def test_a_broken_app_json_says_to_set_the_app_up_again(root: Path) -> None:
+    github.folder().mkdir(parents=True, exist_ok=True)
+    (github.folder() / "app.json").write_text("{not json")
+    with pytest.raises(HiveError, match="run hive github setup again"):
+        github.app()

@@ -8,8 +8,10 @@ container=${HIVE_CONTAINER:-hive}
 PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"  # docker, for apps started without your shell's PATH
 if [ "${1:-}" = open ]; then  # the browser is on this machine, not in the container
     shift
-    address=$(docker exec "$container" hive open "$@" 2>/dev/null | sed -n 's/.*Opening //p')
-    [ -n "$address" ] || exec docker exec "$container" hive open "$@"
+    said=$(docker exec "$container" hive open "$@" 2>&1)
+    status=$?
+    address=$(printf '%s\n' "$said" | sed -n 's/.*Opening //p' | head -n 1)
+    if [ -z "$address" ]; then printf '%s\n' "$said" >&2; exit "$((status ? status : 1))"; fi
     echo "Opening $address"
     if command -v open >/dev/null 2>&1; then exec open "$address"; else exec xdg-open "$address"; fi
 fi

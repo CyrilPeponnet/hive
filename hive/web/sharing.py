@@ -46,23 +46,40 @@ class Sharing:
         or holds something else. git asks the GitHub App for github.com when it reaches the repository, else
         whatever this machine has (an SSH key, a saved token)."""
         url = url.strip()
+        repo = github.repo_of(url)
+        if repo and not url.startswith(("https://", "/", ".")):
+            url = github.address(*repo)  # owner/name, as the picker and people write it
         if not url or url.startswith("-") or any(c.isspace() for c in url) or "::" in url:
             raise ValueError("Give the address of a git remote, such as git@github.com:you/hive.git")
-        if self.shared():
-            raise ValueError(f"This hive is shared already, through {REMOTE}")
-        git._run("remote", "add", REMOTE, url, cwd=self.root)
+        if not self.lock.acquire(blocking=False):
+            raise ValueError("A sync is running: try again in a moment")
         try:
-            app = github.reaches(url)
-        except HiveError:
+            shared = f"This hive is shared already, through {REMOTE}"
+            if self.shared() or git._run("remote", "add", REMOTE, url, cwd=self.root, check=False).returncode:
+                raise ValueError(shared)
             app = False
-        if app:
-            github.wire(self.root)
-        problem = self._fits()
-        if problem:
-            git._run("remote", "remove", REMOTE, cwd=self.root, check=False)
-            if app:
-                github.unwire(self.root)
-            raise ValueError(problem)
+
+            def undo() -> None:
+                git._run("remote", "remove", REMOTE, cwd=self.root, check=False)
+                if app:
+                    github.unwire(self.root)
+
+            try:
+                try:
+                    app = github.reaches(url)
+                except HiveError:
+                    app = False
+                if app:
+                    github.wire(self.root)
+                problem = self._fits()
+            except BaseException:
+                undo()
+                raise
+            if problem:
+                undo()
+                raise ValueError(problem)
+        finally:
+            self.lock.release()
         return self.run()
 
     def _fits(self) -> str:

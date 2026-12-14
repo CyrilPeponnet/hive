@@ -10,6 +10,8 @@ in the one folder given at start-up (--hives-folder), by name only, and served a
 
 import functools
 import logging
+import shutil
+import subprocess
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -190,7 +192,13 @@ class Manage:
 
     def github(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         """The hives on GitHub that are not here: the GitHub App's repositories no listed hive syncs with."""
-        return {"repos": github.to_clone(), "clone": self.public.hives_folder is not None}
+        try:
+            return {"repos": github.to_clone(), "clone": self.public.hives_folder is not None}
+        except HiveError as error:
+            logging.getLogger("hive").warning("the GitHub App's repositories could not be listed: %s", error)
+            if not me:
+                raise
+            raise HiveError("GitHub could not be asked: the server's log may say why") from None
 
     def clone(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         """A hive on GitHub cloned in --hives-folder, by the name given, listed and served at once."""
@@ -208,9 +216,16 @@ class Manage:
             if "/".join(repo).lower() in github.here():
                 raise HiveError(f"{'/'.join(repo)} is here already")
             try:
-                hives.add(name, str(github.clone(*repo, folder / name)))
-            except (git.GitError, OSError) as error:
+                found = github.clone(*repo, folder / name)
+                try:
+                    hives.add(name, str(found))
+                except BaseException:
+                    shutil.rmtree(folder / name, ignore_errors=True)
+                    raise
+            except (HiveError, git.GitError, OSError, subprocess.CalledProcessError) as error:
                 logging.getLogger("hive").warning("%s could not be cloned: %s", "/".join(repo), error)
+                if not me or "holds no hive yet" in str(error):  # this machine's page may see the server's words
+                    raise HiveError(str(error)) from None
                 raise HiveError(f"{'/'.join(repo)} could not be cloned: the server's log may say why") from None
         return {"done": name}
 

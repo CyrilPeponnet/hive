@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import secrets
 import socket
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
@@ -596,6 +597,7 @@ def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], 
 
     It wants the token kept for every `hive serve` (`service.token`), and says it runs while it does.
     """
+    os.environ.setdefault("GIT_TERMINAL_PROMPT", "0")  # no one is there to type a password: git fails instead
     servers = listeners(root, port, host, as_service, public, public_port, interval, hives_folder, public_host)
     socks = [sock for _, sock in servers]
     told = service.announce(socks[0].getsockname()[1], root, as_service,
