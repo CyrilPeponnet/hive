@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 — 2026-12-13
 
 ### Added
 - **MCP, next to each hive.** With Hive online, the menu of your hives has a small *MCP* badge on each hive:
