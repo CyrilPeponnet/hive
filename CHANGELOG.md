@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Based on names notes that exist.** `--based-on` (`based_on=` in `hive_add`, `hive_done`, `hive_link`, and
+  the page) no longer makes a new note from words that name none: it is refused, naming the reference, and
+  nothing is written. Add the note first, then base on it.
+- **Several ids in one value.** `based_on="23a6 509f"` (or `"[23a6], [509f]"`) reads each id; words stay whole.
+  The same for `source`.
+- **A to-do can follow from notes.** `@todo` with `based_on` gives a to-do linked to what it follows from (it
+  comes back to review when they change); without `@todo`, `based_on` still makes a decision. The
+  `hive_add` description and `hive add --help` say so.
+
 ## 0.14.1 — 2026-12-14
 
 ### Changed

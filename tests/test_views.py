@@ -139,6 +139,7 @@ def test_read_shows_what_it_is_based_on_and_what_uses_it(trip: Path) -> None:
 
 
 def test_review_lists_what_is_to_review_then_what_to_clean_up_and_keep_clears_it(trip: Path) -> None:
+    verbs.add(trip, "Sam loves tea", topic="trip/kyoto/")
     verbs.add(trip, "Book the tea ceremony", topic="trip/kyoto/", based_on=["Sam loves tea"])
     found = review.listing(trip, diff=True)
     assert found.count == 1 and "+Kikunoya is 12k cheaper" in found.text

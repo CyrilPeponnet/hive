@@ -113,6 +113,15 @@ def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
     raise HiveError(f"nothing matches {raw!r}")
 
 
+def several(raws: list[str]) -> list[str]:
+    """References as given, a string of ids split into each (`23a6 509f`, `[23a6], [509f]`); words stay whole."""
+    out: list[str] = []
+    for raw in raws:
+        parts = [p for p in re.split(r"[\s,]+", raw.strip()) if p]
+        out += parts if len(parts) > 1 and all(_HANDLE.match(p.lower()) for p in parts) else [raw]
+    return out
+
+
 def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], bool] | None = None) -> Value:
     raw = hives.expand(raw.strip())
     if not raw:

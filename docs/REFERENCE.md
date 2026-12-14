@@ -24,7 +24,9 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 What follows `--source` and `--based-on` is read in this order: `@tag` (its items, now), another
 hive's URL, a URL (`https://…`, a page: its address is kept), `topic/` (its page), a file (`config/limits.yaml`,
 `~/notes/a.md`; one outside home and outside any repository is refused), an item, else words: a
-text source, or, for `--based-on`, a new note with those words. A file outside any repository, or one
+text source; for `--based-on`, words that name no note are refused, and nothing is written. Several ids in one
+value (`"23a6 509f"`, `"[23a6], [509f]"`) are each read; words stay whole. A note with `@todo` and `--based-on`
+stays a to-do that follows from them. A file outside any repository, or one
 git ignores (`.env`), is kept as its fingerprint only: a change puts what is based on it to review,
 without the diff.
 

@@ -32,7 +32,7 @@ A file you read: name the line, lines or heading (a.py:120, a.py:120-160, notes.
 - Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. \
 Not what the code or a page already says, nor routine steps.
 - A URL alone is a to-do to read it; hive_done on it with what it said makes it a finding from that URL.
-- Close with hive_done and what came of it; based_on= makes it a decision; ruled_out=true rules a lead out, with why.
+- Close with hive_done and what came of it; based_on= makes it a decision (on hive_add too, unless tags has @todo: then a to-do that follows from them); ruled_out=true rules a lead out, with why.
 - Name notes by [id], address or a few words; topics end with / (trip/kyoto/, or kyoto/).
 - A change you made by mistake: hive_undo takes it back, as a new commit.
 - hive_review: what is to review, a note whose source changed or that is getting old. Look, then \
@@ -170,7 +170,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     ) -> str:
         """Write one thing, in a topic (required). text: a note. url alone: a to-do to read it; url and text: a
         finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person): a finding.
-        based_on=: the notes it follows from: a decision. replaces=: a new version of the same kind, with its own
+        based_on=: the existing notes it follows from (a list, or ids "23a6 509f"; one that matches none is refused):
+        a decision; with tags="@todo" it stays a to-do that follows from them. replaces=: a new version of the same kind, with its own
         links. remind="3m": to review again then. title=: a short name when the text is long (else its first line, cut).
         A repeat is refused: corroborate=true adds your source to it."""
 

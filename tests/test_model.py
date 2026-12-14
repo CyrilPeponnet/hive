@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from hive.core import git
 from hive.core.store import HiveError, init_hive, iter_nodes, load
 from hive.model import items, topics, verbs
 from hive.tracking import deps
@@ -93,11 +94,29 @@ def test_states_are_set_by_commands_only(hive: Path) -> None:
         verbs.add(hive, "Booked", topic="trip/", tags=["@done"])
 
 
-def test_a_text_reason_becomes_a_note(hive: Path) -> None:
-    made = verbs.add(hive, "Book a ryokan", topic="trip/", based_on=["Sam wants a ryokan"])
-    reason = node(hive, "Sam wants a ryokan")
-    assert items.based_on(made.node) == [reason.address]
-    assert any("(a new note" in line for line in made.lines)
+def test_several_ids_in_one_based_on_are_each_read(hive: Path) -> None:
+    one = verbs.add(hive, "Sam wants a ryokan", topic="trip/").node
+    two = verbs.add(hive, "Kikunoya has a room on the 10th", topic="trip/").node
+    ids = [f"[{n.metadata['handle']}]" for n in (one, two)]
+    for given in (f"{ids[0]} {ids[1]}".replace("[", "").replace("]", ""), f"{ids[0]}, {ids[1]}"):
+        made = verbs.add(hive, f"Book Kikunoya {given}", topic="trip/", based_on=[given], new=True).node
+        assert sorted(items.based_on(made)) == sorted([one.address, two.address])
+
+
+def test_a_based_on_that_names_no_note_is_refused_and_nothing_is_written(hive: Path) -> None:
+    verbs.add(hive, "Sam wants a ryokan", topic="trip/")
+    before = git.head(hive)
+    with pytest.raises(HiveError, match="nothing matches 'Sam hates trains' to base it on"):
+        verbs.add(hive, "Book a ryokan", topic="trip/", based_on=["Sam wants a ryokan", "Sam hates trains"])
+    assert git.head(hive) == before and not git.dirty(hive)
+    assert all(n.title != "Book a ryokan" and n.title != "Sam hates trains" for n in iter_nodes(hive))
+
+
+def test_a_todo_based_on_notes_stays_a_todo_with_its_links(hive: Path) -> None:
+    reason = verbs.add(hive, "Sam wants a ryokan", topic="trip/").node
+    made = verbs.add(hive, "Book a ryokan", topic="trip/", tags=["@todo"], based_on=["Sam wants a ryokan"])
+    assert items.kind(made.node) == items.TODO_KIND and items.based_on(made.node) == [reason.address]
+    assert made.lines[-1].startswith('To do "Book a ryokan"')
 
 
 def test_a_web_address_given_as_text_is_a_page_to_read(hive: Path) -> None:
@@ -228,6 +247,7 @@ def test_a_reason_on_a_topic_is_its_page(hive: Path) -> None:
 
 def test_moving_an_item_keeps_its_id_and_links(hive: Path) -> None:
     fact = verbs.add(hive, "Tell the bank", tags=["@todo"]).node
+    verbs.add(hive, "Bank told", topic="trip/")
     plan = verbs.add(hive, "Pack", topic="trip/", based_on=["Bank told"]).node
     handle = fact.metadata["handle"]
     moved = verbs.move(hive, fact.address, "trip/").moved[0]

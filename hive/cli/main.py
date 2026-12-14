@@ -774,7 +774,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = writes(command("add"))
     completed(p.add_argument("words", nargs="*", metavar="TEXT | URL | topic/ | @TAG"))
     several(p, "--source", "where it came from: a URL, a file, a note, topic/ or words (repeatable)")
-    several(p, "--based-on", "what it is based on: a note, topic/, @tag (its notes now) or words (a new note)")
+    several(p, "--based-on", "what it is based on: an existing note, topic/ or @tag (its notes now); several ids at once: \"23a6 509f\". With @todo it stays a to-do")
     several(p, "--replaces", "the note of the same kind it replaces")
     p.add_argument("--remind", default="", metavar="2h|3d|1w|3m|1y|ever", help="remind me in, to look again")
     p.add_argument("--title", default="")

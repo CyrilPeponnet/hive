@@ -591,19 +591,21 @@ Then the budget, and two choices of yours:
 
 ```bash
 hive edit budget --append "Trains: about £600 for two in single tickets (October)." --source "smartEX fares"
+hive add "Sam wants the Peace Memorial" trip/ --source "Sam, at dinner"
 hive done "maybe skip hiroshima" "Keep Hiroshima: one night on Mon 12 April" --based-on "Sam wants the Peace Memorial"
 hive done nara "No free day: Kyoto's four days are full, and the ryokan night is fixed." --ruled-out
 hive tag @ask-sam --remove @ask-sam
 ```
-<!-- out: append settle ruled-out asked -->
+<!-- out: append peace settle ruled-out asked -->
 ```
 ✓ Edited "Budget" [2543] · source: smartEX fares
-✓ Decided "Maybe skip Hiroshima to save a day?" [ebdc] → Keep Hiroshima: one night on Mon 12 April · based on: Sam wants the Peace Memorial [4ca6] (a new note)
+✓ Finding "Sam wants the Peace Memorial" [4ca6] in trip/ · source: Sam, at dinner
+✓ Decided "Maybe skip Hiroshima to save a day?" [ebdc] → Keep Hiroshima: one night on Mon 12 April · based on: Sam wants the Peace Memorial [4ca6]
 ✓ Ruled out "A day trip to Nara, to see the deer?" [f446] → No free day: Kyoto's four days are full, and the ryokan night is fixed.
 ✓ Tagged 3 notes: -@ask-sam
 ```
 
-- `done … --based-on` decides. What names no note becomes a new note, said so.
+- `done … --based-on` decides, on notes that exist: a reference that names none is refused, so add the note first.
 - `--ruled-out` **rules it out**, with why: it stays in sight, so nobody plans the day trip again.
 - A tag stands for its notes: `hive tag @ask-sam --remove @ask-sam` takes it off all three.
 
@@ -672,7 +674,6 @@ To review · 1
 
 Clean up
   · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
-  · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 ```
 
 - The itinerary **to review**: its source changed, with the diff.
@@ -695,7 +696,6 @@ hive_review()
 
   Clean up
     · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
-    · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 
 hive_edit(item="itinerary", source="dates changed: we now land on Sun 4 April at 22:50",
           text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
@@ -754,7 +754,6 @@ To review · 1
 
 Clean up
   · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
-  · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 ```
 
 In the browser, ✗ on the hotels opens them to update, with the itinerary's change in view:
@@ -946,9 +945,9 @@ Decisions    ! Getting to the hotel on arrival [a176] ← Dates and flights [2ea
              Hotels [1b58] ← Itinerary [ed6c]
              Maybe skip Hiroshima to save a day? [ebdc] ← Sam wants the Peace Memorial [4ca6] → Keep Hiroshima: one night on Mon 12 April
              Itinerary [ed6c] ← Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27] +2
-Findings     Budget [2543] ← smartEX fares
-Notes        Sam wants the Peace Memorial [4ca6]
-             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
+Findings     Sam wants the Peace Memorial [4ca6] ← Sam, at dinner
+             Budget [2543] ← smartEX fares
+Notes        Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
 Topics       getting-around/ No rail pass: single tickets on smartEX, about ¥5… (8)
              kyoto/       (6, 1 to review)
              tokyo/       (4)
@@ -978,7 +977,6 @@ To review · 2
 
 Clean up
   · Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2] source unknown · 1 note based on it
-  · Sam wants the Peace Memorial [4ca6] source unknown · 1 note based on it
 ```
 
 In the browser, *Go through them* shows it as it was and as it is now:
@@ -1028,9 +1026,9 @@ Decisions    ! Getting to the hotel on arrival [a176] ← Dates and flights [2ea
              Hotels [1b58] ← Itinerary [ed6c]
              Maybe skip Hiroshima to save a day? [ebdc] ← Sam wants the Peace Memorial [4ca6] → Keep Hiroshima: one night on Mon 12 April
              Itinerary [ed6c] ← Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27] +2
-Findings     Budget [2543] ← smartEX fares
-Notes        Sam wants the Peace Memorial [4ca6]
-             Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
+Findings     Sam wants the Peace Memorial [4ca6] ← Sam, at dinner
+             Budget [2543] ← smartEX fares
+Notes        Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
 Topics       getting-around/ No rail pass: single tickets on smartEX, about ¥5… (8)
              kyoto/       (6, 1 to review)
              tokyo/       (4)
@@ -1101,10 +1099,10 @@ git -C ~/.hive log --format='%ad  %s' --date=short
 2026-10-11  ruled-out: A day trip to Nara, to see the deer?
 2026-10-11  pin: what is based on what, as of Maybe skip…
 2026-10-11  done: Maybe skip Hiroshima to save a day?
+2026-10-11  add: Sam wants the Peace Memorial
 2026-10-11  edit: Budget
 2026-10-11  link: source: Dates and flights
 2026-10-11  undo: delete: Hotels
-2026-10-11  delete: Hotels
 …
 2026-09-06  init: new hive
 ```

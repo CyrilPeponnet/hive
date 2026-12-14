@@ -459,11 +459,13 @@ def test_a_topic_is_renamed_from_the_page_and_what_rests_on_its_items_stays_fres
     assert [d.state for d in deps.check(root, load(root, plan))] == [deps.SAME]  # type: ignore[arg-type]
 
 
-def test_the_add_box_asks_where_it_was_learnt_and_what_it_rests_on_and_the_typed_words_still_count(
+def test_the_add_box_asks_where_it_was_learnt_and_what_it_rests_on_and_words_that_name_no_note_are_refused(
         app: Any, root: Path) -> None:
     fact = _act(app, "add", line="A 14-day pass costs 80,000 yen trip/ @rail", source="the JR ticket office")[1]["id"]
     found = load(root, fact)
     assert items.kind(found) == items.FINDING and "rail" in items.tags(found)  # type: ignore[arg-type]
+    assert _act(app, "add", line="Buy single tickets trip/", based_on=[fact, "Sam hates long trains"])[0] == 400
+    _act(app, "add", line="Sam hates long trains trip/")
     plan = _act(app, "add", line="Buy single tickets trip/", based_on=[fact, "Sam hates long trains"])[1]["id"]
     decided = load(root, plan)
     assert items.kind(decided) == items.DECISION and fact in items.based_on(decided)  # type: ignore[union-attr,arg-type]
@@ -550,8 +552,10 @@ def test_the_page_lists_what_hive_review_says_to_clean_up_and_a_pin_comes_off(
 
 
 def test_an_item_is_replaced_with_a_reminder_from_the_page(app: Any, root: Path) -> None:
-    old = _act(app, "add", text="No rail pass: single tickets.", topic="trip/", based_on=["fares"])[1]["id"]
-    status, said = _act(app, "add", text="Rail pass after all.", topic="trip/", based_on=["new fares"], replaces=[old],
+    _act(app, "add", text="Fares: about 51,000 yen in single tickets", topic="trip/")
+    _act(app, "add", text="New fares: the pass went up", topic="trip/")
+    old = _act(app, "add", text="No rail pass: single tickets.", topic="trip/", based_on=["Fares: about"])[1]["id"]
+    status, said = _act(app, "add", text="Rail pass after all.", topic="trip/", based_on=["New fares"], replaces=[old],
                         remind="3m")
     assert status == 200 and "replaces" in said["done"]
     assert load(root, old).metadata["superseded_by"] == said["id"]  # type: ignore[union-attr]

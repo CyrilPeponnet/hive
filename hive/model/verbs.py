@@ -237,7 +237,7 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
     """`skip`: what it replaces, never what it comes from, however its words read."""
     said: list[str] = []
     tracked: list[str] = []
-    for raw in raws:
+    for raw in links.several(raws):
         value = links.read(_without(iter_nodes(root), skip), raw, node.address, prefer=_page)
         if value.kind == links.GROUP:
             raise HiveError("a tag groups notes; it is not where something came from")
@@ -268,7 +268,9 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
 
 def attach_based_on(root: Path, node: Node, raws: list[str], trigger: str, result: Result,
                     skip: frozenset[str] = frozenset()) -> None:
-    for raw in raws:
+    """What it follows from, each an existing note (or topic/, @tag): a reference that matches none is refused,
+    and the batch it is in writes nothing."""
+    for raw in links.several(raws):
         nodes = iter_nodes(root)
         value = links.read(_without(nodes, skip), raw, node.address)
         if value.kind in (links.PAGE, links.FILE):
@@ -281,9 +283,8 @@ def attach_based_on(root: Path, node: Node, raws: list[str], trigger: str, resul
                 raise HiveError(f"nothing carrying @{value.target} can be what it is based on (to-dos and sources are skipped)")
             result.based_on += [f"{n.title} {_ref(nodes, n.address)}" for n in links.group(nodes, value.target)]
         elif value.kind == links.TEXT:
-            made = _write(root, topics.topic_of(node.address), value.raw, trigger=trigger)
-            targets = [made.address]
-            result.based_on.append(f"{value.raw} {_ref(iter_nodes(root), made.address)} (a new note)")
+            raise HiveError(f"nothing matches {raw!r} to base it on: name an existing note by its [id], its address or "
+                            "a few of its words (a new one is added first, then linked)")
         else:
             target = load(root, value.target) if value.kind == links.ITEM else None
             if target is not None and items.is_open(target):
