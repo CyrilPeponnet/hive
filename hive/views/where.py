@@ -1,4 +1,4 @@
-"""Where we are, as facts: what is to review and what it affects, what came of the work since a moment, and each
+"""Home, as facts: what is to review and what it affects, what came of the work since a moment, and each
 topic as it stands.
 
 Built from the items and their history only, nothing invented: an entry to review ranks by what rests on it
@@ -296,9 +296,18 @@ def _kinds(nodes: list[Node]) -> str:
     return " and ".join(f"{n} {word}s" if n != 1 else f"a {word}" for word, n in sorted(counts.items(), key=lambda p: -p[1]))
 
 
+ASSISTANTS = {"claude-code": "Claude Code", "claude": "Claude", "codex": "Codex", "cursor": "Cursor", "agent": "An assistant"}
+
+
 def actor(who: str) -> str:
-    """Who as people read it, without a version: claude-code, not claude-code/2.1."""
-    return okf.shown(who).split("/")[0] if who else "someone"
+    """Who as people read it, without a version: a person by name, Claude Code for claude-code/2.1."""
+    if not who:
+        return "someone"
+    name = okf.shown(who)
+    if okf.is_human(who) or ":" in name:
+        return name
+    name = name.split("/")[0]
+    return ASSISTANTS.get(name, name.replace("-", " ").title())
 
 
 def changes(root: Path, nodes: list[Node], names: Names, state: Review, cutoff: str, me: str,
@@ -404,7 +413,7 @@ def cutoff_of(visit: Visit | None) -> str:
 
 
 def build(root: Path, nodes: list[Node], state: Review, me: str, visit: Visit | None, since: str = "") -> Where:
-    """Where we are for `me`: what is new since their visit (a person), or since `since` (an agent's last change)."""
+    """Home for `me`: what is new since their visit (a person), or since `since` (an agent's last change)."""
     names = Names(nodes)
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     pages = [n for n in nodes if topics.is_page(n)]

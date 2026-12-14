@@ -1,4 +1,4 @@
-"""The home, "Where we are", as a person reads it in the terminal (hive/views/where.py builds it; an agent's
+"""Home, as a person reads it in the terminal (hive/views/where.py builds it; an agent's
 overview is hive/views/context.py)."""
 
 from pathlib import Path
@@ -24,7 +24,7 @@ def _pair(what: str, why: str, width: int = 32) -> str:
 
 def look(root: Path, visit: bool = False, nodes: list[Node] | None = None, state: Review | None = None,
          me: str = "") -> where.Where:
-    """Where we are; `visit`: as the person looking now, which counts as their visit."""
+    """Home; `visit`: as the person looking now, which counts as their visit."""
     nodes = iter_nodes(root) if nodes is None else nodes
     state = review(root, nodes) if state is None else state
     me = me or who()
@@ -32,7 +32,7 @@ def look(root: Path, visit: bool = False, nodes: list[Node] | None = None, state
     return where.build(root, nodes, state, me, seen, "" if okf.is_human(me) else where.last_change(root, me))
 
 
-UP_TO_DATE = "All up to date"
+UP_TO_DATE = "Nothing waiting for review"
 
 
 def review_rows(found: where.Where) -> list[str]:
@@ -66,7 +66,7 @@ def quiet_row(found: where.Where) -> str:
 
 
 def text(found: where.Where) -> str:
-    out = [_ends("Where we are", found.date), *([""] if found.review else []), *review_rows(found)]
+    out = [_ends("Home", found.date), *([""] if found.review else []), *review_rows(found)]
     if found.changes:
         out += ["", *changes_rows(found)]
     if found.topics:
@@ -91,6 +91,6 @@ def home(root: Path, visit: bool = False) -> str:
 # What an empty hive says: the same three steps as the browser's first visit
 _STEPS = (('hive add "what you know, or need to do" my-project/', "the topic is made for you"),
           ("hive serve", "the same, in the browser"),
-          ("claude mcp add --scope user hive -- hive mcp", "gives your agents the tools (any MCP client works)"))
+          ("claude mcp add --scope user hive -- hive mcp", "gives your assistants the tools (any MCP client works)"))
 FIRST = "\n".join(["An empty hive. Write anything; you can sort it out later.",
                     *(f"  {command:<52} {what}" for command, what in _STEPS)])

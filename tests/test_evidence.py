@@ -462,7 +462,7 @@ def test_a_snapshot_keeps_what_it_is_based_on_and_stops_flagging(root: Path, sho
 
     verbs.keep(root, address, "the results of that run", snapshot=True)
     assert address not in review.review(root).changed
-    assert listing(root).text == "All up to date"
+    assert listing(root).text == "Nothing waiting for review"
     shown = item.item_text(root, address)
     assert "A snapshot by you" in shown and ": the results of that run · true then" in shown
     assert evidence.pins_of(load(root, address))  # its sources stay
@@ -499,7 +499,7 @@ def test_a_change_elsewhere_in_a_whole_file_does_not_need_you(root: Path, shop: 
     state = review.review(root)
     assert address not in state.changed and state.elsewhere[address] == "nothing it names changed: pin_of"
     shown = listing(root)
-    assert shown.count == 0 and "All up to date; 1 changed elsewhere in the file they cite" in shown.text
+    assert shown.count == 0 and "Nothing waiting for review; 1 changed elsewhere in the file they cite" in shown.text
     assert "pin_of" in listing(root, elsewhere=True).text
     verbs.keep(root, "steps.py", "only step_3 changed")
     assert address not in review.review(root).elsewhere

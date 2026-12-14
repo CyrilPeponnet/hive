@@ -61,7 +61,7 @@ def test_list_shows_a_topic_and_nothing_shows_the_home(hive: Path, capsys: pytes
     _, out = run(capsys, "list", "trip/")
     assert out.startswith("trip/") and "To do        ○ Nara or Uji? [" in out
     _, out = run(capsys)
-    assert out.startswith("Where we are") and "Trip" in out and "○ 1 open" in out
+    assert out.startswith("Home ") and "Trip" in out and "○ 1 open" in out
     assert str(hive.resolve()) in (hive.parent / "visits.json").read_text()  # the person's visit, beside the hives
     _, out = run(capsys, "list", "--json", "@todo")
     assert json.loads(out)[0]["kind"] == "to-do"
@@ -78,7 +78,7 @@ def test_review_exits_1_while_something_is_to_review_and_keep_clears_it(
         hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run(capsys, "add", "We land at 18:40", "trip/", "--source", "booking")
     run(capsys, "add", "Train to Shinjuku", "trip/", "--based-on", "18:40")
-    assert run(capsys, "review") == (0, "All up to date\n")
+    assert run(capsys, "review") == (0, "Nothing waiting for review\n")
     run(capsys, "edit", "18:40", "We land at 22:50")
     code, out = run(capsys, "review", "--diff")
     assert code == 1 and out.startswith("To review · 1\n") and "Train to Shinjuku" in out and "+We land at 22:50" in out

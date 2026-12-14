@@ -53,6 +53,8 @@ const store = {
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage may be refused */ } },
 };
 const ICONS = {
+  book: '<path d="M12 6.5C10.5 5 8 4.5 4 4.5v14c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-14c-4 0-6.5.5-8 2z"/><path d="M12 6.5v14"/>',
+  branch: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M6 4v11.8M18 8.2c0 5-6 4.5-11.2 8.3"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   full: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2h.01"/>',
@@ -128,7 +130,7 @@ function told(said, ...rest) { toast(said.done, ...rest); for (const h of said.h
 // A toast says what happened; its buttons open what was made, or undo it (one [label, run] or a list of them)
 function toast(text, kind = 'ok', actions = null, stay = false) {
   const list = !actions ? [] : typeof actions[0] === 'string' ? [actions] : actions.filter(Boolean);
-  const t = el('div', {class: 'toast ' + kind, role: 'status'}, ic(kind === 'ok' ? 'check' : 'alert'), el('span', {text}),
+  const t = el('div', {class: 'toast ' + kind, role: kind === 'err' ? 'alert' : 'status'}, ic(kind === 'ok' ? 'check' : 'alert'), el('span', {text}),
     ...list.map(([label, run]) => el('button', {type: 'button', text: label, on: {click: () => { run(); t.remove(); }}})));
   $('toasts').append(t);
   if (!stay) setTimeout(() => t.remove(), list.length ? 8000 : kind === 'ok' ? 4500 : 8000);
@@ -311,14 +313,14 @@ function markOf(n) {
 // What a thing says about its state: words and a mark, never colour alone
 function stateChips(n, brief) {
   const out = [];
-  if (n.changed) out.push(chip('warn', 'Source changed', whyOf(n)));
+  if (n.changed) out.push(chip('warn', 'Needs review', whyOf(n)));
   else if (n.old) out.push(chip('warn', 'Getting old', whyOf(n)));
   if (n.cause) out.push(chip('', 'Changed', 'What is based on it is to review'));
   if (n.unread) out.push(chip('warn', 'To read'));
   if (n.unknown_source) out.push(chip('warn', 'Source unknown'));
   if (brief) return out;
-  if (n.new) out.push(chip('', 'New from ' + (n.by || 'an agent')));
-  if (n.pinned) out.push(chip('', '★ Pinned', 'Every agent sees it'));
+  if (n.new) out.push(chip('', 'New from ' + (n.by || 'an assistant')));
+  if (n.pinned) out.push(chip('', '★ Pinned', 'Every assistant sees it'));
   if (n.open) out.push(chip('', 'To do'));
   else if (n.ruled_out) out.push(chip('', 'Ruled out'));
   else if (n.done && n.kind !== 'decided') out.push(chip('good', 'Done'));  // a decided one says so by its kind
@@ -333,12 +335,12 @@ function depChip(e) {
   if (!e.state || (e.state === 'same' && !e.said)) return null;
   const [kind, word] = e.said && e.state === 'same' ? ['', 'Moved'] : STATE_WORDS[e.state] || ['warn', e.state];
   const said = e.said ? e.said[0].toUpperCase() + e.said.slice(1) : e.state === 'same' ? 'The same as when it was kept' + whenBy(e)
-    : e.state === 'changed' ? 'Changed since it was kept' + whenBy(e) : null;
+    : e.state === 'changed' ? 'Changed since it was last checked' + whenBy(e) : null;
   return chip(kind, word, said);
 }
 // What changed, in words: what it said and what it says now, the lines next to them dimmed, the version small
 const plainText = t => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/^\s*[-*+] /, '• ').replace(/^#+\s*/, '');
-function diffBlock(diff, {seen = '', when = '', title = 'What changed since it was kept', of = ''} = {}) {
+function diffBlock(diff, {seen = '', when = '', title = 'What changed since it was last checked', of = ''} = {}) {
   const code = of.startsWith('file:');
   const box = el('div', {class: 'diff' + (code ? ' code' : '')}, el('div', {class: 'since'},
     el('span', {text: title + (when ? ', ' + dayOf(when) : '')}),
@@ -392,7 +394,7 @@ function hiveMenu() {
 // With --public, each hive's address for agents elsewhere, copied from its badge; from outside, the person's own agents too
 function mcpBadge(name) {
   const at = `${DATA.outside}/h/${encodeURIComponent(name)}/mcp`, look = () => [ic('shield'), el('span', {text: 'MCP'})];
-  const b = el('button', {class: 'mcpb', type: 'button', title: 'Copy the address for agents: ' + at, 'aria-label': `Copy ${name}'s address for agents`,
+  const b = el('button', {class: 'mcpb', type: 'button', title: 'Copy the address for assistants: ' + at, 'aria-label': `Copy ${name}'s address for assistants`,
     on: {click: async ev => {
       ev.preventDefault(); ev.stopPropagation();
       try { await navigator.clipboard.writeText(at); } catch (e) { toast(at); return; }
@@ -404,7 +406,7 @@ function mcpBadge(name) {
 }
 const yours = {agents: [], rows: () => null};
 const outsideRows = () => [
-  ...(!yours.agents.length ? [] : [el('div', {class: 'msep', text: 'Your agents'}), ...yours.agents.map(a => el('div', {class: 'orow'},
+  ...(!yours.agents.length ? [] : [el('div', {class: 'msep', text: 'Your assistants'}), ...yours.agents.map(a => el('div', {class: 'orow'},
     el('span', {class: 'nm', text: a.name}), el('span', {class: 'sub', text: a.hive + ' · Connected ' + dayOf(a.created)}),
     el('button', {class: 'btn sm', type: 'button', text: 'Disconnect', on: {click: async () => {
       const {ok, said} = await postTo('/api/agents', {agent: a.id});
@@ -462,12 +464,12 @@ $('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
 $('find').prepend(ic('search'));
 
 const LISTS = {
-  review: {title: 'To review', icon: 'alert', of: toReview, about: ['✓ says a note is still true and keeps it. ✗ updates it, with what changed in view. ⏰ asks again later.', 'R goes through them one by one.']},
+  review: {title: 'To review', icon: 'alert', of: toReview, about: ['Still applies: you checked, and the note is kept as it is. Update note: change it, with what changed in view. Leave for now: move on; it stays waiting.', 'R goes through them one by one.']},
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do'), about: ['To-dos still open, by topic.', '✓ marks one done. Pick one to close it with what came of it, decided or ruled out (D).'], says: 'to do', none: ['Nothing to do', 'Add one with A: write it, with @todo.']},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), about: ['Pages saved to read later.', '↗ opens the page, ✓ marks it read. Pick one to say what it said: that becomes a finding.'], says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
   cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean), about: ['Hive can only watch what a note says it came from.', 'Add a source and Hive tells you when it changes. Split a topic too big to read in one go.']},
-  pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned), about: ['Every agent reads these first, in full, in every session.', 'Keep them short, and true everywhere.'], says: 'pinned', none: ['Nothing pinned', 'Tag a note @pinned and every agent reads it first.']},
-  manage: {title: 'Manage', icon: 'cog', of: () => [], about: ['Who reaches your hives from outside, what they may do, and their agents.']},
+  pinned: {title: 'Pinned', icon: 'pin', of: () => DATA.nodes.filter(n => n.pinned), about: ['Every assistant reads these first, in full, in every conversation.', 'Keep them short, and true everywhere.'], says: 'pinned', none: ['Nothing pinned', 'Tag a note @pinned and every assistant reads it first.']},
+  manage: {title: 'Manage', icon: 'cog', of: () => [], about: ['Who reaches your hives from outside, what they may do, and their assistants.']},
   files: {title: 'Cited files', icon: 'file', of: () => DATA.nodes.filter(n => n.external && n.kind === 'file'), about: ['The files your notes cite.', 'When one changes, the notes that cite it are to review.'], says: 'cited', none: ['No cited files', 'A note that cites a file, like src/pricing.py:14, is to review when the file changes.']},
 };
 // What `hive check` lists under Tidy up, from the server: an item with no source, a topic whose where
@@ -486,7 +488,7 @@ function renderNav() {
   const pinned = LISTS.pinned.of().length;
   $('nav').replaceChildren(row('home', 'Home', 'home'), row('review', 'To review', 'alert', reviewCount(), true),
     row('open', 'To do', 'circle', inGroup('To do').length), row('read', 'To read', 'read', LISTS.read.of().length),
-    cleanupRows().length ? row('cleanup', 'Clean up', 'cleanup', cleanupRows().length) : '', pinned ? row('pinned', 'Pinned', 'pin', pinned, false, 'Every agent sees it') : '');
+    cleanupRows().length ? row('cleanup', 'Clean up', 'cleanup', cleanupRows().length) : '', pinned ? row('pinned', 'Pinned', 'pin', pinned, false, 'Every assistant sees it') : '');
 }
 function toggleButton(on, name, title, change, extra = '') {
   return el('button', {class: 'tg' + (on ? ' on' : '') + extra, type: 'button', title, 'aria-label': title,
@@ -650,7 +652,7 @@ function openGoto() {
   if (!cmd.box.classList.contains('hide')) closeAdd();
   const many = yourHives().length > 1;
   $('gotohives').classList.toggle('hide', !many);
-  goto.input.placeholder = many ? 'Go to a note or a topic, or / for a hive…' : 'Go to a note or a topic…';
+  goto.input.placeholder = many ? 'Search notes and topics, or / for a hive…' : 'Search notes and topics…';
   goto.box.classList.remove('hide');
   goto.input.value = '';
   goto.input.focus();
@@ -717,6 +719,27 @@ function section(title, ...kids) {
   if (!body.length) return null;
   return el('div', {class: 'isec'}, el('h4', {text: title}), ...body);
 }
+// A section that says what it means, for a reader new to the words
+function explained(title, meaning, ...kids) {
+  const box = section(title, ...kids);
+  if (box) box.firstChild.append(el('span', {class: 'means', text: meaning}));
+  return box;
+}
+const isWeb = s => /^https?:\/\//.test(s || '');
+const NOT_WATCHED = 'Hive keeps the address. It does not watch the page: it asks again when the note gets old.';
+// Who wrote it and when, and the last time someone checked it still applies: a record, not proof
+function byline(n) {
+  if (!n || n.external || isTopic(n) || n.kind === 'home') return null;
+  const checks = depEdges.filter(e => e.s === n.id && e.reviewed && e.by && e.reviewed > (n.written || '') && (e.evidence || e.reviewed.slice(0, 16) !== (n.written || '').slice(0, 16)))
+    .sort((a, b) => b.reviewed.localeCompare(a.reviewed));
+  const closed = n.ruled_out ? 'ruled out ' : n.kind === 'decided' ? 'decided ' : n.unread === false && n.url ? 'read ' : 'done ';
+  const said = [n.written ? 'Added' + (n.by ? ' by ' + byWho(n.by) : '') + ' · ' + dayOf(n.written) : n.by ? 'By ' + byWho(n.by) : '',
+    n.done && n.when && n.when !== n.written ? closed + dayOf(n.when) : ''].filter(Boolean).join(' · ');
+  const check = checks[0];
+  return said || check ? el('div', {class: 'byline'}, said ? el('span', {text: said}) : null,
+    check ? el('span', {class: 'checked', title: check.evidence || ''}, ic('check'),
+      check.by + ' checked it · ' + dayOf(check.reviewed)) : null) : null;
+}
 function rowsOf(list, trail = () => [], acts = () => []) {
   return list.length ? el('div', {class: 'rows'}, list.map(n => { const row = irow(n, ...trail(n)); row.append(...acts(n).filter(Boolean)); return row; })) : null;
 }
@@ -739,7 +762,7 @@ function head(n, title, chips, extra) {
   const back = seen.length ? el('button', {class: 'btn ghost icon xs iback', type: 'button', title: 'Back to what you saw before',
     'aria-label': 'Back', on: {click: () => history.back()}}, ic('back')) : null;
   return el('div', {class: 'ihead'}, el('div', {class: 'itop'}, back, n ? where(n) : null),
-    el('h2', {}, n ? markOf(n) : null, el('span', {text: title})), n && whyOf(n) ? el('div', {class: 'why', text: whyOf(n)}) : null,
+    el('h2', {}, n ? markOf(n) : null, el('span', {text: title})), byline(n), n && whyOf(n) ? el('div', {class: 'why', text: whyOf(n)}) : null,
     chips && chips.length ? el('div', {class: 'chips'}, chips) : null, extra || null,
     readable(n) ? el('button', {class: 'btn ghost icon full', type: 'button', title: 'Full page (F)', 'aria-label': 'Full page', on: {click: () => readIt(n.id)}}, ic('full')) : null,
     el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
@@ -779,15 +802,24 @@ function homePage() {
     section('Latest', rowsOf(recent)),
     historyBlock('', BASE + '/api/history?limit=12'))];
 }
+// A topic reads as a notebook page: what needs a look, then what is known, decided and next, then what is behind
+const TOPIC_PARTS = [['Pinned', ['Pinned']], ['What we know', ['Findings', 'Notes']], ['What we decided', ['Decisions']],
+                     ["What's next", ['To do']], ['To read', ['To read']], ['Completed work', ['Done']], ['Ruled out', ['Ruled out']]];
 function topicPage(n) {
   const mine = items().filter(x => x.topic === n.path);
   const subs = topicNodes.filter(p => p.topic === n.path);
   const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
+  const inHere = a => { const x = nodeOf(a); return x && within(topicOf(x), n.path); };
+  const review = DATA.where ? DATA.where.review.filter(e => [e.address, ...e.affects].some(inHere)) : [];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
-    section('Summary', editing(n) || editable(n, n.summary ? md(n.summary, n.id) : el('div', {class: 'prose dim', text: 'No summary yet: click to write one.'})),
-      cleanupRows().filter(t => t.topic === n.path).map(t => el('div', {class: 'hint warn', text: cleanupSaid(t)})), summaryBlock(n)),
+    explained('Summary', 'as written: Hive does not check it', editing(n) || editable(n, n.summary ? md(n.summary, n.id) : el('div', {class: 'prose dim', text: 'No summary yet: click to say what this topic is about.'})),
+      cleanupRows().filter(t => t.topic === n.path).map(t => el('div', {class: 'hint warn', text: cleanupSaid(t)}))),
+    review.length ? section('Needs review · ' + review.length, el('div', {class: 'drows'}, review.map(attentionRow))) : null,
     section('Topics', rowsOf(subs, p => [el('span', {class: 'sub', text: holds(p.path)})])),
-    ...GROUPS.map(g => { const list = sortKids(mine.filter(x => x.group === g)); return list.length ? section(g + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).slice(0, 1))) : null; }),
+    ...TOPIC_PARTS.map(([title, groups]) => {
+      const list = sortKids(mine.filter(x => groups.includes(x.group)));
+      return list.length ? section(title + ' · ' + list.length, rowsOf(list, x => stateChips(x, true).filter(c => c.textContent !== title).slice(0, 1))) : null;
+    }),
     !mine.length && !subs.length ? empty('Nothing here yet', 'Add a note, a to-do or a link with A: it goes in this topic.') : null,
     historyBlock('p:' + n.path, BASE + '/api/history?limit=15&topic=' + encodeURIComponent(n.path)))];
 }
@@ -864,7 +896,8 @@ function itemPage(n) {
   const edgeRows = (list, side) => list.length ? el('div', {class: 'rows'}, list.map(e => {
     const other = byId.get(side === 'right' ? e.s : e.t);
     const cut = side === 'right' ? null : unlinkButton(n, e.rel, e.t);
-    return other ? irow(other, depChip(e), cut) : el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), depChip(e), cut);
+    const state = side === 'right' ? (e.state && e.state !== 'same' ? chip('warn', 'Needs review', 'It is based on this, which changed') : null) : depChip(e);
+    return other ? irow(other, state, cut) : el('div', {class: 'irow static'}, el('span', {class: 't', text: e.t}), state, cut);
   })) : null;
   const linked = new Set(out('source').map(e => (byId.get(e.t) || {}).title));
   const said = (n.sources || []).filter(s => !linked.has(s));
@@ -877,12 +910,13 @@ function itemPage(n) {
     n.hive ? section('In another hive', el('a', {href: hiveHref(n.hive[0], n.hive[1]), class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
-      ic('external'), el('span', {class: 't', text: url}))) : null,
+      ic('external'), el('span', {class: 't', text: url})), el('div', {class: 'hint', text: NOT_WATCHED})) : null,
     updating ? null : editing(n) ? section('Text', editing(n)) : body && !n.hive ? section(n.external ? 'In another hive' : 'Text', editable(n, md(body, n.id))) : null,
     n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', (b => { b.classList.add('result'); return b; })(md(n.result, n.id))) : null,
-    section('Based on', edgeRows(out('based-on'), 'left')),
-    section('Source', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic('read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null),
-    section('Used by', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
+    explained('Source', 'where it came from', edgeRows(out('source'), 'left'), said.length ? el('div', {class: 'rows'}, said.map(s => el('div', {class: 'irow static'}, ic(isWeb(s) ? 'external' : 'read'), el('span', {class: 't', text: s}), unlinkButton(n, 'source', s)))) : null,
+      !url && [...said, ...out('source').map(e => e.t)].some(isWeb) ? el('div', {class: 'hint', text: NOT_WATCHED}) : null),
+    explained('Based on', 'what it depends on: if one changes, this comes back to review', edgeRows(out('based-on'), 'left')),
+    explained('Used by', 'what depends on this', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
     section('Links to', mentionRows(mentions.filter(e => e.s === n.id), e => e.t)),
     section('Linked from', mentionRows(mentions.filter(e => e.t === n.id), e => e.s)),
     n.changed ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
@@ -890,7 +924,7 @@ function itemPage(n) {
     n.unknown_source ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unknown_source + '), so Hive cannot tell you when that changes.'}),
       canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source…', () => openPanel(n, 'source'))) : null) : null,
     section('Details', el('dl', {class: 'props'}, ...[
-      ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], [n.done ? 'Closed' : 'Written', dayOf(n.when)], ['By', n.by],
+      ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], 
       ['Remind', n.remind ? 'Set for ' + span(n.remind) + (n.remind_at ? (n.old ? ', asking since ' : ', asks again on ') + dayOf(n.remind_at) : '') : ''],
       ['Watched', n.snapshot ? 'No: Hive stopped watching what it is based on' + (n.snapshot === 'unknown' ? '' : ', ' + dayOf(n.snapshot)) : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
@@ -904,7 +938,7 @@ function listHead(key) {
   if (key === 'cleanup') return [chip(count ? 'warn' : 'good', count ? count + ' to clean up' : 'All clean')];
   if (key !== 'review') return [chip('kind', listOf(key).says ? count + ' ' + listOf(key).says : plural(count, 'note'))];
   const notes = toReview().length;
-  return [chip(count ? 'warn' : 'good', count ? count + ' to review' + (notes > count ? ' · ' + plural(notes, 'note') : '') : 'All up to date')];
+  return [chip(count ? 'warn' : 'good', count ? count + ' to review' + (notes > count ? ' · ' + plural(notes, 'note') : '') : 'Nothing to review')];
 }
 function listActions(key) {
   if (key !== 'review' || !reviewCount()) return null;
@@ -936,13 +970,13 @@ function cleanupBody() {
   const live = (label, run) => (WRITES ? doIt(label, run) : null);
   const pins = cleanupRows().find(t => t.kind === 'pins');
   return [
-    part('source', 'No source', 'Nothing says where these came from, yet other notes are based on them or an agent wrote them. Add the page, person or file, and Hive tells you when it changes.',
+    part('source', 'No source', 'Nothing says where these came from, yet other notes are based on them or an assistant wrote them. Add the page, person or file, and Hive tells you when it changes.',
       (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
     part('twice', 'One note in several files', 'The same note is in more than one file, so a change reaches only one of them. Keep the right one and delete the others: hive delete PATH.',
       (t, n) => [el('span', {class: 'sub', text: t.said})]),
     part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the notes that belong together into a sub-topic (⋯ › Move to a topic…).',
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
-    pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every agent reads pinned notes in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
+    pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every assistant reads pinned notes in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
       rowsOf(LISTS.pinned.of(), n => [live('Unpin', () => unpin(n))])) : null,
     cleanupRows().length ? null : empty('All clean', 'Every note says where it came from, and every topic reads in one go.')];
 }
@@ -970,17 +1004,17 @@ function listBody(key) {
     const part = (title, f) => { const l = sortKids(list.filter(f)); return l.length ? section(title + ' · ' + l.length, l.map(askRow)) : null; };
     return [el('p', {class: 'intro', text: 'Hive watches what your notes are based on. When something changes, or a note gets old, it shows up here.'}),
       ...(DATA.causes || []).map(c => causeCard(c)),
-      part('Source changed', n => n.changed && !causeOf.has(n.id)),
+      part('Something it relies on changed', n => n.changed && !causeOf.has(n.id)),
       part('Getting old', n => n.old && !n.changed && !n.after),
       quietOnes.length ? el('details', {class: 'quiet'}, el('summary', {text: 'Changed elsewhere in the file · ' + quietOnes.length}),
         el('div', {class: 'hint', text: 'A file they cite changed, but nothing they name in it. Not counted above.'}),
         rowsOf(quietOnes, n => [el('span', {class: 'sub', text: cut(n.elsewhere, 90)})])) : null,
-      !reviewCount() ? empty('All up to date', UP_TO_DATE) : null,
+      !reviewCount() ? empty('Nothing waiting for review', UP_TO_DATE) : null,
       !reviewCount() && cleanupRows().length ? el('div', {class: 'actbar'}, doIt(cleanupRows().length + ' to clean up', () => showList('cleanup'))) : null];
   }
   const byTopic = new Map();
   sortKids(list).forEach(n => { const p = n.topic || ''; if (!byTopic.has(p)) byTopic.set(p, []); byTopic.get(p).push(n); });
-  return list.length ? [key === 'pinned' ? el('p', {class: 'intro', text: 'Every agent sees these, in full, before anything else.'}) : null, ...[...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2), quickActs)))]
+  return list.length ? [key === 'pinned' ? el('p', {class: 'intro', text: 'Every assistant sees these, in full, before anything else.'}) : null, ...[...byTopic].map(([p, l]) => section(p ? p + '/' : 'Elsewhere', rowsOf(l, n => stateChips(n, true).slice(0, 2), quickActs)))]
     : [empty(...(listOf(key).none || ['Nothing here', '']))];
 }
 function drawList() {
@@ -1069,7 +1103,7 @@ function manageBody() {
         .map(([label, all]) => all.length ? el('optgroup', {label}, all.map(x => el('option', {value: x, text: x.split(':')[1]}))) : null));
     const reach = [...counted(persons, 'person', 'people'), ...counted(groups, 'group')];
     const level = el('select', {class: 'field', 'aria-label': 'Access'}, el('option', {value: 'read', text: 'Read'}), el('option', {value: 'write', text: 'Read and write'}));
-    return expander('hive:' + h.name, [el('b', {text: h.name}), el('span', {class: 'sub', text: [...(reach.length ? reach : ['only admins']), ...counted(h.agents, 'agent')].join(' · ')})],
+    return expander('hive:' + h.name, [el('b', {text: h.name}), el('span', {class: 'sub', text: [...(reach.length ? reach : ['only admins']), ...counted(h.agents, 'assistant')].join(' · ')})],
       ...h.grants.map(g => el('div', {class: 'mgline'}, el('b', {text: g.who}), g.group ? chip('kind', 'group') : null, el('span', {class: 'spacer'}),
         el('div', {class: 'seg', role: 'group', 'aria-label': 'Access'}, ...[['read', 'Read'], ['write', 'Read and write']].map(([value, text]) =>
           el('button', {type: 'button', class: g.level === value ? 'on' : '', 'aria-pressed': String(g.level === value), text,
@@ -1083,7 +1117,7 @@ function manageBody() {
     const kept = p.passkeys ? null : inviteKept(p.name);
     return el('div', {class: 'mgitem'}, expander('person:' + p.name, [el('b', {text: p.name}), el('span', {class: 'sub', text: [
       ...(p.admin ? ['admin'] : []), ...grantsSaid(p.grants), p.passkeys ? plural(p.passkeys, 'passkey') : 'no passkey yet',
-      ...counted(p.agents, 'agent'), ...(kept ? [`invite expires in ${kept.left} min`] : [])].join(' · ')})],
+      ...counted(p.agents, 'assistant'), ...(kept ? [`invite expires in ${kept.left} min`] : [])].join(' · ')})],
       tick('Can manage everything (admin)', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
       ...(p.keys || []).map(k => el('div', {class: 'mgline'}, el('span', {class: 'sub',
         text: `Passkey saved ${dayOf(k.created)} · ${k.used ? 'last used ' + used(k) : 'not used yet'}`}), el('span', {class: 'spacer'}),
@@ -1100,11 +1134,11 @@ function manageBody() {
     s.github ? mgPart('On GitHub', null, onGitHub()) : null,
     mgPart('People', opens('Invite…', invite), s.people.map(personRow)),
     mgPart('Groups', opens('New group…', () => newGroup(s.people)), s.groups.length ? s.groups.map(groupRow) : el('p', {class: 'mgnone', text: 'No groups yet.'})),
-    mgPart('Agents', null, s.agents.length ? s.agents.map(a => el('div', {class: 'mgline'}, el('b', {text: a.name}),
+    mgPart('Assistants', null, s.agents.length ? s.agents.map(a => el('div', {class: 'mgline'}, el('b', {text: a.name}),
       el('span', {class: 'sub', text: `${a.person} · ${a.hive} · last used ${used(a)}`}), el('span', {class: 'spacer'}),
-      doIt('Disconnect', () => access('disconnect', {agent: a.id})))) : el('p', {class: 'mgnone', text: 'No agents connected yet.'})),
+      doIt('Disconnect', () => access('disconnect', {agent: a.id})))) : el('p', {class: 'mgnone', text: 'No assistants connected yet.'})),
     el('div', {class: 'isec mgsec mgdanger'}, el('h4', {text: 'Emergency'}), el('div', {class: 'mgline'},
-      el('div', {class: 'mgwhat'}, el('b', {text: 'Reset all tokens'}), el('p', {text: 'If you think a token or a link leaked. It disconnects every agent listed above and signs everyone out; invites not used yet stop working. People, passkeys and grants stay.'})),
+      el('div', {class: 'mgwhat'}, el('b', {text: 'Reset all tokens'}), el('p', {text: 'If you think a token or a link leaked. It disconnects every assistant listed above and signs everyone out; invites not used yet stop working. People, passkeys and grants stay.'})),
       el('button', {class: 'btn sm danger', type: 'button', text: 'Reset all tokens…', on: {click: resetTokens}})))];
 }
 function copyLink(link) {
@@ -1168,13 +1202,14 @@ function causeCard(c, alone = false) {
   const keepAll = async note => {
     const {ok, said} = await post('keep', {item: c.keep, note});
     if (!ok) return toast(said.error || 'It did not work', 'err');
-    answered([], 'Kept all ' + plural(c.items.length, 'note') + ' based on ' + cut(c.name, 50), said);
+    answered([], plural(c.items.length, 'note') + ' based on ' + cut(c.name, 50) + ': still apply', said);
   };
   return el('div', {class: 'isec cause', 'data-id': c.id}, alone ? null : el('h4', {text: causeSaid(c)}),
-    el('div', {class: 'hint', text: basedOnIt(c.items.length)}), rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)),
+    el('div', {class: 'hint', text: basedOnIt(c.items.length) + ': do they still apply?'}), rowsOf(c.items.map(id => byId.get(id)).filter(Boolean)),
     c.diff ? el('div', {class: 'diffs'}, diffBlock(c.diff, {of: c.id})) : null,
-    WRITES ? ask({keep: keepAll, update: () => reviewTo(c.id), note: alone,
-      keepTip: `Still true for all ${c.items.length}: keep them`, updateTip: 'Not for all of them: go through them one by one'}) : null,
+    WRITES ? ask({keep: keepAll, update: () => reviewTo(c.id), note: alone, many: true,
+      keepLabel: `All ${c.items.length} still apply`, updateLabel: 'Go through them one by one',
+      keepTip: `You checked all ${c.items.length}: they still apply`, updateTip: 'Check each note on its own'}) : null,
     alsoBlock(c.after.map(id => byId.get(id)).filter(Boolean)));
 }
 // One to review, in the list: what it is, why it is there, and the question
@@ -1247,7 +1282,7 @@ const PANELS = {
   said: {label: 'Write what it said', hint: 'close the page to read with what you found', group: 'Now', icon: 'check', when: n => n.unread},
   move: {label: 'Move to a topic…', hint: 'file it somewhere else', group: 'Organise', when: () => true,
     topicLabel: 'Rename or move…', topicHint: 'a new path renames it, everything in it follows'},
-  tag: {label: 'Tags…', hint: 'group it with others, pin it for every agent', group: 'Organise', when: n => !isTopic(n)},
+  tag: {label: 'Tags…', hint: 'group it with others, pin it for every assistant', group: 'Organise', when: n => !isTopic(n)},
   source: {label: 'Add a source…', hint: 'where it came from: a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
   basedOn: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
   pick: {label: 'Link to another note…', hint: 'then pick it, in Focus or on the Map', group: 'Links', when: n => !isTopic(n) || n.page},
@@ -1271,11 +1306,11 @@ function actionBar(n) {
   if (n.changed || n.old) return askItem(n, [more], true);
   return el('div', {class: 'actbar'},
     first ? el('button', {class: 'btn primary sm', type: 'button', on: {click: () => openPanel(n, first)}}, ic('check'), PANELS[first].label) : null,
-    n.new && !first ? el('button', {class: 'btn sm', type: 'button', title: 'You looked: it is true', on: {click: () => keepIt(n)}}, ic('check'), 'Keep') : null,
+    n.new && !first ? el('button', {class: 'btn sm', type: 'button', title: 'You read what the assistant wrote, and it looks right: it is no longer new', on: {click: () => keepIt(n, LOOKED)}}, ic('check'), 'Looks right') : null,
     el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}), more);
 }
 // Still true? Keep it in one click (a note says what you checked), or Update it: edited, it counts as kept
-const KEPT = 'Kept: still true', UPDATED = 'Updated after the change';
+const KEPT = 'Checked: still applies', UPDATED = 'Updated after the change', LOOKED = 'Read it: looks right';
 const REMIND = [['1w', '1 week'], ['2w', '2 weeks'], ['1m', '1 month'], ['3m', '3 months'], ['6m', '6 months'], ['1y', '1 year'], ['ever', 'Never']];
 const UNIT_WORDS = [['min', 'minutes'], ['h', 'hours'], ['d', 'days'], ['w', 'weeks'], ['m', 'months'], ['y', 'years']];
 // The day it comes to; within a day, the time too
@@ -1309,16 +1344,18 @@ function remindButton(n) {
     on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== pop && m.classList.add('hide')); pop.classList.toggle('hide'); place(pop); }}}, ic('clock'));
   return el('div', {class: 'menuwrap'}, btn, pop);
 }
-// ✓ keeps it, ✗ updates it; for a change several notes rest on, ✓ keeps them all and ✗ goes through them
-// a note about a past day has a third: stop watching it, true on that day
-function ask({keep, update, keepTip = 'Still true: keep it', updateTip = 'Not true any more: update it', record = null, also = [], note = false}) {
-  const said = note ? el('input', {class: 'field', type: 'text', placeholder: 'What you checked (optional)', 'aria-label': 'What you checked (optional)'}) : null;
+// Still applies keeps it, Update note edits it; for a change several notes rest on, going through them comes
+// first and keeping them all second; a note about a past day has a third: stop watching it, true on that day
+function ask({keep, update, keepLabel = 'Still applies', updateLabel = 'Update note', keepTip = 'You checked: it still applies',
+  updateTip = 'It needs changing: edit it', record = null, also = [], note = false, many = false}) {
+  const said = note ? el('input', {class: 'field', type: 'text', placeholder: 'What did you check? (optional)', 'aria-label': 'What did you check? (optional)'}) : null;
   const yes = () => keep((said && said.value.trim()) || KEPT);
   said?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); yes(); } else if (ev.key === 'Escape') said.blur(); });
   const box = el('div', {class: 'ask'},
     el('div', {class: 'actbar'},
-      el('button', {class: 'btn sm yn yes', type: 'button', title: keepTip, 'aria-label': keepTip, on: {click: yes}}, ic('check')),
-      el('button', {class: 'btn sm yn no', type: 'button', title: updateTip, 'aria-label': updateTip, on: {click: update}}, ic('x')),
+      ...(many ? [1, 0] : [0, 1]).map(first => first
+        ? el('button', {class: 'btn sm ans no', type: 'button', title: updateTip, on: {click: update}}, updateLabel)
+        : el('button', {class: 'btn sm ans yes', type: 'button', title: keepTip, on: {click: yes}}, ic('check'), keepLabel)),
       record ? el('button', {class: 'btn sm rec', type: 'button', title: record.tip, on: {click: () => record.run((said && said.value.trim()) || record.note)}},
         ic('unwatch'), record.label) : null, ...also),
     said, record && note ? el('div', {class: 'hint', text: record.hint}) : null);
@@ -1344,7 +1381,7 @@ async function answered(ids, text, said = {}) {
 async function keepIt(n, note = KEPT, snapshot = false) {
   const {ok, said} = await post('keep', {item: n.id, note, ...(snapshot ? {snapshot} : {})});
   if (!ok) return toast(said.error || 'It did not work', 'err');
-  answered([n.id], (snapshot ? 'Stopped watching “' : 'Kept “') + cut(n.title, 60) + '”', said);
+  answered([n.id], snapshot ? 'Stopped watching “' + cut(n.title, 60) + '”' : '“' + cut(n.title, 60) + (note === LOOKED ? '” looks right' : '” still applies'), said);
 }
 async function remindIn(n, k, form = null) {
   const {ok, status, said} = await post('edit', {item: n.id, remind: k});
@@ -1624,7 +1661,7 @@ async function updatePanel(n) {
   if (!loaded) return null;
   const text = grown(textArea(loaded.content, isTopic(n) ? 'The summary: two or three lines' : 'What is true now', 6));
   const diffs = changeRows(n);
-  return panel('Update it', [diffs.length ? el('div', {class: 'diffs'}, diffs) : el('div', {class: 'hint', text: whyOf(n) + '.'}), text], async f => {
+  return panel('Update note', [diffs.length ? el('div', {class: 'diffs'}, diffs) : el('div', {class: 'hint', text: whyOf(n) + '.'}), text], async f => {
     f.busy(true);
     const edited = text.read().trim() !== loaded.content.trim(), body = {item: n.id, text: text.read(), version: loaded.version};
     const done = edited ? await post('edit', body) : await post('keep', {item: n.id, note: UPDATED});  // an edit keeps it too
@@ -1695,7 +1732,28 @@ async function send(form, key, body) {
 // ── adding ───────────────────────────────────────────────────────────────────
 // `a`: one line, as `hive add` takes it (a topic ends with /, tags start with @, @todo makes a
 // to-do, a URL saves a link). The hive reads it the same way the command does and says what it will be.
-const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), ask: el('div', {class: 'cmdask'}), seq: 0, timer: 0, back: null};
+// What a save makes, as its button says, by the rule hive add and hive_add follow: a web address alone, or with
+// @todo, is a page to read; with words, a finding from it, unless Read later is picked (it adds @todo)
+const SAVE_AS = {note: 'Save note', finding: 'Save finding', decision: 'Save decision', 'to-do': 'Save to-do', read: 'Save to read'};
+const intentOf = (p, kind, read) => !p || !p.kind ? 'note' : p.url && (p.todo || !p.text || read) ? 'read' : p.todo ? 'to-do' : SAVE_AS[kind] ? kind : 'note';
+const withRead = (line, read) => read && !/(^|\s)@todo(\s|$)/.test(line) ? line + ' @todo' : line;
+function linkChoice(name, read, pick) {
+  const opt = (value, label, hint) => el('label', {class: 'lchoice'},
+    el('input', {type: 'radio', name, checked: read === value, on: {change: () => pick(value)}}),
+    el('span', {}, el('b', {text: label}), el('span', {class: 'muted', text: hint})));
+  return el('div', {class: 'lchoices', role: 'radiogroup', 'aria-label': 'What to do with this page'},
+    opt(false, 'Save a finding', 'Something learned from this page'), opt(true, 'Read later', 'Keep this page to read'));
+}
+// What was saved, where: Saved to Inbox., Added to To read., Decision saved to Moving house.
+function savedSaid(n) {
+  if (!n) return 'Saved.';
+  const t = topicNodes.find(x => x.path === n.topic), where = !n.topic || n.topic === 'inbox' ? 'Inbox' : t ? t.name : n.topic + '/';
+  if (n.unread) return 'Added to To read · ' + where + '.';
+  const what = n.open ? 'To-do' : n.kind === 'decision' ? 'Decision' : n.kind === 'finding' ? 'Finding' : 'Note';
+  return (what === 'Note' ? 'Saved' : what + ' saved') + ' to ' + where + '.';
+}
+const cmd = {box: $('cmdk'), input: $('cmdq'), prev: $('cmdprev'), msg: $('cmdmsg'), ask: el('div', {class: 'cmdask'}), seq: 0, timer: 0, back: null,
+  go: $('cmdgo'), read: false, sending: false, into: null};
 cmd.msg.before(cmd.ask);
 // and two plain questions below the line: Source is its --source, Based on its --reason
 const canBaseOn = n => !isTopic(n) && !n.open && !n.unread && !n.ruled_out;
@@ -1705,7 +1763,7 @@ function askAdd() {
   cmd.source = el('input', {class: 'field', type: 'text', placeholder: 'where you learnt it: a page, a person (optional)',
     autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Source'});
   cmd.basedOn = pickList('what it is based on (optional)', canBaseOn);
-  cmd.ask.replaceChildren(el('label', {text: 'Details'}), el('div', {class: 'cmddetails'}, cmd.details, el('div', {class: 'hint', text: '⌘Enter adds it'})),
+  cmd.ask.replaceChildren(el('label', {text: 'Details'}), el('div', {class: 'cmddetails'}, cmd.details, el('div', {class: 'hint', text: '⌘Enter saves it'})),
     el('label', {text: 'Source'}), cmd.source, el('label', {text: 'Based on'}), cmd.basedOn);
 }
 // what they answer changes what it is: a source makes a finding, a reason a decision, as the words do
@@ -1720,11 +1778,14 @@ function hereNow() {
   const n = shown.kind === 'node' ? nodeOf(shown.id) : null;
   return !n || n.external || n.kind === 'home' ? '' : isTopic(n) ? n.path : n.topic || '';
 }
-function openAdd(text = '') {
+// The draft stays until it is saved: closing and opening again finds it as it was, unless `text` is given
+function openAdd(text = '', into = null) {
   if (DATA.readonly) return;
   cmd.back = document.activeElement;
   cmd.box.classList.remove('hide');
-  cmd.input.value = text; cmd.msg.replaceChildren(); cmd.last = null; askAdd();
+  cmd.into = into;
+  if (text || !cmd.details) { cmd.input.value = text; cmd.read = false; askAdd(); }
+  cmd.msg.replaceChildren(); cmd.last = null;
   cmd.input.focus();
   previewAdd();
 }
@@ -1738,14 +1799,15 @@ function previewAdd() {
   const line = cmd.input.value.trim(), seq = ++cmd.seq;
   cmd.error = '';
   if (!line) {
-    const here = hereNow();
+    const here = cmd.into ?? hereNow();
+    cmd.go.textContent = SAVE_AS.note;
     cmd.prev.replaceChildren(el('div', {class: 'cmdhint'}, ...ADD_HINT.map(([w, d]) => el('span', {}, el('code', {text: w}), ' ' + d))),
       el('div', {class: 'muted', text: here ? 'Goes in ' + here + '/ unless you name a topic.' : 'Goes in the inbox unless you name a topic.'}));
     return;
   }
   cmd.timer = setTimeout(async () => {
     let p;
-    try { p = await getJSON(BASE + '/api/preview?q=' + encodeURIComponent(line) + '&in=' + encodeURIComponent(hereNow())); }
+    try { p = await getJSON(BASE + '/api/preview?q=' + encodeURIComponent(line) + '&in=' + encodeURIComponent(cmd.into ?? hereNow())); }
     catch (e) { p = {error: e.message}; }
     if (seq === cmd.seq) drawPreview(p);
   }, 110);
@@ -1766,10 +1828,11 @@ function drawPreview(p) {
   cmd.last = p.kind ? p : null;
   cmd.error = p.error || '';
   if (p.error) { cmd.prev.replaceChildren(errorBox(p.error)); return; }
-  if (!p.kind) { cmd.prev.replaceChildren(el('div', {class: 'muted', text: 'Nothing to add yet: write what it says.'})); return; }
-  const kind = askedKind(p), fake = {kind, open: p.todo, unread: !!p.url && (p.todo || !p.text)};
+  if (!p.kind) { cmd.prev.replaceChildren(el('div', {class: 'muted', text: 'Nothing to save yet: write what it says.'})); return; }
+  const kind = askedKind(p), intent = intentOf(p, kind, cmd.read), fake = {kind, open: p.todo || intent === 'read', unread: intent === 'read'};
+  cmd.go.textContent = SAVE_AS[intent];
   const host = p.url ? p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : '';
-  const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: p.url && (p.todo || !p.text) ? 'To read' : p.todo ? 'To-do' : KIND_LABEL[kind] || kind}),
+  const line = el('div', {class: 'cmdline'}, markOf(fake), el('b', {text: intent === 'read' ? 'To read' : p.todo ? 'To-do' : KIND_LABEL[kind] || kind}),
     el('span', {class: 'muted', text: 'in'}),
     el('span', {class: 'chip'}, el('span', {class: 'dot', style: 'background:' + colourOf(p.topic)}), p.topic + '/'),
     p.new_topic ? chip('warn', 'New topic') : null,
@@ -1778,49 +1841,63 @@ function drawPreview(p) {
     host ? el('span', {class: 'chip', title: p.url}, ic('external'), host.length > 40 ? host.slice(0, 39) + '…' : host) : null);
   const parts = [line];
   if (p.text) parts.push(el('div', {class: 'cmdtext', text: p.text}));
-  if (p.url && p.text && !p.todo) parts.push(el('div', {class: 'muted', text: 'A finding from that page: the address is where it came from.'}));
+  if (p.url && p.text && !p.todo) parts.push(linkChoice('cmdlink', cmd.read, read => { cmd.read = read; drawPreview(p); }));
   if (p.same) parts.push(el('div', {class: 'cmdsame'}, ic('alert'),
     el('span', {text: 'Looks like ' + (p.same.ref ? '[' + p.same.ref + '] ' : '') + '“' + p.same.title + '”' + (p.same.done ? ', already done' : '')}),
-    byId.has(p.same.id) ? el('button', {class: 'btn ghost sm', type: 'button', text: 'Show it', on: {click: () => { closeAdd(); select(p.same.id); }}}) : null));
+    byId.has(p.same.id) ? el('button', {class: 'btn ghost sm', type: 'button', text: 'Open note', on: {click: () => { closeAdd(); select(p.same.id); }}}) : null));
   cmd.prev.replaceChildren(...parts);
 }
+// One save at a time: the button waits for the answer; a failure keeps every field as it was
 async function sendAdd(anyway = false) {
   const line = cmd.input.value.trim();
-  if (!line) return;
+  if (!line || cmd.sending) return;
   if (cmd.error && !anyway) { cmd.prev.querySelector('.ferr button, .ferr')?.focus?.(); return; }  // said above already
-  cmd.msg.replaceChildren(el('div', {class: 'muted', text: 'Adding…'}));
-  const {ok, status, said} = await post('add', {line, default: hereNow(), new: anyway,
+  const url = cmd.last && cmd.last.url && cmd.last.text && !cmd.last.todo;
+  cmd.sending = true; cmd.go.disabled = true;
+  cmd.msg.replaceChildren(el('div', {class: 'muted', text: 'Saving…'}));
+  const {ok, status, said} = await post('add', {line: withRead(line, url && cmd.read), default: cmd.into ?? hereNow(), new: anyway,
     details: cmd.details.value.trim(), source: cmd.source.value.trim(), based_on: cmd.basedOn.read()});
+  cmd.sending = false; cmd.go.disabled = false;
   if (!ok) {
     const again = status === 409 && said.again === 'new';
     const above = again && cmd.prev.querySelector('.cmdsame');
     if (!again && said.error && said.error === cmd.error) { cmd.msg.replaceChildren(); return; }
-    cmd.msg.replaceChildren(!again && said.error ? errorBox(said.error) : el('div', {class: 'ferr'}, el('span', {text: above ? 'Not added yet: is it another one?' : said.error || 'It did not work: HTTP ' + status}),
+    if (!again && (!status || status >= 500)) {
+      cmd.msg.replaceChildren(el('div', {class: 'ferr', role: 'alert'}, el('b', {text: "Couldn't save. Your draft is still here."}),
+        el('div', {text: said.error || 'HTTP ' + status}), status ? null : el('div', {class: 'muted', text: 'If the hive was reached, it may be saved already: it tells you so if you save again.'})));
+      return;
+    }
+    cmd.msg.replaceChildren(!again && said.error ? errorBox(said.error) : el('div', {class: 'ferr'}, el('span', {text: above ? 'Not saved yet: is it another one?' : said.error || 'It did not work: HTTP ' + status}),
       again ? el('div', {class: 'arow'},
-        el('button', {class: 'btn sm primary', type: 'button', text: 'Add anyway', on: {click: () => sendAdd(true)}}),
-        said.id && byId.has(said.id) && !above ? el('button', {class: 'btn sm', type: 'button', text: 'Show it', on: {click: () => { closeAdd(); select(said.id); }}}) : null) : null));
+        el('button', {class: 'btn sm primary', type: 'button', text: 'Save anyway', on: {click: () => sendAdd(true)}}),
+        said.id && byId.has(said.id) && !above ? el('button', {class: 'btn sm', type: 'button', text: 'Open note', on: {click: () => { closeAdd(); select(said.id); }}}) : null) : null));
     return;
   }
   const here = hereNow(), wasTopic = shown.kind === 'node' && isTopic(nodeOf(shown.id) || {});
-  cmd.input.value = '';
+  cmd.input.value = ''; cmd.details = null; cmd.into = null; cmd.read = false;
   closeAdd();
   try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
   // the view goes to the topic it went in, or stays there: the note is one click away
   const made = byId.get(said.id), into = made && topicNodes.find(t => t.path === made.topic);
   if (into && !(wasTopic && here === into.path)) select(into.id); else renderInspector();
-  told(said, 'ok', [made ? ['Open', () => select(made.id)] : null, undoOf(said)]);
+  toast(savedSaid(made), 'ok', [made ? ['Open note', () => select(made.id)] : null, undoOf(said)]);
+  for (const h of said.hints || []) toast(h, 'warn');
 }
 
 // ── the first visit ──────────────────────────────────────────────────────────
-// An empty hive shows one question, one box and how to give agents the tools; the first item ends it.
+// An empty hive opens on one box: write something worth keeping, in the inbox unless a topic is picked. It
+// saves as Add does, by the same rule, with the same button words; the first note saved ends it.
 const MCP_LINE = 'claude mcp add --scope user hive -- hive mcp';
+const EXAMPLE = 'https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/3-based-on.md';
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-let startWith = null;  // what they are working on: null until asked, '' when skipped
+// Empty means nothing worth keeping yet: a topic folder with nothing written in it, or a page of another hive, does not count
+const hasContent = () => DATA.nodes.some(n => !n.external && (!isTopic(n) || (n.summary || '').trim()));
+const first = {text: '', topic: '', fresh: '', read: false, p: null, seq: 0, timer: 0, sending: false};
 function renderWelcome() {
-  const on = !DATA.readonly && !DATA.nodes.some(n => !n.external);
+  const on = !DATA.readonly && !hasContent();
   $('app').classList.toggle('first', on);
   $('welcome').classList.toggle('hide', !on);
-  if (on) drawWelcome();
+  if (on && !$('welcome').contains(document.activeElement)) drawWelcome();
 }
 function copyButton(text) {
   const b = el('button', {class: 'btn sm', type: 'button', title: 'Copy it'}, ic('copy'), el('span', {text: 'Copy'}));
@@ -1833,51 +1910,142 @@ function copyButton(text) {
   });
   return b;
 }
-function welcomeRow(placeholder, button, send) {
-  const input = el('input', {class: 'field', placeholder, autocomplete: 'off', spellcheck: 'false', 'aria-label': placeholder});
-  const form = el('form', {class: 'wrow', on: {submit: ev => { ev.preventDefault(); send(input.value.trim(), input); }}},
-    input, el('button', {class: 'btn primary', type: 'submit', text: button}));
-  setTimeout(() => input.focus(), 0);
-  return form;
-}
 function drawWelcome() {
-  const msg = el('div', {class: 'wmsg', role: 'status'});
-  const asking = startWith === null;
-  const step = asking
-    ? [el('h1', {text: 'What are you working on?'}),
-       el('p', {class: 'wsub', text: 'A trip, a project, a house move: it becomes a topic, a folder of its own.'}),
-       welcomeRow('Japan trip', 'Next', text => { if (text && !slug(text)) return; startWith = text; drawWelcome(); }),
-       el('button', {class: 'wskip', type: 'button', text: 'Skip: start in the inbox', on: {click: () => { startWith = ''; drawWelcome(); }}})]
-    : [el('div', {class: 'wtopic'}, ic('check'), el('span', {class: 'mono', text: startWith ? slug(startWith) + '/' : 'inbox/'}),
-         startWith ? el('span', {class: 'muted', text: startWith}) : null,
-         el('button', {class: 'wskip', type: 'button', text: 'Change', on: {click: () => { startWith = null; drawWelcome(); }}})),
-       el('h1', {text: 'Write anything'}),
-       el('p', {class: 'wsub', text: 'Something you know, a web address to read later, or a to-do with @todo. You can sort it out later.'}),
-       welcomeRow('Flights land Sunday 4 April at 22:50', 'Add', async (line, input) => {
-         if (!line) return;
-         input.disabled = true;
-         const {ok, status, said} = await post('add', {line, start: startWith || ''});
-         input.disabled = false;
-         if (!ok) { msg.replaceChildren(el('div', {class: 'ferr', text: said.error || 'It did not work: HTTP ' + status})); return; }
-         try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
-         const topic = topicNodes.find(t => t.path === slug(startWith || ''));
-         if (topic || byId.has(said.id)) select(topic ? topic.id : said.id);
-         told(said);
-       }), msg];
-  $('welcome').replaceChildren(el('div', {class: 'wbox'}, ...step,
+  const msg = el('div', {class: 'wmsg', role: 'status'}), said = el('div', {class: 'wsaid'});
+  const input = el('input', {class: 'field', id: 'wtext', value: first.text, placeholder: 'An idea, a useful link, or the next thing to do…',
+    autocomplete: 'off', spellcheck: 'false'});
+  const go = el('button', {class: 'btn primary', type: 'submit', text: SAVE_AS.note});
+  const fresh = el('input', {class: 'field', value: first.fresh, placeholder: 'Name of the topic, such as Moving house', 'aria-label': 'Name of the new topic',
+    autocomplete: 'off', on: {input: () => { first.fresh = fresh.value; }}});
+  const NEW = '+new';  // no topic's path has a +
+  const where = el('select', {class: 'field wwhere', 'aria-label': 'Topic', on: {change: () => { first.topic = where.value; fresh.classList.toggle('hide', where.value !== NEW); if (where.value === NEW) fresh.focus(); look(); }}},
+    el('option', {value: '', text: 'Inbox'}), topicNodes.filter(t => t.path !== 'inbox').map(t => el('option', {value: t.path, text: t.name})),
+    el('option', {value: NEW, text: 'New topic…'}));
+  where.value = first.topic;
+  fresh.classList.toggle('hide', first.topic !== NEW);
+  // what it would be, as the server reads it: the button says so, a page with words asks finding or read later
+  const show = () => {
+    const p = first.p, intent = intentOf(p, p && p.kind, first.read);
+    go.textContent = SAVE_AS[intent];
+    said.replaceChildren(p && p.url && p.text && !p.todo ? linkChoice('wlink', first.read, read => { first.read = read; show(); }) : '');
+  };
+  const look = () => {
+    clearTimeout(first.timer);
+    const seq = ++first.seq, line = input.value.trim();
+    if (!line) { first.p = null; show(); return; }
+    first.timer = setTimeout(async () => {
+      let p = null;
+      try { p = await getJSON(BASE + '/api/preview?q=' + encodeURIComponent(line) + '&in=' + encodeURIComponent(first.topic === NEW ? '' : first.topic)); } catch (e) { /* the button says Save note */ }
+      if (seq === first.seq) { first.p = p && !p.error ? p : null; show(); }
+    }, 110);
+  };
+  input.addEventListener('input', () => { first.text = input.value; msg.replaceChildren(); look(); });
+  const save = async ev => {
+    ev.preventDefault();
+    const line = input.value.trim();
+    if (!line || first.sending) { input.focus(); return; }
+    if (first.topic === NEW && !slug(fresh.value)) { fresh.focus(); return; }
+    first.sending = true; go.disabled = true; go.textContent = 'Saving…';
+    const link = first.p && first.p.url && first.p.text && !first.p.todo;
+    const {ok, status, said: got} = await post('add', {line: withRead(line, link && first.read),
+      ...(first.topic === NEW ? {start: fresh.value.trim()} : {default: first.topic})});
+    first.sending = false; go.disabled = false; show();
+    if (!ok) {
+      msg.replaceChildren(el('div', {class: 'ferr', role: 'alert'}, el('b', {text: "Couldn't save. Your draft is still here."}),
+        el('div', {text: got.error || 'HTTP ' + status})));
+      return;
+    }
+    Object.assign(first, {text: '', fresh: '', read: false, p: null});
+    try { await fetchGraph([got.id]); } catch (e) { /* the live feed brings it */ }
+    const made = byId.get(got.id);
+    goHome();  // Home, with the note just saved open beside it
+    if (made) inspect({kind: 'node', id: made.id});
+    toast(savedSaid(made), 'ok', [undoOf(got)]);
+    for (const h of got.hints || []) toast(h, 'warn');
+  };
+  const details = el('button', {class: 'wskip', type: 'button', text: '+ Add details', title: 'Where it came from, what it is based on, more text',
+    on: {click: () => openAdd(input.value.trim() + (first.topic === NEW && slug(fresh.value) ? ' ' + slug(fresh.value) + '/' : ''), first.topic === NEW ? null : first.topic)}});
+  const promise = (icon, title, line) => el('div', {class: 'wpromise'}, el('span', {class: 'wpi'}, ic(icon)), el('div', {}, el('b', {text: title}), el('span', {text: line})));
+  $('welcome').replaceChildren(el('div', {class: 'wbox'},
+    el('h1', {text: 'Start with something worth keeping.'}),
+    el('p', {class: 'wsub', text: 'A notebook you share with your AI assistants. Save a note, a link or something to do. Sort it into topics later.'}),
+    el('form', {class: 'wform', on: {submit: save}},
+      el('label', {class: 'wlabel', for: 'wtext', text: 'What would you like to save?'}),
+      el('div', {class: 'wrow'}, input, go), said,
+      el('div', {class: 'wopts'}, el('span', {class: 'muted', text: 'Topic'}), where, fresh, el('span', {class: 'spacer'}), details), msg),
+    el('div', {class: 'wpromises'},
+      promise('book', 'Remember', 'Keep what you and your assistants discover, decide and learn.'),
+      promise('people', 'Share', 'Every connected assistant and collaborator can build on previous work.'),
+      promise('branch', 'Understand', 'Know not only what was decided, but why and what supports it.'),
+      promise('sync', 'Stay informed', 'Know when something you previously relied on has changed.')),
+    el('button', {class: 'wtry', type: 'button', on: {click: tryExample}}, el('span', {class: 'wpi'}, ic('play')),
+      el('span', {}, el('b', {text: 'Try it: one date changes, two plans need checking'}), el('span', {text: 'A one-minute example, played here. Nothing is saved.'})),
+      el('span', {class: 'wgo', 'aria-hidden': 'true', text: '→'})),
     agentsCard()));
+  show(); look();
+  setTimeout(() => input.focus(), 0);
+}
+// The example, played here and kept here: nothing of it is sent, so it never reaches a hive
+function tryExample() {
+  const st = {changed: false, notes: [
+    {id: 'day', title: 'Moving day: Saturday 14 March', sub: 'Source · the sale contract', mark: 'note'},
+    {id: 'movers', title: 'Swift Movers booked for 14 March, 8 AM', sub: 'Based on · Moving day', mark: 'decision', state: ''},
+    {id: 'permit', title: 'Parking permit for the van on 14 March', sub: 'Based on · Moving day', mark: 'decision', state: ''}]};
+  const body = el('div', {class: 'demo'}), box = el('dialog', {class: 'mdlg demodlg', 'aria-label': 'Example: one date changes',
+    on: {keydown: ev => ev.stopPropagation(), close: () => { box.remove(); $('wtext')?.focus(); }}}, body);
+  const plans = () => st.notes.filter(x => x.mark === 'decision'), waiting = () => plans().filter(x => x.state === '' || x.state === 'left');
+  const STATE = {kept: ['good', 'Checked: still applies'], updated: ['good', 'Updated'], left: ['warn', 'Still to review'], '': ['warn', 'Needs review']};
+  const card = x => {
+    const plan = x.mark === 'decision', open = st.changed && plan && (x.state === '' || x.state === 'left');
+    const title = x.editing ? el('input', {class: 'field', value: x.draft, 'aria-label': 'What is true now', on: {input: ev => { x.draft = ev.target.value; }}})
+      : el('b', {text: x.title});
+    const acts = x.editing ? [el('button', {class: 'btn sm primary', type: 'button', text: 'Save', on: {click: () => { x.title = x.draft.trim() || x.title; x.editing = false; x.state = 'updated'; draw(); }}}),
+        el('button', {class: 'btn sm', type: 'button', text: 'Cancel', on: {click: () => { x.editing = false; draw(); }}})]
+      : open ? [el('button', {class: 'btn sm', type: 'button', text: 'Update note', on: {click: () => { x.editing = true; x.draft = x.title.replace('14 March', '21 March'); draw(); }}}),
+        el('button', {class: 'btn sm ans yes', type: 'button', on: {click: () => { x.state = 'kept'; draw(); }}}, ic('check'), 'Still applies'),
+        el('button', {class: 'btn sm ghost', type: 'button', text: 'Leave for now', on: {click: () => { x.state = 'left'; draw(); }}})] : [];
+    const chipOf = plan && st.changed ? chip(...STATE[x.state]) : x.id === 'day' && st.changed ? chip('', 'Changed') : null;
+    return el('div', {class: 'dcardx' + (open ? ' open' : '')}, el('div', {class: 'dtop'}, markOf({kind: x.mark === 'decision' ? 'decision' : 'note', id: x.id, tags: []}), title, chipOf),
+      el('div', {class: 'dsub', text: x.sub}),
+      x.id === 'day' && st.changed ? el('div', {class: 'wasnow'}, el('s', {text: '14 March'}), ' → ', el('b', {text: '21 March'})) : null,
+      plan && st.changed && open ? el('div', {class: 'dwhy', text: 'Based on Moving day, which changed. Does this still apply?'}) : null,
+      acts.length ? el('div', {class: 'actbar'}, acts) : null);
+  };
+  const draw = () => {
+    const left = waiting().length, done = st.changed && !plans().some(x => x.state === '' || x.editing) && plans().every(x => x.state !== 'left');
+    const say = !st.changed ? 'You saved the moving date, with where it came from, and two plans based on it.'
+      : done ? 'Nothing waiting for review.' : plans().every(x => x.state === '') ? 'The date moved. Hive shows the two plans based on it: does each still apply?'
+      : plural(left, 'plan') + ' still waiting for review.';
+    body.replaceChildren(...[
+      el('div', {class: 'dhead'}, el('h2', {text: 'One date changes'}), el('span', {class: 'chip kind', text: 'Example: nothing is saved'}),
+        el('button', {class: 'btn ghost icon', type: 'button', 'aria-label': 'Close the example', on: {click: () => box.close()}}, ic('x'))),
+      el('p', {class: 'dsay', role: 'status', text: say}),
+      el('div', {class: 'dcards'}, st.notes.map(card)),
+      !st.changed ? el('div', {class: 'actbar'}, el('button', {class: 'btn primary', type: 'button', text: 'Move the date to 21 March',
+        on: {click: () => { st.changed = true; st.notes[0].title = 'Moving day: Saturday 21 March'; draw(); }}})) : null,
+      st.changed && !done && plans().some(x => x.state === 'left') ? el('p', {class: 'hint', text: 'Left for now stays waiting, and in the count: nothing was marked.'}) : null,
+      done ? el('div', {class: 'dend'}, el('p', {text: 'That is the whole idea. Say what a plan is based on, and Hive tells you when to look at it again.'}),
+        el('div', {class: 'actbar'}, el('button', {class: 'btn primary', type: 'button', text: 'Start my notebook', on: {click: () => box.close()}}),
+          el('a', {class: 'btn', href: EXAMPLE, target: '_blank', rel: 'noopener noreferrer', text: 'Read the lesson'}))) : null].filter(Boolean));
+    body.querySelector('.dcardx input')?.focus();
+  };
+  draw();
+  document.body.append(box);
+  box.showModal();
 }
 // The line for this hive: hive mcp for the one the server started with, --hive NAME for any other
 function agentsCard() {
   const name = BASE ? decodeURIComponent(BASE.slice(3)) : '', line = name ? `claude mcp add --scope user ${name} -- hive --hive ${name} mcp` : MCP_LINE;
   return el('div', {class: 'wagent'},
-    el('div', {class: 'wlabel', text: 'Give your agents the tools'}),
+    el('div', {class: 'whead'}, el('span', {class: 'wpi'}, ic('link')), el('div', {},
+      el('div', {class: 'wlabel', text: 'Pick this up with an assistant'}),
+      el('div', {class: 'muted', text: 'A connected assistant reads and writes this same notebook. In Claude Code, run:'}))),
     el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: line}), copyButton(line)),
-    el('div', {class: 'muted', text: 'Any MCP client works with hive mcp. Your agents then read and write this same hive, as you do here.'}),
+    el('div', {class: 'muted', text: 'Any assistant that speaks MCP works with hive mcp.'}),
     DATA.outside ? el('div', {class: 'muted', text: 'From anywhere (claude.ai, ChatGPT): the MCP badge next to each hive, in the menu at the top left.'}) : null);
 }
 
-// ── where we are ─────────────────────────────────────────────────────────────
+// ── home ───────────────────────────────────────────────────────────────────────
 // Home is a dashboard of DATA.where, which the server builds as the terminal's `hive` does: what needs
 // you, what changed since you were here, each topic as it stands. The graph is one click away.
 const MARK_CLASS = {'✓': 'decided', '○': 'open', '!': 'changed', '⏱': 'old', '+': 'new', '✗': 'out', '·': 'quiet'};
@@ -1890,13 +2058,15 @@ function tile(label, n, hint, on, tone) {
 }
 // Where things stand: a topic a row: what is next (or what it says), what needs you, when it last moved
 function topicRow(t) {
-  const flags = [t.review ? plural(t.review, 'note') + ' to review' : '', t.old ? plural(t.old, 'note') + ' getting old' : '']
-    .filter(Boolean);
-  const say = t.next ? el('span', {}, el('b', {text: 'Next '}), t.next.text) : el('span', {class: 'muted', text: t.sentence || 'No summary yet.'});
-  return el('button', {class: 'trow', type: 'button', title: t.sentence || '', on: {click: goTo(t.id)}},
+  const counts = [t.open ? plural(t.open, 'thing') + ' to do' : '', t.decisions ? plural(t.decisions, 'decision') : ''].filter(Boolean).join(' · ');
+  const flags = [t.review ? plural(t.review, 'note') + ' to review' : '', t.old ? plural(t.old, 'note') + ' getting old' : ''].filter(Boolean);
+  return el('button', {class: 'trow', type: 'button', on: {click: goTo(t.id)}},
     el('span', {class: 'tname'}, el('span', {text: t.name}), el('span', {class: 'tpath mono', text: t.path + '/'})),
-    el('span', {class: 'tmain'}, el('span', {class: 'tnext'}, say),
-      flags.length ? el('span', {class: 'tflags'}, flags.map(f => el('span', {class: 'chip warn', text: f}))) : null),
+    el('span', {class: 'tmain'},
+      el('span', {class: 'tsay' + (t.sentence ? '' : ' muted'), text: t.sentence || 'No summary yet.'}),
+      t.next ? el('span', {class: 'tnext'}, el('b', {text: 'Next '}), t.next.text) : null,
+      counts || flags.length ? el('span', {class: 'tflags'}, counts ? el('span', {class: 'muted', text: counts}) : null,
+        flags.map(f => el('span', {class: 'chip warn', text: f}))) : null),
     el('span', {class: 'tlast', text: t.last || ''}));
 }
 // Needs your attention: one entry a change, under what rests on it; Review opens it in the inspector, Home stays
@@ -1915,13 +2085,25 @@ function reviewFromHome(e) {
 }
 // Reviewing from Home stays on Home: the list is not opened, and Esc goes back to Home's own page
 const leaveReview = () => shown.from === 'home' ? inspect({kind: 'node', id: ''}) : showList('review');
+// What changed, in a few words: the part of the line that differs, Was → Now
+function wasNow(was, now) {
+  if (!was || !now || was === now) return null;
+  let i = 0; while (i < was.length && was[i] === now[i]) i++;
+  let j = 0; while (j < was.length - i && j < now.length - i && was[was.length - 1 - j] === now[now.length - 1 - j]) j++;
+  const start = was.lastIndexOf(' ', i - 1) + 1;
+  const part = t => {  // from the word where they differ to the word after where they agree again
+    const at = t.indexOf(' ', t.length - j), end = at < 0 ? t.length : t.indexOf(' ', at + 1);
+    return t.slice(start, end < 0 ? t.length : end).trim();
+  };
+  return el('span', {class: 'wasnow'}, el('s', {text: cut(part(was) || was, 40)}), ' → ', el('b', {text: cut(part(now) || now, 40)}));
+}
 function attentionRow(e) {
   const others = e.affects.filter(a => a !== e.address), [said] = e.why.split(' · ');
-  const affects = others.length ? 'affects ' + titleOf(others[0]) + (others.length > 1 ? ` +${others.length - 1}` : '') : '';
+  const affects = others.length ? plural(others.length, 'note') + ' to check: ' + others.slice(0, 2).map(a => cut(titleOf(a), 30)).join(', ') + (others.length > 2 ? ` +${others.length - 2} more` : '') : '';
   return el('button', {class: 'drow', type: 'button', on: {click: () => reviewFromHome(e)}},
-    el('b', {class: 'mk ' + (e.concern === 'old' ? 'old' : 'changed'), text: e.concern === 'old' ? '⏱' : '!'}),
-    el('span', {class: 'dw'}, el('span', {class: 'dt', text: unref(e.what)}),
-      el('span', {class: 'ds', text: [topicName(e.affects[0] || e.address), said, affects].filter(Boolean).join(' · ')})),
+    el('b', {class: 'mk ' + (e.concern === 'old' ? 'old' : 'changed'), text: e.concern === 'old' ? '⏱' : '!', 'aria-hidden': 'true'}),
+    el('span', {class: 'dw'}, el('span', {class: 'dt', text: unref(e.what)}), wasNow(e.was, e.now),
+      el('span', {class: 'ds', text: [topicName(e.affects[0] || e.address), affects || said].filter(Boolean).join(' · ')})),
     el('span', {class: 'dgo', text: 'Review'}));
 }
 function needsYou(w) {
@@ -1979,21 +2161,22 @@ function drawDash() {
     el('h3', {}, el('span', {text: title}), count ? el('span', {class: 'n', text: String(count)}) : null), body);
   box.replaceChildren(el('div', {class: 'dbox'},
     el('header', {class: 'dhead'},
-      el('div', {}, el('h1', {text: 'Where we are'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
-        pending ? null : el('span', {class: 'calm', text: 'All up to date'})))),
+      el('div', {}, el('h1', {text: 'Home'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
+        pending ? null : el('span', {class: 'calm', text: 'Nothing waiting for review'})))),
     el('div', {id: 'dsync'}, dashSync()),
     DATA.public || DATA.nodes.some(n => n.agent) ? null : agentsCard(),  // until an agent has written here; from outside, the menu of hives has their addresses
-    miniFrame(),
     el('div', {class: 'tiles'},
-      tile('To review', pending, pending ? 'needs your attention' : 'all up to date', () => showList('review'), 'alert'),
+      tile('To review', pending, pending ? 'needs your attention' : 'nothing waiting', () => showList('review'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
       tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
       tile('Clean up', clean, 'no source, or too big', () => showList('cleanup')),
       w.inbox ? tile('Inbox', w.inbox, 'to sort into topics', inbox ? goTo(inbox.id) : () => {}, 'inbox') : null),
-    el('div', {class: 'dpair'},
-      card('Needs your attention', pending, needsYou(w), 'dattention'),
-      card(day ? 'Since you were here · ' + day : 'This week', w.changes.length, sinceHere(w), 'dsince')),
-    card('Where things stand', w.topics.length, [
+    miniFrame(),
+    // what needs you, then what others did, then where to carry on; a card with nothing in it is left out
+    pending || w.changes.length || home_.changes?.length ? el('div', {class: 'dpair' + (pending && (w.changes.length || home_.changes?.length) ? '' : ' one')},
+      pending ? card('Needs your attention', pending, needsYou(w), 'dattention') : null,
+      w.changes.length || home_.changes?.length ? card(day ? 'Since you were here · ' + day : 'This week', w.changes.length, sinceHere(w), 'dsince') : null) : null,
+    card('Your topics', w.topics.length, [
       w.topics.length ? el('div', {class: 'trows'}, w.topics.map(topicRow)) : el('p', {class: 'calm', text: 'No open work in any topic.'}),
       w.quiet.length ? el('details', {class: 'dquiet'}, el('summary', {text: plural(w.quiet.length, 'quiet topic') + ': nothing open, nothing changed'}),
         el('div', {class: 'qlist'}, w.quiet.map(t => el('button', {type: 'button', class: 'qtopic', on: {click: goTo(t.id)}},
@@ -2094,12 +2277,6 @@ function showMain() {
   drawFeed();
 }
 // A topic's own block, under its sentence: the newest decision, to-do, change and what is new, one line each
-function summaryBlock(n) {
-  const rows = (DATA.where && DATA.where.blocks[n.path]) || [];
-  return rows.length ? el('div', {class: 'stands'}, rows.map(r => el('button', {class: 'srow', type: 'button', on: {click: goTo(r.address)}, disabled: r.address && nodeOf(r.address) !== undefined ? null : 'disabled'},
-    el('b', {class: 'mk ' + MARK_CLASS[r.mark], text: r.mark}), el('span', {class: 'sl', text: r.label}), el('span', {class: 'st', text: r.text}),
-    r.more ? el('span', {class: 'sm', text: '+' + r.more + ' more'}) : null))) : null;
-}
 
 cmd.input.addEventListener('input', () => { cmd.msg.replaceChildren(); previewAdd(); });
 suggest(cmd.input, text => {
@@ -2118,13 +2295,13 @@ cmd.box.addEventListener('pointerdown', ev => { if (ev.target === cmd.box) close
 $('addbtn').append(ic('plus'), el('span', {text: 'Add'}), el('span', {class: 'kbd', text: 'A'}));
 $('addbtn').addEventListener('click', () => openAdd());
 $('addbtn').classList.toggle('hide', !!DATA.readonly);
-$('cmdgo').addEventListener('click', () => sendAdd());
+cmd.go.addEventListener('click', () => sendAdd());
 
 // ── the review queue ─────────────────────────────────────────────────────────
 // What is to review, one entry at a time, as the list and the count have it: a change several notes are
 // based on is one step (or its notes one by one, when asked), then each with a source changed, then each
 // getting old. Y keeps it, U updates it, J/K move, Esc goes back to the list.
-const REASON = [['Source changed', n => n.changed], ['Getting old', n => n.old]];
+const REASON = [['Something it relies on changed', n => n.changed], ['Getting old', n => n.old]];
 const oneByOne = new Set();
 function steps() {
   return entries().flatMap(e => e.cause && oneByOne.has(e.key)
@@ -2151,22 +2328,24 @@ const keyHints = keys => keys.map(([k, d]) => el('span', {}, ...k.split(' ').map
 function reviewPage() {
   const list = steps();
   if (!list.length || shown.key === null) {
-    return [head(null, 'Review', [chip('good', 'All up to date')]), el('div', {class: 'ibody'}, empty('All up to date', UP_TO_DATE),
+    return [head(null, 'Review', [chip('good', 'Nothing to review')]), el('div', {class: 'ibody'}, empty('Nothing waiting for review', UP_TO_DATE),
       el('div', {class: 'arow center'}, el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: goHome}})))];
   }
   let i = list.findIndex(s => s.key === shown.key);
   if (i < 0) { i = Math.min(shown.i || 0, list.length - 1); shown.key = list[i].key; shown.id = list[i].node ? list[i].node.id : null; }
   shown.i = i;
-  const at = list[i], n = at.node, why = n ? (REASON.find(([, f]) => f(n)) || [''])[0] : 'Source changed';
+  const at = list[i], n = at.node, why = n ? (REASON.find(([, f]) => f(n)) || [''])[0] : 'Something it relies on changed';
   const step = d => el('button', {class: 'btn ghost icon sm', type: 'button', title: d < 0 ? 'Previous (K)' : 'Next (J)', 'aria-label': d < 0 ? 'Previous' : 'Next',
     disabled: d < 0 ? i === 0 : i === list.length - 1, on: {click: () => reviewAt(i + d)}}, ic(d < 0 ? 'up' : 'down'));
   const bar = el('div', {class: 'qbar'},
     el('span', {class: 'qtitle'}, ic('check'), 'Review'), why ? chip('warn', why) : null, el('span', {class: 'spacer'}),
+    el('button', {class: 'btn ghost sm', type: 'button', title: 'Nothing is written: it stays to review',
+      on: {click: () => i < list.length - 1 ? reviewAt(i + 1) : leaveReview()}}, 'Leave for now'),
     el('span', {class: 'qpos', text: (i + 1) + ' of ' + list.length}), step(-1), step(1),
     el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: leaveReview}}, ic('x')));
-  const hint = el('div', {class: 'qhint'}, keyHints([['Y', n ? 'keep' : 'keep all'], ['U', n ? 'update' : 'go through them'],
+  const hint = el('div', {class: 'qhint'}, keyHints([['Y', n ? 'still applies' : 'all still apply'], ['U', n ? 'update' : 'go through them'],
     ['J K', 'next, previous'], ['Esc', shown.from === 'home' ? 'back to Home' : 'back to the list']]));
-  if (!n) return [bar, head(null, causeSaid(at.cause), [chip('warn', 'Source changed')]), el('div', {class: 'ibody'}, causeCard(at.cause, true)), hint];
+  if (!n) return [bar, head(null, causeSaid(at.cause), [chip('warn', 'Needs review')]), el('div', {class: 'ibody'}, causeCard(at.cause, true)), hint];
   return [bar, ...itemPage(n), act.panel ? null : hint];
 }
 addEventListener('keydown', ev => {
@@ -2339,9 +2518,9 @@ function banner(text, hint) {
 
 // ── keys ─────────────────────────────────────────────────────────────────────
 // a add · d close it · e edit · m move · t tags · l link · r review · / go to · Esc back · ? all of them
-const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Go to a note or a topic; / first: another of your hives'], ['/', 'Go to, as ⌘K'],
+const KEYS = [['A', 'Add a note, a to-do or a link'], ['⌘K', 'Search notes and topics; / first: another of your hives'], ['/', 'Search, as ⌘K'],
   ['D', 'Done: close it, decided or ruled out'], ['E', 'Edit its text'], ['F', 'Read it full page'], ['P', 'See it as it will look'], ['M', 'Move it'], ['T', 'Tag it'], ['L', 'Link it: pick the other end'],
-  ['R', 'Review what changed, one by one'], ['Y', 'Keep it, while reviewing'], ['U', 'Update it, while reviewing'],
+  ['R', 'Review what changed, one by one'], ['Y', 'Still applies, while reviewing'], ['U', 'Update it, while reviewing'],
   ['J K', 'Next and previous, while reviewing (or ↓ ↑)'],
   ['⌘↵', 'Save what you are writing'], ['Esc', 'One step back: close what is open, then the list, then the note before in Focus'], ['?', 'This list']];
 const GESTURES = [['Drag a note onto a topic', 'Move it there (on the Map)'], ['Shift-drag from one note to another', 'Link them (on the Map)'],
@@ -2415,8 +2594,8 @@ function fillCard(c, n, role, rel) {
     parts.push(metaLine(meta));
     const chips = [];
     const dep = rel && rel.rel !== 'tree' && ['left', 'right', 'src'].includes(role);
-    if (dep) chips.push(depChip(rel));
-    const said = dep && rel.state === 'changed' ? ['Changed', 'Source changed'] : [];  // the link says it already
+    if (dep) chips.push(role === 'right' && rel.state === 'changed' ? chip('warn', 'Needs review', 'It is based on this, which changed') : depChip(rel));
+    const said = dep && rel.state === 'changed' ? ['Changed', 'Needs review'] : [];  // the link says it already
     chips.push(...stateChips(n, true).filter(x => !said.includes(x.textContent)));
     if (chips.filter(Boolean).length) parts.push(el('div', {class: 'chips'}, chips.filter(Boolean)));
   }
@@ -3016,9 +3195,9 @@ function renderLegend() {
   const have = new Set(DATA.nodes.map(looks));
   const legend = $('legend');
   legend.replaceChildren(...LOOKS.filter(([k]) => have.has(k)).map(([k, label]) => el('span', {}, shapeSvg(k, 'k-' + k), el('span', {text: label}))));
-  const states = [[n => n.changed, {changed: true}, 'Source changed'], [n => n.after, {after: true}, 'Based on one to review'],
+  const states = [[n => n.changed, {changed: true}, 'Needs review'], [n => n.after, {after: true}, 'Based on one to review'],
     [n => n.cause, {cause: true}, 'Changed'], [n => n.old, {old: true}, 'Getting old'],
-    [n => n.unknown_source, {unknown_source: 'x'}, 'Source unknown'], [n => n.pinned, {pinned: true}, 'Pinned: every agent sees it']];
+    [n => n.unknown_source, {unknown_source: 'x'}, 'Source unknown'], [n => n.pinned, {pinned: true}, 'Pinned: every assistant sees it']];
   for (const [has, n, label] of states) if (DATA.nodes.some(has)) legend.append(el('span', {}, shapeSvg('note', 'k-note' + STATE(n), n), el('span', {text: label})));
 }
 $('legendbtn').addEventListener('click', () => {

@@ -298,8 +298,6 @@ def test_home_is_where_we_are_and_opening_the_page_is_a_visit(app: Any, root: Pa
     [limits] = found["topics"]
     assert (limits["name"], limits["id"], limits["marks"]) == ("Limits", "limits/README", [["○", "1 open"]])
     assert found["since"] == "This week" and found["todo"] == 1 and found["review"] == []
-    assert found["blocks"]["limits"][0] == {"mark": "○", "label": "To do", "text": "Use a token bucket?",
-                                            "address": "limits/use-a-token-bucket", "more": 0}
     _request(app, **auth)
     assert str(root.resolve()) in (tmp_path / "visits.json").read_text()
 
@@ -527,7 +525,7 @@ def test_the_page_says_who_did_it_in_one_name_and_when_in_full(app: Any, root: P
     plan = _act(app, "add", text="A token bucket in front of the API.", topic="limits/", source=["design"])[1]["id"]
     verbs.edit(root, plan, "A token bucket, 100 a minute.", trigger="claude-code/2.1")
     rows = json.loads(_request(app, "/api/history", query=f"item={plan}", **auth)[2])
-    assert [row["by"] for row in rows] == ["claude-code", "You"] and rows[0]["at"].startswith("20")
+    assert [row["by"] for row in rows] == ["Claude Code", "You"] and rows[0]["at"].startswith("20")
     graph = json.loads(_request(app, "/api/graph", **auth)[2])
     drawn = {n["id"]: n for n in graph["nodes"]}
     assert drawn[plan]["by"] == "You" and "T" in drawn[plan]["when"]  # the page says it in the reader's time

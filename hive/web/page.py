@@ -211,10 +211,9 @@ def _since_unwatched(node: Node | None) -> str:
 
 
 def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False, person: str = PERSON) -> dict[str, object]:
-    """Where we are, as the page draws it; every topic's own block too. `visit`: the page opening counts as one."""
+    """Home, as the page draws it; every topic's own block too. `visit`: the page opening counts as one."""
     me = okf.actor(person)
     found = home.look(root, visit, nodes, state, me)
-    names = Names(nodes)
 
     def topic(s: where.Status) -> dict[str, object]:
         first = lambda found: {"id": found[0].address, "text": where.decision_text(found[0], 120)} if found else None  # noqa: E731
@@ -223,14 +222,10 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
                 "decided": first(s.decided), "decisions": len(s.decided), "next": first([s.next] if s.next else []),
                 "open": len(s.open), "review": len(s.review), "old": len(s.old), "new": len(s.new)}
 
-    blocks = {}
-    for path in topics.all_topics(nodes):
-        status = where.status(root, path, nodes, state, found.cutoff, me)
-        blocks[path] = [vars(row) for row in where.block(status, names, state, found.visit)]
     return {"date": found.date, "since": found.since, "cutoff": found.cutoff[:10],
             "review": [vars(n) for n in found.review], "changes": [vars(c) for c in found.changes],
             "topics": [topic(s) for s in found.topics], "quiet": [topic(s) for s in found.quiet],
-            "inbox": found.inbox, "todo": found.todo, "read": found.read, "blocks": blocks}
+            "inbox": found.inbox, "todo": found.todo, "read": found.read}
 
 
 def graph_data(root: Path, visit: bool = False, person: str = PERSON) -> dict[str, object]:

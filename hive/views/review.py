@@ -87,7 +87,7 @@ def cleanup_line(c: Cleanup, names: Names) -> str:
                 f" keep the right one and delete the others, hive delete PATH")
     if c.kind == "overflow":
         return f"· {c.topic}/ {c.count} {c.group.lower()}: too many to read in one go, split some into a sub-topic"
-    return f"· {c.count} pinned: every agent reads them in full first, and they no longer fit; unpin the ones not true everywhere"
+    return f"· {c.count} pinned: every assistant reads them in full first, and they no longer fit; unpin the ones not true everywhere"
 
 
 def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, elsewhere: bool = False) -> Listing:

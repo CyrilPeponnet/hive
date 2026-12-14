@@ -46,7 +46,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Look", [
         ("list", "a topic as one page, or what some @tags, words or --since pick; nothing: the home"),
         ("read", "one note in full: its source, what it is based on, and what uses it"),
-        ("context", "what an agent gets first: the pins, the topic, what is to review"),
+        ("context", "what an assistant gets first: the pins, the topic, what is to review"),
         ("serve", "the hive in the browser, on this machine only; --install keeps it running"),
         ("open", "open the browser on the hive serve that runs"),
     ]),
@@ -61,7 +61,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("sync", "share it through its git remote: merge what others pushed, check, push (--setup, --check)"),
         ("github", "sync with GitHub as a GitHub App, no SSH key or token: setup, repos, share OWNER/REPO, clone OWNER/REPO"),
         ("batch", "several commands from stdin, as one commit"),
-        ("mcp", "the server agents connect to"),
+        ("mcp", "the server assistants connect to"),
         ("access", "who may reach which hive from outside (hive mcp --public): people, groups, grants, agents"),
         ("reindex", "rebuild the cache index from the files"),
         ("completion", "print shell completion setup"),
@@ -111,8 +111,8 @@ def show(text: str) -> int:
 
 
 def show_home(text: str) -> int:
-    """Where we are: headings bold with their end (a date, an age) dim, the marks in Hive's colours."""
-    if not console.is_terminal or not text.startswith("Where we are"):
+    """Home: headings bold with their end (a date, an age) dim, the marks in Hive's colours."""
+    if not console.is_terminal or not text.startswith("Home "):
         return show(text)
     styled = Text()
     for row in text.splitlines():
@@ -239,7 +239,7 @@ def _listed(root: Path, args: argparse.Namespace) -> tuple[str, list[str], list[
 
 
 def _home(root: Path) -> str:
-    """Where we are: a person's home, which counts as their visit; an agent's overview, from its last change."""
+    """Home: a person's home, which counts as their visit; an agent's overview, from its last change."""
     me = who()
     return home.home(root, visit=True) if okf.is_human(me) else context.context(root, me=me)
 
@@ -352,7 +352,7 @@ def cmd_access(args: argparse.Namespace, root: Path) -> int:
         print(f"{url}/invite#{token}")
     elif verb == "remove" and len(rest) == 1:
         access.remove(rest[0])
-        ok(f"Removed {rest[0]}: their passkeys and agents no longer reach any hive")
+        ok(f"Removed {rest[0]}: their passkeys and assistants no longer reach any hive")
     elif verb == "group" and len(rest) >= 1:
         access.group(rest[0], rest[1:])
         ok(f"{rest[0]}: {', '.join(rest[1:])}" if rest[1:] else f"Removed the group {rest[0]}")
@@ -381,7 +381,7 @@ def cmd_access(args: argparse.Namespace, root: Path) -> int:
         if not rest[1].isdigit() or not 1 <= int(rest[1]) <= len(keys):
             raise HiveError(f"{rest[0]} has {len(keys)} passkey{'s' * (len(keys) != 1)}: hive access forget {rest[0]} N, N from the list")
         access.forget(rest[0], keys[int(rest[1]) - 1]["id"])
-        ok(f"Removed passkey {rest[1]} of {rest[0]}: signed out everywhere; their agents stay connected")
+        ok(f"Removed passkey {rest[1]} of {rest[0]}: signed out everywhere; their assistants stay connected")
     elif verb == "allow-redirect" and len(rest) == 1:
         access.allow_redirect(rest[0], allow=not args.remove)
         ok(f"Agents may {'no longer ' if args.remove else ''}return to {rest[0]}")
@@ -403,7 +403,7 @@ def access_listed(access: Access) -> str:
     for p in people:
         mine = [f"{a.name} ({a.hive})" for a in agents if a.person == p.name]
         keys = f"{len(p.passkeys)} passkey{'s' * (len(p.passkeys) != 1)}" if p.passkeys else "no passkey yet"
-        lines.append(f"  {p.name}{' · admin' if p.admin else ''} · {keys}" + (f" · agents: {', '.join(mine)}" if mine else ""))
+        lines.append(f"  {p.name}{' · admin' if p.admin else ''} · {keys}" + (f" · assistants: {', '.join(mine)}" if mine else ""))
     if groups := access.groups():
         lines += ["Groups", *(f"  {g}: {', '.join(members)}" for g, members in groups.items())]
     if grants := access.grants():
@@ -741,7 +741,7 @@ def complete_hives(prefix: str, parsed_args: argparse.Namespace, **_: object) ->
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="hive", description="Hive: a shared notebook for you and your agents.",
+    parser = argparse.ArgumentParser(prog="hive", description="Hive: a notebook you share with your AI assistants.",
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=overview())
     parser.add_argument("--version", action="version", version=f"hive {__version__}")
     parser.add_argument("--hive", metavar="PATH|NAME", help="the hive, or its name in hive hives (env: HIVE_HOME; default ~/.hive)"

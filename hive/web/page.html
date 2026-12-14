@@ -24,7 +24,7 @@
 <div class="notice hide" id="notice" role="status"></div>
 <aside class="side" id="side" aria-label="Topics and tags">
   <div class="sscroll">
-  <button class="find" id="find" type="button" aria-label="Go to a note or a topic" aria-haspopup="dialog"><span class="fl">Go to…</span><span class="kbd">⌘K</span></button>
+  <button class="find" id="find" type="button" aria-label="Search notes and topics" aria-haspopup="dialog"><span class="fl">Search…</span><span class="kbd">⌘K</span></button>
   <nav class="nav" id="nav"></nav>
   <div class="shead">Topics<button id="showall" class="hide" title="Show every topic and tag">Show all</button></div>
   <div class="tree" id="topics"></div>
@@ -41,7 +41,7 @@
 </aside>
 <main class="canvas" id="canvas">
   <div class="welcome hide" id="welcome" role="region" aria-label="Start your hive"></div>
-  <div class="dash hide" id="dash" role="region" aria-label="Where we are"></div>
+  <div class="dash hide" id="dash" role="region" aria-label="Home"></div>
   <div class="lview hide" id="listview" role="region" aria-label="The list"></div>
   <div class="ctool">
     <div class="float" id="maptool">
@@ -82,17 +82,17 @@
 </main>
 <section class="insp" id="insp" aria-label="Inspector"><div class="grip" id="grip" title="Drag to resize"></div><div id="inspbody"></div></section>
 </div>
-<div class="cmdk hide" id="cmdk" role="dialog" aria-modal="true" aria-label="Add to the hive">
+<div class="cmdk hide" id="cmdk" role="dialog" aria-modal="true" aria-label="Save to the hive">
   <div class="cmdbox">
-    <div class="cmdin fieldwrap"><input id="cmdq" placeholder="Add a note, a to-do, a link…" autocomplete="off" spellcheck="false" aria-label="What to add, as hive add takes it"></div>
+    <div class="cmdin fieldwrap"><input id="cmdq" placeholder="Write something or paste a link…" autocomplete="off" spellcheck="false" aria-label="What to add, as hive add takes it"></div>
     <div class="cmdprev" id="cmdprev" aria-live="polite"></div>
     <div class="cmdmsg" id="cmdmsg"></div>
-    <div class="cmdfoot"><span><span class="kbd">↵</span> Add</span><span><span class="kbd">Tab</span> Complete</span><span><span class="kbd">Esc</span> Close</span><button class="btn sm primary" id="cmdgo" type="button">Add</button></div>
+    <div class="cmdfoot"><span><span class="kbd">↵</span> Save</span><span><span class="kbd">Tab</span> Complete</span><span><span class="kbd">Esc</span> Close</span><button class="btn sm primary" id="cmdgo" type="button">Save note</button></div>
   </div>
 </div>
-<div class="cmdk hide" id="goto" role="dialog" aria-modal="true" aria-label="Go to">
+<div class="cmdk hide" id="goto" role="dialog" aria-modal="true" aria-label="Search">
   <div class="cmdbox">
-    <div class="cmdin fieldwrap"><input id="gotoq" placeholder="Go to a note or a topic…" autocomplete="off" spellcheck="false" aria-label="Go to a note, a topic or a hive"></div>
+    <div class="cmdin fieldwrap"><input id="gotoq" placeholder="Search notes and topics…" autocomplete="off" spellcheck="false" aria-label="Search notes, topics or hives"></div>
     <div class="cmdfoot"><span><span class="kbd">↵</span> Open</span><span id="gotohives"><span class="kbd">/</span> Your hives</span><span><span class="kbd">Esc</span> Close</span></div>
   </div>
 </div>

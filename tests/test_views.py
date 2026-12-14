@@ -70,7 +70,7 @@ def test_where_we_are_says_what_is_to_review_and_each_topic_from_its_items(trip:
     verbs.add(trip, "Call the bank", tags=["@todo"])
     text = home.home(trip)
     first, *rows = text.splitlines()
-    assert first.startswith("Where we are ") and first.endswith(where.today())
+    assert first.startswith("Home ") and first.endswith(where.today())
     assert rows[1:3] == ["To review · 1", "  ! Ryokan Kikunoya, not the Hilton   source changed: Kikunoya is 12k cheaper"]
     assert "Kyoto  " in text and "  Ryokan booked; Nara undecided" in text
     assert "  ✓ Ryokan Kikunoya, not the Hilton · ○ 2 open · ! 1 to review" in text
@@ -85,7 +85,7 @@ def test_all_up_to_date_says_so_and_quiet_topics_fold(tmp_path: Path) -> None:
         verbs.add(root, f"Notes on the {name.strip('/')}", topic=name)
     verbs.add(root, "Paint the fence", topic="garden/", tags=["@todo"])
     rows = home.home(root).splitlines()
-    assert rows[1] == "All up to date"
+    assert rows[1] == "Nothing waiting for review"
     assert rows[3].startswith("Garden ") and rows[4] == "  ○ 1 open"
     assert rows[-1] == "2 quiet topics: house/, car/" or rows[-1] == "2 quiet topics: car/, house/"
 
@@ -106,7 +106,7 @@ def test_since_you_were_here_tells_what_others_did_and_your_decisions(trip: Path
     text = home.home(trip, visit=True)
     since = text.split("Since you were here · yesterday\n")[1].split("\n\n")[0].splitlines()
     assert since == ["  ✓ You decided: Uji, for the tea",
-                     "  + claude-code added 3 findings in trip/"]
+                     "  + Claude Code added 3 findings in trip/"]
     assert "! 1 to review · + 3 new" in text
     at("2030-11-20T09:30:00Z")  # a reload: still compared with yesterday
     assert "Since you were here · yesterday" in home.home(trip, visit=True)
@@ -237,11 +237,11 @@ def test_what_came_of_the_work_leads_with_what_was_recorded(trip: Path, monkeypa
     verbs.done(trip, lead.address, "no direct flight", ruled_out=True, trigger=agent)
     changes = _where(trip).changes
     assert [c.action for c in changes][:2] == ["closed", "ruled out"] and changes[-1].action == "added"
-    assert changes[0].text == "claude-code finished “Compare the ferry companies”: Jet ferries: cheapest and fastest"
+    assert changes[0].text == "Claude Code finished “Compare the ferry companies”: Jet ferries: cheapest and fastest"
     assert changes[0].result == "Jet ferries: cheapest and fastest" and changes[0].items == [task.address]
-    assert changes[1].text == "claude-code ruled out “Fly to Hiroshima?”: no direct flight"
+    assert changes[1].text == "Claude Code ruled out “Fly to Hiroshima?”: no direct flight"
     (added,) = [c for c in changes if c.who == agent and c.action == "added"]
-    assert added.text == "claude-code added “Jet ferries take 2h” in trip/" and added.outcome is False
+    assert added.text == "Claude Code added “Jet ferries take 2h” in trip/" and added.outcome is False
 
 
 def test_a_topic_says_what_is_next_and_comes_first_when_it_needs_you(trip: Path) -> None:

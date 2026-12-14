@@ -208,7 +208,7 @@ class Public:
             body = await request.json()
             agent = self.access.agent(str(body.get("agent", "")) if isinstance(body, dict) else "")
             if agent is None or agent.person != person.name:
-                return JSONResponse({"error": "No such agent: it was disconnected already"}, 404)
+                return JSONResponse({"error": "No such assistant: it was disconnected already"}, 404)
             self.access.disconnect_agent(agent.id)
         return JSONResponse([{"id": a.id, "name": a.name, "hive": a.hive, "created": a.created} for a in self.access.agents(person.name)])
 
@@ -271,7 +271,7 @@ class Public:
         asked = tokens.check(self.access.secret, pending, "pending")
         person = self.signed_in(request)
         if asked is None:
-            return page("Expired", "<p>This request expired: connect the agent again.</p>" + BACK, 400, person)
+            return page("Expired", "<p>This request expired: connect the assistant again.</p>" + BACK, 400, person)
         if person is None:
             return RedirectResponse("/signin?next=" + quote(f"/allow?p={pending}", safe=""), 303)
         level = self.access.level(person.name, asked["h"]) if asked["h"] in self.served else None
@@ -282,7 +282,7 @@ class Public:
             to = self.provider.allow(asked, person.name) if allowed else self.provider.deny(asked)
             return RedirectResponse(to, 303)
         client = await self.provider.get_client(asked["c"])
-        name = _short((client.client_name if client else "") or "An agent")
+        name = _short((client.client_name if client else "") or "An assistant")
         back = _ascii_host(urlsplit(asked["r"]).hostname or "")
         form_html = (f'<form method="post" action="/allow"><input type="hidden" name="p" value="{_e(pending)}">'
                      f'<input type="hidden" name="check" value="{_e(_check(request.cookies.get(self.cookie, "")))}">')
@@ -291,8 +291,8 @@ class Public:
                         f'{form_html}<p class="actions"><button class="btn" name="answer" value="deny">Go back</button></p></form>'
                         + BACK, person=person)
         does = "read and write" if level == "write" else "read"
-        facts = (("Agent", name), ("Hive", asked["h"]), ("It can", does), ("Returns to", back))
-        return page("Allow this agent?",
+        facts = (("Assistant", name), ("Hive", asked["h"]), ("It can", does), ("Returns to", back))
+        return page("Allow this assistant?",
                     '<dl class="facts">'
                     + "".join(f"<div><dt>{label}</dt><dd>{_e(value)}</dd></div>" for label, value in facts) + '</dl>'
                     f'<p class="where">It returns to <b>{_e(back)}</b>: allow it only if you started this there.</p>'

@@ -258,7 +258,7 @@ def test_claims_with_nothing_behind_them_are_shown(root: Path, monkeypatch: pyte
                       trigger="claude-code/2.1").node.address
     verbs.add(root, "I would love a ryokan.", topic="kyoto/")  # a person's wish: not a gap
     state = review.review(root)
-    assert state.unknown_source == {dates: "1 note based on it", guess: "written by an agent"}
+    assert state.unknown_source == {dates: "1 note based on it", guess: "written by an assistant"}
     assert cited not in state.unknown_source
     assert "Clean up" in listing(root).text
     verbs.edit(root, dates, sources=["booking confirmation"])  # a source, the text unchanged: flags nothing

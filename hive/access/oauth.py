@@ -110,7 +110,7 @@ class Provider:
         held = self.codes.pop(authorization_code.code, None)
         if held is None:
             raise TokenError("invalid_grant", "this code was used already")
-        refresh = self.access.connect(held.person, held.hive, client.client_id or "", client.client_name or "an agent")
+        refresh = self.access.connect(held.person, held.hive, client.client_id or "", client.client_name or "an assistant")
         agent = self.access.agent(refresh.partition(".")[0])
         assert agent is not None
         return self._tokens(agent, refresh, authorization_code.scopes)

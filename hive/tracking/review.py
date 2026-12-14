@@ -154,7 +154,7 @@ def review(root: Path, nodes: list[Node] | None = None) -> Review:
         if count:
             result.unknown_source[node.address] = based_on_it(count)
         elif node.metadata.get("by") and not okf.is_human(str(node.metadata["by"])):
-            result.unknown_source[node.address] = "written by an agent"
+            result.unknown_source[node.address] = "written by an assistant"
     return result
 
 
