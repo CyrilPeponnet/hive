@@ -97,6 +97,10 @@
 - **Adding keeps you in the topic.** After adding, the page shows the topic the note went in (staying
   where you are if it is that one), not the note; *Open* in the message opens it.
 
+### Fixed
+- **Sync on a machine just started.** The first sync every N minutes no longer waits until the machine has
+  been up that long (a fresh container host, a server just rebooted).
+
 ## 0.13.1 — 2026-12-10
 
 ### Fixed

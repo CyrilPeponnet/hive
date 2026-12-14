@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from hive.cli.main import main
-from hive.core import visits
+from hive.core import git, visits
 from hive.core.store import HiveError, handles, init_hive, iter_nodes, load, node_path, search
 from hive.model import verbs
 from hive.research import write
@@ -594,3 +594,10 @@ def test_a_commit_git_cannot_sign_leaves_nothing_behind_and_says_why(root: Path)
         verbs.add(root, "Home on the 17th.", topic="trip/")
     status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout
     assert status == "" and [n.title for n in iter_nodes(root) if n.kind != "topic"] == ["Out on the 3rd."]
+
+
+def test_reading_outside_any_repository_finds_nothing_even_once_git_has_stopped(tmp_path, monkeypatch):
+    process, _ = git._reader(tmp_path)  # not a repository: git cat-file stops at once
+    process.wait(10)
+    monkeypatch.setattr(git, "_reader", lambda cwd: (process, ""))  # asked after it stopped, as can happen
+    assert git.read("HEAD", tmp_path) is None

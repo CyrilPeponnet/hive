@@ -25,7 +25,7 @@ class Sharing:
         self.root = root
         self.lock = threading.Lock()
         self.last: dict[str, Any] | None = None
-        self.started = 0.0
+        self.started = float("-inf")  # due at once: time.monotonic() may start near 0, at boot
         raw = git._run("config", "--get", KEY, cwd=root, check=False).stdout.strip()
         self.every = int(raw) if raw.isdigit() and int(raw) in EVERY else 0
 

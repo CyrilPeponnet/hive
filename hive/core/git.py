@@ -10,6 +10,7 @@ whole repository, `.` is everything, as before.
 """
 
 import atexit
+import contextlib
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -123,8 +124,13 @@ def read(name: str, cwd: str | Path) -> bytes | None:
     with _READING:
         process, _ = _reader(cwd)
         assert process.stdin is not None and process.stdout is not None
-        process.stdin.write(name.encode() + b"\n")
-        process.stdin.flush()
+        try:
+            process.stdin.write(name.encode() + b"\n")
+            process.stdin.flush()
+        except BrokenPipeError:  # git stopped already: not in a repository
+            with contextlib.suppress(BrokenPipeError):
+                process.stdin.close()
+            return None
         header = process.stdout.readline().split()
         if len(header) != 3 or header[1] in (b"missing", b"ambiguous"):
             return None
