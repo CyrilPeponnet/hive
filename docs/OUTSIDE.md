@@ -189,8 +189,8 @@ log out.
 
 ## 4. Connect your agents
 
-Each hive has an address for agents, `https://hive.example.com/h/NAME/mcp`, listed with *Copy* in the menu
-of your hives. Add it to Claude Code, claude.ai or ChatGPT, sign in once with your passkey, and choose
+Each hive has an address for agents, `https://hive.example.com/h/NAME/mcp`: click **MCP** next to the hive,
+in the menu of your hives, to copy it. Add it to Claude Code, claude.ai or ChatGPT, sign in once with your passkey, and choose
 *Allow*. [AGENTS.md](AGENTS.md#from-anywhere) walks through each app.
 
 ## Passkeys

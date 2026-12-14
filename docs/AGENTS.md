@@ -58,10 +58,10 @@ Each hive then has an address for agents:
 https://hive.example.com/h/NAME/mcp
 ```
 
-You don't have to type it: on the page, the menu of your hives (top left) lists each one under
-*From outside*, with *Copy*.
+You don't have to type it: on the page, open the menu of your hives (top left) and click **MCP** next to
+the hive. Its address is copied.
 
-![The menu of your hives on this machine: each hive, then From outside with each one's address and Copy](img/outside-local-addresses.png)
+![The menu of your hives: each hive with an MCP badge that copies its address for agents](img/outside-local-addresses.png)
 
 **Claude Code**
 
@@ -99,7 +99,7 @@ Exactly what its person may do, checked on every call:
 From outside, the menu of your hives has *Your agents*, each with *Disconnect*. An admin sees every agent
 in *Manage*.
 
-![From outside, the menu of your hives: the hives, their addresses for agents, and Your agents with Disconnect](img/outside-your-agents.png)
+![From outside, the menu of your hives: each hive with its MCP badge, then Your agents with Disconnect](img/outside-your-agents.png)
 
 ## When something does not work
 

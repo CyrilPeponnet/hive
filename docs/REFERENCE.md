@@ -197,7 +197,7 @@ never takes the token and serves nothing that reaches past one hive. `--host` is
 machine only; `--public-host` is the outside listener's (`0.0.0.0` in a container, never with
 `--install`). With `--install --public URL` the service serves both; `hive serve --install` again
 without `--public` stops serving from outside. The page here then lists, in the menu of your hives,
-each one's address for agents (*From outside*, with *Copy*), and the cog at the bottom left opens
+each one with *MCP*, which copies its address for agents, and the cog at the bottom left opens
 [*Manage*](#manage): who reaches which hive from outside. `--hives-folder DIR`: where hives made from
 the page go (*New hive…* on *Manage*); kept in the service too.
 
@@ -391,11 +391,11 @@ Step by step, with passkeys and what to do when something fails: [OUTSIDE.md](OU
    link: your device saves the passkey. `hive mcp --public https://hive.example.com` serves the
    outside part alone (`--port`, `--host`), without the page here; run one or the other, not both.
 4. `https://hive.example.com`, signed in, opens the hive you opened last. Its menu of hives (top
-   left) lists your hives, each one's address for agents (*From outside*, with *Copy*) and *Your
+   left) lists your hives, each with *MCP*, which copies its address for agents, and *Your
    agents*, with *Disconnect*. In an agent, add one as an MCP server, `https://hive.example.com/h/NAME/mcp`:
    it opens a sign-in page, then *Allow*. Claude Code:
    `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`. On this machine, the
-   menu of your hives on the page lists the same addresses, with *Copy*.
+   menu of your hives on the page has the same *MCP* next to each hive.
 
 Each hive is its own address, and an agent's token works there only. What an agent may do is what
 its person may, checked on every call: a hive without a grant is not there for them, a read grant

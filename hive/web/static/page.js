@@ -78,6 +78,7 @@ const ICONS = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   legend: '<circle cx="7" cy="7" r="3"/><rect x="14" y="4" width="6" height="6" rx="1"/><path d="M7 14l3 6H4z"/><path d="M14 17h6"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   map: '<rect x="8.5" y="3" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><rect x="14" y="16" width="7" height="5" rx="1"/><path d="M12 8v4M6.5 16v-2h11v2"/>',
   hive: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.4 6.5l7.2 1.2M6.8 8.4l1.5 7.2M16.4 10l-5.6 6.2"/>',
@@ -369,16 +370,17 @@ function hiveMenu() {
   if (at.disabled) return;
   at.append(ic('down'));
   const list = el('div', {class: 'menu hide', role: 'menu', on: {click: ev => ev.stopPropagation()}});
-  const row = (name, path, href, here) => el('div', {class: 'hrow'},
+  const row = (name, path, href, here, listedHere = false) => el('div', {class: 'hrow'},
     el('a', {role: 'menuitem', href, class: here ? 'here' : '', title: path}, el('span', {class: 'nm', text: name}),
       el('span', {class: 'pth mono', text: shortPath(path)}), here ? ic('check') : null),
     here || DATA.public ? null : el('button', {class: 'btn icon xs', type: 'button', title: `Take ${name} off your list (its folder stays)`,
-      'aria-label': `Remove ${name} from your list`, on: {click: () => changeHives('remove', {name})}}, ic('x')));
+      'aria-label': `Remove ${name} from your list`, on: {click: () => changeHives('remove', {name})}}, ic('x')),
+    listedHere && DATA.outside ? mcpBadge(name) : null);
   const rows = () => list.replaceChildren(
     ...(DATA.hive ? [] : [row(DATA.name, DATA.path, location.pathname, true)]),
-    ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here)),
+    ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here, true)),
     ...(DATA.public ? [] : [el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…')]),
-    ...outsideRows(listed));
+    ...outsideRows());
   rows();
   at.after(list);
   at.onclick = ev => {
@@ -387,12 +389,21 @@ function hiveMenu() {
   };
   yours.rows = rows;
 }
-// With --public, the address an agent elsewhere adds for each hive; from outside, the person's own agents too
+// With --public, each hive's address for agents elsewhere, copied from its badge; from outside, the person's own agents too
+function mcpBadge(name) {
+  const at = `${DATA.outside}/h/${encodeURIComponent(name)}/mcp`, look = () => [ic('shield'), el('span', {text: 'MCP'})];
+  const b = el('button', {class: 'mcpb', type: 'button', title: 'Copy the address for agents: ' + at, 'aria-label': `Copy ${name}'s address for agents`,
+    on: {click: async ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      try { await navigator.clipboard.writeText(at); } catch (e) { toast(at); return; }
+      b.classList.add('done'); b.replaceChildren(ic('check'), el('span', {text: 'Copied'}));
+      toast('Address copied. Add it in Claude Code, claude.ai or ChatGPT; you allow it once with your passkey.');
+      setTimeout(() => { b.classList.remove('done'); b.replaceChildren(...look()); }, 1700);
+    }}}, ...look());
+  return b;
+}
 const yours = {agents: [], rows: () => null};
-const outsideRows = listed => [
-  ...(!DATA.outside || !listed.length ? [] : [el('div', {class: 'msep', text: 'From outside'}),
-    ...listed.map(h => { const at = `${DATA.outside}/h/${encodeURIComponent(h.name)}/mcp`;
-      return el('div', {class: 'orow'}, el('span', {class: 'nm', text: h.name}), el('code', {class: 'mono', text: at}), copyButton(at)); })]),
+const outsideRows = () => [
   ...(!yours.agents.length ? [] : [el('div', {class: 'msep', text: 'Your agents'}), ...yours.agents.map(a => el('div', {class: 'orow'},
     el('span', {class: 'nm', text: a.name}), el('span', {class: 'sub', text: a.hive + ' · Connected ' + dayOf(a.created)}),
     el('button', {class: 'btn sm', type: 'button', text: 'Disconnect', on: {click: async () => {
@@ -1856,10 +1867,15 @@ function drawWelcome() {
   $('welcome').replaceChildren(el('div', {class: 'wbox'}, ...step,
     agentsCard()));
 }
-const agentsCard = () => el('div', {class: 'wagent'},
-  el('div', {class: 'wlabel', text: 'Give your agents the tools'}),
-  el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: MCP_LINE}), copyButton(MCP_LINE)),
-  el('div', {class: 'muted', text: 'Any MCP client works with hive mcp. Your agents then read and write this same hive, as you do here.'}));
+// The line for this hive: hive mcp for the one the server started with, --hive NAME for any other
+function agentsCard() {
+  const name = BASE ? decodeURIComponent(BASE.slice(3)) : '', line = name ? `claude mcp add --scope user ${name} -- hive --hive ${name} mcp` : MCP_LINE;
+  return el('div', {class: 'wagent'},
+    el('div', {class: 'wlabel', text: 'Give your agents the tools'}),
+    el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: line}), copyButton(line)),
+    el('div', {class: 'muted', text: 'Any MCP client works with hive mcp. Your agents then read and write this same hive, as you do here.'}),
+    DATA.outside ? el('div', {class: 'muted', text: 'From anywhere (claude.ai, ChatGPT): the MCP badge next to each hive, in the menu at the top left.'}) : null);
+}
 
 // ── where we are ─────────────────────────────────────────────────────────────
 // Home is a dashboard of DATA.where, which the server builds as the terminal's `hive` does: what needs
@@ -2317,8 +2333,8 @@ const bannerEl = el('div', {class: 'banner hide', role: 'status'});
 $('canvas').append(bannerEl);
 function banner(text, hint) {
   bannerEl.classList.toggle('hide', !text);
-  if (text) bannerEl.replaceChildren(ic('link'), el('span', {text}), hint ? el('span', {class: 'muted', text: hint}) : null,
-    el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: stopLinking}}));
+  if (text) bannerEl.replaceChildren(...[ic('link'), el('span', {text}), hint ? el('span', {class: 'muted', text: hint}) : null,
+    el('button', {class: 'btn ghost sm', type: 'button', text: 'Cancel', on: {click: stopLinking}})].filter(Boolean));
 }
 
 // ── keys ─────────────────────────────────────────────────────────────────────
@@ -3572,7 +3588,7 @@ async function checkCode() {
   codeNotice = $('notice');
   codeNotice.replaceChildren(ic('alert'), el('span', {text: said.service ? 'This hive serve runs older code than the Hive now installed.'
     : 'This hive serve runs older code than the Hive now installed: restart hive serve to use it.'}),
-    said.service ? el('button', {class: 'btn sm', type: 'button', text: 'Restart', on: {click: restartServer}}) : null);
+    ...(said.service ? [el('button', {class: 'btn sm', type: 'button', text: 'Restart', on: {click: restartServer}})] : []));
   codeNotice.classList.remove('hide');
   document.documentElement.style.setProperty('--notice-h', codeNotice.offsetHeight + 'px');
 }

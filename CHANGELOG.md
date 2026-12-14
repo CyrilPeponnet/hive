@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **MCP, next to each hive.** With Hive online, the menu of your hives has a small *MCP* badge on each hive:
+  click it to copy that hive's address for agents. It replaces the second list, *From outside*. The home
+  card's command names the hive it is on (`hive --hive NAME mcp`).
 - **Docs for newcomers.** A four-step quick start in the README, then *Where next*. New:
   [Connect your agents](docs/AGENTS.md) (on this machine in one command, or from anywhere with a passkey)
   and [Hive in Docker](docs/DOCKER.md). [docs/OUTSIDE.md](docs/OUTSIDE.md) is now *Put Hive online, safely*,
@@ -107,6 +110,9 @@
 ## 0.13.0 — 2026-12-10
 
 ### Added
+- **MCP, next to each hive.** With Hive online, the menu of your hives has a small *MCP* badge on each hive:
+  click it to copy that hive's address for agents. It replaces the second list, *From outside*. The home
+  card's command names the hive it is on (`hive --hive NAME mcp`).
 - **Switch hives by name.** `hive hives switch kev` makes kev the hive every command uses, until you switch
   again; `hive hives` stars it. `--hive` and `$HIVE_HOME` still come first. `hive use kev` with a hive's
   name says so, rather than sending the folder's work to a topic called kev.
@@ -177,6 +183,9 @@
   untagged, so `hive review` never showed it; it is tagged `@merge-conflict` now.
 
 ### Added
+- **MCP, next to each hive.** With Hive online, the menu of your hives has a small *MCP* badge on each hive:
+  click it to copy that hive's address for agents. It replaces the second list, *From outside*. The home
+  card's command names the hive it is on (`hive --hive NAME mcp`).
 - **⌘K goes to.** From anywhere on the page, ⌘K finds a note or a topic as you type, and with `/` first
   another of your hives (`/res` and Enter opens research). Adding stays on A.
 - **Sync from the page.** With a remote, `hive serve` shows *Sync* at the top: one `hive sync` round now,
@@ -197,6 +206,9 @@
 ## 0.10.0 — 2026-12-08
 
 ### Added
+- **MCP, next to each hive.** With Hive online, the menu of your hives has a small *MCP* badge on each hive:
+  click it to copy that hive's address for agents. It replaces the second list, *From outside*. The home
+  card's command names the hive it is on (`hive --hive NAME mcp`).
 - **Clones share a hive with no conflict to resolve.** `hive sync` fetches, merges what other clones
   pushed, checks the result and pushes, again when another clone pushed first; `--busy` merges without
   touching HEAD or the working tree. Items are merged by Hive's merge driver (`hive merge-driver`,
@@ -231,6 +243,9 @@
 ## 0.9.0 — 2026-12-07
 
 ### Added
+- **MCP, next to each hive.** With Hive online, the menu of your hives has a small *MCP* badge on each hive:
+  click it to copy that hive's address for agents. It replaces the second list, *From outside*. The home
+  card's command names the hive it is on (`hive --hive NAME mcp`).
 - **`hive undo [CHANGE]`.** Takes back your last change, or the one named (a commit of the hive), as a
   new commit, with the `pin:` commit that followed it; run again, it takes back the one before. It
   is refused, naming the change in the way, while a later change holds one of its files, and only
@@ -288,6 +303,9 @@
 ## 0.8.0 — 2026-12-06
 
 ### Added
+- **MCP, next to each hive.** With Hive online, the menu of your hives has a small *MCP* badge on each hive:
+  click it to copy that hive's address for agents. It replaces the second list, *From outside*. The home
+  card's command names the hive it is on (`hive --hive NAME mcp`).
 - **Where we are.** `hive` and the page open on one screen built from the items: what needs you,
   *Since you were here* (what agents and others added, closed and checked, your decisions, what
   changed in another hive, against your last visit, kept in `visits.json` beside `hives.yaml`), then
