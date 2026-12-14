@@ -1,4 +1,4 @@
-# On a tag vX.Y.Z: everything CI checks, then the image for amd64 and arm64 at ghcr.io/OWNER/hive, tagged
+# On a tag vX.Y.Z: everything CI checks on Linux, then the image for amd64 and arm64 at ghcr.io/OWNER/hive, tagged
 # X.Y.Z, X.Y and latest. The tag must be the version in pyproject.toml.
 name: Release
 
@@ -12,6 +12,8 @@ permissions:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      release: true
 
   image:
     needs: ci
