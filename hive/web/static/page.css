@@ -769,6 +769,9 @@ ol.tl li.many summary::-webkit-details-marker{display:none}ol.tl li.many summary
 .mgrows{border-top:1px solid var(--hairline)}.mgrows>*{border-bottom:1px solid var(--hairline)}
 .mgline{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-height:38px;padding:5px 0}
 .mgline .spacer{flex:1}
+.pkline{flex-wrap:nowrap;gap:12px}.pkwhat{flex:1;min-width:0}.pkwhat .sub{display:block;margin-top:2px}.pkacts{display:flex;gap:6px;flex:none}.pkicon{width:24px;height:24px;flex:none;border-radius:6px}.pkicon.dark{display:none}.pkkey{display:inline-flex;align-items:center;justify-content:center;background:var(--hairline);color:var(--ink-2)}.pkkey .ic svg{width:15px;height:15px}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .pkicon.light{display:none}:root:where(:not([data-theme="light"])) .pkicon.dark{display:inline}}
+:root[data-theme="dark"] .pkicon.light{display:none}:root[data-theme="dark"] .pkicon.dark{display:inline}
 .mgrows .sub,.mgx summary .sub{color:var(--muted);font-size:12px}
 .mgx summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;padding:9px 0;cursor:pointer;list-style:none;border-radius:6px}
 .mgx summary::-webkit-details-marker{display:none}

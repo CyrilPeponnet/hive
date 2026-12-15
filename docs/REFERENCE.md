@@ -327,20 +327,21 @@ the `claude mcp add` line). `--public URL` serves every listed hive to assistant
 passkey: see [From outside](#from-outside-hive-mcp---public). `--call` runs one tool from a shell; a
 name given twice is a list.
 
-#### `hive access [invite | remove | group | grant | revoke | disconnect | allow-redirect | rotate]`
+#### `hive access [invite | remove | group | grant | revoke | disconnect | forget | rename | allow-redirect | rotate]`
 
 Who may reach which hive through `hive mcp --public`. Alone, it lists people (admin or not, their
 passkeys, their assistants), groups, grants and the return addresses assistants may use.
 
 | | |
 |---|---|
-| `invite NAME [--admin] [--url URL]` | prints a link that saves one passkey, once, within 15 minutes; the URL is remembered. Inviting someone again lets them save another passkey (a lost device). An admin reaches every hive. |
+| `invite NAME [--admin] [--device D] [--url URL]` | prints a link that saves one passkey, once, within 15 minutes; the URL is remembered. Inviting someone again lets them save another passkey (a new or lost device). `--device` names it (iPhone, work laptop). An admin reaches every hive. |
 | `remove NAME` | the person, their passkeys, their grants and their assistants |
 | `group NAME [MEMBER…]` | the group's members, replaced; none: the group and its grants are gone |
 | `grant HIVE NAME\|--group G [--write]` | read, or read and write, one hive |
 | `revoke HIVE NAME\|--group G` | |
 | `disconnect NAME [AGENT]` | the person's assistants, or the one with that name |
-| `forget NAME [N]` | alone, the person's passkeys, numbered; with N, that one removed (a lost device): they are signed out everywhere, their assistants renew on their own. Not their only one: remove the person instead. |
+| `forget NAME [N]` | alone, the person's passkeys, numbered: the device named, where it lives (Apple Passwords, Google Password Manager, 1Password… when it says), synced or this device only, the browser that saved it, when last used; with N, that one removed (a lost device): they are signed out everywhere, their assistants renew on their own. Not their only one: remove the person instead. |
+| `rename NAME N DEVICE` | passkey N's device, renamed; empty: no name |
 | `allow-redirect HOST [--remove]` | a host assistants may send people back to, over https, besides claude.ai, chatgpt.com and this machine (http there); that host only, `*.example.com` for any under it |
 | `rotate` | a new key: every assistant connects again, every invite and sign-in is void; passkeys stay |
 

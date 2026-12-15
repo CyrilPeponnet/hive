@@ -21,8 +21,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
-from hive.access import tokens
-from hive.access.store import LEVELS
+from hive.access import providers, tokens
+from hive.access.store import LEVELS, check_device
 from hive.core import git, github, hives
 from hive.core.store import HiveError, init_hive
 
@@ -64,24 +64,36 @@ class Manage:
         self.actions: dict[str, Callable[[str, bool, dict[str, Any]], dict[str, Any]]] = {
             "invite": self.invite, "remove": self.remove, "admin": self.admin, "group": self.group, "grant": self.grant,
             "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive,
-            "forget": self.forget, "github": self.github, "clone": self.clone}
+            "forget": self.forget, "rename": self.rename, "github": self.github, "clone": self.clone}
 
     def state(self, me: str) -> dict[str, Any]:
         """Everything the view shows, `me` the admin asking ('' on this machine); no folder of the server."""
         grants, agents = self.access.grants(), self.access.agents()
+        icons: dict[str, dict[str, str]] = {}
+
+        def keys(person: str) -> list[dict[str, Any]]:
+            """A person's passkeys, the provider by name; its icons once for all, in `providers`."""
+            out = []
+            for key in self.access.passkeys(person):
+                aaguid = key.pop("provider")
+                known = providers.provider(aaguid)
+                if known.get("light"):
+                    icons[aaguid] = {"light": known["light"], "dark": known.get("dark", known["light"])}
+                out.append({**key, "provider": known.get("name", ""), "icon": aaguid if known.get("light") else ""})
+            return out
 
         def given(who: str, group: bool) -> list[dict[str, str]]:
             return [{"hive": hive, "level": level} for hive, rows in grants.items() for w, g, level in rows if w == who and g == group]
 
+        people = [{"name": p.name, "admin": p.admin, "passkeys": len(p.passkeys), "keys": keys(p.name),
+                   "grants": given(p.name, False), "agents": sum(a.person == p.name for a in agents)} for p in self.access.people()]
         return {
-            "me": me, "newHive": self.public.hives_folder is not None, "github": github.ready(),
+            "me": me, "providers": icons, "newHive": self.public.hives_folder is not None, "github": github.ready(),
             "hivesAt": _home(self.public.hives_folder) if self.public.hives_folder is not None and not me else "",
             "hives": [{"name": name, "agents": sum(a.hive == name for a in agents),
                        "grants": [{"who": w, "group": g, "level": level} for w, g, level in grants.get(name, [])]}
                       for name in self.public.served],
-            "people": [{"name": p.name, "admin": p.admin, "passkeys": len(p.passkeys), "keys": self.access.passkeys(p.name),
-                        "grants": given(p.name, False),
-                        "agents": sum(a.person == p.name for a in agents)} for p in self.access.people()],
+            "people": people,
             "groups": [{"name": name, "members": members, "grants": given(name, True)} for name, members in self.access.groups().items()],
             "agents": [{"id": a.id, "name": a.name, "person": a.person, "hive": a.hive, "used": a.used} for a in agents],
         }
@@ -108,14 +120,21 @@ class Manage:
     def invite(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         """The link, told once: the server keeps no invite."""
         name, admin = hives.check_name(_name(body)), body.get("admin") is True
+        device = check_device(str(body.get("device") or ""), required=False)
         there = self.access.person(name)
         if there is not None and not sure:  # whoever opens the link signs in as them
-            raise ConfirmError(f"A new passkey for {name}? Whoever opens the link signs in as {name}.")
+            on = f' on "{device}"' if device else ""
+            raise ConfirmError(f"A new passkey for {name}{on}? Whoever opens the link signs in as {name}.")
         if admin and not sure and not getattr(there, "admin", False):
             raise ConfirmError(f"Make {name} an admin? They can manage everything.")
-        token = self.access.invite(name, admin=admin)
+        token = self.access.invite(name, admin=admin, device=device)
         claims = tokens.check(self.access.secret, token, "invite") or {}
-        return {"link": f"{self.public.url}/invite#{token}", "name": name, "expires": claims.get("exp", 0)}
+        return {"link": f"{self.public.url}/invite#{token}", "name": name, "device": device, "expires": claims.get("exp", 0)}
+
+    def rename(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
+        name = _name(body)
+        self.access.rename_passkey(name, str(body.get("passkey", "")), str(body.get("device") or ""))
+        return {"done": f"Renamed a passkey of {name}"}
 
     def forget(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         name, passkey = _name(body), str(body.get("passkey", ""))

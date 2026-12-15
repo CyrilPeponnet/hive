@@ -2,6 +2,12 @@
 const said = text => { document.getElementById('said').textContent = text; };
 const invite = location.hash.slice(1);  // out of the address bar and the history at once, kept for a retry
 if (invite) history.replaceState(null, '', '/invite');
+// The device the invite names, said in the title: read, not trusted (the server checks the invite)
+try {
+  const device = JSON.parse(atob(invite.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).d;
+  const head = document.querySelector('h1');
+  if (device && head) document.title = head.textContent = `Save a passkey for “${device}”`;
+} catch { /* no invite, or not one: the page says so when asked */ }
 async function save() {
   if (!invite) throw new Error('this link has no invite in it: open the whole link you were given');
   await passkey.save(invite);

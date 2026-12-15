@@ -47,7 +47,14 @@ MIGRATIONS = [
     ALTER TABLE agent ADD COLUMN previous TEXT NOT NULL DEFAULT '';
     DELETE FROM grant_ WHERE is_group = 1 AND who NOT IN (SELECT grp FROM member);
     """,
+    """
+    ALTER TABLE passkey ADD COLUMN device TEXT NOT NULL DEFAULT '';
+    ALTER TABLE passkey ADD COLUMN provider TEXT NOT NULL DEFAULT '';
+    ALTER TABLE passkey ADD COLUMN synced INTEGER;
+    ALTER TABLE passkey ADD COLUMN saved_from TEXT NOT NULL DEFAULT '';
+    """,
 ]
+DEVICE_MOST = 40
 
 
 @dataclass
@@ -121,15 +128,18 @@ class Access:
     def people(self) -> list[Person]:
         return [p for (name,) in self.con.execute("SELECT name FROM person ORDER BY name") if (p := self.person(name))]
 
-    def invite(self, name: str, admin: bool = False) -> str:
-        """An invite for `name` (added if new; an admin when asked): it saves one passkey, once, within 15 minutes."""
+    def invite(self, name: str, admin: bool = False, device: str = "") -> str:
+        """An invite for `name` (added if new; an admin when asked): it saves one passkey, once, within 15 minutes,
+        named after the `device` it is for."""
         hives.check_name(name)
+        device = check_device(device, required=False)
         self.con.execute("INSERT INTO person (name, admin, gen, created) VALUES (?, ?, ?, ?) "
                          "ON CONFLICT (name) DO UPDATE SET admin = admin OR excluded.admin",
                          (name, int(admin), secrets.token_hex(8), now()))
         person = self.person(name)
         assert person is not None
-        return tokens.sign(self.secret, "invite", INVITE_TTL, p=name, g=person.gen, id=secrets.token_hex(8))
+        named = {"d": device} if device else {}
+        return tokens.sign(self.secret, "invite", INVITE_TTL, p=name, g=person.gen, id=secrets.token_hex(8), **named)
 
     def signed(self, token: str, kind: str) -> tuple[dict[str, Any], Person] | None:
         """What a token of this kind says, and the person it is for, if they are still the one it was signed for."""
@@ -142,8 +152,10 @@ class Access:
         found = self.signed(token, "invite")
         return found[1] if found and not self._one("SELECT 1 FROM used_invite WHERE id = ?", found[0]["id"]) else None
 
-    def save_passkey(self, token: str, credential: str, public_key: bytes, sign_count: int) -> Person:
-        """The invite used and its passkey saved, both or neither."""
+    def save_passkey(self, token: str, credential: str, public_key: bytes, sign_count: int, *, provider: str = "",
+                     synced: bool | None = None, saved_from: str = "") -> Person:
+        """The invite used and its passkey saved, both or neither, with the device the invite named, the provider
+        that keeps it (its AAGUID), whether it is synced, and the browser it was saved from."""
         found = self.signed(token, "invite")
         if found is None:
             raise HiveError("this invite is not valid: ask for a new one")
@@ -155,8 +167,10 @@ class Access:
             if self._one("SELECT 1 FROM passkey WHERE id = ?", credential):
                 raise HiveError("this passkey is saved here already: sign in with it")
             self.con.execute("INSERT INTO used_invite (id, at) VALUES (?, ?)", (claims["id"], now()))
-            self.con.execute("INSERT INTO passkey (id, person, public_key, sign_count, created) VALUES (?, ?, ?, ?, ?)",
-                             (credential, person.name, public_key, sign_count, now()))
+            self.con.execute("INSERT INTO passkey (id, person, public_key, sign_count, created, device, provider, synced, saved_from) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (credential, person.name, public_key, sign_count, now(), str(claims.get("d") or ""), provider,
+                              None if synced is None else int(synced), saved_from))
         return person
 
     def remove(self, name: str) -> None:
@@ -206,10 +220,18 @@ class Access:
     def passkey_ids(self, person: str) -> list[str]:
         return [r[0] for r in self.con.execute("SELECT id FROM passkey WHERE person = ?", (person,))]
 
-    def passkeys(self, person: str) -> list[dict[str, str]]:
-        """A person's passkeys, oldest first: their id, when saved, when last used ('' never)."""
-        return [{"id": r[0], "created": r[1], "used": r[2] or ""} for r in
-                self.con.execute("SELECT id, created, used FROM passkey WHERE person = ? ORDER BY created, id", (person,))]
+    def passkeys(self, person: str) -> list[dict[str, Any]]:
+        """A person's passkeys, oldest first: their id, when saved, when last used ('' never), the device named, the
+        provider's AAGUID, whether synced (None: not known) and the browser it was saved from ('' not known)."""
+        rows = self.con.execute("SELECT id, created, used, device, provider, synced, saved_from FROM passkey "
+                                "WHERE person = ? ORDER BY created, id", (person,))
+        return [{"id": r[0], "created": r[1], "used": r[2] or "", "device": r[3], "provider": r[4],
+                 "synced": None if r[5] is None else bool(r[5]), "savedFrom": r[6]} for r in rows]
+
+    def rename_passkey(self, person: str, credential: str, device: str) -> None:
+        if credential not in [p["id"] for p in self.passkeys(person)]:
+            raise HiveError(f"{person} has no such passkey")
+        self.con.execute("UPDATE passkey SET device = ? WHERE id = ?", (check_device(device, required=False), credential))
 
     def forget(self, person: str, credential: str) -> None:
         """One passkey removed; the person signed out everywhere (their agents renew on their own)."""
@@ -223,8 +245,9 @@ class Access:
             self.con.execute("DELETE FROM passkey WHERE id = ?", (credential,))
             self.con.execute("UPDATE person SET gen = ? WHERE name = ?", (secrets.token_hex(8), person))
 
-    def passkey_used(self, credential: str, sign_count: int) -> None:
-        self.con.execute("UPDATE passkey SET sign_count = ?, used = ? WHERE id = ?", (sign_count, now(), credential))
+    def passkey_used(self, credential: str, sign_count: int, synced: bool | None = None) -> None:
+        self.con.execute("UPDATE passkey SET sign_count = ?, used = ?, synced = coalesce(?, synced) WHERE id = ?",
+                         (sign_count, now(), None if synced is None else int(synced), credential))
 
     # ── groups and grants ─────────────────────────────────────────────────────
 
@@ -378,3 +401,13 @@ class Access:
 
 def _age(stamp: str) -> float:
     return time.time() - datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+
+
+def check_device(device: str, required: bool = True) -> str:
+    """A device's name as given: one line, 40 characters at most."""
+    device = " ".join(str(device or "").split())
+    if required and not device:
+        raise HiveError("name the device: iPhone, work laptop…")
+    if len(device) > DEVICE_MOST:
+        raise HiveError(f"a device's name is {DEVICE_MOST} characters at most")
+    return device

@@ -230,3 +230,63 @@ def test_the_last_admin_stays_one(access: Access) -> None:
     assert not access.person("cyril").admin and access.last_admin("alex")  # type: ignore[union-attr]
     with pytest.raises(HiveError, match="no one named"):
         access.set_admin("sam", True)
+
+
+APPLE = "fbfc3007-154e-4ecc-8c0b-6e020557d7bd"
+
+
+def test_a_passkey_keeps_its_device_where_it_lives_and_what_saved_it(access: Access) -> None:
+    access.save_passkey(access.invite("cyril", admin=True), "laptop", b"k", 0)
+    access.save_passkey(access.invite("cyril", device="  iPhone "), "phone", b"k", 0, provider=APPLE, synced=True,
+                        saved_from="Safari on iPhone")
+    laptop, phone = access.passkeys("cyril")
+    assert (laptop["device"], laptop["provider"], laptop["synced"], laptop["savedFrom"]) == ("", "", None, "")
+    assert (phone["device"], phone["provider"], phone["synced"], phone["savedFrom"]) == ("iPhone", APPLE, True, "Safari on iPhone")
+    access.passkey_used("laptop", 1, synced=False)
+    access.passkey_used("phone", 1)  # not told: what was known stays
+    assert [k["synced"] for k in access.passkeys("cyril")] == [False, True]
+    access.rename_passkey("cyril", "laptop", "work laptop")
+    assert access.passkeys("cyril")[0]["device"] == "work laptop"
+    with pytest.raises(HiveError, match="40 characters"):
+        access.rename_passkey("cyril", "laptop", "x" * 41)
+    with pytest.raises(HiveError, match="no such passkey"):
+        access.rename_passkey("alex", "laptop", "mine")
+
+
+def test_where_a_passkey_lives_and_what_saved_it_said_in_words() -> None:
+    from hive.access import providers
+
+    assert providers.provider(APPLE.upper())["name"] == "Apple Passwords"
+    assert providers.provider(APPLE)["light"].startswith("data:image/svg+xml;base64,")
+    assert providers.provider(providers.UNKNOWN) == providers.provider("") == providers.provider("1234") == {}
+    iphone = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+              "Version/18.2 Mobile/15E148 Safari/604.1")
+    edge = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "
+            "Safari/537.36 Edg/131.0.0.0")
+    android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    assert [providers.saved_from(ua) for ua in (iphone, edge, android, "curl/8.7", "")] == [
+        "Safari on iPhone", "Edge on Windows", "Chrome on Android", "", ""]
+    key = {"created": "2026-12-15T10:00:00Z", "used": "", "device": "iPhone", "provider": APPLE, "synced": True,
+           "savedFrom": "Safari on iPhone"}
+    assert providers.said(key) == "iPhone · Apple Passwords · synced · saved 2026-12-15 from Safari on iPhone · not used yet"
+    assert providers.said({**key, "device": "", "synced": False, "savedFrom": ""}) == "Apple Passwords · this device only · saved 2026-12-15 · not used yet"
+    assert providers.said({**key, "device": "", "provider": "", "synced": None, "used": "2026-12-16T08:00:00Z"}).startswith("Passkey · saved")
+
+
+def test_a_passkey_for_a_device_from_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                      capsys: pytest.CaptureFixture[str]) -> None:
+    from hive.cli.main import main
+
+    def run(*argv: str) -> tuple[int, str]:
+        code = main(["access", *argv])
+        out = capsys.readouterr()
+        return code, out.out + out.err
+
+    code, said = run("invite", "cyril", "--admin", "--device", "iPhone", "--url", "https://hive.example.com")
+    assert code == 0 and 'to save a passkey on "iPhone"' in said
+    store = Access()
+    store.save_passkey(said.strip().rsplit("#", 1)[1], "phone", b"k", 0, provider=APPLE, synced=True, saved_from="Safari on iPhone")
+    assert "1  iPhone · Apple Passwords · synced · saved " in run("forget", "cyril")[1]
+    assert run("rename", "cyril", "1", "Cyril's iPhone")[0] == 0
+    assert "1  Cyril's iPhone · Apple Passwords" in run("forget", "cyril")[1]
+    assert run("rename", "cyril", "2", "x")[0] == 2

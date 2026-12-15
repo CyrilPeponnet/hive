@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -39,8 +40,9 @@ def unb64(text: str) -> bytes:
 class SoftKey:
     """A passkey in software: what a device answers to the browser, with user verification."""
 
-    def __init__(self, origin: str) -> None:
+    def __init__(self, origin: str, aaguid: bytes = bytes(16), synced: bool = False) -> None:
         self.origin, self.rp = origin, urllib.parse.urlsplit(origin).hostname or ""
+        self.aaguid, self.synced = aaguid, 0x18 if synced else 0  # backup eligible and backed up
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.id, self.user, self.count = secrets.token_bytes(16), b"", 0
 
@@ -51,8 +53,8 @@ class SoftKey:
         self.user = unb64(options["user"]["id"])
         numbers = self.key.public_key().public_numbers()
         cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: numbers.x.to_bytes(32, "big"), -3: numbers.y.to_bytes(32, "big")})
-        auth = (hashlib.sha256(self.rp.encode()).digest() + bytes([0x45]) + (0).to_bytes(4, "big")
-                + bytes(16) + len(self.id).to_bytes(2, "big") + self.id + cose)
+        auth = (hashlib.sha256(self.rp.encode()).digest() + bytes([0x45 | self.synced]) + (0).to_bytes(4, "big")
+                + self.aaguid + len(self.id).to_bytes(2, "big") + self.id + cose)
         data = self._client_data("webauthn.create", options["challenge"])
         return {"id": b64(self.id), "rawId": b64(self.id), "type": "public-key", "clientExtensionResults": {},
                 "response": {"clientDataJSON": b64(data),
@@ -60,7 +62,7 @@ class SoftKey:
 
     def get(self, options: dict[str, Any], verified: bool = True) -> dict[str, Any]:
         self.count += 1
-        auth = hashlib.sha256(self.rp.encode()).digest() + bytes([0x05 if verified else 0x01]) + self.count.to_bytes(4, "big")
+        auth = hashlib.sha256(self.rp.encode()).digest() + bytes([(0x05 if verified else 0x01) | self.synced]) + self.count.to_bytes(4, "big")
         data = self._client_data("webauthn.get", options["challenge"])
         signature = self.key.sign(auth + hashlib.sha256(data).digest(), ec.ECDSA(hashes.SHA256()))
         return {"id": b64(self.id), "rawId": b64(self.id), "type": "public-key", "clientExtensionResults": {},
@@ -142,12 +144,12 @@ def making(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captu
     yield from _served(tmp_path, monkeypatch, capsys, tmp_path / "made")
 
 
-def save_passkey(url: str, invite: str) -> tuple[Browser, SoftKey]:
-    browser, key = Browser(url), SoftKey(url)
+def save_passkey(url: str, invite: str, key: SoftKey | None = None, **headers: str) -> tuple[Browser, SoftKey]:
+    browser, key = Browser(url), key or SoftKey(url)
     status, _, text = browser("/passkey/save-options", {"invite": invite})
     assert status == 200, text
     asked = json.loads(text)
-    status, _, text = browser("/passkey/save", {"ticket": asked["ticket"], "credential": key.create(asked["options"])})
+    status, _, text = browser("/passkey/save", {"ticket": asked["ticket"], "credential": key.create(asked["options"])}, **headers)
     assert status == 200, text
     return browser, key
 
@@ -563,7 +565,7 @@ def test_when_one_listener_stops_the_other_does(both: dict[str, Any]) -> None:
 
 # ── Manage: /api/access, for admins from outside, for the token's holder here ──
 
-ACTIONS = ("invite", "remove", "admin", "group", "grant", "revoke", "disconnect", "new-key", "new-hive", "github", "clone")
+ACTIONS = ("invite", "remove", "admin", "group", "grant", "revoke", "disconnect", "new-key", "new-hive", "github", "clone", "rename")
 
 
 def stale(served: dict[str, Any], browser: Browser, name: str = "cyril") -> None:
@@ -612,6 +614,29 @@ def test_an_admin_invites_and_the_link_is_told_once_and_works(served: dict[str, 
     save_passkey(served["url"], token)
     assert Browser(served["url"])("/passkey/save-options", {"invite": token})[0] == 400  # once
     assert manage(cyril, "invite", name="../x")[0] == 400
+
+
+def test_a_passkey_added_for_a_named_device_says_where_it_lives_and_what_saved_it(served: dict[str, Any]) -> None:
+    url, apple = served["url"], "fbfc3007-154e-4ecc-8c0b-6e020557d7bd"
+    cyril, _ = save_passkey(url, served["invites"]["cyril"])
+    status, made = manage(cyril, "invite", name="cyril", device="iPhone")  # a passkey just used: no need to confirm
+    assert status == 200 and made["device"] == "iPhone"
+    token = made["link"].split("#", 1)[1]
+    assert json.loads(unb64(token.split(".")[0]))["d"] == "iPhone"  # the page the link opens names the device
+    phone = SoftKey(url, uuid.UUID(apple).bytes, synced=True)
+    iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
+    save_passkey(url, token, phone, **{"user-agent": iphone})
+    state = json.loads(cyril("/api/access")[2])
+    laptop, mine = next(p for p in state["people"] if p["name"] == "cyril")["keys"]
+    assert (laptop["device"], laptop["provider"], laptop["icon"], laptop["synced"]) == ("", "", "", False)
+    assert (mine["device"], mine["provider"], mine["icon"], mine["synced"], mine["savedFrom"]) == (
+        "iPhone", "Apple Passwords", apple, True, "Safari on iPhone")
+    assert list(state["providers"]) == [apple] and state["providers"][apple]["dark"].startswith("data:image/svg+xml;base64,")
+    assert manage(cyril, "rename", name="cyril", passkey=mine["id"], device="Cyril's iPhone")[0] == 200
+    assert served["access"].passkeys("cyril")[1]["device"] == "Cyril's iPhone"
+    assert manage(cyril, "rename", name="cyril", passkey=mine["id"], device="x" * 41)[0] == 400
+    assert manage(cyril, "rename", name="alex", passkey=mine["id"], device="mine")[0] == 400
+    assert manage(cyril, "invite", name="cyril", device="x" * 41)[0] == 400
 
 
 def test_an_admin_grants_switches_and_revokes_and_makes_groups(served: dict[str, Any]) -> None:

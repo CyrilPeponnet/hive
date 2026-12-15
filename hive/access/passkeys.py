@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from hive.access import providers
 from hive.access.store import Access, Person
 from hive.core.store import HiveError
 
@@ -70,8 +71,8 @@ class Passkeys:
         ticket = self._keep(_Challenge(options.challenge, time.time() + TTL, "save", invite))
         return json.loads(options_to_json(options)), ticket
 
-    def save(self, ticket: str, credential: dict) -> Person:
-        """The passkey made, checked and kept; the invite is used up."""
+    def save(self, ticket: str, credential: dict, user_agent: str = "") -> Person:
+        """The passkey made, checked and kept, with who keeps it and the browser it came from; the invite is used up."""
         from webauthn import verify_registration_response
 
         challenge = self._take(ticket, "save")
@@ -81,7 +82,9 @@ class Passkeys:
                                                  require_user_verification=True)
         except Exception as error:  # noqa: BLE001  # the library's errors are many; each is a refusal
             raise HiveError(f"this passkey was not accepted: {error}") from None
-        return self.access.save_passkey(challenge.invite, _b64(made.credential_id), made.credential_public_key, made.sign_count)
+        return self.access.save_passkey(challenge.invite, _b64(made.credential_id), made.credential_public_key, made.sign_count,
+                                        provider=str(made.aaguid or ""), synced=made.credential_backed_up,
+                                        saved_from=providers.saved_from(user_agent))
 
     def sign_in_options(self, person: str = "") -> tuple[dict, str]:
         """What the browser needs to sign in; with `person`, to confirm it is them, with one of their passkeys."""
@@ -96,7 +99,7 @@ class Passkeys:
                                                   user_verification=UserVerificationRequirement.REQUIRED)
         return json.loads(options_to_json(options)), self._keep(_Challenge(options.challenge, time.time() + TTL, "sign-in"))
 
-    def sign_in(self, ticket: str, credential: dict) -> Person:
+    def sign_in(self, ticket: str, credential: dict, user_agent: str = "") -> Person:
         from webauthn import verify_authentication_response
 
         challenge = self._take(ticket, "sign-in")
@@ -111,7 +114,7 @@ class Passkeys:
                                                      require_user_verification=True)
         except Exception as error:  # noqa: BLE001
             raise HiveError(f"this passkey was not accepted: {error}") from None
-        self.access.passkey_used(str(credential["id"]), checked.new_sign_count)
+        self.access.passkey_used(str(credential["id"]), checked.new_sign_count, synced=checked.credential_backed_up)
         person = self.access.person(name)
         assert person is not None
         return person

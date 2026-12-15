@@ -257,7 +257,7 @@ class Public:
                 return JSONResponse({"options": options, "ticket": ticket})
             if step in ("save", "sign-in", "confirm"):
                 done = self.passkeys.save if step == "save" else self.passkeys.sign_in
-                person = done(str(body.get("ticket", "")), body.get("credential") or {})
+                person = done(str(body.get("ticket", "")), body.get("credential") or {}, request.headers.get("user-agent", ""))
                 if me is not None and person.name != me.name:
                     raise HiveError(f"this passkey is not {me.name}'s")
                 return self.session(JSONResponse({"name": person.name}), person)

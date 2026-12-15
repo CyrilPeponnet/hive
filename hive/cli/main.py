@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.text import Text
 
 from hive import __version__
+from hive.access import providers
 from hive.access.store import Access
 from hive.core import hives, okf
 from hive.core.store import (
@@ -84,7 +85,8 @@ EXAMPLES = {
              'hive keep 13af --snapshot "the results of that run"'],
     "undo": ["hive undo", "hive undo 3f2a1c9"],
     "use": ["hive use dev/billing/", "hive use --remove"],
-    "access": ["hive access invite cyril --admin --url https://hive.example.com", "hive access group eng alex sam",
+    "access": ["hive access invite cyril --admin --url https://hive.example.com", "hive access invite cyril --device iPhone",
+               "hive access forget cyril", "hive access rename cyril 1 'work laptop'", "hive access group eng alex sam",
                "hive access grant trip --group eng --write", "hive access grant research alex",
                "hive access revoke trip --group eng", "hive access disconnect alex claude.ai", "hive access remove alex"],
     "github": ["hive github setup --app-id 123456 --key ~/Downloads/my-hive.private-key.pem", "hive github repos",
@@ -334,9 +336,9 @@ def cmd_hives(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-ACCESS_USAGE = ("hive access [invite NAME [--admin] [--url URL] | remove NAME | group NAME [MEMBER…] | "
+ACCESS_USAGE = ("hive access [invite NAME [--admin] [--device D] [--url URL] | remove NAME | group NAME [MEMBER…] | "
                 "grant HIVE NAME|--group G [--write] | revoke HIVE NAME|--group G | disconnect NAME [AGENT] | "
-                "forget NAME [N] | allow-redirect HOST [--remove] | rotate]")
+                "forget NAME [N] | rename NAME N DEVICE | allow-redirect HOST [--remove] | rotate]")
 
 
 def cmd_access(args: argparse.Namespace, root: Path) -> int:
@@ -347,8 +349,9 @@ def cmd_access(args: argparse.Namespace, root: Path) -> int:
         url = access.setting("url", args.url.rstrip("/")) if args.url else access.setting("url")
         if not url:
             raise HiveError("where is it served? hive access invite NAME --url https://hive.example.com")
-        token = access.invite(rest[0], admin=args.admin)
-        ok(f"Invited {rest[0]}{' (admin)' if args.admin else ''}: open within 15 minutes, once, to save a passkey")
+        token = access.invite(rest[0], admin=args.admin, device=args.device)
+        on = f' on "{args.device.strip()}"' if args.device.strip() else ""
+        ok(f"Invited {rest[0]}{' (admin)' if args.admin else ''}: open within 15 minutes, once, to save a passkey{on}")
         print(f"{url}/invite#{token}")
     elif verb == "remove" and len(rest) == 1:
         access.remove(rest[0])
@@ -376,12 +379,18 @@ def cmd_access(args: argparse.Namespace, root: Path) -> int:
             if access.person(rest[0]) is None:
                 raise HiveError(f"no one named {rest[0]}")
             for n, key in enumerate(keys, 1):
-                print(f"{n}  saved {key['created'][:10]} · {'last used ' + key['used'][:10] if key['used'] else 'not used yet'}")
+                print(f"{n}  {providers.said(key)}")
             return 0
         if not rest[1].isdigit() or not 1 <= int(rest[1]) <= len(keys):
             raise HiveError(f"{rest[0]} has {len(keys)} passkey{'s' * (len(keys) != 1)}: hive access forget {rest[0]} N, N from the list")
         access.forget(rest[0], keys[int(rest[1]) - 1]["id"])
         ok(f"Removed passkey {rest[1]} of {rest[0]}: signed out everywhere; their assistants stay connected")
+    elif verb == "rename" and len(rest) == 3:
+        keys = access.passkeys(rest[0])
+        if not rest[1].isdigit() or not 1 <= int(rest[1]) <= len(keys):
+            raise HiveError(f"{rest[0]} has {len(keys)} passkey{'s' * (len(keys) != 1)}: hive access forget {rest[0]} lists them")
+        access.rename_passkey(rest[0], keys[int(rest[1]) - 1]["id"], rest[2])
+        ok(f"Passkey {rest[1]} of {rest[0]}: {rest[2].strip() or 'no name'}")
     elif verb == "allow-redirect" and len(rest) == 1:
         access.allow_redirect(rest[0], allow=not args.remove)
         ok(f"Agents may {'no longer ' if args.remove else ''}return to {rest[0]}")
@@ -833,8 +842,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = command("access")
     p.add_argument("what", nargs="*", metavar="invite NAME | remove NAME | group NAME MEMBER… | grant HIVE NAME | revoke HIVE NAME | "
-                   "disconnect NAME [AGENT] | allow-redirect HOST | rotate")
+                   "disconnect NAME [AGENT] | forget NAME [N] | rename NAME N DEVICE | allow-redirect HOST | rotate")
     p.add_argument("--admin", action="store_true", help="with invite: sees and writes every hive")
+    p.add_argument("--device", default="", help="with invite: the device the passkey is for (iPhone, work laptop)")
     p.add_argument("--url", default="", help="with invite: where hive mcp --public serves (remembered)")
     p.add_argument("--group", default="", help="with grant and revoke: a group instead of a person")
     p.add_argument("--write", action="store_true", help="with grant: read and write (default: read)")

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A passkey for another device, named first.** In *Manage*, a person has *Add a passkey…*: name the device
+  (iPhone, work laptop) and open the link on it; no need to invite them again. *Invite…* takes a device name
+  too, and `hive access invite NAME --device D` from a shell. The page the link opens says which device.
+- **What each passkey is.** Its device, where it lives with its icon when it is a well-known one (Apple
+  Passwords, Google Password Manager, 1Password, Bitwarden, Windows Hello…, from the passkey's AAGUID),
+  synced or this device only, the browser and system that saved it, and when it was last used; *Rename* it
+  (`hive access rename NAME N DEVICE`). Passkeys saved before say what they can: synced at their next sign-in.
+
 ## 0.14.3 — 2026-12-15
 
 ### Fixed

@@ -105,7 +105,7 @@ with `--public`, and from outside for admins only.
 | Part | What you do there |
 |---|---|
 | **Hives** | Each hive with who reaches it. Open one to *Add a person or group*, switch each between *Read* and *Read and write*, or *Remove* them. A hive with no one listed is reached by admins only. |
-| **People** | *Invite…* gives a link that works once, for 15 minutes: send it to them. Tick *Can manage everything (admin)* for an admin, who reaches every hive. Open a person to make them an admin or not, remove one of their passkeys (a lost device), or remove them. |
+| **People** | *Invite…* gives a link that works once, for 15 minutes: send it to them. Tick *Can manage everything (admin)* for an admin, who reaches every hive. Open a person to make them an admin or not, *Add a passkey…* for another device (named first: iPhone, work laptop), *Rename* or remove one of their passkeys (a lost device), or remove them. Each passkey says its device, where it lives (with its icon when well known), whether it is synced, the browser that saved it, and when it was last used. |
 | **Groups** | *New group…*, then share hives with the group instead of one person at a time. |
 | **Assistants** | Every connected assistant, with *Disconnect*. |
 | **New hive…** | Makes a hive by its name and serves it at once. It is offered only when the server runs with `--hives-folder DIR`, where new hives go. |
@@ -207,9 +207,9 @@ no one a way in.
   usually takes over the prompt. If Safari offers only your password manager, it is because the passkey
   is there, or because the extension answers first. To use Keychain instead, turn the extension's passkey
   option off, ask for a new invite, and save the passkey again.
-- **Several devices, a lost device.** One person can have several passkeys. Ask an admin for a new invite
-  and save another passkey on the new device. A device lost: in *Manage*, open the person and *Remove*
-  that passkey (or `hive access forget NAME`, then `hive access forget NAME N`). They are signed out
+- **Several devices, a lost device.** One person can have several passkeys. An admin opens the person in
+  *Manage*, *Add a passkey…*, names the device, and opens the link on it (or `hive access invite NAME
+  --device iPhone`). A device lost: in *Manage*, open the person and *Remove* that passkey (or `hive access forget NAME`, then `hive access forget NAME N`). They are signed out
   everywhere and sign in again with the passkeys they still have; their assistants stay connected. To remove
   someone's access entirely, remove the person.
 - **Signed in for 12 hours.** After that, the page asks for the passkey again. *Sign out* is at the

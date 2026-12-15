@@ -53,6 +53,7 @@ const store = {
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage may be refused */ } },
 };
 const ICONS = {
+  key: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M17 6l3 3M14.5 8.5l2 2"/>',
   book: '<path d="M12 6.5C10.5 5 8 4.5 4 4.5v14c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-14c-4 0-6.5.5-8 2z"/><path d="M12 6.5v14"/>',
   branch: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M6 4v11.8M18 8.2c0 5-6 4.5-11.2 8.3"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
@@ -1119,10 +1120,22 @@ function manageBody() {
       ...(p.admin ? ['admin'] : []), ...grantsSaid(p.grants), p.passkeys ? plural(p.passkeys, 'passkey') : 'no passkey yet',
       ...counted(p.agents, 'assistant'), ...(kept ? [`invite expires in ${kept.left} min`] : [])].join(' · ')})],
       tick('Can manage everything (admin)', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
-      ...(p.keys || []).map(k => el('div', {class: 'mgline'}, el('span', {class: 'sub',
-        text: `Passkey saved ${dayOf(k.created)} · ${k.used ? 'last used ' + used(k) : 'not used yet'}`}), el('span', {class: 'spacer'}),
-        p.keys.length > 1 ? doIt('Remove', () => access('forget', {name: p.name, passkey: k.id})) : null))),
-      el('div', {class: 'mgacts'}, kept ? copyLink(kept.link) : null, p.name === s.me ? null : doIt('Remove', () => access('remove', {name: p.name}))));
+      ...(p.keys || []).map(k => passkeyLine(p, k)),
+      el('div', {class: 'mgacts'}, kept ? copyLink(kept.link) : null, opens('Add a passkey…', () => addPasskey(p.name)),
+        p.name === s.me ? null : doIt('Remove', () => access('remove', {name: p.name})))));
+  };
+  // A passkey: the device named, where it lives (its icon when well known), synced or not, saved from, last used
+  const passkeyLine = (p, k) => {
+    const icon = s.providers[k.icon];
+    const parts = [k.device ? k.provider : '', k.synced === true ? 'synced' : k.synced === false ? 'this device only' : '',
+      `saved ${dayOf(k.created)}${k.savedFrom ? ' from ' + k.savedFrom : ''}`, k.used ? 'last used ' + used(k) : 'not used yet'];
+    const mark = icon ? [el('img', {class: 'pkicon light', src: icon.light, alt: ''}), el('img', {class: 'pkicon dark', src: icon.dark, alt: ''})]
+      : [el('span', {class: 'pkicon pkkey'}, ic('key'))];
+    return el('div', {class: 'mgline pkline'}, ...mark,
+      el('div', {class: 'pkwhat'}, el('b', {text: k.device || k.provider || 'Passkey'}), el('span', {class: 'sub', text: parts.filter(Boolean).join(' · '),
+        title: k.synced ? 'Also on the other devices signed in to the same account' : null})),
+      el('div', {class: 'pkacts'}, opens('Rename', () => renamePasskey(p.name, k)),
+        p.keys.length > 1 ? doIt('Remove', () => access('forget', {name: p.name, passkey: k.id})) : null));
   };
   const groupRow = g => expander('group:' + g.name, [el('b', {text: g.name}), el('span', {class: 'sub', text: [g.members.join(', '), ...grantsSaid(g.grants)].join(' · ')})],
     el('form', {on: {submit: ev => { ev.preventDefault(); access('group', {name: g.name, members: membersOf(ev.target)}); }}},
@@ -1182,18 +1195,32 @@ function resetTokens() {
   const [label, words] = dfield('Type "reset" to go on.');
   dialog('Reset all tokens?', [label], 'Reset', async say => !!await access('new-key', {words: words.value}, say), true);
 }
+// The link that saves a passkey, shown once in the dialog that made it
+function showLink(box, made, title, said) {
+  sessionStorage.setItem(INVITE + made.name, JSON.stringify({link: made.link, until: made.expires}));
+  drawList();
+  box.firstChild.replaceChildren(el('h2', {text: title}), el('p', {text: said}), el('code', {class: 'mono dlink', text: made.link}),
+    el('div', {class: 'arow'}, copyButton(made.link), el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
+  return false;
+}
 function invite() {
-  const [label, name] = dfield('Their name'), admin = tick('Can manage everything (admin)', false);
-  dialog('Invite', [label, admin], 'Create invite', async (say, box) => {
-    const made = await access('invite', {name: name.value.trim(), admin: admin.firstChild.checked}, say);
-    if (!made) return false;
-    sessionStorage.setItem(INVITE + made.name, JSON.stringify({link: made.link, until: made.expires}));
-    drawList();
-    const code = el('code', {class: 'mono dlink', text: made.link});
-    box.firstChild.replaceChildren(el('h2', {text: 'Invite'}), el('p', {text: 'Send this link; it works once, for 15 minutes'}), code,
-      el('div', {class: 'arow'}, copyButton(made.link), el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
-    return false;
+  const [label, name] = dfield('Their name'), [deviceLabel, device] = dfield('Name of their device (optional)', {required: null, maxlength: '40'});
+  const admin = tick('Can manage everything (admin)', false);
+  dialog('Invite', [label, deviceLabel, admin], 'Create invite', async (say, box) => {
+    const made = await access('invite', {name: name.value.trim(), device: device.value.trim(), admin: admin.firstChild.checked}, say);
+    return made ? showLink(box, made, 'Invite', 'Send this link; it works once, for 15 minutes') : false;
   });
+}
+function addPasskey(person) {
+  const [label, device] = dfield('Name of the device', {placeholder: 'iPhone, work laptop…', maxlength: '40'});
+  dialog('Add a passkey for ' + person, [label], 'Create link', async (say, box) => {
+    const made = await access('invite', {name: person, device: device.value.trim()}, say);
+    return made ? showLink(box, made, 'Add a passkey for ' + person, 'Open this link on the device; it works once, for 15 minutes') : false;
+  });
+}
+function renamePasskey(person, key) {
+  const [label, device] = dfield('Name of the device', {value: key.device, required: null, maxlength: '40'});
+  dialog('Rename this passkey', [label], 'Save', async say => !!await access('rename', {name: person, passkey: key.id, device: device.value.trim()}, say));
 }
 // A change several notes are based on: said once, what changed in view, kept for all of them at once; `alone`
 // in the review, under its own head, with a note to say what you checked
