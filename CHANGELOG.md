@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A device that already has your passkey says so.** Saving a passkey on a phone that already has it (synced
+  from another device) said "The object is in an invalid state"; it now says to sign in with it instead.
+
 ## 0.14.4 — 2026-12-15
 
 ### Added

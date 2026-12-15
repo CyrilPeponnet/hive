@@ -33,6 +33,9 @@ const passkey = (() => {
       const cred = await navigator.credentials.get({publicKey: options});
       await post('/passkey/' + step, {ticket, credential: answer(cred)});
     },
-    failed: e => e.name === 'NotAllowedError' ? 'Cancelled, or it took too long: try again.' : e.message,
+    failed: e => ({
+      NotAllowedError: 'Cancelled, or it took too long: try again.',
+      InvalidStateError: 'This device already has your passkey (it may sync from another device): sign in with it instead.',
+    })[e.name] || e.message,
   };
 })();
