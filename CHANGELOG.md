@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.3 — 2026-12-15
 
 ### Fixed
 - **A replaced note moves and is retitled by its id.** `hive move` and `hive edit` found only current notes;
