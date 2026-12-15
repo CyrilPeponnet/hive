@@ -416,7 +416,9 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   .app,.app.insp-off{grid-template-columns:minmax(0,1fr);grid-template-rows:48px auto minmax(0,1fr)}
   .notice{padding:6px 10px;font-size:12px}
   .top{gap:8px;padding:0 8px}
-  .top .path,.top .seg span.lbl{display:none}
+  .top .bname,.top .seg span.lbl{display:none}
+  .top .path{max-width:34vw;padding:2px 4px}
+  .hivepick{min-width:0}.hivepick .menu{position:fixed;left:12px;right:12px;top:52px;min-width:0;width:auto;max-width:none}
   #menu{display:inline-flex}
   .side{position:fixed;left:0;top:48px;bottom:0;width:min(300px,84vw);z-index:20;transform:translateX(-102%);transition:transform .2s;box-shadow:var(--shadow)}
   .side.open{transform:none}
