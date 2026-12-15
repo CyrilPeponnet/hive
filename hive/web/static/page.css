@@ -799,6 +799,7 @@ ol.tl li.many summary::-webkit-details-marker{display:none}ol.tl li.many summary
 .dmembers{border:0;padding:0;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:6px 16px}
 .dmembers legend{padding:0;margin-bottom:6px;font-weight:550;width:100%}
 .dsaid{color:var(--del)!important;margin:8px 0 0!important}.dsaid:empty{display:none}
+.qr{width:200px;margin:4px auto 12px}.qr svg{display:block;width:100%;border-radius:6px}
 .dlink{display:block;padding:8px 10px;border-radius:6px;background:var(--wash);color:var(--ink-2);overflow-wrap:anywhere;user-select:all}
 .menu .orow .sub{grid-row:2;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){.mgitem .mgx summary{padding-right:0}.mgacts{position:static;margin:0 0 8px 18px}.mgpanel{margin-left:0}}

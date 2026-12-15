@@ -1199,23 +1199,35 @@ function resetTokens() {
 function showLink(box, made, title, said) {
   sessionStorage.setItem(INVITE + made.name, JSON.stringify({link: made.link, until: made.expires}));
   drawList();
-  box.firstChild.replaceChildren(el('h2', {text: title}), el('p', {text: said}), el('code', {class: 'mono dlink', text: made.link}),
-    el('div', {class: 'arow'}, copyButton(made.link), el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
+  const code = el('div', {class: 'qr', role: 'img', 'aria-label': 'Code to scan for the link'});
+  box.firstChild.replaceChildren(el('h2', {text: title}), el('p', {text: said}), code, el('code', {class: 'mono dlink', text: made.link}),
+    el('div', {class: 'arow'}, copyButton(made.link, 'Copy link'), el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
+  drawQR(code, made.link);
   return false;
+}
+// The link as a code a phone's camera reads: dark on light whatever the theme, as scanners expect
+let qrLoaded;
+async function drawQR(box, text) {
+  qrLoaded ||= new Promise((ok, no) => document.head.append(el('script', {src: '/static/qrcode.js', on: {load: ok, error: no}})));
+  try { await qrLoaded; } catch { box.remove(); return; }
+  const qr = qrcode(0, 'L'); qr.addData(text); qr.make();  // a screen is not smudged: the least correction, the fewest dots
+  const n = qr.getModuleCount(), dots = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) dots.push(`M${c + 4} ${r + 4}h1v1h-1z`);
+  box.innerHTML = `<svg viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="${dots.join('')}"/></svg>`;
 }
 function invite() {
   const [label, name] = dfield('Their name'), [deviceLabel, device] = dfield('Name of their device (optional)', {required: null, maxlength: '40'});
   const admin = tick('Can manage everything (admin)', false);
   dialog('Invite', [label, deviceLabel, admin], 'Create invite', async (say, box) => {
     const made = await access('invite', {name: name.value.trim(), device: device.value.trim(), admin: admin.firstChild.checked}, say);
-    return made ? showLink(box, made, 'Invite', 'Send this link; it works once, for 15 minutes') : false;
+    return made ? showLink(box, made, 'Invite', 'Send this link, or let them scan the code. It works once, for 15 minutes.') : false;
   });
 }
 function addPasskey(person) {
   const [label, device] = dfield('Name of the device', {placeholder: 'iPhone, work laptop…', maxlength: '40'});
   dialog('Add a passkey for ' + person, [label], 'Create link', async (say, box) => {
     const made = await access('invite', {name: person, device: device.value.trim()}, say);
-    return made ? showLink(box, made, 'Add a passkey for ' + person, 'Open this link on the device; it works once, for 15 minutes') : false;
+    return made ? showLink(box, made, 'Add a passkey for ' + person, 'Scan this code with the device\'s camera, or open the link on it. It works once, for 15 minutes.') : false;
   });
 }
 function renamePasskey(person, key) {
@@ -1926,14 +1938,14 @@ function renderWelcome() {
   $('welcome').classList.toggle('hide', !on);
   if (on && !$('welcome').contains(document.activeElement)) drawWelcome();
 }
-function copyButton(text) {
-  const b = el('button', {class: 'btn sm', type: 'button', title: 'Copy it'}, ic('copy'), el('span', {text: 'Copy'}));
+function copyButton(text, label = 'Copy') {
+  const b = el('button', {class: 'btn sm', type: 'button', title: 'Copy it'}, ic('copy'), el('span', {text: label}));
   b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(text); } catch (e) {
       const range = document.createRange(); range.selectNodeContents(b.previousElementSibling);
       getSelection().removeAllRanges(); getSelection().addRange(range); return;
     }
-    b.lastChild.textContent = 'Copied'; setTimeout(() => { b.lastChild.textContent = 'Copy'; }, 1600);
+    b.lastChild.textContent = 'Copied'; setTimeout(() => { b.lastChild.textContent = label; }, 1600);
   });
   return b;
 }

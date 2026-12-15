@@ -40,6 +40,7 @@ INTERVAL = 1.0  # seconds between two looks at the hive
 STATIC = Path(__file__).parent / "static"
 LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
              "cytoscape-bubblesets.min.js", "cytoscape-dagre.min.js", "markdown-it.min.js")
+LATER = ("qrcode.js",)  # loaded when a dialog needs it, not with the page
 OWN = {"page.js": "text/javascript", "markdown.js": "text/javascript", "passkey.js": "text/javascript", "page.css": "text/css", "logo-32.png": "image/png", "logo-64.png": "image/png"}  # the page's own script and style
 PING = 15.0  # seconds of quiet before a keep-alive line, so proxies and browsers keep the stream
 BACKLOG = 256  # events a page may fall behind by before it is told to start again
@@ -465,7 +466,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
 
     def library(request: Request) -> Response:  # only the files the page names, by name
         name = request.path_params["name"]
-        if name not in LIBRARIES and name not in OWN:
+        if name not in LIBRARIES + LATER and name not in OWN:
             return Response("not found", 404, media_type="text/plain")
         return Response((STATIC / name).read_bytes(), media_type=OWN.get(name, "text/javascript"))
 

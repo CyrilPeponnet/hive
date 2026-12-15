@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- **A code to scan for a link.** *Add a passkey…* and *Invite…* show the link as a QR code too: scan it with
+  the phone's camera instead of sending the link to it. *Copy link* copies it.
+
 ### Fixed
 - **A device that already has your passkey says so.** Saving a passkey on a phone that already has it (synced
   from another device) said "The object is in an invalid state"; it now says to sign in with it instead.
