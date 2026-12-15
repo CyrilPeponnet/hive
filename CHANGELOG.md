@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.5 — 2026-12-15
 
 ### Added
 - **A code to scan for a link.** *Add a passkey…* and *Invite…* show the link as a QR code too: scan it with
