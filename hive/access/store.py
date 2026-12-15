@@ -224,7 +224,7 @@ class Access:
         """A person's passkeys, oldest first: their id, when saved, when last used ('' never), the device named, the
         provider's AAGUID, whether synced (None: not known) and the browser it was saved from ('' not known)."""
         rows = self.con.execute("SELECT id, created, used, device, provider, synced, saved_from FROM passkey "
-                                "WHERE person = ? ORDER BY created, id", (person,))
+                                "WHERE person = ? ORDER BY created, rowid", (person,))
         return [{"id": r[0], "created": r[1], "used": r[2] or "", "device": r[3], "provider": r[4],
                  "synced": None if r[5] is None else bool(r[5]), "savedFrom": r[6]} for r in rows]
 

@@ -627,13 +627,13 @@ def test_a_passkey_added_for_a_named_device_says_where_it_lives_and_what_saved_i
     iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
     save_passkey(url, token, phone, **{"user-agent": iphone})
     state = json.loads(cyril("/api/access")[2])
-    laptop, mine = next(p for p in state["people"] if p["name"] == "cyril")["keys"]
+    laptop, mine = sorted(next(p for p in state["people"] if p["name"] == "cyril")["keys"], key=lambda k: k["device"])
     assert (laptop["device"], laptop["provider"], laptop["icon"], laptop["synced"]) == ("", "", "", False)
     assert (mine["device"], mine["provider"], mine["icon"], mine["synced"], mine["savedFrom"]) == (
         "iPhone", "Apple Passwords", apple, True, "Safari on iPhone")
     assert list(state["providers"]) == [apple] and state["providers"][apple]["dark"].startswith("data:image/svg+xml;base64,")
     assert manage(cyril, "rename", name="cyril", passkey=mine["id"], device="Cyril's iPhone")[0] == 200
-    assert served["access"].passkeys("cyril")[1]["device"] == "Cyril's iPhone"
+    assert [k["device"] for k in served["access"].passkeys("cyril")] == ["", "Cyril's iPhone"]  # in the order they were saved
     assert manage(cyril, "rename", name="cyril", passkey=mine["id"], device="x" * 41)[0] == 400
     assert manage(cyril, "rename", name="alex", passkey=mine["id"], device="mine")[0] == 400
     assert manage(cyril, "invite", name="cyril", device="x" * 41)[0] == 400
