@@ -103,12 +103,15 @@ def _near(word: str, candidates: list[str]) -> str:
 
 
 def resolve(nodes: list[Node], typed: str, create: bool = False, shortcut: bool = True) -> Resolved:
-    """A topic from what was typed: in full, by its last name, or (shortcut) by the start of each part."""
+    """A topic from what was typed: in full, by its last name, or (shortcut) by the start of each part;
+    /a/b/ is that path from the top, nothing else."""
+    rooted = typed.strip().startswith("/")
     words = [slug(part) for part in typed.strip().strip("/").split("/")]
     if not all(words):
         raise HiveError(f"not a topic: {typed!r}")
     topics = all_topics(nodes)
-    found = _matches(words, topics, shortcut)
+    exact = "/".join(words)
+    found = ([exact] if exact in topics else []) if rooted else _matches(words, topics, shortcut)
     if len(found) == 1:
         return Resolved(found[0])
     if found:
@@ -116,8 +119,9 @@ def resolve(nodes: list[Node], typed: str, create: bool = False, shortcut: bool 
     if not create:
         near = _near(words[-1], topics)
         raise HiveError(f"no topic {typed}" + (f": did you mean {near}/?" if near else ""))
-    parent = resolve(nodes, "/".join(words[:-1]), create=True, shortcut=shortcut).path if len(words) > 1 else ""
-    near = _near(words[-1], [p for p in topics if topic_of(p) == parent] if parent else topics)
+    above = ("/" if rooted else "") + "/".join(words[:-1])
+    parent = resolve(nodes, above, create=True, shortcut=shortcut).path if len(words) > 1 else ""
+    near = _near(words[-1], [p for p in topics if topic_of(p) == parent] if parent or rooted else topics)
     if near:
         raise HiveError(f"{typed} would be a new topic, close to {near}/: did you mean {near}/?")
     return Resolved(f"{parent}/{words[-1]}" if parent else words[-1], new=True)

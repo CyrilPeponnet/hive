@@ -15,7 +15,7 @@ page to keep open, [the cheat sheet](CHEATSHEET.md).
 
 | What | How it is named |
 |---|---|
-| A topic | `trip/kyoto/`: always with a trailing `/`. In full, by its last part (`kyoto/`), or by the start of each part (`t/k/`) when that names one topic. `hive use` and `hive edit topic/` take it in full or by its last part only. A near miss of an existing name is refused ("did you mean kyoto/?"). |
+| A topic | `trip/kyoto/`: always with a trailing `/`. In full, by its last part (`kyoto/`), or by the start of each part (`t/k/`) when that names one topic; with a leading `/` (`/kyoto/`), that path from the top and nothing else. `hive use` and `hive edit topic/` take it in full or by its last part only. A near miss of an existing name is refused ("did you mean kyoto/?"). |
 | An item | Its `[id]` (`4c1e`, with or without brackets), its address (`trip/kyoto/ryokan`), its name (`ryokan`), a few words of its title, or a phrase from its text. More than one match is refused with the matches listed. |
 | A topic as an item | `trip/`: its page, its summary, for `read`, `link`, `keep`. |
 | An item in another hive | Its URL: `git+file:///path/to/hive#tokyo/note.md`, `git+ssh://…#…`, or a GitHub/GitLab blob URL. In a hive you listed (`hive hives`), `NAME:address`: `mika:tokyo/note`, `mika:tokyo/` for a topic's page; stored as its URL, shown by its name. |

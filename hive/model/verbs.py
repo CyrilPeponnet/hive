@@ -528,7 +528,7 @@ def edit(
                 _keep_item(root, page, UPDATED, trigger)
         lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Summary of {spot.path}/" + " · kept" * updated]
         return Result(node=topics.page(root, spot.path), lines=lines)
-    node = links.find_item(nodes, ref)
+    node = links.find_item(nodes, ref, replaced=True)
     if not (text.strip() or sources or append.strip() or title or description or remind):
         raise HiveError("edit what? Give the new text, --append, --title, --description, --source or --remind")
     result = Result()
@@ -612,7 +612,7 @@ def _picked(nodes: list[Node], ref: str) -> list[Node]:
         if not found:
             raise HiveError(f"nothing carries @{tag}")
         return found
-    return [links.find_item(nodes, ref)]
+    return [links.find_item(nodes, ref, replaced=True)]
 
 
 @_locked
@@ -647,7 +647,8 @@ def _move_topic(root: Path, source: str, to: str, trigger: str) -> Result:
     except HiveError:
         target = topics.resolve(nodes, to, create=True).path
     if target == source or topics.under(target, source):
-        raise HiveError(f"{source}/ cannot move into itself")
+        raise HiveError(f"{source}/ cannot move into itself"
+                        + ("" if to.startswith("/") else f" (a top-level topic: /{to.strip('/')}/)"))
     merging = target in existing
     result = Result(lines=[f"{'Merged' if merging else 'Moved'} {source}/ into {target}/"])
     with batch(root, f"{source}/ to {target}/", trigger, kind="move"):

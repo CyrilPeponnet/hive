@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A replaced note moves and is retitled by its id.** `hive move` and `hive edit` found only current notes;
+  they now find one another replaced, as `hive read` did.
+- **A topic from the top.** `/write-up/` is that path from the top and nothing else, so a topic can move up to
+  a name a deeper topic has (`move research/write-up/ /write-up/`); "cannot move into itself" says so.
+
 ## 0.14.2 — 2026-12-14
 
 ### Changed

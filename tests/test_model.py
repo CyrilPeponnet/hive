@@ -4,7 +4,7 @@ import pytest
 
 from hive.core import git
 from hive.core.store import HiveError, init_hive, iter_nodes, load
-from hive.model import items, topics, verbs
+from hive.model import items, links, topics, verbs
 from hive.tracking import deps
 from hive.views import page
 
@@ -189,6 +189,35 @@ def test_replacing_needs_the_same_kind(hive: Path) -> None:
     new = verbs.add(hive, "Rail pass after all", topic="trip/", based_on=[fact.address], replaces=[old.address],
                     new=True).node
     assert load(hive, old.address).metadata["superseded_by"] == new.address
+
+
+def test_a_replaced_note_moves_by_its_id(hive: Path) -> None:
+    fact = verbs.add(hive, "Fares rose in October", topic="trip/", sources=["jr"]).node
+    old = verbs.add(hive, "No rail pass", topic="trip/", based_on=[fact.address]).node
+    verbs.add(hive, "Rail pass after all", topic="trip/", based_on=[fact.address], replaces=[old.address], new=True)
+    handle = links.handles(iter_nodes(hive))[old.address]
+    moved = verbs.move(hive, handle, "trip/rail/").moved[0]
+    assert moved.address.startswith("trip/rail/") and links.handles(iter_nodes(hive))[moved.address] == handle
+
+
+def test_a_replaced_note_can_be_retitled(hive: Path) -> None:
+    fact = verbs.add(hive, "Fares rose in October", topic="trip/", sources=["jr"]).node
+    old = verbs.add(hive, "No rail pass", topic="trip/", based_on=[fact.address]).node
+    verbs.add(hive, "Rail pass after all", topic="trip/", based_on=[fact.address], replaces=[old.address], new=True)
+    verbs.edit(hive, links.handles(iter_nodes(hive))[old.address], title="No rail pass (dropped)")
+    assert load(hive, old.address).title == "No rail pass (dropped)"
+
+
+def test_a_topic_from_the_top_is_that_path_not_a_deeper_one_of_its_name(hive: Path) -> None:
+    verbs.add(hive, "Section one", topic="research/write-up/", sources=["doc"])
+    with pytest.raises(HiveError, match=r"cannot move into itself \(a top-level topic: /write-up/\)"):
+        verbs.move(hive, "research/write-up/", "write-up/")
+    verbs.move(hive, "research/write-up/", "/write-up/")
+    assert "write-up" in topics.all_topics(iter_nodes(hive))
+    assert "research/write-up" not in topics.all_topics(iter_nodes(hive))
+    assert topics.resolve(iter_nodes(hive), "/write-up/").path == "write-up"
+    with pytest.raises(HiveError, match="no topic"):
+        topics.resolve(iter_nodes(hive), "/up/")
 
 
 def test_a_repeat_is_refused_and_corroborate_adds_a_source(hive: Path) -> None:
