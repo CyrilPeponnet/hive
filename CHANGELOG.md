@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.4 — 2026-12-15
 
 ### Added
 - **A passkey for another device, named first.** In *Manage*, a person has *Add a passkey…*: name the device
