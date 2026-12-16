@@ -9,7 +9,9 @@ import re
 import shlex
 import sys
 from collections.abc import Callable
+from contextvars import ContextVar
 from pathlib import Path
+from typing import Any
 
 from rich.console import Console
 from rich.text import Text
@@ -19,9 +21,7 @@ from hive.access import providers
 from hive.access.store import Access
 from hive.core import hives, okf
 from hive.core.store import (
-    Changes,
     HiveError,
-    batch,
     handles,
     hive_root,
     init_hive,
@@ -29,7 +29,7 @@ from hive.core.store import (
     require_hive,
     who,
 )
-from hive.model import folder, items, links, topics, verbs
+from hive.model import folder, items, links, operations, topics, verbs
 from hive.model.words import read_words
 from hive.views import context, home, item, page, review
 
@@ -149,7 +149,13 @@ def hint(text: str) -> None:
     console.print(Text("  " + text, "dim"))
 
 
+_RESULTS: ContextVar[list[verbs.Result] | None] = ContextVar("hive_results", default=None)  # what a batch's commands did
+
+
 def said(result: verbs.Result) -> int:
+    if (heard := _RESULTS.get()) is not None:
+        heard.append(result)
+        return 0
     for row in result.lines:
         ok(row)
     for row in result.hints:
@@ -256,14 +262,7 @@ def cmd_list(args: argparse.Namespace, root: Path) -> int:
 
 
 def _json_list(root: Path, topic: str, tags: list[str], words: list[str], since: str) -> int:
-    nodes = iter_nodes(root)
-    keep = page.picker(nodes, tags, words, since)
-    ids = handles(nodes)
-    rows = [{"id": ids.get(n.address, ""), "address": n.address, "title": n.title, "kind": items.kind(n),
-             "topic": topics.topic_of(n.address), "group": page.group_of(n, nodes), "tags": items.tags(n)}
-            for n in items.current(nodes)
-            if n.kind != "topic" and (not topic or topics.under(n.address, topic)) and keep(n)]
-    print(json.dumps(rows, indent=2, ensure_ascii=False))
+    print(json.dumps(page.rows(iter_nodes(root), topic, tags, words, since), indent=2, ensure_ascii=False))
     return 0
 
 
@@ -278,7 +277,7 @@ def cmd_read(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_context(args: argparse.Namespace, root: Path) -> int:
-    topic = args.topic or _used(root)
+    topic = args.topic or ("" if args.about else _used(root))
     print(context.context(root, topic, args.about, args.budget))
     return 0
 
@@ -672,34 +671,56 @@ def batch_commands(text: str) -> list[tuple[int, list[str]]]:
     return commands
 
 
-def run_batch(root: Path, text: str, message: str, trigger: str = "", evidence: str = "") -> Changes:
+def batch_steps(root: Path, text: str, trigger: str = "") -> list[operations.Step]:
+    """A batch's lines, every one parsed before any runs."""
     parser = build_parser()
-    parsed = []
+    steps = []
     for number, argv in batch_commands(text):
         heard = io.StringIO()
         try:
             with contextlib.redirect_stderr(heard):
-                parsed.append((number, argv[0], parse(parser, argv)))
+                args = parse(parser, argv)
         except SystemExit as error:
             why = (heard.getvalue().strip().splitlines() or [""])[-1].split("error: ", 1)[-1]
             raise HiveError(f"line {number}: hive {argv[0]} cannot take these arguments ({why}); nothing was changed"
                             ) from error
-    with batch(root, message, trigger, evidence) as done, contextlib.redirect_stdout(io.StringIO()):
-        for number, name, sub in parsed:
-            sub.trigger = trigger or sub.trigger
+
+        def do(_: dict[str, str], name: str = argv[0], args: argparse.Namespace = args) -> verbs.Result:
+            args.trigger = trigger or args.trigger
+            token = _RESULTS.set(results := [])
             try:
-                HANDLERS[name](sub, root)
-            except HiveError as error:
-                raise HiveError(f"line {number} ({name}): {error}; nothing was changed") from error
-    return done
+                with contextlib.redirect_stdout(io.StringIO()):
+                    HANDLERS[name](args, root)
+            finally:
+                _RESULTS.reset(token)
+            return results[0]
+
+        steps.append(operations.Step(argv[0], do, f"line {number}"))
+    return steps
+
+
+def run_batch(root: Path, text: str, message: str, trigger: str = "", evidence: str = "", **how: Any) -> operations.Receipt:
+    return operations.apply(root, batch_steps(root, text, trigger), message, trigger, evidence, **how)
 
 
 def cmd_batch(args: argparse.Namespace, root: Path) -> int:
     text = sys.stdin.read()
     if not batch_commands(text):
         raise HiveError("nothing to do: give hive commands on stdin, one per line")
-    done = run_batch(root, text, args.message, args.trigger, args.evidence)
-    ok(f"{len(done)} change{'s' * (len(done) != 1)} in one commit: {args.message}")
+    done = run_batch(root, text, args.message, args.trigger, args.evidence, dry=args.dry_run, revision=args.revision, key=args.key)
+    if done.again:
+        ok(f"Already made with this key, as {done.change[:7]}: nothing was done again")
+        return 0
+    count = f"{len(done.steps)} change{'s' * (len(done.steps) != 1)}"
+    if done.dry:
+        ok(f"{count} would be made in one commit; nothing was kept. The hive is at {done.revision}")
+        for _, result in done.steps:
+            for row in result.lines:
+                hint(row)
+        return 0
+    ok(f"{count} in one commit: {args.message}")
+    if done.warning:
+        warn(done.warning)
     return 0
 
 
@@ -884,6 +905,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = writes(command("batch"))
     p.add_argument("-m", "--message", default="changes made together", help="the commit's summary")
     p.add_argument("--evidence", default="", help="why, in the commit")
+    p.add_argument("--dry-run", action="store_true", help="say what it would do, and keep nothing")
+    p.add_argument("--revision", default="", metavar="COMMIT", help="refuse if a note it touches changed since (a dry run says it)")
+    p.add_argument("--key", default="", help="your name for this change: run again, it is not made twice")
     p = command("mcp")
     p.add_argument("--call", metavar="TOOL", help="call one tool and print its answer (hive mcp --call hive_list)")
     p.add_argument("--http", action="store_true", help="serve over HTTP instead of stdio")

@@ -7,8 +7,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from hive.core import visits
-from hive.core.store import HiveError, Node, iter_nodes, load, now, who
+from hive.core.store import HiveError, Node, handles, iter_nodes, load, now, who
 from hive.model import items, links, topics
+from hive.model.keywords import folded
 from hive.tracking import deps, evidence
 from hive.tracking.review import OLD, Review, based_on_it, review
 from hive.views import where
@@ -16,6 +17,7 @@ from hive.views.lines import WIDTH, Names, age, block, columns, line, short
 from hive.views.where import target_name
 
 CAP = 10
+PAGE = 100  # notes at a time, when a list is asked for whole
 GROUPS = ("Pinned", "To do", "To read", "Decisions", "Findings", "Notes", "Done", "Ruled out")
 NEVER_CUT = ("Ruled out",)
 TO_REVIEW = "To review"
@@ -53,18 +55,24 @@ def cutoff(nodes: list[Node], when: str) -> str:
     return _stamp(links.find_item(nodes, when))
 
 
+def has_words(text: str, words: list[str]) -> bool:
+    """Every word is in the text as a word (`3` is not in `130`), in the singular or the plural."""
+    have = folded(set(re.findall(r"\w+", text.lower())))
+    return all(folded({w}) <= have if re.fullmatch(r"\w+", w) else re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text.lower())
+               for w in map(str.lower, words))
+
+
 def picker(nodes: list[Node], tags: list[str], words: list[str], since: str) -> Callable[[Node], bool]:
     wanted = [topics.slug(tag.lstrip("@")) for tag in tags]
     state = {items.TODO: items.is_open, items.DONE: items.is_done, items.RULED_OUT: items.is_ruled_out,
              items.PINNED: lambda n: n.pinned, items.UNREAD: items.to_read}
     start = cutoff(nodes, since) if since else ""
-    lowered = [word.lower() for word in words]
 
     def keep(node: Node) -> bool:
         if any(not (state[t](node) if t in state else t in node.labels) for t in wanted):
             return False
-        text = f"{node.title} {node.content} {node.metadata.get('url', '')}".lower()
-        if any(word not in text for word in lowered):
+        said = (node.title, node.content, *(str(node.metadata.get(key) or "") for key in ("url", "resource", "handle")))
+        if words and not has_words(" ".join(said), words):
             return False
         return not start or _stamp(node) >= start
 
@@ -81,6 +89,8 @@ class Page:
     groups: dict[str, list[str]] = field(default_factory=dict)
     hidden: dict[str, int] = field(default_factory=dict)
     topics: list[str] = field(default_factory=list)
+    filtered: bool = False
+    more: str = ""  # which of the notes these are, when they are given a page at a time
 
     def sections(self) -> list[tuple[str, list[str]]]:
         head: list[str] = []
@@ -90,7 +100,7 @@ class Page:
         head += [row for row in self.summary.splitlines() if row.strip()] + self.block
         out = [("", head)] if head else []
         out.append((TO_REVIEW, block(TO_REVIEW, self.review)))
-        more = f"hive list {self.topic}/ --all" if self.topic else "hive list --all"
+        more = "the same with --all" if self.filtered else f"hive list {self.topic}/ --all" if self.topic else "hive list --all"
         for name in GROUPS:
             rows = list(self.groups.get(name) or [])
             if self.hidden.get(name):
@@ -100,7 +110,10 @@ class Page:
         return [(name, rows) for name, rows in out if rows]
 
     def text(self) -> str:
-        return "\n".join(row for _, rows in self.sections() for row in rows) or "Nothing here yet."
+        rows = [row for _, rows in self.sections() for row in rows]
+        if self.filtered and not (self.review or self.groups):
+            return f"Nothing matches in {self.topic}/ or its topics." if self.topic else "Nothing matches."
+        return "\n".join(rows + ([self.more] if self.more else [])) or "Nothing here yet."
 
 
 def after_it(names: Names, behind: list[str]) -> str:
@@ -190,52 +203,92 @@ def entries(rows: list[str]) -> int:
 
 def build(
     root: Path, topic: str = "", tags: list[str] | None = None, words: list[str] | None = None,
-    since: str = "", whole: bool = False, nodes: list[Node] | None = None, state: Review | None = None,
+    since: str = "", whole: bool = False, nodes: list[Node] | None = None, state: Review | None = None, at: int = 0,
 ) -> Page:
+    """A topic as it stands; or, with tags, words or since, the notes that match, in the topic and every one under it.
+    `whole`: no group is cut; `at`: then this page of `PAGE` notes (from 1), 0 for all of them."""
     nodes = iter_nodes(root) if nodes is None else nodes
     state = review(root, nodes) if state is None else state
     names = Names(nodes)
     keep = picker(nodes, tags or [], words or [], since)
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     filtered = bool(tags or words or since)
-    if topic:
-        here = [n for n in current if topics.inside(n.address, topic) and keep(n)]
+    if filtered or (whole and not topic):
+        here, below = [n for n in current if keep(n) and (not topic or topics.under(n.address, topic))], []
+    elif topic:
+        here = [n for n in current if topics.inside(n.address, topic)]
         below = [n for n in current if topics.under(n.address, topic) and not topics.inside(n.address, topic)]
     else:
-        here, below = [n for n in current if keep(n)] if filtered else [], []
-    page = Page(topic=topic)
-    if topic:
+        here, below = [], []
+    page = Page(topic=topic, filtered=filtered)
+    if topic and not filtered:
         node = topics.page(root, topic)
         page.summary = node.content.strip() if node else ""
         if node and page.summary:
             stamp = str(node.metadata.get("created") or "")
             page.summary_age = age(stamp)
-    if topic and (page.summary or topics.parts_of(topic, nodes)):  # it says more than its groups below
+    if topic and not filtered and (page.summary or topics.parts_of(topic, nodes)):  # it says more than its groups below
         visit = visits.previous(root, who())
         found = where.status(root, topic, nodes, state, where.cutoff_of(visit), who())
         page.block = [f"{r.mark + ' ' + r.label:<{WIDTH}} {r.text}" + (f"   +{r.more} more" if r.more else "")
                        for r in where.block(found, names, state, visit)]
-    pages = [n for n in nodes if topics.is_page(n) and (not topic or topics.under(n.address, topic))]
+    pages = [] if filtered else [n for n in nodes if topics.is_page(n) and (not topic or topics.under(n.address, topic))]
     page.review = review_lines(pages + here + below, names, state)
-    suffix = (lambda n: f" · {topics.topic_of(n.address)}/") if not topic else (lambda n: "")
+    suffix = (lambda n: f" · {topics.topic_of(n.address)}/") if filtered or not topic else (lambda n: "")
     by_group: dict[str, list[Node]] = {}
     for node in here:
         name = group_of(node, nodes)
         if name:
             by_group.setdefault(name, []).append(node)
-    for name, members in by_group.items():
+    for members in by_group.values():
         members.sort(key=_stamp, reverse=True)
+    if whole and at:
+        by_group, page.more = _paged(by_group, at)
+    for name, members in by_group.items():
         shown = members if whole or name in NEVER_CUT else members[:CAP]
         page.groups[name] = [line(n, names, state) + suffix(n) for n in shown]
         if len(members) > len(shown):
             page.hidden[name] = len(members) - len(shown)
-    if topic:
+    if topic and not filtered:
         for part in topics.parts_of(topic, nodes):
             inside = [n for n in current if topics.under(n.address, part)]
             flagged = len(state.causes([n.address for n in [*inside, *pages] if topics.under(n.address, part)]))
             counts = f"({len(inside)}" + (f", {flagged} to review" if flagged else "") + ")"
             page.topics.append(columns(part.rsplit("/", 1)[-1] + "/", topics.summary(root, part), counts, said_width=50))
     return page
+
+
+def _paged(groups: dict[str, list[Node]], at: int) -> tuple[dict[str, list[Node]], str]:
+    """One page of the notes, in the order they are listed, and what says where it is."""
+    flat = [(name, node) for name in GROUPS for node in groups.get(name, [])]
+    start = (max(at, 1) - 1) * PAGE
+    out: dict[str, list[Node]] = {}
+    for name, node in flat[start:start + PAGE]:
+        out.setdefault(name, []).append(node)
+    last = min(start + PAGE, len(flat))
+    if len(flat) <= PAGE:
+        return out, ""
+    return out, f"({start + 1} to {last} of {len(flat)} notes" + (f": page={at + 1} for the next)" if last < len(flat) else ")")
+
+
+def rows(nodes: list[Node], topic: str = "", tags: list[str] | None = None, words: list[str] | None = None,
+         since: str = "") -> list[dict[str, object]]:
+    """The notes picked, in the topic and every one under it, for a program."""
+    keep, ids = picker(nodes, tags or [], words or [], since), handles(nodes)
+    return [{"id": ids.get(n.address, ""), "address": n.address, "title": n.title, "kind": items.kind(n),
+             "topic": topics.topic_of(n.address), "group": group_of(n, nodes), "tags": items.tags(n)}
+            for n in items.current(nodes)
+            if n.kind != "topic" and (not topic or topics.under(n.address, topic)) and keep(n)]
+
+
+def data(nodes: list[Node], topic: str, tags: list[str], words: list[str], since: str, at: int = 1) -> dict[str, object]:
+    """One page of `rows`, grouped as the text is, the latest first."""
+    stamps = {n.address: _stamp(n) for n in nodes}
+    found = sorted(rows(nodes, topic, tags, words, since), key=lambda r: stamps[str(r["address"])], reverse=True)
+    found.sort(key=lambda r: GROUPS.index(str(r["group"])) if r["group"] in GROUPS else len(GROUPS))
+    last = at * PAGE
+    return {"topic": f"{topic}/" if topic else "", "notes": found[last - PAGE:last], "total": len(found), "page": at,
+            "next_page": at + 1 if last < len(found) else None}
 
 
 def topic_text(root: Path, typed: str, **options: object) -> str:

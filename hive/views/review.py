@@ -1,7 +1,7 @@
 """hive review: what is to review, then what to clean up."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from hive.core.store import iter_nodes
@@ -11,6 +11,7 @@ from hive.tracking.review import Review, review
 from hive.views.home import UP_TO_DATE
 from hive.views.lines import Names, short
 from hive.views.page import CAP, TO_REVIEW, entries, group_of, review_lines, target_name
+from hive.views.recall import brief
 
 # A date in what an item says, and a file it cites changed: a run's results, what was built, true then
 DATED = re.compile(r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)\b")
@@ -21,6 +22,7 @@ CLEAN_UP = "Clean up"
 class Listing:
     text: str
     count: int  # the entries to review
+    data: dict[str, object] = field(default_factory=dict)  # the same for a program
 
 
 def quiet_lines(addresses: list[str], names: Names, state: Review, diff: bool = False) -> list[str]:
@@ -90,19 +92,24 @@ def cleanup_line(c: Cleanup, names: Names) -> str:
     return f"· {c.count} pinned: every assistant reads them in full first, and they no longer fit; unpin the ones not true everywhere"
 
 
-def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, elsewhere: bool = False) -> Listing:
+def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, elsewhere: bool = False,
+            only: bool = False) -> Listing:
+    """What is under `topic` first, or (`only`) nothing else."""
     nodes = iter_nodes(root)
     state = review(root, nodes)
     names = Names(nodes)
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     flaggable = [n for n in items.current(nodes) if n.kind == "topic"] + current
-    if topic:
+    if topic and only:
+        flaggable = [n for n in flaggable if topics.under(n.address, topic)]
+    elif topic:
         flaggable.sort(key=lambda n: not topics.under(n.address, topic))
     quiet = [n.address for n in flaggable if n.address in state.elsewhere]
     if elsewhere:
         rows = quiet_lines(quiet, names, state, diff)
         return Listing("\n".join(["Changed elsewhere in the file they cite", *[f"  {r}" for r in rows]]) if rows
-                       else "Nothing changed elsewhere in a file it cites.", 0)
+                       else "Nothing changed elsewhere in a file it cites.", 0,
+                       {"elsewhere": [brief(n, names, state) for n in flaggable if n.address in state.elsewhere]})
     rows = review_lines(flaggable, names, state, diff)
     count = entries(rows)
     dated = [names.ref(a).strip("[]") for a in dated_ones(flaggable, state)]
@@ -110,7 +117,9 @@ def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, el
         rows.append(f"? {len(dated)} say{'s' * (len(dated) == 1)} a date, maybe true then "
                     f"({', '.join(dated[:6])}{', …' * (len(dated) > 6)}): hive keep {dated[0]} --snapshot "
                     "stops one flagging")
-    cleaning = [cleanup_line(c, names) for c in cleanup(root, nodes, state, budget)]
+    to_clean = [c for c in cleanup(root, nodes, state, budget)
+                if not (topic and only) or topics.under(c.address or f"{c.topic}/", topic)]
+    cleaning = [cleanup_line(c, names) for c in to_clean]
     calm = (f"{len(quiet)} changed elsewhere in the file they cite, nothing they name: hive review --elsewhere"
             if quiet else "")
     if rows:
@@ -119,4 +128,6 @@ def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, el
         out = [UP_TO_DATE + (f"; {calm}" if calm else "")]
     if cleaning:
         out += ["", CLEAN_UP, *[f"  {row}" for row in cleaning]]
-    return Listing("\n".join(out), count)
+    return Listing("\n".join(out), count, {
+        "to_review": [brief(n, names, state) for n in flaggable if state.flagged(n.address)],
+        "clean_up": [{"kind": c.kind, "id": names.ids.get(c.address, ""), "said": cleanup_line(c, names).removeprefix("· ")} for c in to_clean]})

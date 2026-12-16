@@ -6,6 +6,7 @@ from hive.core import hives, index, okf
 from hive.core.store import CONTRADICTS, HiveError, Node, iter_nodes, replacements, search
 from hive.model import items, links, topics
 from hive.model.keywords import extract_keywords
+from hive.model.verbs import version
 from hive.tracking import deps, evidence, remote
 from hive.tracking.review import OLD, day, kept_by, review
 from hive.views.lines import Names, age, block, line
@@ -61,12 +62,39 @@ def against(node: Node, nodes: list[Node]) -> list[Node]:
     return [n for n in nodes if n.address in mine or any(x.to == node.address and x.rel == CONTRADICTS for x in n.links)]
 
 
-def item_text(root: Path, ref: str, diff: bool = False, related_too: bool = False) -> str:
+def item_text(root: Path, ref: str, diff: bool = False, related_too: bool = False, versioned: bool = False) -> str:
+    """`versioned`: with the version an edit can name, to be refused if the note changed meanwhile."""
     with index.reading(root):
-        return _item_text(root, ref, diff, related_too)
+        return _item_text(root, ref, diff, related_too, versioned)
 
 
-def _item_text(root: Path, ref: str, diff: bool, related_too: bool) -> str:
+def item_data(root: Path, ref: str) -> dict[str, object]:
+    """One note, whole, for a program; a topic's page or a note of another hive as its text."""
+    with index.reading(root):
+        nodes = iter_nodes(root)
+        raw = hives.expand(ref)
+        if topics.is_topic_word(raw) or links.is_hive_url(raw):
+            return {"ref": ref, "text": _item_text(root, ref, False, False, False)}
+        node = links.find_item(nodes, raw, replaced=True)
+        names, state = Names(nodes), review(root, nodes, among={node.address})
+        ids, gone = names.ids, replacements(nodes)
+        flag = state.flagged(node.address)
+        states = {dep.target: state.state(dep) for dep in state.for_item(node.address)}
+        return {
+            "id": ids.get(node.address, ""), "address": node.address, "title": node.title, "kind": items.kind(node),
+            "topic": topics.topic_of(node.address) + "/", "content": node.content.strip(), "version": version(node),
+            "tags": items.tags(node), "created": str(node.metadata.get("created") or ""), "by": str(node.metadata.get("by") or ""),
+            "result": str(node.metadata.get("result") or ""), "to_review": why_text(names, state, node.address) if flag else "",
+            "based_on": [{"id": ids.get(a, a), "title": names.title(a), "state": states.get(a, "")} for a in items.based_on(node)],
+            "sources": [*({"id": ids.get(a, a), "title": names.title(a), "state": states.get(a, "")} for a in items.source_links(node)),
+                        *({"said": said} for said in items.said_sources(node))],
+            "used_by": [ids.get(n.address, "") for n in items.current(nodes)
+                        if any(x.to == node.address and x.rel in deps.TRACKED for x in n.links)],
+            "contradicts": [ids.get(n.address, "") for n in against(node, nodes)],
+            "replaced_by": ids.get(gone.get(node.address, ""), "")}
+
+
+def _item_text(root: Path, ref: str, diff: bool, related_too: bool, versioned: bool) -> str:
     nodes = iter_nodes(root)
     ref = hives.expand(ref)
     if topics.is_topic_word(ref):
@@ -77,7 +105,7 @@ def _item_text(root: Path, ref: str, diff: bool, related_too: bool) -> str:
     names = Names(nodes)
     state = review(root, nodes)
     flag = state.flagged(node.address)
-    out = [line(node, names, state, with_rests=False), _header(node)]
+    out = [line(node, names, state, with_rests=False, whole=True), _header(node) + (f" · version {version(node)}" if versioned else "")]
     if flag:
         out.append(f"{'⏱' if flag == OLD else '!'} {why_text(names, state, node.address)}")
     snapshot = node.metadata.get(items.SNAPSHOT) if items.is_snapshot(node) else None

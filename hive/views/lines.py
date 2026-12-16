@@ -87,10 +87,11 @@ def rests(node: Node, names: Names, limit: int = 2) -> str:
     return " ← " + ", ".join(shown[:limit]) + extra
 
 
-def line(node: Node, names: Names, review: Review | None = None, with_rests: bool = True) -> str:
+def line(node: Node, names: Names, review: Review | None = None, with_rests: bool = True, whole: bool = False) -> str:
+    """`whole`: its title as written, however long: where the note is read, not listed."""
     flag = review.flagged(node.address) if review else ""
     sign = mark(node, flag)
-    text = f"{sign + ' ' if sign else ''}{short(node.title)} {names.ref(node.address)}"
+    text = f"{sign + ' ' if sign else ''}{' '.join(node.title.split()) if whole else short(node.title)} {names.ref(node.address)}"
     if with_rests:
         text += rests(node, names)
     result = str(node.metadata.get("result") or "")
