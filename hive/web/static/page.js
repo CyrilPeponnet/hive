@@ -111,7 +111,7 @@ function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); 
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
 const BASE = DATA.base || '';
 // What the server says about the page itself, kept when the hive's data comes again
-const SAID = Object.fromEntries(['base', 'outside', 'public', 'readonly', 'signed', 'manage'].filter(k => k in DATA).map(k => [k, DATA[k]]));
+const SAID = Object.fromEntries(['base', 'outside', 'public', 'readonly', 'signed', 'manage', 'demo'].filter(k => k in DATA).map(k => [k, DATA[k]]));
 const WRITES = DATA.live && !DATA.readonly;  // a read grant (hive mcp --public) sees the hive, changes nothing
 const sync = {state: null, bar: null};  // the last hive sync, as hive serve tells it (── Sync)
 async function getJSON(url) {
@@ -399,6 +399,7 @@ function hiveMenu() {
     ...(DATA.hive ? [] : [row(DATA.name, DATA.path, location.pathname, true)]),
     ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here, true)),
     ...(DATA.public ? [] : [el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…')]),
+    ...(DATA.demo && listed.length < DATA.demo.hives ? [el('button', {class: 'addhive', type: 'button', on: {click: () => { list.classList.add('hide'); demoHive(); }}}, ic('plus'), 'New hive…')] : []),
     ...outsideRows());
   rows();
   at.after(list);
@@ -416,7 +417,7 @@ function mcpBadge(name) {
       ev.preventDefault(); ev.stopPropagation();
       try { await navigator.clipboard.writeText(at); } catch (e) { toast(at); return; }
       b.classList.add('done'); b.replaceChildren(ic('check'), el('span', {text: 'Copied'}));
-      toast('Address copied. Add it in Claude Code, claude.ai or ChatGPT; you allow it once with your passkey.');
+      toast('Address copied. Add it in Claude Code, claude.ai or ChatGPT; you allow it once' + (DATA.demo ? ', in this browser.' : ' with your passkey.'));
       setTimeout(() => { b.classList.remove('done'); b.replaceChildren(...look()); }, 1700);
     }}}, ...look());
   return b;
@@ -431,7 +432,7 @@ const outsideRows = () => [
       yours.agents = said; yours.rows();
     }}})))])];
 // From outside, signed in: who, and Sign out
-if (DATA.signed) {
+if (DATA.signed && !DATA.demo) {
   $('dock').prepend(el('div', {class: 'dockwho'},
     el('span', {class: 'whoname', text: DATA.signed}), el('span', {'aria-hidden': 'true', text: '·'}),
     el('button', {class: 'linkish', type: 'button', text: 'Sign out', on: {click: async () => {
@@ -2161,16 +2162,59 @@ function agentsCard() {
   let ways = [said('In Claude Code, run:'), cmd(local), said('Any assistant that speaks MCP works with hive mcp.')];
   if (DATA.outside) {
     const url = `${DATA.outside}/h/${encodeURIComponent(name || DATA.hive || DATA.name)}/mcp`;
-    const anywhere = [said('From anywhere, signed in with your passkey (type /mcp in Claude Code to sign in):'),
-      cmd(`claude mcp add --transport http --scope user ${name || DATA.hive || DATA.name} ${url}`),
+    const code = cmd(`claude mcp add --transport http --scope user ${name || DATA.hive || DATA.name} ${url}`);
+    const anywhere = [said('From anywhere, signed in with your passkey (type /mcp in Claude Code to sign in):'), code,
       said('In claude.ai, ChatGPT or any assistant that speaks MCP, add a connector with this address:'), cmd(url)];
-    ways = DATA.public ? [...anywhere, ...here] : [...here, ...anywhere];
+    ways = DATA.demo ? [said('In ChatGPT or claude.ai, add a custom connector with this address, then choose Allow in this browser:'), cmd(url),
+        said('In Claude Code, run this, then type /mcp to allow it:'), code]
+      : DATA.public ? [...anywhere, ...here] : [...here, ...anywhere];
   }
   return el('div', {class: 'wagent'},
     el('div', {class: 'whead'}, el('span', {class: 'wpi'}, ic('link')), el('div', {},
       el('div', {class: 'wlabel', text: 'Pick this up with an assistant'}),
       said('A connected assistant reads and writes this same notebook.'))),
     ...ways);
+}
+
+// ── a demo (hive serve --demo) ────────────────────────────────────────────────
+// Said all along: it is theirs alone and does not last. While the page is in view it asks now and then whether the
+// demo is still there, which also keeps a host that sleeps awake; the live stream alone sends nothing to it.
+const DEMO_ASKS = 5 * 60 * 1000;
+function demoBar(gone = false) {
+  const bar = $('notice'), button = (text, click, cls = 'btn sm') => el('button', {class: cls, type: 'button', text, on: {click}});
+  bar.replaceChildren(ic('alert'), ...(gone
+    ? [el('span', {text: 'This demo was erased. Remove the old Hive connector from your assistant.'}), button('Start a new one', () => { location.href = '/'; })]
+    : [el('span', {text: 'Demo: only you see it, and it can be erased at any time.'}), button('Connect an assistant', demoConnect), button('Erase it…', demoErase, 'btn ghost sm')]));
+  bar.classList.remove('hide');
+  document.documentElement.style.setProperty('--notice-h', bar.offsetHeight + 'px');
+}
+async function demoAlive() {
+  const res = await fetch('/demo/alive', {credentials: 'same-origin', cache: 'no-store'}).catch(() => null);
+  if (res && res.status === 401) demoBar(true);
+}
+function demoConnect() {
+  const box = el('dialog', {class: 'mdlg', 'aria-label': 'Connect an assistant', on: {keydown: ev => ev.stopPropagation(), close: () => box.remove()}},
+    agentsCard(), el('div', {class: 'arow'}, el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
+  document.body.append(box);
+  box.showModal();
+}
+const demoErase = () => dialog('Erase this demo?', [el('p', {class: 'dsub', text: 'Your hives go, and your assistants are disconnected. This cannot be undone.'})], 'Erase', async say => {
+  const {ok, said} = await postTo('/demo/erase', {});
+  if (ok) location.href = '/'; else say(said.error);
+  return ok;
+}, true);
+function demoHive() {
+  const [label, name] = dfield('Name of the new hive', {maxlength: '40'});
+  return dialog('New hive', [label], 'Create', async say => {
+    const {ok, said} = await postTo('/demo/hive', {name: name.value.trim()});
+    if (ok) location.href = hiveHref(said.done); else say(said.error);
+    return ok;
+  });
+}
+if (DATA.demo) {
+  demoBar();
+  setInterval(() => { if (!document.hidden) demoAlive(); }, DEMO_ASKS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) demoAlive(); });
 }
 
 // ── home ───────────────────────────────────────────────────────────────────────
@@ -3773,7 +3817,7 @@ function follow() {
   };
   const soon = ids => { ids.forEach(id => waiting.add(id)); clearTimeout(timer); timer = setTimeout(pull, 250); };
   source.addEventListener('open', () => say('on', 'Live'));
-  source.addEventListener('error', () => say('wait', 'Reconnecting'));
+  source.addEventListener('error', () => { say('wait', 'Reconnecting'); if (DATA.demo) demoAlive(); });
   source.addEventListener('hello', ev => { say('on', 'Live'); checkCode(); const d = JSON.parse(ev.data); if (d.head && d.head !== head) soon([]); });
   source.addEventListener('commit', ev => soon(JSON.parse(ev.data).touched || []));
   source.addEventListener('reset', () => soon([]));

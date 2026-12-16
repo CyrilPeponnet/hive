@@ -1,11 +1,15 @@
 #!/bin/sh
 # With a command (docker exec hive hive add …), that command; else hive serve: the page on port 8800 with
 # its token, and, with $HIVE_PUBLIC_URL, from outside on 8801 too. The first start makes the hive
-# ($HIVE_NAME, default notes) and, with $HIVE_PUBLIC_URL and $HIVE_ADMIN, the first admin's invite, printed here.
+# ($HIVE_NAME, default notes) and, with $HIVE_PUBLIC_URL and $HIVE_ADMIN, the first admin's invite, printed here. With $HIVE_DEMO=1, a demo instead.
 set -eu
 mkdir -p /data/hives /data/config /data/cache /data/home
 if [ "$#" -gt 0 ]; then
     exec "$@"
+fi
+if [ "${HIVE_DEMO:-}" = 1 ]; then  # Hive to try, for anyone: one port, the one the host gives; nothing of it lasts
+    exec hive serve --demo --public "${HIVE_PUBLIC_URL:-${RENDER_EXTERNAL_URL:?set HIVE_PUBLIC_URL}}" \
+        --public-host 0.0.0.0 --public-port "${PORT:-8801}" --hives-folder /data/hives
 fi
 if [ ! -d "$HIVE_HOME/.git" ]; then
     hive init

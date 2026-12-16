@@ -183,7 +183,7 @@ was last checked, what *contradicts* it, and what was ruled out. It quotes the n
 up. It says when nothing was found, and how many notes it left out or cut. The budget is never passed; at
 least 200 characters.
 
-#### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N] [--public-host H] [--hives-folder DIR]] [--install | --uninstall]`
+#### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N] [--public-host H] [--hives-folder DIR] [--demo]] [--install | --uninstall]`
 
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
@@ -206,6 +206,9 @@ login and again whenever it stops, on port 8800 (or `--port`) and 127.0.0.1 only
 hive given at install (`--hive`, `$HIVE_HOME`, else `~/.hive`) and every listed hive under
 `/h/NAME/`. Once Hive's code changed under it, the page offers *Restart*. `--uninstall` takes it
 away.
+
+`--demo`, with `--public URL` and `--hives-folder DIR`, serves Hive to try, with no account, on that address alone: see
+[A demo, for anyone](DOCKER.md#a-demo-for-anyone).
 
 `--public URL` also serves every listed hive from outside, as [`hive mcp --public`](#from-outside-hive-mcp---public)
 does, in the same process: a second listener on 127.0.0.1:8801 (`--public-port`) for your proxy, which

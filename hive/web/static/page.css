@@ -651,7 +651,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .lchoice span{display:grid;gap:1px}
 .lchoice b{font-weight:600;color:var(--ink)}
 .wagent{margin-top:28px;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--panel);display:grid;grid-template-columns:minmax(0,1fr);gap:8px;font-size:12.5px}
-.dash .wagent{margin-top:0}
+.dash .wagent,.mdlg .wagent{margin-top:0}
 .wlabel{font-weight:600;color:var(--ink)}
 .wcmd{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border-radius:6px;background:var(--wash);border:1px solid var(--hairline)}
 .wcmd code{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink)}

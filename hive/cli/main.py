@@ -515,11 +515,34 @@ def cmd_merge_driver(args: argparse.Namespace, root: Path) -> int:
     return merge.main(args.files)
 
 
+def _serve_demo(args: argparse.Namespace) -> int:
+    """Only what is served from outside, for guests: no page with a token, no hive of this machine."""
+    from hive.web import server, service
+
+    if not args.public or not args.hives_folder:
+        raise HiveError("--demo goes with --public URL and --hives-folder DIR (empty: each visitor's hives go there)")
+    if args.install:
+        raise HiveError("--demo is for a container or a host of its own, not for --install")
+
+    def ready(port: int) -> None:
+        ok(f"Demo at {args.public.rstrip('/')}, from {args.public_host}:{port}: anyone can start one, and it can be erased at any time")
+
+    for role in ("AUTHOR", "COMMITTER"):  # visitors see their history: not who runs this
+        os.environ[f"GIT_{role}_NAME"], os.environ[f"GIT_{role}_EMAIL"] = "Hive", "hive@localhost"
+    with contextlib.suppress(KeyboardInterrupt):
+        server.public_side().serve(args.public, args.public_port or service.PUBLIC_PORT, args.public_host, ready,
+                                   Path(args.hives_folder).expanduser().absolute(), demo=True)
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace, root: Path) -> int:
     import webbrowser
 
     from hive.web import server, service
 
+    if args.demo:
+        return _serve_demo(args)
+    require_hive(root)
     if args.uninstall:
         gone = service.uninstall()
         ok(f"Stopped, and took {gone} away" if gone else "No hive serve was installed")
@@ -732,7 +755,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
-NO_HIVE = {"init", "completion", "mcp", "hives", "access", "github", "merge-driver"}
+NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "github", "merge-driver"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
@@ -891,6 +914,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go")
     p.add_argument("--public-host", default="127.0.0.1",
                    help="with --public, the address it listens on for the proxy (0.0.0.0 in a container)")
+    p.add_argument("--demo", action="store_true",
+                   help="with --public and --hives-folder: Hive to try, each visitor a guest with hives of their own, no account")
     p.add_argument("--install", action="store_true", help="keep it running: at login, and whenever it stops")
     p.add_argument("--uninstall", action="store_true", help="stop the one --install keeps running")
     p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # run by the service: the page can restart it

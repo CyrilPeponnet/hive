@@ -1,0 +1,13 @@
+# A demo of Hive on Render's free plan (render.com, New, Blueprint, this repository): each visitor gets a hive of
+# their own with no account. It sleeps after 15 minutes without a request, and forgets everything when it does.
+services:
+  - type: web
+    name: hive-demo
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"  # each deploy erases the demos under way
+    envVars:
+      - key: HIVE_DEMO
+        value: "1"
+      - key: PORT
+        value: "8801"

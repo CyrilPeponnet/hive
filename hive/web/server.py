@@ -132,6 +132,9 @@ class Hub:
         while True:
             if self.syncs and (self.syncing is None or self.syncing.done()) and self.sharing.due():
                 self.syncing = asyncio.create_task(self._share())
+            if not self.syncs and not self.listeners:  # no page is open, and nothing to share: nothing to look for
+                await asyncio.sleep(interval)
+                continue
             try:
                 events = await asyncio.to_thread(self.feed.poll)
             except Exception:  # noqa: BLE001 - one failed look (a git lock, a file mid-write) is not the end
@@ -318,6 +321,8 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
         if root is None:
             said |= {"public": True, "readonly": not request.scope.get("hive.write"), "signed": request.scope.get("hive.signed", ""),
                      "manage": bool(request.scope.get("hive.admin"))}
+            if request.scope.get("hive.demo"):
+                said["demo"] = request.scope["hive.demo"]
         elif manage is not None:
             said["manage"] = True
         return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else "", **said},

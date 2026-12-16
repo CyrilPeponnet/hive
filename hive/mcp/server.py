@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from hive.core import code, hives, okf
-from hive.core.store import HiveError, Node, handles, iter_nodes, require_hive
+from hive.core.store import HiveError, Node, Room, handles, iter_nodes, require_hive, within
 from hive.model import folder, items, topics, verbs
 from hive.model import operations as ops
 from hive.views import context, review
@@ -482,6 +482,7 @@ class Who:
     person: str
     level: str
     reach: frozenset[str]
+    room: Room | None = None  # how much a hive may hold, in a demo
 
 
 def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., Any]:
@@ -507,7 +508,7 @@ def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., Any]:
             actor = f"{okf.actor(actor)}@{who.person}"
         token = _CALLER.set(actor)
         try:
-            with hives.reaching(who.reach if who is not None else None):
+            with hives.reaching(who.reach if who is not None else None), within(who.room if who is not None else None):
                 return result(fn(*args, **kwargs), format == "json")
         finally:
             _CALLER.reset(token)

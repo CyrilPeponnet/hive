@@ -15,6 +15,8 @@
 - **Answers as data.** `format="json"` on every tool. Failures reach the client as errors, with a code.
 - **Several notes in one `hive_read`**, pages in `hive_list`, `topic=` in `hive_review`, and `version=` in `hive_edit`: refused
   when someone changed the note since you read it.
+- **A demo, for anyone.** `hive serve --demo` gives each visitor a hive of their own with no account, to look at and to connect an
+  assistant to; it is erased when the server restarts. `render.yaml` puts it on Render's free plan.
 
 ### Changed
 - **Manage, redrawn.** Four tabs with icons: Hives, People, Groups, Security. Open a person for their passkeys, assistants and

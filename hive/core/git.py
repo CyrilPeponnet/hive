@@ -121,6 +121,7 @@ def commit(message: str, cwd: str | Path) -> str:
 
 
 _READERS: dict[str, tuple[subprocess.Popen[bytes], str]] = {}
+_READERS_MOST = 16  # repositories kept open: a server of many hives does not hold a process for each
 _READING = threading.RLock()  # one question at a time: the server answers several requests at once
 
 
@@ -132,8 +133,19 @@ def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str]:
             prefix = _run("rev-parse", "--show-prefix", cwd=cwd, check=False).stdout.strip()
             process = subprocess.Popen(["git", "cat-file", "--batch"], cwd=cwd, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            while len(_READERS) >= _READERS_MOST:
+                _close(next(iter(_READERS)))
             _READERS[key] = (process, prefix)
         return _READERS[key]
+
+
+def _close(key: str) -> None:
+    process, _ = _READERS.pop(key)
+    process.kill()
+    for pipe in (process.stdin, process.stdout):
+        with contextlib.suppress(BrokenPipeError):  # closed already when git stopped by itself
+            pipe.close()  # type: ignore[union-attr]
+    process.wait()  # no zombie left
 
 
 @atexit.register

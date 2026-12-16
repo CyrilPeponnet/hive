@@ -565,6 +565,8 @@ def writer(root: Path, timeout: float = 30.0) -> Iterator[None]:
                     time.sleep(0.05)
         _writer_depth += 1
         try:
+            if _writer_depth == 1:
+                _check_size(root)
             yield
         finally:
             _writer_depth -= 1
@@ -625,6 +627,39 @@ def settle(root: Path) -> None:
 
 # Batches in progress, by hive: the first line of every change made inside one
 _batches: dict[Path, "Changes"] = {}
+
+@dataclass(frozen=True)
+class Room:
+    """How much one hive may hold, where strangers write (hive serve --demo)."""
+
+    notes: int
+    size: int  # bytes on disk, its history included
+
+
+_room: ContextVar[Room | None] = ContextVar("hive_room", default=None)
+
+
+@contextmanager
+def within(room: Room | None) -> Iterator[None]:
+    """Writes made inside are refused past `room`."""
+    token = _room.set(room)
+    try:
+        yield
+    finally:
+        _room.reset(token)
+
+
+def _check_size(root: Path) -> None:
+    room = _room.get()
+    if room is not None and sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) > room.size:
+        raise HiveError("this demo hive is full, its history included: start another one")
+
+
+def _check_notes(root: Path) -> None:
+    room = _room.get()
+    if room is not None and sum(1 for _ in root.rglob("*.md")) >= room.notes:
+        raise HiveError(f"this demo hive is full: {room.notes} notes at most. Delete some first")
+
 
 #: What a dependency recorded inside a batch is pinned to until the batch has a commit of its own
 PENDING = "batch"
@@ -770,6 +805,8 @@ def save(root: Path, node: Node, message: str | None = None) -> str:
     with writer(root):
         _text_links(root, node)
         path = node_path(root, node.address)
+        if not path.exists():
+            _check_notes(root)
         save_node(path, node.frontmatter(), node.content.rstrip() + "\n")
         # Two writes of the same size inside one timestamp tick would look unchanged
         _PARSE_CACHE.pop(path, None)

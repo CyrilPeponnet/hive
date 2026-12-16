@@ -31,17 +31,19 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Redire
 from starlette.routing import Mount, Route
 
 from hive.access import tokens
+from hive.access.demo import CALLS, HIVES, ROOM, BusyError, Demo
 from hive.access.manage import FRESH, NOT_FOUND, Manage
 from hive.access.oauth import Provider
 from hive.access.passkeys import Passkeys
 from hive.access.store import Access, Person
 from hive.core import hives
-from hive.core.store import HiveError, is_hive, require_hive
+from hive.core.store import HiveError, is_hive, require_hive, within
 from hive.mcp.server import Who, http_app, http_server
 from hive.web import server as web
 from hive.web.server import with_headers
 
 SESSION_TTL = 12 * tokens.HOUR
+DEMO_TTL = 30 * tokens.DAY  # nothing to sign in with again: as long as the demo may last
 BODY_MOST = 1024 * 1024  # a request's body from outside, at most
 STATIC = Path(__file__).with_name("static")
 HEADERS = [(b"content-security-policy", b"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"),
@@ -61,7 +63,7 @@ BACK = '<p class="back"><a href="/">Back to your hives</a></p>'
 
 
 class Public:
-    def __init__(self, url: str, access: Access | None = None, hives_folder: Path | None = None) -> None:
+    def __init__(self, url: str, access: Access | None = None, hives_folder: Path | None = None, demo: bool = False) -> None:
         self.url = url.rstrip("/")
         parts = urlsplit(self.url)
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.path:
@@ -73,7 +75,7 @@ class Public:
         self.last = self.cookie + "-last"  # the hive the person last opened, for Open Hive
         self.access = access or Access()
         self.access.setting("url", self.url)
-        if not self.access.has_admin():
+        if not demo and not self.access.has_admin():
             raise HiveError("no admin yet: hive access invite NAME --admin --url URL, then open the link once it runs")
         self.provider = Provider(self.access, self.url)
         self.passkeys = Passkeys(self.access, self.url)
@@ -89,10 +91,15 @@ class Public:
         self.opening = asyncio.Lock()
         self.running: set[asyncio.Task[None]] = set()
         self.manage = Manage(self)
+        if demo and self.hives_folder is None:
+            raise HiveError("--demo needs --hives-folder DIR: where the hives people make go")
+        self.demo = Demo(self, self.hives_folder) if demo and self.hives_folder else None
 
     @property
     def served(self) -> dict[str, Path]:
         """Every listed hive, read again each time: one listed since the server started is served at once."""
+        if self.demo is not None:  # made here, every one
+            return hives.listed()
         return {name: path for name, path in hives.listed().items() if is_hive(path)}
 
     # ── who is asking ─────────────────────────────────────────────────────────
@@ -114,7 +121,9 @@ class Public:
             return None
         name = found[1].name
         level = self.access.level(name, hive)
-        return Who(name, level, frozenset(self.access.visible(name, list(served)))) if level else None
+        if self.demo is not None:
+            self.demo.saw(name)
+        return Who(name, level, frozenset(self.access.visible(name, list(served))), ROOM if self.demo else None) if level else None
 
     def same_origin(self, request: Request) -> bool:
         return request.headers.get("origin") == self.url and request.headers.get("sec-fetch-site", "same-origin") == "same-origin"
@@ -122,9 +131,10 @@ class Public:
     def session(self, response: Response, person: Person, passkey_at: int | None = None) -> Response:
         """Signed in as `person`; the session says when a passkey was last used (now, unless told)."""
         at = int(time.time()) if passkey_at is None else passkey_at
-        value = tokens.sign(self.access.secret, "session", SESSION_TTL, p=person.name, g=person.gen, t=at,
+        ttl = DEMO_TTL if self.demo is not None else SESSION_TTL
+        value = tokens.sign(self.access.secret, "session", ttl, p=person.name, g=person.gen, t=at,
                             s=secrets.token_hex(8))
-        response.set_cookie(self.cookie, value, max_age=SESSION_TTL, httponly=True, secure=self.secure, samesite="lax", path="/")
+        response.set_cookie(self.cookie, value, max_age=ttl, httponly=True, secure=self.secure, samesite="lax", path="/")
         return response
 
     # ── the agents' side ──────────────────────────────────────────────────────
@@ -233,12 +243,64 @@ class Public:
                     '<p id="said" class="muted" role="status"></p><p class="muted small">A lost device: ask an admin for a new invite.</p>', hero=True)
 
     async def sign_in_page(self, request: Request) -> Response:
+        if self.demo is not None:
+            return self.try_page(request.query_params.get("next", "/"))
         after = request.query_params.get("next", "/")
         after = after if AFTER_SIGN_IN.match(after) else "/"
         return page("Sign in", '<p>No password: use the passkey on this computer or your phone, with Touch ID, Face ID or a PIN.</p>'
                     f'<p class="actions"><button class="btn primary wide" id="go" data-step="sign-in" data-next="{_e(after)}">'
                     f'{KEY}<span>Sign in with a passkey</span></button></p><p id="said" class="muted" role="status"></p>'
                     '<p class="muted small">No passkey yet, or a new device? Ask an admin for an invite.</p>', hero=True)
+
+    # ── a demo: no account ────────────────────────────────────────────────────
+
+    def try_page(self, after: str = "/", said: str = "", status: int = 200) -> Response:
+        """The front door; `after`, where they were going: a hive that is gone, or Allow in a browser that has no demo."""
+        why = said or ("Open this in the browser where you started your demo: it knows which hive is yours." if after.startswith("/allow")
+                       else "That demo was erased. Start a new one, and remove the old Hive connector from your assistant."
+                       if after.startswith("/h/") else "")
+        return page("Try Hive", '<p>A notebook you share with your AI assistants. Yours starts with a small trip to look at.</p>'
+                    + (f'<p class="where" role="status">{_e(why)}</p>' if why else "")
+                    + '<form method="post" action="/demo"><p class="actions"><button class="btn primary wide">Start my demo</button></p></form>'
+                    '<p class="muted small">No account. Only you see your notes, but do not put anything private here: a demo can be '
+                    'erased at any time.</p>', status, hero=True)
+
+    async def start_demo(self, request: Request) -> Response:
+        assert self.demo is not None
+        if not self.same_origin(request):
+            return page("Refused", "<p>Start from this page.</p>" + BACK, 403)
+        person = self.signed_in(request)
+        if person is not None:
+            return RedirectResponse("/", 303)
+        try:
+            person = await asyncio.to_thread(self.demo.start, _address(request.scope))
+        except BusyError as error:
+            return self.try_page(said=f"{str(error)[:1].upper()}{str(error)[1:]}.", status=503)
+        return self.session(RedirectResponse("/", 303), person)
+
+    async def demo_api(self, request: Request) -> Response:
+        """What a demo's page asks: GET, still there (an open page keeps the demo awake); POST hive {name}; POST erase."""
+        assert self.demo is not None
+        person = self.signed_in(request)
+        if person is None:
+            return JSONResponse({"error": "this demo was erased"}, 401)
+        self.demo.saw(person.name)
+        if request.method == "GET":
+            return JSONResponse({"demo": True})
+        if not self.same_origin(request):
+            return JSONResponse({"error": "Requests from other sites are refused."}, 403)
+        action = request.path_params["action"]
+        try:
+            if action == "erase":
+                await asyncio.to_thread(self.demo.erase, person.name)
+                return JSONResponse({"done": True})
+            if action != "hive":
+                return NOT_FOUND
+            body = await request.json()
+            name = str(body.get("name") or "") if isinstance(body, dict) else ""
+            return JSONResponse({"done": await asyncio.to_thread(self.demo.new_hive, person.name, name)})
+        except (HiveError, ValueError) as error:
+            return JSONResponse({"error": str(error)}, 400)
 
     async def ceremony(self, request: Request) -> Response:
         if not self.same_origin(request):
@@ -337,9 +399,13 @@ class Public:
             if reads and rest == "/":  # the page itself: Open Hive opens it next time
                 headers = [*headers, (b"set-cookie", f"{self.last}={quote(hive)}; Max-Age=31536000; Path=/; HttpOnly; "
                                                      f"SameSite=Lax{'; Secure' if self.secure else ''}".encode())]
-            with hives.reaching(frozenset(self.access.visible(person.name, list(served)))):
+            if self.demo is not None:
+                self.demo.saw(person.name)
+            reach, room = frozenset(self.access.visible(person.name, list(served))), ROOM if self.demo else None
+            with hives.reaching(reach), within(room):
                 await pages({**scope, "hive.person": f"human:{person.name}", "hive.signed": person.name, "hive.admin": person.admin,
-                             "hive.write": level == "write", "hive.still": still}, receive, with_headers(send, headers))
+                             "hive.write": level == "write", "hive.still": still,
+                             "hive.demo": {"hives": HIVES} if self.demo else None}, receive, with_headers(send, headers))
             return
         await answer(scope, receive, with_headers(send, HEADERS))
 
@@ -347,7 +413,7 @@ class Public:
 
     def app(self, hubs: web.Hubs | None = None) -> Any:
         """Everything served at URL; `hubs`, the hives' feeds when `hive serve` serves the page on this machine too."""
-        pages = web.site(None, hubs=hubs, outside=self.url)
+        pages = web.site(None, 3.0 if self.demo else web.INTERVAL, hubs=hubs, outside=self.url)
 
         @contextlib.asynccontextmanager
         async def lifespan(_: Starlette) -> AsyncIterator[None]:
@@ -373,6 +439,9 @@ class Public:
             Route("/access.css", lambda _: FileResponse(STATIC / "access.css")),
             Mount("/h/{name}", app=self.guard),
         ]
+        if self.demo is not None:
+            routes[:0] = [Route("/demo", self.start_demo, methods=["POST"]), Route("/demo/alive", self.demo_api, methods=["GET"]),
+                          Route("/demo/{action}", self.demo_api, methods=["POST"])]
         return self.at_host(Starlette(routes=routes, lifespan=lifespan), pages)
 
     def at_host(self, app: Any, pages: Any) -> Any:
@@ -386,6 +455,9 @@ class Public:
                 if host != self.host:
                     await Response(f"This server answers at {self.url} only.\n", 421)(scope, receive, send)
                     return
+                if self.demo is not None and self.demo.many(_caller(scope), CALLS):
+                    await Response("Too many requests: wait a minute.\n", 429, {"retry-after": "60"})(scope, receive, send)
+                    return
                 found = PAGE.match(scope["path"])
                 if found and not re.match(r"/mcp(/|$)", found[2] or ""):
                     await self.hive_page(pages, scope, receive, send, found[1], found[2] or "")
@@ -395,6 +467,20 @@ class Public:
                     await app(scope, receive, with_headers(send, HEADERS))
 
         return guarded
+
+
+def _caller(scope: Any) -> str:
+    """Who a request counts for, in a demo: its session or its token; those with neither, by where they come from."""
+    headers = dict(scope.get("headers") or [])
+    held = headers.get(b"authorization") or headers.get(b"cookie")
+    return tokens.digest(held.decode("latin-1")) if held else "from " + _address(scope)
+
+
+def _address(scope: Any) -> str:
+    """The visitor's address as the proxy says: Cloudflare's word (Render is behind it), which a visitor cannot write, first."""
+    headers = dict(scope.get("headers") or [])
+    said = headers.get(b"cf-connecting-ip") or headers.get(b"x-forwarded-for", b"").split(b",")[0]
+    return said.decode("latin-1").strip()[:60]
 
 
 def _short(text: str, most: int = 60) -> str:
@@ -438,6 +524,8 @@ def capped(app: Any, most: int = BODY_MOST) -> Any:
 
 def page(title: str, body: str, status: int = 200, person: Person | None = None, hero: bool = False) -> HTMLResponse:
     """A page of its own: sign in, save a passkey, Allow; `hero`, centred, as signing in is."""
+    if person is not None and not person.passkeys:  # a demo's guest: signed out, there is no way back in
+        person = None
     who = (f'<div class="who"><span>{_e(person.name)}</span><span aria-hidden="true">·</span>'
            '<form method="post" action="/signout"><button class="link">Sign out</button></form></div>' if person else "")
     return HTMLResponse(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{_e(title)}</title>'
@@ -465,9 +553,10 @@ def server(public: Public, hubs: web.Hubs | None = None) -> Any:
     return http_server(public.app(hubs))
 
 
-def serve(url: str, port: int, host: str = "127.0.0.1", on_ready: Any = None, hives_folder: Path | None = None) -> None:
-    """hive mcp --public: only this, on its own; `hive serve --public` runs it beside the page."""
-    running = server(Public(url, hives_folder=hives_folder))
+def serve(url: str, port: int, host: str = "127.0.0.1", on_ready: Any = None, hives_folder: Path | None = None,
+          demo: bool = False) -> None:
+    """hive mcp --public, and hive serve --demo: only this, on its own; `hive serve --public` runs it beside the page."""
+    running = server(Public(url, hives_folder=hives_folder, demo=demo))
     sock = web.listen(port, host)
     if on_ready is not None:
         on_ready(sock.getsockname()[1])
