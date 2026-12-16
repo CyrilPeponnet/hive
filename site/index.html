@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hive: a notebook you share with your AI assistants</title>
+<meta name="description" content="Keep what matters, remember why, and know what needs another look. Try it in your browser, with no account.">
+<meta property="og:title" content="Hive: a notebook you share with your AI assistants">
+<meta property="og:description" content="Keep what matters, remember why, and know what needs another look.">
+<meta property="og:image" content="https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docs/img/social-preview.png">
+<meta property="og:url" content="https://cyrilpeponnet.github.io/hive/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffb70f">
+<link rel="icon" href="logo.png">
+<link rel="preload" href="gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Gabarito: SIL Open Font License, see gabarito-license.txt */
+@font-face{font-family:Gabarito;src:url(gabarito.woff2) format("woff2");font-weight:400 900;font-display:swap}
+:root{color-scheme:light;--honey:#ffb70f;--deep:#e89a00;--wall:#c97c00;--gold:#ffd257;--ink:#1b1405;--paper:#fffdf6;--blue:#1d46f5;--red:#e5331a;--green:#0f7a43;
+  --ease:cubic-bezier(.2,1.3,.35,1)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--honey);color:var(--ink);font:400 18px/1.5 Gabarito,ui-rounded,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:800;letter-spacing:-.03em;line-height:.98;text-wrap:balance}
+h1{font-size:clamp(44px,6vw,92px)}
+h2{font-size:clamp(36px,5vw,72px)}
+h3{font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.01em}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.in{max-width:1320px;margin:auto;padding-inline:clamp(20px,5vw,64px)}
+.band{padding-block:clamp(72px,10vw,150px)}
+.lead{font-size:clamp(19px,1.6vw,23px);line-height:1.42;max-width:34em;text-wrap:pretty}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:60px;padding:0 28px;border:0;border-radius:16px;background:var(--ink);color:var(--paper);
+  font:700 20px/1 Gabarito,sans-serif;text-decoration:none;cursor:pointer;box-shadow:0 7px 0 #7c4b00;transition:transform .12s,box-shadow .12s}
+.btn:hover{transform:translateY(2px);box-shadow:0 5px 0 #7c4b00}
+.btn:active{transform:translateY(7px);box-shadow:0 0 0 #7c4b00}
+.btn.light{background:var(--paper);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+
+/* top */
+nav{position:absolute;inset:0 0 auto;z-index:5}
+nav .in{display:flex;align-items:center;gap:28px;height:88px;font-weight:600}
+nav img{width:40px;height:40px;display:block}
+nav .name{display:flex;align-items:center;gap:10px;margin-right:auto;font-size:26px;font-weight:800;text-decoration:none;letter-spacing:-.02em}
+nav a:not(.name){text-decoration:none;padding:10px 0}
+nav a:not(.name):hover{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
+
+/* the first screen */
+header{position:relative;min-height:min(100svh,1000px);overflow:hidden;display:grid;align-items:center}
+header .in{width:100%;position:relative;z-index:2;pointer-events:none;padding-block:110px 120px}
+.say{width:min(47%,640px);pointer-events:auto}
+.say .lead{margin:26px 0 34px;max-width:19em}
+.small{font-size:16px;margin-top:22px;font-weight:500}
+#comb{position:absolute;z-index:1;width:min(60vw,112svh,1060px);aspect-ratio:1;right:-3vw;top:50%;translate:0 -50%;overflow:visible}
+#comb text{font-family:Gabarito,sans-serif;text-anchor:middle}
+.well,.sweet{pointer-events:none}
+.sweet{opacity:0;transition:opacity 1.6s}
+.sweet.on{opacity:1}
+.cell{opacity:0;transform:translateY(-46px) scale(.6);transition:transform .55s var(--ease),opacity .25s}
+.cell.on{opacity:1;transform:none}
+.cell .face,.cell .side{stroke-width:18;stroke-linejoin:round;transition:fill .3s,stroke .3s}
+.cell .face{fill:var(--f);stroke:var(--f)}
+.cell .side{fill:var(--s);stroke:var(--s)}
+.cell{--f:var(--paper);--s:#d9b978;--t:var(--ink)}
+.cell.plan{--f:var(--ink);--s:#000;--t:var(--honey)}
+.cell.todo{--f:var(--gold);--s:#b97800}
+.cell.done{--f:#cdebc9;--s:#6fa777}
+.cell.changed{--f:var(--blue);--s:#0c249b;--t:#fff}
+.cell.check{--f:var(--red);--s:#8c1808;--t:#fff}
+.cell.check.on{animation:nudge .5s .05s 2}
+@keyframes nudge{25%{transform:translateX(-7px) rotate(-1.5deg)}75%{transform:translateX(7px) rotate(1.5deg)}}
+.cell text{fill:var(--t);font-weight:700;font-size:25px;transition:fill .3s}
+.cell .kind{font-size:17px;font-weight:600;opacity:.75}
+.link{fill:none;stroke:var(--ink);stroke-width:9;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .7s,stroke .3s;opacity:0}
+.link.on{stroke-dashoffset:0;opacity:1}
+.link.hot{stroke:var(--red)}
+.spark{fill:#fff;stroke:var(--red);stroke-width:7;opacity:0}
+.spark.go{animation:spark .85s cubic-bezier(.5,0,.5,1) both}
+@keyframes spark{0%{offset-distance:0%;opacity:1}90%{opacity:1}100%{offset-distance:100%;opacity:0}}
+.who{transition:transform 1.15s cubic-bezier(.5,.05,.2,1)}
+.who>g{animation:bob 2.6s ease-in-out infinite alternate}
+.who:nth-of-type(2n)>g{animation-duration:3.3s;animation-delay:-1.4s}
+@keyframes bob{from{transform:translateY(-5px)}to{transform:translateY(6px)}}
+.who .sh{fill:#7c4b00;opacity:.35}
+.who rect{fill:var(--c)}
+.who .badge{fill:var(--c);stroke:#fff;stroke-width:5;stroke-linejoin:round}
+.who text{fill:#fff;font-weight:700;font-size:23px}
+.who rect.eye{fill:#fff;animation:blink 4.5s infinite}
+@keyframes blink{0%,94%,100%{scale:1 1}97%{scale:1 .1}}
+.who .eye{transform-box:fill-box;transform-origin:center}
+.who .tag{text-anchor:start!important}
+.still .eye,.still .who>g,.still .spark,.still .cell{animation:none!important}
+
+.feed{position:absolute;z-index:3;right:clamp(20px,5vw,64px);bottom:28px;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 20px;border-radius:16px;background:var(--ink);color:var(--paper);font-size:17px;font-weight:500;max-width:calc(100% - 40px)}
+.feed b{color:var(--honey);font-weight:700}
+.feed button{flex:none;width:44px;height:44px;border:0;border-radius:11px;background:#3a2d10;color:var(--honey);cursor:pointer;display:grid;place-items:center}
+.feed button:hover{background:#54421a}
+.feed svg{width:18px;height:18px;fill:currentColor}
+
+/* change the date */
+.night{background:var(--ink);color:var(--paper)}
+.night h2{color:var(--honey);max-width:12em}
+.night .lead{margin-top:26px}
+.play{position:relative;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;margin-top:clamp(40px,5vw,72px)}
+.play .right{display:grid;gap:18px}
+.play .right>:nth-child(1){justify-self:center}
+.play .right>:nth-child(2){justify-self:end}
+.hx{position:relative;width:min(100%,340px);aspect-ratio:.9;display:grid;place-items:center;text-align:center;color:var(--ink);--f:var(--paper);--s:#b99a5c}
+.hx.big{width:min(100%,460px);--f:var(--honey);--s:#8f5900}
+.hx>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hx polygon{stroke-width:14;stroke-linejoin:round;transition:fill .3s,stroke .3s}
+.hx .face{fill:var(--f);stroke:var(--f)}.hx .side{fill:var(--s);stroke:var(--s)}
+.hx>div{position:relative;width:74%;display:grid;justify-items:center;gap:10px}
+.hx .k{font-size:16px;font-weight:600;opacity:.8}
+.hx strong{font-size:25px;line-height:1.12;font-weight:700}
+.hx.big strong{font-size:clamp(34px,3.6vw,50px);letter-spacing:-.02em;line-height:1}
+.hx.check{--f:var(--red);--s:#8c1808;color:#fff}
+.hx button{min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#fff;color:var(--ink);font:700 17px/1 Gabarito,sans-serif;cursor:pointer}
+.hx button:hover{background:var(--gold)}
+.hx .ok{display:flex;align-items:center;min-height:46px;font-size:17px;font-weight:600;color:var(--green)}
+.days{display:flex;gap:8px;margin-top:6px}
+.days button{background:rgba(27,20,5,.13);width:64px;min-height:56px;font-size:22px;padding:0}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--honey)}
+.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wires path{fill:none;stroke:#6b5420;stroke-width:8;vector-effect:non-scaling-stroke;stroke-linecap:round;transition:stroke .3s}
+.wires path.hot{stroke:var(--red)}
+#told{min-height:1.5em;margin-top:34px;font-weight:600;color:var(--honey)}
+
+/* the real page */
+.day{background:var(--paper)}
+.shot{display:block;width:100%;height:auto;margin-top:clamp(40px,5vw,72px);border-radius:14px;box-shadow:0 0 0 1px rgba(27,20,5,.14),0 14px 0 var(--honey),0 14px 0 1px var(--honey)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,64px);margin-top:clamp(56px,6vw,88px)}
+.three svg{width:76px;height:84px;display:block;margin-bottom:20px;overflow:visible}
+.three p{margin-top:10px;max-width:26em}
+
+/* try it */
+.try{overflow:hidden;position:relative}
+.try .in{position:relative;display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(40px,6vw,96px);align-items:center}
+.try .row{margin-top:36px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:16px}
+li{display:grid;grid-template-columns:66px 1fr;gap:20px;align-items:center;font-size:20px;line-height:1.35}
+li b{font-weight:700}
+li span{display:grid;place-items:center;height:74px;font-weight:800;font-size:28px;background:var(--ink);color:var(--honey);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+
+/* install */
+.cmds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:48px}
+.cmd{background:#2b210b;border-radius:18px;padding:26px;display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-content:start}
+.cmd p{grid-column:1;color:#d9c9a0;font-size:17px}
+.cmd button{grid-area:1/2/3/3;align-self:start;min-height:44px;padding:0 18px;border:0;border-radius:11px;background:var(--honey);color:var(--ink);font:700 17px/1 Gabarito,sans-serif;cursor:pointer}
+pre{grid-column:1/-1;margin:14px 0 0;overflow-x:auto;font:15px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--paper)}
+.guides{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:44px;font-size:20px;font-weight:600}
+.guides a,footer a{text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:var(--honey)}
+footer{background:var(--ink);color:#d9c9a0;padding-block:28px 44px;font-size:16px}
+footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;border-top:1px solid #4a3b18;padding-top:28px}
+footer .in{width:calc(100% - 2*clamp(20px,5vw,64px));padding-inline:0;max-width:1192px}
+footer p{margin-right:auto}
+
+@media(max-width:900px){
+  header{display:block;min-height:0}
+  header .in{padding-block:112px 0}
+  .say{width:auto}
+  #comb{position:relative;display:block;top:0;right:auto;translate:none;width:min(112vw,760px);left:50%;margin-left:max(-56vw,-380px);margin-block:34px 76px}
+  #comb .up{display:none}
+  .feed{left:20px;right:20px;bottom:20px;justify-content:space-between;font-size:16px}
+  .play{grid-template-columns:minmax(0,1fr);gap:18px}
+  .wires{display:none}
+  .hx.big{justify-self:center;width:min(100%,380px)}
+  .play .right>:nth-child(n){justify-self:center;width:min(100%,310px)}
+  .three,.try .in,.cmds{grid-template-columns:minmax(0,1fr)}
+  .shot{width:170%;max-width:none}
+  .day{overflow:hidden}
+}
+@media(max-width:520px){nav .in{gap:20px}.btn{width:100%}nav .hide{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<nav><div class="in">
+  <a class="name" href="#top"><img src="logo.png" alt="">Hive</a>
+  <a class="hide" href="#install">Install</a>
+  <a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Guide</a>
+  <a href="https://github.com/CyrilPeponnet/hive">GitHub</a>
+</div></nav>
+
+<header id="top">
+  <div class="in"><div class="say">
+    <h1>A notebook you share with your AI assistants</h1>
+    <p class="lead">Keep what matters. Remember why. Know what needs another look.</p>
+    <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="#install">Install</a></div>
+    <p class="small">No account. The first start can take a minute or two.</p>
+  </div></div>
+  <svg id="comb" viewBox="-500 -500 1000 1000" role="img" aria-label="A honeycomb of notes about moving house. You, Mika, ChatGPT and Claude add notes to it. When the moving day changes, the two plans based on it turn red until someone checks them.">
+    <defs>
+      <clipPath id="clip"><polygon points="0,-88 76.2,-44 76.2,44 0,88 -76.2,44 -76.2,-44"/></clipPath>
+      <linearGradient id="pour" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd964"/><stop offset="1" stop-color="#ffc021"/></linearGradient>
+      <g id="well"><polygon points="0,-88 76.2,-44 76.2,44 0,88 -76.2,44 -76.2,-44" fill="#cf8200"/>
+        <g clip-path="url(#clip)"><polygon transform="translate(0 20)" points="0,-88 76.2,-44 76.2,44 0,88 -76.2,44 -76.2,-44" fill="#eda106"/></g></g>
+      <g id="honey" clip-path="url(#clip)"><polygon transform="translate(0 8)" points="0,-88 76.2,-44 76.2,44 0,88 -76.2,44 -76.2,-44" fill="url(#pour)"/>
+        <path d="M-58 -26L-8 -55" stroke="#fff0b8" stroke-width="9" stroke-linecap="round"/><path d="M-76.2 30C-40 8 -20 62 18 44S60 20 76.2 34V60L0 100L-76.2 60Z" fill="#f9b417" opacity=".55"/></g>
+    </defs>
+    <g id="wells"></g><g id="links"></g><g id="cells"></g><g id="crew"></g>
+  </svg>
+  <div class="feed"><span id="feed" aria-live="off"><b>You</b> and your assistants, on the same notebook</span>
+    <button id="pause" type="button" aria-label="Pause the animation"><svg viewBox="0 0 18 18"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg></button></div>
+</header>
+
+<main>
+<section class="night band"><div class="in">
+  <h2>One date changes. Two plans need checking.</h2>
+  <p class="lead">You're moving house. The movers and the parking permit both depend on the moving day. Change it, and Hive shows you which plans to look at again.</p>
+  <div class="play">
+    <svg class="wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M20 50C45 50 45 25 72 25"/><path d="M20 50C50 50 50 76 84 76"/></svg>
+    <div class="hx big" id="day"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div>
+      <span class="k">Moving day</span><strong id="date">Saturday<br>14 March</strong>
+      <div class="days" role="group" aria-label="Choose the moving day, in March"><button type="button" aria-pressed="true">14</button><button type="button" aria-pressed="false">21</button><button type="button" aria-pressed="false">28</button></div></div></div>
+    <div class="right">
+      <div class="hx" id="movers"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div></div></div>
+      <div class="hx" id="permit"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div></div></div>
+    </div>
+  </div>
+  <p class="lead" id="told" role="status"></p>
+</div></section>
+
+<section class="day band"><div class="in">
+  <h2>You and your assistants read and write the same pages</h2>
+  <p class="lead" style="margin-top:26px">What you find, decide and learn stays there across conversations, assistants and people. The next assistant you talk to starts from it: nothing to explain again.</p>
+  <img class="shot" src="hive.webp" width="1800" height="1159" loading="lazy" alt="Hive in the browser: a trip to Japan, with two notes to review, four things to do, and a map of every note by topic">
+  <div class="three">
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--honey);--s:var(--wall)"/><path d="M-30 -34h60M-30 0h60M-30 34h34" stroke="#1b1405" stroke-width="13" stroke-linecap="round"/></svg>
+      <h3>Keep what matters</h3><p>Ideas, links, findings, decisions and things to do, in one place that outlives any conversation.</p></div>
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--ink);--s:#7c5a10"/><path d="M-34 26L34 -26" stroke="#ffb70f" stroke-width="13"/><circle cx="-34" cy="26" r="19" fill="#ffb70f"/><circle cx="34" cy="-26" r="19" fill="#fffdf6"/></svg>
+      <h3>Remember why</h3><p>Where each thing came from, why you decided it, and what you tried and ruled out.</p></div>
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--red);--s:#8c1808"/><path d="M0 -42V10" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cy="39" r="10" fill="#fff"/></svg>
+      <h3>Know what needs another look</h3><p>When something a note is based on changes, Hive shows you which notes to check.</p></div>
+  </div>
+</div></section>
+
+<section class="try band"><div class="in">
+  <div><h2>Try it with your own assistant</h2>
+    <p class="lead" style="margin-top:26px">The demo gives you a notebook of your own, with a small trip already in it. It can be erased at any time, so put nothing private there.</p>
+    <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a></div></div>
+  <ol>
+    <li><span>1</span><div><b>Start your demo.</b> One click, no account.</div></li>
+    <li><span>2</span><div><b>Connect ChatGPT or Claude.</b> Copy the address it gives you.</div></li>
+    <li><span>3</span><div><b>Ask for something.</b> “Plan a weekend in Kyoto and keep what you find in my hive.” Then watch the page fill in.</div></li>
+  </ol>
+</div></section>
+
+<section class="night band" id="install"><div class="in">
+  <h2>Keep it on your own machine</h2>
+  <p class="lead">Your notes are plain Markdown files, in a git repository you control. Hive is free and open source, and still young: expect changes.</p>
+  <div class="cmds">
+    <div class="cmd"><h3>macOS or Linux</h3><p>You need uv and git.</p><button type="button">Copy</button>
+<pre tabindex="0">uv tool install \
+  "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"
+hive init
+hive serve --install
+hive open</pre></div>
+    <div class="cmd"><h3>Docker</h3><p>You need Docker.</p><button type="button">Copy</button>
+<pre tabindex="0">docker run -d --name hive \
+  --restart unless-stopped \
+  -p 127.0.0.1:8800:8800 -v hive-data:/data \
+  ghcr.io/cyrilpeponnet/hive
+curl -fsSL https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docker/hive \
+  --create-dirs -o ~/.local/bin/hive &amp;&amp; chmod +x ~/.local/bin/hive
+hive open</pre></div>
+  </div>
+  <div class="guides"><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Learn Hive in four short pages</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/AGENTS.md">Connect your assistants</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/OUTSIDE.md">Put it online</a></div>
+</div></section>
+</main>
+<footer><div class="in"><p>Hive, under the MIT license</p><a href="https://github.com/CyrilPeponnet/hive">GitHub</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/GUIDE.md">Guide</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/REFERENCE.md">Reference</a></div></footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="hx"><polygon class="side" style="fill:var(--s);stroke:var(--s);stroke-width:14;stroke-linejoin:round" points="90,19 166,62 166,150 90,193 14,150 14,62"/><polygon class="face" style="fill:var(--f);stroke:var(--f);stroke-width:14;stroke-linejoin:round" points="90,7 166,50 166,138 90,181 14,138 14,50"/></g></defs></svg>
+
+<script>
+{
+const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const make = (tag, at, into, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) n.setAttribute(k, at[k]); if (text) n.textContent = text; into.append(n); return n; };
+const R = 100, at = (q, r) => [Math.sqrt(3) * R * (q + r / 2), 1.5 * R * r], HEX = '0,-80 69.3,-40 69.3,40 0,80 -69.3,40 -69.3,-40';
+
+// ── the comb ──
+const NOTES = {
+  quote: [1, -2, '', 'Found', 'Movers', 'for £850'],
+  day: [0, 0, '', '', 'Moving day', '14 March'],
+  done: [-1, 2, 'done', 'Done', 'Get', 'quotes'],
+  contract: [-2, 1, '', 'Source', 'The sale', 'contract'],
+  movers: [2, -1, 'plan', 'Plan', 'Movers', 'booked'],
+  permit: [1, 1, 'plan', 'Plan', 'Parking', 'permit'],
+  kitchen: [-1, -1, 'todo', 'To do', 'Pack the', 'kitchen'],
+};
+const LINKS = {a: ['contract', 'day'], b: ['day', 'movers'], c: ['quote', 'movers'], d: ['day', 'permit']};
+const CREW = {You: ['#1d46f5', 0], Mika: ['#b3246e', 0], ChatGPT: ['#1b1405', 1], Claude: ['#8a3200', 1]};
+const taken = new Set(Object.values(NOTES).map(n => n[0] + ',' + n[1])), sweets = [];
+for (let r = -8; r <= 8; r++) for (let q = -9; q <= 12; q++) {
+  const [x, y] = at(q, r), rough = Math.abs(Math.sin(q * 12.9898 + r * 78.233) * 43758.5453) % 1;
+  if (x < -400 - rough * 90 || x > 1200 || Math.abs(y) > 1060) continue;
+  const g = make('g', {transform: `translate(${x} ${y})`, class: y < -470 ? 'up' : ''}, $('wells'));
+  make('use', {href: '#well', class: 'well'}, g);
+  if (!taken.has(q + ',' + r) && x > -380) { const s = make('use', {href: '#honey', class: 'sweet' + (rough > .72 ? ' on' : '')}, g); sweets.push(s); }
+}
+const cells = {}, links = {}, crew = {};
+for (const [id, [q, r, kind, label, one, two]] of Object.entries(NOTES)) {
+  const [x, y] = at(q, r), cell = cells[id] = make('g', {class: 'cell ' + kind}, make('g', {transform: `translate(${x} ${y})`}, $('cells')));
+  make('polygon', {class: 'side', points: HEX, transform: 'translate(0 15)'}, cell); make('polygon', {class: 'face', points: HEX}, cell);
+  if (label) make('text', {class: 'kind', y: -26}, cell, label);
+  make('text', {y: label ? 6 : -6}, cell, one); cell.two = make('text', {y: label ? 34 : 24}, cell, two);
+}
+for (const [id, [from, to]] of Object.entries(LINKS)) {
+  const [x1, y1] = at(...NOTES[from]), [x2, y2] = at(...NOTES[to]), d = `M${x1} ${y1}L${x2} ${y2}`;
+  links[id] = make('path', {class: 'link', d, pathLength: 1}, $('links'));
+  links[id].spark = make('circle', {class: 'spark', r: 15, style: `offset-path:path("${d}")`}, $('links'));
+}
+for (const [name, [colour, machine]] of Object.entries(CREW)) {
+  const g = make('g', {}, crew[name] = make('g', {class: 'who', style: `--c:${colour}`}, $('crew'))), w = name.length * 12.5 + 58;
+  make('rect', {class: 'sh', style: 'fill:#7c4b00', x: -4, y: -13, width: w, height: 42, rx: 14}, g); make('rect', {x: 0, y: -21, width: w, height: 42, rx: 14}, g);
+  machine ? make('polygon', {class: 'badge', points: '0,-30 26,-15 26,15 0,30 -26,15 -26,-15'}, g) : make('circle', {class: 'badge', r: 27}, g);
+  if (machine) for (const x of [-9, 9]) make('rect', {class: 'eye', x: x - 4, y: -9, width: 8, height: 17, rx: 4}, g); else make('text', {y: 8}, g, name[0]); make('text', {class: 'tag', x: 36, y: 8}, g, name);
+}
+const go = (name, id, dx = 0, dy = 112) => { const [x, y] = Array.isArray(id) ? id : at(...NOTES[id]); crew[name].style.transform = `translate(${x + dx - 20}px,${y + dy}px)`; };
+const on = (...ids) => ids.forEach(id => (cells[id] || links[id]).classList.add('on'));
+const mark = (id, cls, yes = true) => (cells[id] || links[id]).classList.toggle(cls, yes);
+const say = (who, what) => { const b = document.createElement('b'); b.textContent = who; $('feed').replaceChildren(b, ' ' + what); };
+const run = id => { const s = links[id].spark; s.classList.remove('go'); s.getBoundingClientRect(); s.classList.add('go'); };
+
+// ── the story: how long each step stays, and what it does ──
+const STORY = [
+  [2200, () => {
+    for (const id in cells) cells[id].classList.remove('on', 'check', 'changed'); for (const id in links) links[id].classList.remove('on', 'hot');
+    mark('kitchen', 'done', false); cells.day.two.textContent = '14 March'; on('contract', 'done');
+    go('You', [-160, -250]); go('Mika', [-420, -30]); go('ChatGPT', [255, -390]); go('Claude', [240, 195]); say('You', 'and your assistants, on the same notebook'); }],
+  [1100, () => go('You', 'day')],
+  [2000, () => { on('day', 'a'); say('You', 'saved the moving day, from the contract'); }],
+  [1100, () => go('ChatGPT', 'quote', 30)],
+  [1500, () => { on('quote'); say('ChatGPT', 'found a price for the movers'); }],
+  [1100, () => { go('ChatGPT', 'movers'); go('Mika', 'kitchen'); }],
+  [1900, () => { on('movers', 'b', 'c'); say('ChatGPT', 'booked the movers, based on the moving day'); }],
+  [1100, () => { on('kitchen'); say('Mika', 'added something to do'); go('Claude', 'permit'); }],
+  [2600, () => { on('permit', 'd'); say('Claude', 'asked for the permit, based on the moving day'); go('You', [-330, 60]); }],
+  [1300, () => go('You', 'day')],
+  [900, () => { cells.day.two.textContent = '21 March'; mark('day', 'changed'); run('b'); run('d'); say('You', 'moved the day to 21 March'); }],
+  [3000, () => { for (const id of ['movers', 'permit']) mark(id, 'check'); for (const id of ['b', 'd']) mark(id, 'hot'); say('Hive', 'shows the two plans to check'); go('ChatGPT', [300, -120]); go('Claude', [240, 195]); }],
+  [1100, () => go('ChatGPT', 'movers')],
+  [1700, () => { mark('movers', 'check', false); mark('b', 'hot', false); say('ChatGPT', 'updated the booking'); go('You', 'permit'); go('Claude', 'quote', 30); }],
+  [1700, () => { mark('permit', 'check', false); mark('d', 'hot', false); mark('day', 'changed', false); say('You', 'checked the permit: it still applies'); }],
+  [1200, () => go('Mika', 'kitchen', 14)],
+  [3600, () => { mark('kitchen', 'done'); say('Mika', 'finished packing the kitchen'); go('You', [-180, 60]); go('ChatGPT', [290, -120]); go('Claude', [240, 195]); }],
+];
+let step = 0, timer = 0, paused = calm, seen = true;
+const next = () => { clearTimeout(timer); if (paused || !seen || document.hidden) return; const [time, act] = STORY[step]; step = (step + 1) % STORY.length; act(); timer = setTimeout(next, time); };
+const icon = () => { $('pause').innerHTML = `<svg viewBox="0 0 18 18"><path d="${paused ? 'M4 1l12 8-12 8z' : 'M3 2h4v14H3zM11 2h4v14h-4z'}"/></svg>`; $('pause').setAttribute('aria-label', paused ? 'Play the animation' : 'Pause the animation'); $('top').classList.toggle('still', paused); };
+if (calm) for (let i = 0; i < 12; i++) STORY[i][1](), step = i + 1;   // one picture: the two plans to check
+icon(); next();
+$('pause').onclick = () => { paused = !paused; icon(); next(); };
+document.addEventListener('visibilitychange', next);
+const watch = new IntersectionObserver(([e]) => { if (e.isIntersecting !== seen) { seen = e.isIntersecting; next(); } }); watch.observe($('top'));
+setInterval(() => { if (!paused && seen && !document.hidden) sweets[Math.random() * sweets.length | 0].classList.toggle('on'); }, 450);
+// honey rises under the pointer
+$('comb').addEventListener('pointermove', e => { if (paused) return; const s = document.elementsFromPoint(e.clientX, e.clientY).find(n => n.closest && n.closest('#wells g')); if (s) s.closest('#wells g').querySelector('.sweet')?.classList.add('on'); });
+
+// ── change the date ──
+const state = {day: 14, movers: 14, permit: 14}, hot = document.querySelectorAll('.wires path');
+const show = () => {
+  $('date').innerHTML = `Saturday<br>${state.day} March`;
+  const rows = {movers: [`Movers booked for ${state.movers}\u00a0March`, `Update to ${state.day} March`, 'Up to date'], permit: ['Parking permit for moving day', 'It still applies', 'Still applies']};
+  let left = 0;
+  Object.entries(rows).forEach(([id, [title, act, ok]], i) => {
+    const check = state[id] !== state.day, box = $(id).lastElementChild; left += check;
+    $(id).classList.toggle('check', check); hot[i].classList.toggle('hot', check);
+    box.innerHTML = `<span class="k">${check ? 'The moving day changed' : 'Plan'}</span><strong>${title}</strong>${check ? `<button type="button">${act}</button>` : `<span class="ok">✓ ${ok}</span>`}`;
+    if (check) box.querySelector('button').onclick = () => { state[id] = state.day; show(); told = true; $('told').textContent = message(); };
+  });
+  document.querySelectorAll('.days button').forEach(b => b.setAttribute('aria-pressed', b.textContent == state.day));
+  return left;
+};
+let told = false;
+const message = () => { const left = +(state.movers !== state.day) + (state.permit !== state.day);
+  return left === 2 ? 'Both plans are based on the date you changed. Check each one.' : left ? 'One checked, one to go.' : told ? 'All checked. The next assistant you ask reads the new date, and the plans that follow from it.' : 'Both plans are up to date. Pick another day and see.'; };
+document.querySelectorAll('.days button').forEach(b => b.onclick = () => { state.day = +b.textContent; told = true; show(); $('told').textContent = message(); });
+show(); $('told').textContent = message();
+
+document.querySelectorAll('.cmd button').forEach(b => b.onclick = async () => {
+  try { await navigator.clipboard.writeText(b.parentElement.querySelector('pre').textContent); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren(b.parentElement.querySelector('pre')); b.textContent = 'Selected'; }
+  setTimeout(() => b.textContent = 'Copy', 1800); });
+
+// The demo sleeps when nobody uses it: woken once the visitor moves, so it is ready sooner
+const wake = () => { fetch('https://hive-demo-cpof.onrender.com/', {mode: 'no-cors'}).catch(() => {}); for (const e of ['pointermove', 'keydown', 'scroll', 'touchstart']) removeEventListener(e, wake); };
+for (const e of ['pointermove', 'keydown', 'scroll', 'touchstart']) addEventListener(e, wake, {passive: true});
+}
+</script>
+</body>
+</html>
