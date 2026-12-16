@@ -2073,16 +2073,27 @@ function tryExample() {
   document.body.append(box);
   box.showModal();
 }
-// The line for this hive: hive mcp for the one the server started with, --hive NAME for any other
+// Two ways in: `hive mcp` on the machine that has the hive (--hive NAME for any but the one the server started
+// with), and with --public its address, which the assistant signs in to with a passkey; from outside, that one first
 function agentsCard() {
-  const name = BASE ? decodeURIComponent(BASE.slice(3)) : '', line = name ? `claude mcp add --scope user ${name} -- hive --hive ${name} mcp` : MCP_LINE;
+  const name = BASE ? decodeURIComponent(BASE.slice(3)) : '';
+  const local = name ? `claude mcp add --scope user ${name} -- hive --hive ${name} mcp` : MCP_LINE;
+  const cmd = text => el('div', {class: 'wcmd'}, el('code', {class: 'mono', text}), copyButton(text));
+  const said = text => el('div', {class: 'muted', text});
+  const here = [said('On the machine that has the hive, in Claude Code:'), cmd(local)];
+  let ways = [said('In Claude Code, run:'), cmd(local), said('Any assistant that speaks MCP works with hive mcp.')];
+  if (DATA.outside) {
+    const url = `${DATA.outside}/h/${encodeURIComponent(name || DATA.hive || DATA.name)}/mcp`;
+    const anywhere = [said('From anywhere, signed in with your passkey (type /mcp in Claude Code to sign in):'),
+      cmd(`claude mcp add --transport http --scope user ${name || DATA.hive || DATA.name} ${url}`),
+      said('In claude.ai, ChatGPT or any assistant that speaks MCP, add a connector with this address:'), cmd(url)];
+    ways = DATA.public ? [...anywhere, ...here] : [...here, ...anywhere];
+  }
   return el('div', {class: 'wagent'},
     el('div', {class: 'whead'}, el('span', {class: 'wpi'}, ic('link')), el('div', {},
       el('div', {class: 'wlabel', text: 'Pick this up with an assistant'}),
-      el('div', {class: 'muted', text: 'A connected assistant reads and writes this same notebook. In Claude Code, run:'}))),
-    el('div', {class: 'wcmd'}, el('code', {class: 'mono', text: line}), copyButton(line)),
-    el('div', {class: 'muted', text: 'Any assistant that speaks MCP works with hive mcp.'}),
-    DATA.outside ? el('div', {class: 'muted', text: 'From anywhere (claude.ai, ChatGPT): the MCP badge next to each hive, in the menu at the top left.'}) : null);
+      said('A connected assistant reads and writes this same notebook.'))),
+    ...ways);
 }
 
 // ── home ───────────────────────────────────────────────────────────────────────
