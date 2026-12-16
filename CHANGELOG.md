@@ -6,7 +6,10 @@
 - **A question gets an answer from the notes.** `hive context --about "…"` (`hive_context about=`) gives what the notes
   say of it, best first, with sources, what contradicts them and what was ruled out; says when nothing was found
   or something was left out; and never passes its budget. Rare words, names and ids rank first.
-- **Contradicts.** `hive link NOTE contradicts NOTE` keeps two notes that cannot both hold, each shown beside the other.
+- **Ask in the browser.** Search (⌘K) has a last row, *What do my notes say about "…"?*: the answer, quoted from your notes,
+  in the same panel.
+- **Contradicts.** On a note's page, *Contradicts* is a section and a kind of link; a note saved that seems to disagree with
+  another asks whether to link them. `hive link NOTE contradicts NOTE` keeps two notes that cannot both hold, each shown beside the other.
 - **A batch as data.** `hive_batch operations=[…]`: no shell quoting, `"$name"` for a note made earlier in it, and what
   each operation did. `--dry-run`, `--revision` (refused if its notes changed meanwhile) and `--key` (not made twice).
 - **Answers as data.** `format="json"` on every tool. Failures reach the client as errors, with a code.
@@ -26,6 +29,7 @@
 - **Saved is said as saved.** When the commit that pins what a note is based on failed, a change already made was
   reported as an error, and made again by whoever retried.
 - **A long note reads whole.** `hive read` cut a one-line note at 90 characters.
+- A note saved in a topic said "Saved to undefined"; it names the topic.
 - The hive switcher shows on a phone; a hive made or cloned in *Manage* shows in the list at once; the assistant card
   gives both ways in, the passkey address and `hive mcp`.
 

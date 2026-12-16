@@ -1072,6 +1072,13 @@ lines, the topics as bubbles, a friend's hive at its edge; *Latest changes* repl
 
 ![Search: ryokan, across the hive](img/guide-goto.png)
 
+Type a question, and the last row asks your notes: *What do my notes say about "which rail pass"?* The answer quotes
+them, best match first, with where each came from, what contradicts it and what was ruled out. Nothing is made up:
+it says so when your notes say nothing. In a terminal: `hive context --about "which rail pass"`.
+
+When a note you add seems to say the opposite of one you have, Hive asks: **Link them**, and each shows the other under
+*Contradicts* until you settle which one holds.
+
 **A** adds one. Write it as you would say it; `@todo` makes it a to-do, a web address a page to
 read:
 

@@ -95,9 +95,11 @@ note to review keeps it too: it says "Updated … · kept", one commit.
 | `--title T`, `--description D` | |
 | `--remind 30min\|2h\|3d\|1w\|3m\|1y\|ever` | remind me in, from now; its text stays, so nothing based on it is to review |
 
-#### `hive link ITEM source|based-on ITEM… [--remove]`
+#### `hive link ITEM source|based-on|contradicts ITEM… [--remove]`
 
 Give an item, or a topic's page, a source or what it is based on afterwards; `--remove` takes them off.
+`contradicts` links two notes that can't both be true: neither is lost, and each is shown with the other, when read
+and when a question finds it. A note added that says the opposite of another, in much the same words, names it.
 
 #### `hive move ITEM topic/`
 
@@ -190,7 +192,7 @@ source changed, or that is getting old, if it still applies: *Still applies* kee
 by one* or *All N still apply*; *Stop watching* (beside them) makes
 it a snapshot (`--snapshot`), *Remind me in…* sets `--remind`. Each action's note has *Undo*
 (`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K (Search) finds a
-note or a topic as you type, and with `/` first to another of your hives; A adds. Listens on
+note or a topic as you type, and with `/` first to another of your hives; its last row asks your notes what you typed, and quotes what they say. A adds. Listens on
 127.0.0.1, on any free port, with a token in the address; `--host` opens it to your network
 (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=review` what is to review
 and `#tab=cleanup` what to clean up.
