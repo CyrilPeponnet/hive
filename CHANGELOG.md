@@ -33,6 +33,7 @@
   whoever works on it; from outside, the source is kept as text. **Update a Hive served with `--public`.**
 - **Two writers never write at once.** After 30 seconds waiting for another process, a write went ahead without the
   lock; it is now refused, nothing changed.
+- **Assistants are told Hive's version** when they connect; it was empty.
 - **Saved is said as saved.** When the commit that pins what a note is based on failed, a change already made was
   reported as an error, and made again by whoever retried.
 - **A long note reads whole.** `hive read` cut a one-line note at 90 characters.

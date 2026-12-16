@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from hive import __version__
 from hive.core import code, hives, okf
 from hive.core.store import HiveError, Node, Room, handles, iter_nodes, require_hive, within
 from hive.model import folder, items, topics, verbs
@@ -396,7 +397,7 @@ def build(root: Path) -> Any:
         WRITES: ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False),
         DELETES: ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False),
     }
-    server = MCPServer("hive", instructions=INSTRUCTIONS)
+    server = MCPServer("hive", version=__version__, instructions=INSTRUCTIONS)
     for name, (fn, kind) in tools(root).items():
         server.tool(name=name, annotations=hints[kind], structured_output=False)(_named(fn, kind))
     return server

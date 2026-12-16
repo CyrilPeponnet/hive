@@ -22,6 +22,7 @@ import cbor2  # noqa: E402
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
 
+from hive import __version__  # noqa: E402
 from hive.access import tokens  # noqa: E402
 from hive.access.public import Public  # noqa: E402
 from hive.access.store import Access  # noqa: E402
@@ -197,20 +198,41 @@ def connect(served: dict[str, Any], browser: Browser, hive: str = "trip", back: 
     return {"client": client, "agent": agent, **json.loads(text)}
 
 
-def call(served: dict[str, Any], at: str, token: str, tool: str, client: str = "test-agent", **arguments: Any) -> tuple[int, str]:
-    """One tool called over MCP's streamable HTTP: initialize, then the call; its text, or the HTTP status."""
+def ask(served: dict[str, Any], at: str, token: str, method: str, params: dict[str, Any], client: str = "test-agent") -> tuple[int, Any, Any]:
+    """One request over MCP's streamable HTTP, after initialize: the HTTP status, what initialize said, the result."""
     agent = Browser(served["url"])
     head = {"authorization": f"Bearer {token}", "accept": "application/json, text/event-stream"}
+
+    def result(text: str) -> Any:
+        return (next((json.loads(line[5:]) for line in text.splitlines() if line.startswith("data:")), None) or json.loads(text))["result"]
+
     status, headers, text = agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": client, "version": "1"}}}, origin=None, **head)
     if status != 200:
-        return status, text
+        return status, text, None
+    hello = result(text)
     session = {"mcp-session-id": headers["mcp-session-id"]} if "mcp-session-id" in headers else {}
     agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, origin=None, **head, **session)
-    status, _, text = agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                                               "params": {"name": tool, "arguments": arguments}}, origin=None, **head, **session)
-    data = next((json.loads(line[5:]) for line in text.splitlines() if line.startswith("data:")), None) or json.loads(text)
-    return status, data["result"]["content"][0]["text"]
+    status, _, text = agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "id": 2, "method": method, "params": params}, origin=None, **head, **session)
+    return status, hello, result(text)
+
+
+def call(served: dict[str, Any], at: str, token: str, tool: str, client: str = "test-agent", **arguments: Any) -> tuple[int, str]:
+    """One tool called over MCP's streamable HTTP: its text, or the HTTP status."""
+    status, hello, result = ask(served, at, token, "tools/call", {"name": tool, "arguments": arguments}, client)
+    return status, hello if result is None else result["content"][0]["text"]
+
+
+def test_an_agent_from_outside_is_told_the_version_and_the_tools_as_they_are(served: dict[str, Any]) -> None:
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    _, hello, listed = ask(served, "trip", connect(served, browser)["access_token"], "tools/list", {})
+    assert hello["serverInfo"]["version"] == __version__
+    tools = {t["name"]: t["inputSchema"] for t in listed["tools"]}
+    assert {"type": "array", "items": {"type": "string"}} in tools["hive_read"]["properties"]["item"]["anyOf"]
+    assert "operations" in tools["hive_batch"]["properties"] and "commands" not in tools["hive_batch"].get("required", [])
+    assert "version" in tools["hive_edit"]["properties"] and "topic" in tools["hive_review"]["properties"]
+    assert "page" in tools["hive_list"]["properties"]
+    assert all("format" in t["properties"] for t in tools.values())
 
 
 def test_a_person_saves_a_passkey_once_then_signs_in_with_it(served: dict[str, Any]) -> None:

@@ -109,4 +109,5 @@ in *Manage*, under its person and under its hive.
 | The assistant sees no hive | Run `hive init` first, or point it at one: `hive --hive NAME mcp`. |
 | The sign-in page never opens | In Claude Code, type `/mcp` and choose *Authenticate*. |
 | Adding the connector fails: "does not send people back to HOST" | The app returns to an address Hive does not know: `hive access allow-redirect HOST` (see [Safety](OUTSIDE.md#safety)). |
+| After an update of Hive, the assistant does not see what is new, or a call is refused before it reaches Hive | Its app kept the old list of tools; signing in again may not renew it. In ChatGPT, open the connector in *Settings* and choose *Refresh*, then start a new conversation. No *Refresh*? Remove the connector and add it again. |
 | The assistant may read but not write | Your share of that hive is read-only: ask an admin for *Can read and write*. |
