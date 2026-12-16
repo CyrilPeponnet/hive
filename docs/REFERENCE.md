@@ -445,15 +445,22 @@ removing hives and restarting the server are not served there, admins included.
 #### Manage
 
 *Manage*, the cog at the bottom left of the page, is `hive access` in the browser: from outside for admins
-only, and on this machine (with `--public`) for whoever has the page's token. *Hives*: each with who reaches it ("2 people · 1 group · 3 assistants", or "only admins");
-open one to switch each between *Read* and *Read and write*, *Remove* them, or *Add a person or
-group*. *People*: *Invite…* (their name; *Can manage everything (admin)*) shows the link once, with
-*Copy*: send it, it works once, for 15 minutes; this browser tab keeps it, so the row has *Copy link*
-until it expires. Open a person to make them an admin or not, or remove one of their passkeys (a lost device; not their
-only one): they are signed out everywhere, their assistants stay connected; *Remove*. *Groups*: *New group…*, open
-one to change its members. *Assistants*: every connected assistant, with *Disconnect*. *Emergency*: *Reset all tokens…*
-(type "reset"): every assistant is disconnected and everyone signed out; invites not used yet stop working; people,
-passkeys and grants stay. *New hive…* asks only a
+only, and on this machine (with `--public`) for whoever has the page's token.
+It has four tabs.
+
+- *Hives*: each with who it is shared with, or "Only admins". Open one for *Who has access*: pick a person or
+  group and *Share*; each row is *Can read*, *Can read and write*, or *Remove access*. Below, the assistants that
+  reach it, with *Disconnect*.
+- *People*: *Invite…* (their name; whether they are an admin) shows the link once, with *Copy*: send it, it works
+  once, for 15 minutes; this browser tab keeps it, so the person has *Copy link* until it expires. Open a person
+  for their passkeys (remove one for a lost device, not their only one: they are signed out everywhere, their
+  assistants stay connected), their assistants, with *Disconnect*, and the hives they reach, on their own or
+  through a group; *Admin: can manage everything*; *Remove NAME…*.
+- *Groups*: *New group…*; open one to change its members and what it may do in each hive.
+- *Security*: *Reset all tokens* (type "reset"): every assistant is disconnected and everyone signed out; invites
+  not used yet stop working; people, passkeys and grants stay.
+
+*New hive…* asks only a
 name: the hive is made (as `hive init` does) in the folder given by `--hives-folder DIR`, listed, and
 served at once; without that flag it is not offered. Removing a hive from the list stays on the
 server. *On GitHub*, with a GitHub App (`hive github`): the hives on GitHub that are not here

@@ -17,6 +17,8 @@
   when someone changed the note since you read it.
 
 ### Changed
+- **Manage, redrawn.** Four tabs with icons: Hives, People, Groups, Security. Open a person for their passkeys, assistants and
+  hives, those reached through a group too; open a hive for who has access, changed on each row, and its assistants.
 - **The opposite is not a repeat.** "X is slower" after "X is faster" was refused as already there, with an offer to
   corroborate it; it is now written, and told the note that seems to say otherwise.
 - **A filtered list looks under the topic too**, and matches whole words.

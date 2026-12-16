@@ -100,21 +100,25 @@ port is 8801 (`--public-port` for another).
 Open *Manage*: the cog at the bottom left of the page. It appears on this machine when the server runs
 with `--public`, and from outside for admins only.
 
-![Manage: Hives (trip open, the family group with Read and write), People, Groups, Assistants, and Emergency in red](img/outside-manage.png)
+![Manage, Hives: trip open, with who has access (the family group can read and write, alex is an admin) and the assistants that reach it](img/outside-manage.png)
 
-| Part | What you do there |
+| Tab | What you do there |
 |---|---|
-| **Hives** | Each hive with who reaches it. Open one to *Add a person or group*, switch each between *Read* and *Read and write*, or *Remove* them. A hive with no one listed is reached by admins only. |
-| **People** | *Invite…* gives a link that works once, for 15 minutes: send it to them. Tick *Can manage everything (admin)* for an admin, who reaches every hive. Open a person to make them an admin or not, *Add a passkey…* for another device (named first: iPhone, work laptop), *Rename* or remove one of their passkeys (a lost device), or remove them. Each passkey says its device, where it lives (with its icon when well known), whether it is synced, the browser that saved it, and when it was last used. |
-| **Groups** | *New group…*, then share hives with the group instead of one person at a time. |
-| **Assistants** | Every connected assistant, with *Disconnect*. |
-| **New hive…** | Makes a hive by its name and serves it at once. It is offered only when the server runs with `--hives-folder DIR`, where new hives go. |
-| **Emergency** | *Reset all tokens…*: see [Safety](#safety). |
+| **Hives** | Each hive with who reaches it. Open one for *Who has access*: pick a person or a group and *Share*; on each row, *Can read*, *Can read and write*, or *Remove access*. A hive that says *Only admins* is shared with no one else. Below, the assistants that reach it, each with *Disconnect*. *New hive…* makes a hive by its name and serves it at once; it is offered only when the server runs with `--hives-folder DIR`, where new hives go. |
+| **People** | *Invite…* gives a link that works once, for 15 minutes: send it to them. Open a person for everything of theirs: their passkeys, their assistants, and the hives they reach, on their own or through a group. *Admin: can manage everything* makes them an admin, who reaches every hive. *Remove NAME…* removes them. |
+| **Groups** | *New group…*, then share hives with the group instead of one person at a time. Open one to change its members. |
+| **Security** | *Reset all tokens*: see [Safety](#safety). |
+
+![Manage, People: alex open, an admin, with a passkey, two assistants, and every hive](img/outside-manage-person.png)
+
+Each passkey says its device, where it lives (with its icon when well known), whether it is synced, the
+browser that saved it, and when it was last used. *Add a passkey…* is for another device (named first:
+iPhone, work laptop); *Rename* it, or *Remove* it when the device is lost.
 
 *Invite…* asks a name, and whether they are an admin, then shows the link once. Copy it and send it. The
 person's row keeps *Copy link* in this browser tab until the link expires; the server keeps no link.
 
-![Invite: the link to send, with Copy; behind it, kim's row says no passkey yet, invite expires in 15 min](img/outside-invite.png)
+![Invite: the link to send, with Copy; behind it, kim is in the list, invited](img/outside-invite.png)
 
 Everything in *Manage* can also be done from a terminal with `hive access`:
 
@@ -224,8 +228,8 @@ no one a way in.
   `hives.yaml` (or `$HIVE_ACCESS_KEY`). The `access/` folder also holds `access.sqlite`: people, the public
   half of their passkeys, groups, grants and assistants. Hive refuses to run if others can read them. Back
   up `access/` with your hives. Losing it means inviting people again. Nothing in a hive is lost.
-- **Reset all tokens.** If you think a token or the key leaked, use *Manage* → *Emergency* →
-  *Reset all tokens…* (type "reset"), or `hive access rotate`. Hive makes a new key: every assistant must
+- **Reset all tokens.** If you think a token or the key leaked, use *Manage* → *Security* →
+  *Reset…* (type "reset"), or `hive access rotate`. Hive makes a new key: every assistant must
   connect again, everyone is signed out, and invites not yet used stop working. People, their passkeys and
   grants stay, so everyone just signs in again.
 

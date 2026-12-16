@@ -128,6 +128,8 @@ async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> 
 
     async def page(browser, height=800, key=False):
         context = await browser.new_context(viewport={"width": 1280, "height": height}, device_scale_factor=2, color_scheme="light")
+        # An assistant's return address is a real site: answered here, never visited
+        await context.route(lambda url: url.startswith("https://"), lambda route: route.fulfill(body="", content_type="text/html"))
         p = await context.new_page()
         p.on("pageerror", lambda e: errors.append(str(e)))
         if key:  # a passkey in software: says yes, with user verification
@@ -185,13 +187,16 @@ async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> 
         await a.screenshot(path=IMG / "outside-your-agents.png")
         await a.keyboard.press("Escape")
         await a.mouse.click(700, 500)
-        await a.set_viewport_size({"width": 1280, "height": 1180})
         await a.click("#managebtn")
         await a.wait_for_timeout(1000)
-        await a.locator(".mgx summary").first.click()
+        await a.locator(".mgcard summary").first.click()
         await a.wait_for_timeout(500)
         await a.screenshot(path=IMG / "outside-manage.png")
-        await a.set_viewport_size({"width": 1280, "height": 800})
+        await a.get_by_role("tab", name="People").click()
+        await a.locator(".mgcard summary").first.click()
+        await a.wait_for_timeout(300)
+        await a.screenshot(path=IMG / "outside-manage-person.png")
+        await a.locator(".mgcard summary").first.click()
         await a.get_by_role("button", name="Invite…").click()
         await a.wait_for_timeout(400)
         await a.keyboard.type("kim", delay=20)
@@ -199,7 +204,8 @@ async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> 
         await a.wait_for_timeout(800)
         await a.screenshot(path=IMG / "outside-invite.png")
         await a.locator("dialog").get_by_role("button", name="Close").click()
-        await a.get_by_role("button", name="Reset all tokens…").click()
+        await a.get_by_role("tab", name="Security").click()
+        await a.get_by_role("button", name="Reset…").click()
         await a.wait_for_timeout(500)
         await a.screenshot(path=IMG / "outside-reset.png")
         here = await page(browser)
@@ -230,6 +236,7 @@ def main() -> None:
     global IMG
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--public-port", type=int, default=8801, help="the outside port the guide shows (default 8801)")
+    parser.add_argument("--port", type=int, default=8800, help="the port on this machine (default 8800)")
     parser.add_argument("--chromium", default="", help="a Chromium to use, if not Playwright's own (playwright install chromium)")
     parser.add_argument("--out", type=Path, default=IMG, help="where the pictures go (default docs/img)")
     args = parser.parse_args()
@@ -245,7 +252,7 @@ def main() -> None:
                 running.terminate()
                 running.wait(10)
             log = (top / "serve.log").open("w")  # noqa: SIM115
-            servers.append(subprocess.Popen([HIVE, "serve", "--no-open", "--public", public, "--public-port", str(args.public_port),
+            servers.append(subprocess.Popen([HIVE, "serve", "--no-open", "--port", str(args.port), "--public", public, "--public-port", str(args.public_port),
                                              "--hives-folder", str(top / "home" / "hives")], env={**env, **more}, stdout=log,
                                             stderr=subprocess.STDOUT))
             for _ in range(100):
@@ -263,7 +270,7 @@ def main() -> None:
             for running in servers:
                 running.terminate()
                 running.wait(10)
-    print("\n".join(f"page error: {e}" for e in errors) or f"11 pictures in {IMG}")
+    print("\n".join(f"page error: {e}" for e in errors) or f"12 pictures in {IMG}")
     sys.exit(1 if errors else 0)
 
 

@@ -97,7 +97,7 @@ Exactly what its person may do, checked on every call:
 ### See and disconnect your assistants
 
 From outside, the menu of your hives has *Your assistants*, each with *Disconnect*. An admin sees every assistant
-in *Manage*.
+in *Manage*, under its person and under its hive.
 
 ![From outside, the menu of your hives: each hive with its MCP badge, then Your assistants with Disconnect](img/outside-your-agents.png)
 
@@ -109,4 +109,4 @@ in *Manage*.
 | The assistant sees no hive | Run `hive init` first, or point it at one: `hive --hive NAME mcp`. |
 | The sign-in page never opens | In Claude Code, type `/mcp` and choose *Authenticate*. |
 | Adding the connector fails: "does not send people back to HOST" | The app returns to an address Hive does not know: `hive access allow-redirect HOST` (see [Safety](OUTSIDE.md#safety)). |
-| The assistant may read but not write | Your share of that hive is read-only: ask an admin for *Read and write*. |
+| The assistant may read but not write | Your share of that hive is read-only: ask an admin for *Can read and write*. |
