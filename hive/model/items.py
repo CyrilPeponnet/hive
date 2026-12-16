@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from hive.core import okf
 from hive.core.store import BASED_ON, SOURCE, Node, now, replacements
-from hive.model.keywords import likeness, terms
+from hive.model.keywords import SIDES, likeness, opposed, terms
 
 OPEN, DONE = "open", "done"
 TODO, PINNED, RULED_OUT, UNREAD, DECIDED_STATE = "todo", "pinned", "ruled-out", "unread", "decided"
@@ -114,16 +114,30 @@ def to_read(node: Node) -> bool:
     return is_open(node) and bool(node.metadata.get("resource"))
 
 
-def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
+def _closest(nodes: list[Node], text: str, todo: bool, skip: set[str] | None, against: bool) -> Node | None:
     first = text.strip().splitlines()[0] if text.strip() else ""
-    mine = terms(first if todo else text)
+    said = first if todo else text
+    apart = SIDES if against else frozenset()  # what two opposite claims differ by: not held against their likeness
+    mine = terms(said) - apart
     if not mine:
         return None
     best, score = None, SAME if len(mine) >= 3 else 1.0  # a short one: only the same words
     for node in current(nodes):
         if node.address in (skip or set()) or node.kind == "topic" or is_todo(node) != todo:
             continue
-        same = likeness(mine, terms(node.title if todo else f"{node.title}\n{node.content}"))
-        if same >= score:
+        head = node.title.rstrip("…")  # cut from the text, most often: not counted twice
+        has = node.title if todo else node.content if node.content.lstrip("# ").startswith(head) else f"{head}\n{node.content}"
+        same = likeness(mine, terms(node.title if todo else f"{node.title}\n{node.content}") - apart)
+        if same >= score and opposed(said.strip(), has.strip()) == against:
             best, score = node, same
     return best
+
+
+def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
+    """The note that says this already; one that says the opposite in the same words is not it (`opposite`)."""
+    return _closest(nodes, text, todo, skip, against=False)
+
+
+def opposite(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
+    """The note that has the same words and seems to say otherwise."""
+    return _closest(nodes, text, todo, skip, against=True)

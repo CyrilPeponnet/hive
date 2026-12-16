@@ -26,6 +26,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -55,7 +56,17 @@ _SKIP_DIRS = {FILES}
 
 
 class HiveError(Exception):
-    """Something the caller asked for cannot be done; the message says why."""
+    """Something the caller asked for cannot be done; the message says why, `code` which kind it is, for a program."""
+
+    code = "refused"
+
+
+class NotFoundError(HiveError):
+    code = "not-found"
+
+
+class BusyError(HiveError):
+    code = "busy"
 
 
 def hive_root(explicit: str | Path | None = None) -> Path:
@@ -531,8 +542,8 @@ def writer(root: Path, timeout: float = 30.0) -> Iterator[None]:
     path: the working tree stays clean, and it works where `.git` is a file
     (a worktree) or absent (a directory that is not a repository yet).
 
-    After `timeout` seconds the write proceeds unlocked rather than hanging:
-    a wedged holder must not stop everyone else for good.
+    After `timeout` seconds the write is refused (BusyError), nothing changed: the lock goes with the process
+    that holds it, so one still held is another write going on, and two at once could undo each other.
     """
     global _writer_depth
     with _writer_lock:
@@ -549,8 +560,8 @@ def writer(root: Path, timeout: float = 30.0) -> Iterator[None]:
                 except OSError:
                     if time.monotonic() >= deadline:
                         handle.close()
-                        handle = None
-                        break
+                        raise BusyError(f"another process has been writing to this hive for {timeout:.0f} seconds: "
+                                        "nothing was changed; try again") from None
                     time.sleep(0.05)
         _writer_depth += 1
         try:
@@ -573,7 +584,7 @@ def _shorten(text: str, limit: int) -> str:
 
 
 def format_commit(
-    commit_type: str, summary: str, trigger: str = "", evidence: str = "", details: list[str] | None = None
+    commit_type: str, summary: str, trigger: str = "", evidence: str = "", details: list[str] | None = None, key: str = ""
 ) -> str:
     """Commit message: the log is the record of why.
 
@@ -588,6 +599,7 @@ def format_commit(
             `claude-code/2.1`; see `okf.actor`). Defaults to $HIVE_TRIGGER, then the person here.
         evidence: Why we believe it; truncated to 200 characters.
         details: Lines listed before the trailers: what a batch did, one change each.
+        key: The caller's own name for the change, so that asking again does not make it twice.
     """
     return "\n".join([
         f"{commit_type}: {_shorten(summary, 50)}",
@@ -596,6 +608,7 @@ def format_commit(
         *([""] if details else []),
         f"Trigger: {who(trigger)}",
         f"Evidence: {(evidence or 'none')[:200]}",
+        *([f"Key: {key}"] if key else []),
     ])
 
 
@@ -617,10 +630,35 @@ _batches: dict[Path, "Changes"] = {}
 PENDING = "batch"
 
 
-class Changes(list[str]):
-    """The first line of each change a batch made, and how many dependencies it pinned to its commit."""
+@dataclass
+class Change:
+    """One commit a write made, as its caller is told: `unpinned` says so when what it recorded as based on other
+    notes could not be pinned after it."""
 
+    sha: str
     pinned: int = 0
+    unpinned: str = ""
+
+
+_made: ContextVar[list[Change] | None] = ContextVar("hive_changes", default=None)
+
+
+@contextmanager
+def changes() -> Iterator[list[Change]]:
+    """The commits made inside, in order; inside another `changes`, the same list."""
+    held = _made.get()
+    if held is not None:
+        yield held
+        return
+    token = _made.set(found := [])
+    try:
+        yield found
+    finally:
+        _made.reset(token)
+
+
+class Changes(list[str]):
+    """The first line of each change a batch made."""
 
 
 def pin_now(root: Path) -> str:
@@ -648,7 +686,7 @@ def commit(root: Path, message: str) -> str:
 
 @contextmanager
 def batch(
-    root: Path, summary: str, trigger: str = "", evidence: str = "", kind: str = "batch"
+    root: Path, summary: str, trigger: str = "", evidence: str = "", kind: str = "batch", key: str = ""
 ) -> Iterator[list[str]]:
     """Make every change inside one commit, or none of them if anything fails.
 
@@ -661,36 +699,44 @@ def batch(
     A batch inside a batch is part of the outer one. A dependency recorded
     inside a batch rests on what the batch leaves, so it is pinned to the
     batch's commit: a pin cannot name the commit it is part of, so a second
-    commit, right after, writes that commit into each one (`pinned` says how
-    many). Should that step fail, they read as not reviewed until confirmed.
+    commit, right after, writes that commit into each one (`Change.pinned` says how
+    many). Should that step fail, the change is made all the same: it is said (`Change.unpinned`), never raised,
+    or the caller would make it again. `key`: the caller's own name for this change, kept in the commit.
 
     Yields:
         The first line of each change, as it is made.
     """
-    key = root.resolve()
-    if key in _batches:
-        yield _batches[key]
+    here = root.resolve()
+    if here in _batches:
+        yield _batches[here]
         return
     with writer(root):
         settle(root)
         done = Changes()
-        _batches[key] = done
+        _batches[here] = done
         try:
             yield done
         except BaseException:
-            _batches.pop(key, None)
+            _batches.pop(here, None)
             git.discard(root)
             raise
-        _batches.pop(key, None)
+        _batches.pop(here, None)
         if done or git.dirty(root):
             details = done if kind == "batch" or len(done) > 1 else None
             try:
-                made = git.commit(format_commit(kind, summary, trigger, evidence, details=details), cwd=root)
+                made = git.commit(format_commit(kind, summary, trigger, evidence, details=details, key=key), cwd=root)
             except git.GitError:  # nothing half-made stays behind: the tree goes back, as when the batch fails
                 git.discard(root)
                 raise
             if made:
-                done.pinned = _pin_to_batch(root, made[:12], summary, trigger)
+                change = Change(made[:12])
+                if (held := _made.get()) is not None:
+                    held.append(change)
+                try:
+                    change.pinned = _pin_to_batch(root, made[:12], summary, trigger)
+                except (git.GitError, OSError) as error:
+                    change.unpinned = (f"Saved as {made[:7]}: do not make it again. Only the record of which versions it was "
+                                       f"based on is not committed yet, and goes with the next change ({error})")
 
 
 def _pin_to_batch(root: Path, made: str, summary: str, trigger: str) -> int:

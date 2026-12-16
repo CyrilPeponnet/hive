@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from hive.core import git, hives
-from hive.core.store import HiveError, Node, handles
+from hive.core.store import HiveError, Node, NotFoundError, handles
 from hive.model import items, topics
 from hive.tracking import evidence, remote
 
@@ -110,7 +110,7 @@ def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
     if found:
         listed = "; ".join(f"{node.title} [{handles(nodes)[node.address]}]" for node in found[:5])
         raise HiveError(f"{raw!r} matches {len(found)} notes: {listed}")
-    raise HiveError(f"nothing matches {raw!r}")
+    raise NotFoundError(f"nothing matches {raw!r}")
 
 
 def several(raws: list[str]) -> list[str]:

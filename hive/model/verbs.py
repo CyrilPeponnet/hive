@@ -1,6 +1,7 @@
 """The verbs: add, edit, link, move, tag, done, delete, keep and undo. Each is one commit, and says what it did."""
 
 import functools
+import hashlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -16,6 +17,7 @@ from hive.core.store import (
     Link,
     Node,
     batch,
+    changes,
     format_commit,
     handles,
     iter_nodes,
@@ -56,6 +58,7 @@ class Result:
     replaced: list[str] = field(default_factory=list)
     hints: list[str] = field(default_factory=list)  # said once, after: "agent.py is 900 lines: name what you read…"
     topic: str = ""  # where a topic moved to
+    change: str = ""  # the commit it made: what undo takes ('' inside a batch)
 
     def tail(self) -> str:
         said = [f"source{'s' * (len(self.sources) > 1)}: {', '.join(self.sources)}" if self.sources else "",
@@ -66,6 +69,7 @@ class Result:
 
 class RepeatError(HiveError):
     """What is already there; each surface says how to add it anyway, in its own words (`hint`)."""
+    code = "repeat"
 
     def __init__(self, node: Node, ref: str) -> None:
         self.node, self.ref = node, ref
@@ -75,11 +79,12 @@ class RepeatError(HiveError):
     def hint(self, new: str, corroborate: str) -> str:
         if items.is_done(self.node):
             return f"{self}. Pass {new} if it is another one."
-        return f"{self}. Pass {new} if it says something else, or {corroborate} to add your source to it."
+        return f"{self}. Pass {new} if it says something else; {corroborate} only if your source says the same thing."
 
 
 class ForceError(HiveError):
     """Refused unless forced: `why` says what would be lost; the message adds how to force it on the command line."""
+    code = "needs-force"
 
     def __init__(self, why: str, then: str) -> None:
         self.why = why
@@ -109,9 +114,32 @@ def _locked[**P, R](verb: Callable[P, R]) -> Callable[P, R]:
     (a move and an edit of the same note) cannot act on what the other is changing."""
     @functools.wraps(verb)
     def run(*args: P.args, **kwargs: P.kwargs) -> R:
-        with writer(args[0]):  # type: ignore[arg-type]
-            return verb(*args, **kwargs)
+        with writer(args[0]), changes() as made:  # type: ignore[arg-type]
+            before = len(made)
+            result = verb(*args, **kwargs)
+            for change in made[before:]:
+                result.change = change.sha  # type: ignore[attr-defined]
+                if change.unpinned:
+                    result.hints.append(change.unpinned)  # type: ignore[attr-defined]
+            return result
     return run
+
+
+def version(node: Node) -> str:
+    """What a note says, as a short code: another one once its words changed."""
+    return hashlib.sha1(f"{node.title}\n{node.content.strip()}".encode()).hexdigest()[:8]  # noqa: S324
+
+
+class ChangedError(HiveError):
+    """The note says something else than what the caller read."""
+    code = "changed"
+
+
+def _as_read(node: Node | None, given: str) -> None:
+    now_ = version(node) if node is not None else ""
+    if given and given != now_:
+        raise ChangedError(f'"{node.title if node else "it"}" changed since you read it (version {given}, now {now_ or "none"}): '
+                           "read it again, then edit what it says now")
 
 
 def _unmoved(root: Path, *nodes: Node) -> None:
@@ -322,11 +350,15 @@ def _write(
     return node
 
 
-def _refuse_repeat(root: Path, text: str, todo: bool, skip: set[str]) -> None:
-    nodes = iter_nodes(root)
+def _refuse_repeat(nodes: list[Node], text: str, todo: bool, skip: set[str]) -> list[str]:
+    """What to say of a note in the same words that seems to say otherwise: both are kept, for someone to settle."""
     same = items.similar(nodes, text, todo=todo, skip=skip)
     if same is not None:
         raise RepeatError(same, _ref(nodes, same.address))
+    other = None if todo else items.opposite(nodes, text, skip=skip)
+    return [] if other is None else [
+        f'{_ref(nodes, other.address)} "{other.title}" seems to say otherwise: if both hold, say when each does; '
+        "if not, link them (contradicts) or replace the wrong one"]
 
 
 def _named(nodes: list[Node], raws: list[str]) -> set[str]:
@@ -346,7 +378,9 @@ def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: 
     nodes = iter_nodes(root)
     same = items.similar(nodes, text, todo=todo)
     if same is None:
-        raise HiveError("nothing says this yet: write it without --corroborate")
+        other = items.opposite(nodes, text, todo=todo)
+        raise HiveError("nothing says this yet: write it without --corroborate" + (
+            f' ({_ref(nodes, other.address)} "{other.title}" seems to say otherwise)' if other else ""))
     if not sources:
         raise HiveError("corroborate with what? Give --source")
     result = Result(node=same)
@@ -384,7 +418,7 @@ def add(
         result.node = saved
         return result
     if text.strip() and not new:
-        _refuse_repeat(root, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
+        result.hints += _refuse_repeat(nodes, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
     old = frozenset(links.find_item(nodes, ref).address for ref in replaces or [])
     if spot.new:
         result.lines.append(f"New topic {spot.path}/")
@@ -514,15 +548,17 @@ def _to_review(root: Path, node: Node) -> bool:
 @_locked
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
-    title: str = "", description: str = "", remind: str = "", trigger: str = "",
+    title: str = "", description: str = "", remind: str = "", trigger: str = "", as_read: str = "",
 ) -> Result:
-    """Change an item, or a topic's summary. One to review, given new words, is kept: it says what is true now."""
+    """Change an item, or a topic's summary. One to review, given new words, is kept: it says what is true now.
+    `as_read`: the `version` the caller read; refused when the note says something else by now."""
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
         spot = topics.resolve(nodes, ref, create=True, shortcut=False)
         if not text.strip():
             raise HiveError("write its summary: the text is empty")
         page = topics.page(root, spot.path)
+        _as_read(page, as_read)
         with batch(root, f"summary of {spot.path}/", trigger, kind="edit"):
             topics.write_page(root, spot.path, text, trigger)
             updated = page is not None and _to_review(root, page)
@@ -531,6 +567,7 @@ def edit(
         lines = ([f"New topic {spot.path}/"] if spot.new else []) + [f"Summary of {spot.path}/" + " · kept" * updated]
         return Result(node=topics.page(root, spot.path), lines=lines)
     node = links.find_item(nodes, ref, replaced=True)
+    _as_read(node, as_read)
     if not (text.strip() or sources or append.strip() or title or description or remind):
         raise HiveError("edit what? Give the new text, --append, --title, --description, --source or --remind")
     result = Result()
@@ -713,9 +750,16 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
             result.moved.append(node)
     shown = " ".join([*(f"+@{t}" for t in sorted(added)), *(f"-@{t}" for t in sorted(taken)),
                       *(["+@pinned"] if pin else []), *(["-@pinned"] if unpin else [])])
-    result.lines.append(f"Tagged {len(picked)} note{'s' * (len(picked) != 1)}: {shown}")
+    result.lines.append(f"Tagged {_counted(picked)}: {shown}")
     result.node = picked[0] if len(picked) == 1 else None
     return result
+
+
+def _counted(picked: list[Node], most: int = 5) -> str:
+    """How many notes a change reached, and which: "3 notes (A; B; C)"."""
+    said = f"{len(picked)} note{'s' * (len(picked) != 1)}"
+    more = f"; +{len(picked) - most} more" if len(picked) > most else ""
+    return said + (f" ({'; '.join(n.title for n in picked[:most])}{more})" if len(picked) > 1 else "")
 
 
 @_locked
@@ -724,9 +768,12 @@ def delete(root: Path, ref: str, force: bool = False, trigger: str = "") -> Resu
     if topics.is_topic_word(ref):
         topic = topics.resolve(nodes, ref).path
         inside = [n for n in nodes if topics.under(n.address, topic) and n.kind != "topic"]
-        if inside and not force:
-            raise ForceError(f"{topic}/ holds {len(inside)} note(s)", "move them first, or --force to delete them too")
         picked = [n for n in nodes if topics.under(n.address, topic)]
+        if inside and not force:
+            held = {n.address for n in picked}
+            linked = sum(n.address not in held and any(link.to in held for link in n.links) for n in nodes)
+            raise ForceError(f"{topic}/ holds {_counted(inside)}" + (f"; {linked} outside link to them" if linked else ""),
+                             "move them first, or --force to delete them too")
         label = f"{topic}/"
     else:
         picked = _picked(nodes, ref)
@@ -744,7 +791,10 @@ def delete(root: Path, ref: str, force: bool = False, trigger: str = "") -> Resu
             path = node_path(root, node.address)
             path.unlink()
             prune_folders(root, path.parent)
-    return Result(lines=[f"Deleted {label}"])
+    held = [n for n in picked if n.kind != "topic"]
+    return Result(lines=[f"Deleted {label}" + (f", {_counted(held)}" if len(held) > 1 else "")
+                         + (f" · cut the links to it in {_counted(inbound)}" if inbound else "")
+                         + (f": {inbound[0].title}" if len(inbound) == 1 else "")])
 
 
 def _based_on_change(root: Path, nodes: list[Node], ref: str) -> tuple[str, list[tuple[str, str]]]:
@@ -802,13 +852,20 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
         count = len({dependent for dependent, _ in based})
         return Result(lines=[f"Kept {count} note{'s' * (count != 1)} based on {label}{said}"])
     node = links.find_item(nodes, ref)
-    return Result(node=_keep_item(root, node, note, trigger), lines=[f"Kept {_quoted(node)}{said}"])
+    looked = list(dict.fromkeys(_display(root, links.Value(dep.target, links.ITEM, dep.target)) if load(root, dep.target)
+                                else dep.target.removeprefix(evidence.PREFIX) for dep in _changed_under(root, node)))
+    kept = _keep_item(root, node, note, trigger)
+    return Result(node=kept, lines=[f"Kept {_quoted(node)}{said}" + (f" · as they are now: {', '.join(looked[:5])}" if looked else "")])
+
+
+def _changed_under(root: Path, node: Node) -> list[deps.Dependency]:
+    return [dep for dep in deps.check(root, node) if dep.state not in (deps.SAME, deps.DELETED)]
 
 
 def _keep_item(root: Path, node: Node, note: str, trigger: str) -> Node | None:
     """Keep one item: what it is based on as it is now, a person's first look at an agent's note, a reminder
     begun again. The item an edit keeps, even when others are based on it."""
-    changed = [dep for dep in deps.check(root, node) if dep.state not in (deps.SAME, deps.DELETED)]
+    changed = _changed_under(root, node)
     new = okf.is_human(who(trigger)) and items.is_new(node)
     merged = MERGED in node.labels
     if not changed and not items.is_old(node) and not new and not merged:

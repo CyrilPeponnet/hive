@@ -182,7 +182,7 @@ def test_confirm_repins_and_does_not_cascade(root: Path) -> None:
     _add(root, "patterns/a", depends_on=["patterns/b"])
     verbs.edit(root, "patterns/c", "v2")
     assert _states(root, "patterns/b") == {"patterns/c": deps.CHANGED}
-    assert verbs.keep(root, "patterns/b", "checked, b unaffected").lines[0] == 'Kept "b": checked, b unaffected'
+    assert verbs.keep(root, "patterns/b", "checked, b unaffected").lines[0].startswith('Kept "b": checked, b unaffected · as they are now: c')
     assert _states(root, "patterns/b") == {"patterns/c": deps.SAME}
     assert _states(root, "patterns/a") == {"patterns/b": deps.SAME}  # b's text did not change: a stays the same
     with pytest.raises(HiveError, match="nothing to review"):

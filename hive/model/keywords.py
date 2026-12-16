@@ -223,3 +223,22 @@ def likeness(a: set[str], b: set[str]) -> float:
     if words <= SHORT and only_a and only_b:
         return 0.0
     return jaccard_similarity(a, b)
+
+
+_DENIALS = re.compile(r"\b(?:no|not|never|none|neither|nor|without|cannot|fail|fails|failed|failing|unable|lacks?)\b|n['’]t\b", re.I)
+_OPPOSITES = [tuple(map(str.split, pair.split("|"))) for pair in (
+    "increase increased raise raised|decrease decreased reduce reduced lower lowered", "improve improved help helped|worsen worsened hurt hurts degrade degraded",
+    "faster|slower", "higher more|lower less fewer", "better|worse", "beat beats win wins|lose loses", "enable enabled|disable disabled",
+    "allow allowed|forbid forbidden block blocked refuse refused", "true|false", "always|never", "open|closed", "with|without")]
+SIDES = frozenset(word for pair in _OPPOSITES for side in pair for word in side)
+
+
+def opposed(a: str, b: str) -> bool:
+    """Two texts that share their words but not what they say: one denies more than the other (does, does not), or
+    each has its side of a pair (faster, slower). A guess from words: enough to not take them for the same claim."""
+    if len(_DENIALS.findall(a)) != len(_DENIALS.findall(b)):
+        return True
+    in_a, in_b = (set(re.findall(r"\w+", text.lower())) for text in (a, b))
+    in_a, in_b = in_a | folded(in_a), in_b | folded(in_b)
+    only_a, only_b = in_a - in_b, in_b - in_a
+    return any((only_a & set(x) and only_b & set(y)) or (only_a & set(y) and only_b & set(x)) for x, y in _OPPOSITES)

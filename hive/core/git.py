@@ -70,6 +70,30 @@ def discard(cwd: str | Path) -> None:
     _run("clean", "-fdq", "--", ".", cwd=cwd)
 
 
+def pending(cwd: str | Path) -> list[tuple[str, str]]:
+    """What the next commit of this folder would change: (status A/M/D, path relative to it). A move is both."""
+    _run("add", "-A", "--", ".", cwd=cwd)
+    return _statuses(_run("diff", "--cached", "--name-status", "--no-renames", "-z", "--relative", "HEAD", "--", ".", cwd=cwd).stdout)
+
+
+def changed_since(since: str, cwd: str | Path) -> set[str]:
+    """The files of this folder that differ between a commit and HEAD."""
+    out = _run("diff", "--name-status", "--no-renames", "-z", "--relative", since, "HEAD", "--", ".", cwd=cwd).stdout
+    return {path for _, path in _statuses(out)}
+
+
+def _statuses(out: str) -> list[tuple[str, str]]:
+    fields = out.split("\0")
+    return [(status[:1], path) for status, path in zip(fields[::2], fields[1::2], strict=False) if status]
+
+
+def keyed(key: str, cwd: str | Path) -> str:
+    """The commit a caller made under this key (its `Key:` trailer), or ''."""
+    out = _run("log", "--fixed-strings", f"--grep=Key: {key}",
+               "--format=%H%x1f%(trailers:key=Key,valueonly,separator=%x2c)", "--", ".", cwd=cwd, check=False).stdout
+    return next((sha for sha, _, said in (row.partition("\x1f") for row in out.splitlines()) if said.strip() == key), "")
+
+
 class GitError(RuntimeError):
     pass
 
