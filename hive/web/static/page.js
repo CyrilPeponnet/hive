@@ -102,6 +102,8 @@ const ICONS = {
   reload: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>',
   free: '<circle cx="6" cy="7" r="2"/><circle cx="17" cy="5" r="2"/><circle cx="11" cy="13" r="2"/><circle cx="18" cy="17" r="2"/><circle cx="5" cy="18" r="2"/>',
   cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  bot: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4.5M9 13v1.5M15 13v1.5M2 13v2M22 13v2"/><circle cx="12" cy="3.5" r="1"/>',
+  shield: '<path d="M12 3l7.5 2.8v5.4c0 4.6-3.1 8-7.5 9.8-4.4-1.8-7.5-5.2-7.5-9.8V5.8z"/><path d="m8.8 12 2.3 2.3 4.2-4.4"/>',
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.3c1.8.8 3 2.6 3 4.7"/>',
   trees: '<circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7.2 12H17M7 10.8l10-5M7 13.2l10 5"/>',
 };
@@ -743,6 +745,7 @@ function showList(key) {
   state.hiveSel = null; lightHive();
   showMain();
   inspect({kind: 'list', key});
+  if (key === 'manage') app.classList.add('insp-off');  // nothing in it to show beside
   closeSide(); sheet(false);
 }
 function closeList() { if (listing) { listing = null; showMain(); } }
@@ -986,6 +989,11 @@ function listHead(key) {
   return [chip(count ? 'warn' : 'good', count ? count + ' to review' + (notes > count ? ' · ' + plural(notes, 'note') : '') : 'Nothing to review')];
 }
 function listActions(key) {
+  if (key === 'manage') {
+    const s = mg.state && !mg.state.error ? mg.state : null;
+    const add = s && {hives: s.newHive ? ['New hive…', newHive] : null, people: ['Invite…', invite], groups: ['New group…', () => newGroup(s.people)]}[mg.tab];
+    return add ? el('button', {class: 'btn primary sm', type: 'button', text: add[0], on: {click: add[1]}}) : null;
+  }
   if (key !== 'review' || !reviewCount()) return null;
   return el('div', {class: 'actbar'}, el('button', {class: 'btn primary sm', type: 'button', title: 'One at a time (R)',
     on: {click: () => reviewAt(0)}}, ic('check'), 'Go through them'));
@@ -1075,7 +1083,7 @@ function drawList() {
 // What `hive access` does, for an admin signed in from outside, or on this machine with --public (/api/access).
 // Making an admin, removing a person and a new key are confirmed first: from outside with the passkey again
 // (Confirm it is you), here with a plain yes.
-const mg = {state: null, open: new Set()};
+const mg = {state: null, open: new Set(), tab: 'hives'};
 async function loadAccess() {
   try { mg.state = await getJSON('/api/access'); } catch (e) { mg.state = {error: e.message}; }
   if (listing === 'manage') drawList();
@@ -1129,76 +1137,101 @@ function inviteKept(name) {
   sessionStorage.removeItem(INVITE + name);
   return null;
 }
-function expander(key, summary, ...panel) {
-  return el('details', {class: 'mgx', open: mg.open.has(key) ? '' : null, on: {toggle: ev => { mg.open[ev.target.open ? 'add' : 'delete'](key); }}},
-    el('summary', {}, ...summary), el('div', {class: 'mgpanel'}, ...panel));
+const LEVEL = {read: 'Can read', write: 'Can read and write'};
+// A person's mark: their first letter, in a colour of their own; a group, a hive or an assistant has its icon
+const face = name => el('span', {class: 'mgface', style: `--h:${[...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7)}`, 'aria-hidden': 'true', text: [...name][0].toUpperCase()});
+const badge = icon => el('span', {class: 'mgface mgicon'}, ic(icon));
+// A row of Manage: its mark, its name over a line about it, and what is done with it at the end
+const mgRow = (mark, name, about, ...end) => el('div', {class: 'mgrow'}, mark,
+  el('div', {class: 'mgname'}, el('div', {class: 'mgtop'}, ...[name].flat()), about ? el('div', {class: 'sub', text: about}) : null), ...end);
+// A row that opens on its details
+function mgCard(key, mark, name, about, facts, ...body) {
+  return el('details', {class: 'mgcard', open: mg.open.has(key) ? '' : null, on: {toggle: ev => { mg.open[ev.target.open ? 'add' : 'delete'](key); }}},
+    el('summary', {}, mgRow(mark, name, about, el('div', {class: 'mgfacts'}, ...facts), ic('next'))), el('div', {class: 'mgbody'}, ...body));
 }
-const mgPart = (title, button, rows) => el('div', {class: 'isec mgsec'}, el('h4', {}, el('span', {text: title}), el('span', {class: 'spacer'}), button),
-  el('div', {class: 'mgrows'}, rows));
-const grantsSaid = list => list.map(g => g.hive + ': ' + g.level);
+const fact = (icon, n, one, many) => n ? el('span', {class: 'mgfact', title: plural(n, one, many), 'aria-label': plural(n, one, many)}, ic(icon), String(n)) : null;
+const mgSub = (title, button, ...rows) => el('section', {class: 'mgsub'}, el('header', {}, el('h5', {text: title}), button), ...rows);
+const mgNone = text => el('p', {class: 'mgnone', text});
+const mgAdd = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: run}});
+const mgCut = (label, run) => el('button', {class: 'btn ghost sm mgcut', type: 'button', text: label, on: {click: run}});
+const lastUsed = a => !a.used ? 'not used yet' : 'last used ' + (new Date(a.used).toDateString() === new Date().toDateString() ? 'today' : dayOf(a.used));
 function manageBody() {
   const s = mg.state;
   if (!s) return [];
   if (s.error) return [empty('', s.error)];
-  const target = g => (g.group ? 'group:' : 'person:') + g.who;
-  const hiveRow = h => {
-    const persons = h.grants.filter(g => !g.group).length, groups = h.grants.length - persons;
-    const taken = new Set(h.grants.map(target)), free = (kind, names) => names.map(n => kind + ':' + n).filter(x => !taken.has(x));
-    const who = el('select', {class: 'field', 'aria-label': 'Add a person or group'},
-      [['People', free('person', s.people.filter(p => !p.admin).map(p => p.name))], ['Groups', free('group', s.groups.map(g => g.name))]]
-        .map(([label, all]) => all.length ? el('optgroup', {label}, all.map(x => el('option', {value: x, text: x.split(':')[1]}))) : null));
-    const reach = [...counted(persons, 'person', 'people'), ...counted(groups, 'group')];
-    const level = el('select', {class: 'field', 'aria-label': 'Access'}, el('option', {value: 'read', text: 'Read'}), el('option', {value: 'write', text: 'Read and write'}));
-    return expander('hive:' + h.name, [el('b', {text: h.name}), el('span', {class: 'sub', text: [...(reach.length ? reach : ['only admins']), ...counted(h.agents, 'assistant')].join(' · ')})],
-      ...h.grants.map(g => el('div', {class: 'mgline'}, el('b', {text: g.who}), g.group ? chip('kind', 'group') : null, el('span', {class: 'spacer'}),
-        el('div', {class: 'seg', role: 'group', 'aria-label': 'Access'}, ...[['read', 'Read'], ['write', 'Read and write']].map(([value, text]) =>
-          el('button', {type: 'button', class: g.level === value ? 'on' : '', 'aria-pressed': String(g.level === value), text,
-            on: {click: () => g.level !== value && access('grant', {hive: h.name, who: target(g), level: value})}}))),
-        doIt('Remove', () => access('revoke', {hive: h.name, who: target(g)})))),
-      who.options.length ? el('form', {class: 'mgadd', on: {submit: ev => { ev.preventDefault(); access('grant', {hive: h.name, who: who.value, level: level.value}); }}},
-        el('span', {class: 'dlabel', text: 'Add a person or group'}), el('div', {class: 'mgline'}, who, level, el('button', {class: 'btn', type: 'submit', text: 'Add'})))
-        : h.grants.length ? null : el('p', {class: 'mgnone', text: 'Only admins reach it. Invite someone, then add them here.'}));
-  };
-  const personRow = p => {
-    const kept = p.passkeys ? null : inviteKept(p.name);
-    return el('div', {class: 'mgitem'}, expander('person:' + p.name, [el('b', {text: p.name}), el('span', {class: 'sub', text: [
-      ...(p.admin ? ['admin'] : []), ...grantsSaid(p.grants), p.passkeys ? plural(p.passkeys, 'passkey') : 'no passkey yet',
-      ...counted(p.agents, 'assistant'), ...(kept ? [`invite expires in ${kept.left} min`] : [])].join(' · ')})],
-      tick('Can manage everything (admin)', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
-      ...(p.keys || []).map(k => passkeyLine(p, k)),
-      el('div', {class: 'mgacts'}, kept ? copyLink(kept.link) : null, opens('Add a passkey…', () => addPasskey(p.name)),
-        p.name === s.me ? null : doIt('Remove', () => access('remove', {name: p.name})))));
-  };
-  // A passkey: the device named, where it lives (its icon when well known), synced or not, saved from, last used
-  const passkeyLine = (p, k) => {
-    const icon = s.providers[k.icon];
-    const parts = [k.device ? k.provider : '', k.synced === true ? 'synced' : k.synced === false ? 'this device only' : '',
-      `saved ${dayOf(k.created)}${k.savedFrom ? ' from ' + k.savedFrom : ''}`, k.used ? 'last used ' + used(k) : 'not used yet'];
-    const mark = icon ? [el('img', {class: 'pkicon light', src: icon.light, alt: ''}), el('img', {class: 'pkicon dark', src: icon.dark, alt: ''})]
-      : [el('span', {class: 'pkicon pkkey'}, ic('key'))];
-    return el('div', {class: 'mgline pkline'}, ...mark,
-      el('div', {class: 'pkwhat'}, el('b', {text: k.device || k.provider || 'Passkey'}), el('span', {class: 'sub', text: parts.filter(Boolean).join(' · '),
-        title: k.synced ? 'Also on the other devices signed in to the same account' : null})),
-      el('div', {class: 'pkacts'}, opens('Rename', () => renamePasskey(p.name, k)),
-        p.keys.length > 1 ? doIt('Remove', () => access('forget', {name: p.name, passkey: k.id})) : null));
-  };
-  const groupRow = g => expander('group:' + g.name, [el('b', {text: g.name}), el('span', {class: 'sub', text: [g.members.join(', '), ...grantsSaid(g.grants)].join(' · ')})],
-    el('form', {on: {submit: ev => { ev.preventDefault(); access('group', {name: g.name, members: membersOf(ev.target)}); }}},
-      members(s.people, g.members), el('button', {class: 'btn', type: 'submit', text: 'Save'})));
-  const used = a => new Date(a.used).toDateString() === new Date().toDateString() ? 'today' : dayOf(a.used);
-  const opens = (label, run) => el('button', {class: 'btn sm', type: 'button', text: label, on: {click: run}});
+  const tabs = [['hives', 'Hives', 'hive', s.hives.length], ['people', 'People', 'people', s.people.length], ['groups', 'Groups', 'free', s.groups.length], ['security', 'Security', 'shield']];
   return [
-    mgPart('Hives', s.newHive ? opens('New hive…', newHive) : null, s.hives.map(hiveRow)),
-    s.github ? mgPart('On GitHub', null, onGitHub()) : null,
-    mgPart('People', opens('Invite…', invite), s.people.map(personRow)),
-    mgPart('Groups', opens('New group…', () => newGroup(s.people)), s.groups.length ? s.groups.map(groupRow) : el('p', {class: 'mgnone', text: 'No groups yet.'})),
-    mgPart('Assistants', null, s.agents.length ? s.agents.map(a => el('div', {class: 'mgline'}, el('b', {text: a.name}),
-      el('span', {class: 'sub', text: `${a.person} · ${a.hive} · last used ${used(a)}`}), el('span', {class: 'spacer'}),
-      doIt('Disconnect', () => access('disconnect', {agent: a.id})))) : el('p', {class: 'mgnone', text: 'No assistants connected yet.'})),
-    el('div', {class: 'isec mgsec mgdanger'}, el('h4', {text: 'Emergency'}), el('div', {class: 'mgline'},
-      el('div', {class: 'mgwhat'}, el('b', {text: 'Reset all tokens'}), el('p', {text: 'If you think a token or a link leaked. It disconnects every assistant listed above and signs everyone out; invites not used yet stop working. People, passkeys and grants stay.'})),
-      el('button', {class: 'btn sm danger', type: 'button', text: 'Reset all tokens…', on: {click: resetTokens}})))];
+    el('p', {class: 'intro', text: listOf('manage').about[0]}),
+    el('div', {class: 'mgtabs', role: 'tablist', 'aria-label': 'Manage'}, ...tabs.map(([key, label, icon, n]) =>
+      el('button', {type: 'button', role: 'tab', 'aria-selected': String(mg.tab === key), on: {click: () => { mg.tab = key; drawList(); }}}, ic(icon), label, n === undefined ? null : el('span', {class: 'n', text: String(n)})))),
+    el('div', {class: 'mgpage', role: 'tabpanel'}, ...{hives: manageHives, people: managePeople, groups: manageGroups, security: manageSecurity}[mg.tab](s).filter(Boolean))];
 }
+// What someone may do in a hive, changed or taken away where it is said
+const levelOf = (hive, who, level) => el('select', {class: 'field mglevel', 'aria-label': 'Access', on: {change: ev =>
+  ev.target.value ? access('grant', {hive, who, level: ev.target.value}) : access('revoke', {hive, who})}},
+  ...Object.entries(LEVEL).map(([value, text]) => el('option', {value, text, selected: value === level ? '' : null})), el('option', {value: '', text: 'Remove access'}));
+const assistantRow = (a, about) => mgRow(badge('bot'), el('b', {text: a.name}), [about, lastUsed(a)].join(' · '), mgCut('Disconnect', () => access('disconnect', {agent: a.id})));
+function manageHives(s) {
+  const admins = s.people.filter(p => p.admin), membersOfGroup = name => (s.groups.find(g => g.name === name) || {members: []}).members;
+  return [...s.hives.map(h => {
+    const taken = new Set(h.grants.map(g => (g.group ? 'group:' : 'person:') + g.who)), agents = s.agents.filter(a => a.hive === h.name);
+    const free = [['Groups', s.groups.map(g => 'group:' + g.name)], ['People', s.people.filter(p => !p.admin).map(p => 'person:' + p.name)]]
+      .map(([label, all]) => [label, all.filter(x => !taken.has(x))]).filter(([, all]) => all.length);
+    const reach = [...new Set([...admins.map(p => p.name), ...h.grants.flatMap(g => g.group ? membersOfGroup(g.who) : [g.who])])];
+    const who = el('select', {class: 'field', 'aria-label': 'Person or group'}, ...free.map(([label, all]) => el('optgroup', {label}, ...all.map(x => el('option', {value: x, text: x.slice(x.indexOf(':') + 1)})))));
+    const level = el('select', {class: 'field', 'aria-label': 'Access'}, ...Object.entries(LEVEL).map(([value, text]) => el('option', {value, text})));
+    return mgCard('hive:' + h.name, badge('hive'), el('b', {text: h.name}), h.grants.length ? 'Shared with ' + h.grants.map(g => g.who).join(', ') : 'Only admins',
+      [el('span', {class: 'mgfaces', title: reach.join(', ')}, ...reach.slice(0, 4).map(face), reach.length > 4 ? el('span', {class: 'mgface mgmore', text: '+' + (reach.length - 4)}) : null), fact('bot', agents.length, 'assistant')],
+      mgSub('Who has access', null,
+        free.length ? el('form', {class: 'mgshare', on: {submit: ev => { ev.preventDefault(); access('grant', {hive: h.name, who: who.value, level: level.value}); }}}, who, level, el('button', {class: 'btn', type: 'submit', text: 'Share'})) : null,
+        ...h.grants.map(g => mgRow(g.group ? badge('people') : face(g.who), el('b', {text: g.who}), g.group ? 'Group · ' + membersOfGroup(g.who).join(', ') : '', levelOf(h.name, (g.group ? 'group:' : 'person:') + g.who, g.level))),
+        ...admins.map(p => mgRow(face(p.name), el('b', {text: p.name}), '', el('span', {class: 'mgfixed', text: 'Admin: every hive'})))),
+      agents.length ? mgSub('Assistants', null, ...agents.map(a => assistantRow(a, 'for ' + a.person))) : null);
+  }), s.github ? el('div', {class: 'mggit'}, el('h5', {}, ic('branch'), 'On GitHub'), onGitHub()) : null];
+}
+function managePeople(s) {
+  return s.people.map(p => {
+    const kept = p.passkeys ? null : inviteKept(p.name), agents = s.agents.filter(a => a.person === p.name);
+    const through = s.groups.filter(g => g.members.includes(p.name)).flatMap(g => g.grants.map(x => ({...x, via: g.name})));
+    const reach = p.admin ? [] : [...p.grants, ...through.filter((g, i) => !p.grants.some(x => x.hive === g.hive) && through.findIndex(x => x.hive === g.hive && x.level === (through.some(y => y.hive === g.hive && y.level === 'write') ? 'write' : 'read')) === i)];
+    const also = hive => through.filter(g => g.hive === hive).map(g => `${LEVEL[g.level].toLowerCase()} through ${g.via}`).join(', ');
+    const about = p.admin ? 'Every hive' : reach.length ? reach.map(g => g.hive).join(', ') : 'No hive yet';
+    return mgCard('person:' + p.name, face(p.name), [el('b', {text: p.name}), p.admin ? chip('mgadmin', 'Admin') : null, p.name === s.me ? chip('kind', 'You') : null,
+      p.passkeys ? null : chip('warn', kept ? `Invited, link expires in ${kept.left} min` : 'No passkey yet')], about,
+      [fact('key', p.passkeys, 'passkey'), fact('bot', agents.length, 'assistant')],
+      mgSub('Passkeys', el('span', {class: 'mgpair'}, kept ? copyLink(kept.link) : null, mgAdd('Add a passkey…', () => addPasskey(p.name))),
+        ...(p.keys || []).map(k => passkeyRow(s, p, k)), p.passkeys ? null : mgNone('They sign in once they open their link on their device.')),
+      mgSub('Assistants', null, ...agents.map(a => assistantRow(a, a.hive)), agents.length ? null : mgNone('None connected.')),
+      mgSub('Hives', null, ...(p.admin ? [mgNone('An admin reaches every hive, and manages them.')] : reach.map(g => mgRow(badge('hive'), el('b', {text: g.hive}), g.via ? 'through ' + g.via : also(g.hive) && 'Also ' + also(g.hive),
+        g.via ? el('span', {class: 'mgfixed', text: LEVEL[g.level]}) : levelOf(g.hive, 'person:' + p.name, g.level)))), p.admin || reach.length ? null : mgNone('Share one with them in Hives.')),
+      el('footer', {class: 'mgfoot'}, tick('Admin: can manage everything', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
+        p.name === s.me ? null : mgCut('Remove ' + p.name + '…', () => access('remove', {name: p.name}))));
+  });
+}
+// A passkey: the device named, where it lives (its icon when well known), synced or not, saved from, last used
+function passkeyRow(s, p, k) {
+  const icon = s.providers[k.icon];
+  const mark = icon ? el('span', {class: 'mgface mgicon'}, el('img', {class: 'pkicon light', src: icon.light, alt: ''}), el('img', {class: 'pkicon dark', src: icon.dark, alt: ''})) : badge('key');
+  const about = [k.device ? k.provider : '', k.synced === true ? 'synced' : k.synced === false ? 'this device only' : '',
+    `saved ${dayOf(k.created)}${k.savedFrom ? ' from ' + k.savedFrom : ''}`, lastUsed(k)].filter(Boolean).join(' · ');
+  return mgRow(mark, el('b', {text: k.device || k.provider || 'Passkey'}), about, el('span', {class: 'mgpair'},
+    mgCut('Rename', () => renamePasskey(p.name, k)), p.keys.length > 1 ? mgCut('Remove', () => access('forget', {name: p.name, passkey: k.id})) : null));
+}
+function manageGroups(s) {
+  if (!s.groups.length) return [empty('No groups yet', 'A group shares a hive with several people at once.')];
+  return s.groups.map(g => {
+    const others = s.people.map(p => p.name).filter(n => !g.members.includes(n)), save = members => access('group', {name: g.name, members});
+    const who = el('select', {class: 'field', 'aria-label': 'Person'}, ...others.map(n => el('option', {value: n, text: n})));
+    return mgCard('group:' + g.name, badge('people'), el('b', {text: g.name}), g.grants.length ? g.grants.map(x => x.hive).join(', ') : 'No hive yet',
+      [el('span', {class: 'mgfaces', title: g.members.join(', ')}, ...g.members.slice(0, 4).map(face), g.members.length > 4 ? el('span', {class: 'mgface mgmore', text: '+' + (g.members.length - 4)}) : null)],
+      mgSub('Members', null, others.length ? el('form', {class: 'mgshare', on: {submit: ev => { ev.preventDefault(); save([...g.members, who.value]); }}}, who, el('button', {class: 'btn', type: 'submit', text: 'Add'})) : null,
+        ...g.members.map(n => mgRow(face(n), el('b', {text: n}), '', g.members.length > 1 ? mgCut('Remove', () => save(g.members.filter(m => m !== n))) : null))),
+      mgSub('Hives', null, ...g.grants.map(x => mgRow(badge('hive'), el('b', {text: x.hive}), '', levelOf(x.hive, 'group:' + g.name, x.level))), g.grants.length ? null : mgNone('Share one with this group in Hives.')));
+  });
+}
+const manageSecurity = () => [el('div', {class: 'mgcard mgplain'}, mgRow(badge('shield'), el('b', {text: 'Reset all tokens'}), '',
+  el('button', {class: 'btn sm mgred', type: 'button', text: 'Reset…', on: {click: resetTokens}})),
+  el('p', {class: 'mgsay', text: 'If you think a token or a link leaked. Every assistant is disconnected and everyone is signed out; invites not used yet stop working. People, passkeys and what is shared stay.'}))];
 function copyLink(link) {
   const b = copyButton(link);
   b.lastChild.textContent = 'Copy link';
@@ -1218,7 +1251,7 @@ function onGitHub() {
   if (!g || (!g.repos && !g.error)) return el('p', {class: 'mgnone', text: 'Looking…'});
   if (g.error) return el('p', {class: 'mgnone', text: g.error});
   if (!g.repos.length) return el('p', {class: 'mgnone', text: 'Every hive the GitHub App reaches is here.'});
-  return g.repos.map(r => el('div', {class: 'mgline'}, el('b', {text: r.name}), r.private ? chip('kind', 'private') : null, el('span', {class: 'spacer'}),
+  return g.repos.map(r => mgRow(badge('branch'), [el('b', {text: r.name}), r.private ? chip('kind', 'private') : null], '',
     g.clone ? el('button', {class: 'btn sm', type: 'button', text: 'Clone', on: {click: () => cloneHive(r.name)}})
       : el('code', {class: 'sub', text: 'hive github clone ' + r.name})));
 }
@@ -1262,7 +1295,7 @@ async function drawQR(box, text) {
 }
 function invite() {
   const [label, name] = dfield('Their name'), [deviceLabel, device] = dfield('Name of their device (optional)', {required: null, maxlength: '40'});
-  const admin = tick('Can manage everything (admin)', false);
+  const admin = tick('Admin: can manage everything', false);
   dialog('Invite', [label, deviceLabel, admin], 'Create invite', async (say, box) => {
     const made = await access('invite', {name: name.value.trim(), device: device.value.trim(), admin: admin.firstChild.checked}, say);
     return made ? showLink(box, made, 'Invite', 'Send this link, or let them scan the code. It works once, for 15 minutes.') : false;
