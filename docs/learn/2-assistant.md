@@ -41,17 +41,21 @@ hive_list(topic="move/")
 hive_add(topic="move/", source="swiftmovers.example.com, price calculator",
          text="Swift Movers: £850 for a two-bedroom flat, packing included.")
 → Finding "Swift Movers: £850 for a two-bedroom flat, packing included." [eede] in move/ · source: swiftmovers.example.com, price calculator
+  change 20da4e1
 
 hive_add(topic="move/", source="boxandco.example.com, quote form",
          text="Box & Co: £990, packing £150 extra.")
 → Finding "Box & Co: £990, packing £150 extra." [e473] in move/ · source: boxandco.example.com, quote form
+  change e594b24
 
 hive_add(topic="move/", source="vango.example.com, price list",
          text="VanGo: £1,100, insurance included.")
 → Finding "VanGo: £1,100, insurance included." [0142] in move/ · source: vango.example.com, price list
+  change 822fc7d
 
 hive_done(item="get quotes", result="Three quotes. Swift Movers is cheapest and includes packing.")
 → Done "Get quotes from removal companies" [3ebc] → Three quotes. Swift Movers is cheapest and includes packing.
+  change 4eb3670
 ```
 
 </details>

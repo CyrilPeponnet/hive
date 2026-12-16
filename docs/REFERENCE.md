@@ -150,6 +150,10 @@ first, quiet ones folded. Run by an assistant, `hive` and `hive list` with nothi
 | `--all` | every line, where a group is cut |
 | `--json` | one object per item: `id`, `address`, `title`, `kind`, `topic`, `group`, `tags` |
 
+With an `@tag`, a word or `--since`, a topic gives the notes that match in it and in every topic under it, each
+with where it is. A word matches whole, in the singular or the plural (`3` is not found in `130`), in the text,
+the title, the URL or the [id]; several words: all of them.
+
 `@todo` picks open to-dos; `@done`, `@ruled-out` (ruled out), `@pinned`, `@unread` (to read) pick those states.
 
 #### `hive read ITEM… [--diff] [--related] [--json]`
@@ -168,9 +172,14 @@ what is to review (not to build on until kept, each with what changed and what r
 last change here (from git; assistants have no visits). Cut from the bottom to the
 budget (default 16000, or `context_budget` in `index.md`); the header, To review and Ruled out are
 never cut. No topic: the
-folder's. `--about WORDS` adds the current notes most about them (a question, words, names as written such as
-`llama.cpp` or `Q4_K_M`, an [id]; a replaced note is left out), each with what it is based on and its sources one
-step down, and whether they changed since it was last checked.
+folder's.
+
+`--about WORDS` (a question, words, names as written such as `llama.cpp` or `Q4_K_M`, an [id]) answers with what the
+notes say of it instead, the best match first: rare words and names count more than common ones. Each note
+comes with the sentences nearest the question, its sources, what it is based on and whether that changed since it
+was last checked, what *contradicts* it, and what was ruled out. It quotes the notes, with no model to sum them
+up. It says when nothing was found, and how many notes it left out or cut. The budget is never passed; at
+least 200 characters.
 
 #### `hive serve [topic] [--port N] [--host H] [--no-open] [--public URL [--public-port N] [--public-host H] [--hives-folder DIR]] [--install | --uninstall]`
 
@@ -314,11 +323,15 @@ one holding this hive. `clone`: the hive in it (at its top or in one of its fold
 github.com (its own git config); every other remote uses this machine's SSH key or saved token. Hive
 never creates or deletes a repository. Needs the `github` extra.
 
-#### `hive batch [-m MESSAGE] [--evidence TEXT] < commands`
+#### `hive batch [-m MESSAGE] [--evidence TEXT] [--dry-run] [--revision COMMIT] [--key NAME] < commands`
 
 Write commands, one per line as typed in a shell (without `hive`), in one commit or none. A quote
 may span lines; a trailing `\` continues a line; `#` starts a comment. `--name` gives an item an
-address a later line can use. Only writes: `add edit link move tag done delete keep`.
+address a later line can use. Only writes: `add edit link move tag done delete keep`; 200 at most.
+
+`--dry-run` says what it would do and keeps nothing, with the commit the hive is at; `--revision` that commit, on the
+real one, refuses it if a note it changes or links to was changed since. `--key NAME` names the change: run again with
+the same key, it is not made twice.
 
 #### `hive mcp [--http [--port N] [--host H]] [--public URL [--hives-folder DIR]] [--call TOOL NAME=VALUE…]`
 
@@ -358,28 +371,39 @@ that hive.
 An assistant writes as itself (its client's name, e.g. `claude-code/2.1`), never as a person: what it
 writes shows "New from" it until a person keeps it. A topic is required for `hive_add` unless
 the folder's `.hive.yaml` names one, or the call corroborates an existing item. List parameters take a list, or the same name twice with
-`--call`. An error is one line starting with `error:`, saying what to do instead.
+`--call`. An error is one line starting with `error:`, saying what to do instead, and an error to the client (`isError`).
+`format="json"`, on every tool, answers as data (`structuredContent`, and the same as text); an error is then
+`{"error": {"code", "message"}}`, its code one of `refused`, `not-found`, `repeat`, `needs-force`, `changed`, `busy`,
+`read-only`, `unexpected`. Every write ends with the id of its change, for `hive_undo`.
 
 | Tool | Parameters |
 |---|---|
 | `hive_context` | `topic`, `about`, `budget` |
-| `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `hive` |
-| `hive_read` | `item` (required), `diff`, `related`, `hive` |
+| `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `page` (100 notes each, with `all`), `hive` |
+| `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `hive` |
 | `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `name`, `corroborate`, `new` |
-| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `remind`; a note to review, edited, is kept |
-| `hive_link` | `item`, `rel` (`source` or `based-on`), `to` (list), `remove` |
+| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `remind`, `version` (as `hive_read` gave it: refused if the note changed since); a note to review, edited, is kept |
+| `hive_link` | `item`, `rel` (`source`, `based-on` or `contradicts`), `to` (list), `remove` |
 | `hive_move` | `item`, `to` |
 | `hive_tag` | `item`, `tags`, `remove` |
 | `hive_done` | `item` (required), `result`, `based_on` (list), `replaces` (list), `ruled_out` |
 | `hive_delete` | `item`, `force` |
 | `hive_undo` | `change` (default: the caller's last change) |
-| `hive_review` | `diff`, `elsewhere` |
+| `hive_review` | `diff`, `elsewhere`, `topic` (only there) |
 | `hive_keep` | `item` (required: an item, or a file or an item that changed: all that is based on it), `note`, `snapshot` |
-| `hive_batch` | `commands`, `message` |
+| `hive_batch` | `operations` (list) or `commands`, `message`, `dry_run`, `revision`, `key` |
+
+`hive_batch` takes the other tools as data, so no text needs quoting: `op` is a tool's name without `hive_`, `args` its
+parameters, and `as` names what it makes for the operations after it. The answer says what each did.
+
+```json
+[{"op": "add", "as": "rail", "args": {"text": "The pass costs 80,000 yen", "topic": "trip/", "source": "smartex"}},
+ {"op": "done", "args": {"item": "Which pass?", "result": "The 14-day one", "based_on": ["$rail"]}}]
+```
 
 `corroborate=true` adds the caller's source to the item it repeats. `hive="mika"` reads one of the
 person's listed hives; `item="mika:tokyo/x"` too. Read tools (`hive_review` among them) are marked
-read-only, `hive_delete` destructive. `hive_undo` takes back the assistant's own last change, as
+read-only, `hive_delete` and `hive_batch` destructive. `hive_undo` takes back the assistant's own last change, as
 `hive undo` does a person's.
 
 ## From outside: `hive mcp --public`

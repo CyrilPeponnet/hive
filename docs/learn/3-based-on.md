@@ -116,7 +116,8 @@ hive_review()
     ! Parking permit for the van on moving day. [4660] source changed: Moving day: Saturday 21 March.
 
 hive_keep(item="permit", note="moved the permit to the 21st on the council's website")
-→ Kept "Parking permit for the van on moving day.": moved the permit to the 21st on the council's website
+→ Kept "Parking permit for the van on moving day.": moved the permit to the 21st on the council's website · as they are now: Moving day: Saturday 21 March. [8703]
+  change 55eba1d
 ```
 
 </details>

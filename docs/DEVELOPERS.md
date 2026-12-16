@@ -140,15 +140,18 @@ hive_add(topic="rate-limits/", source="ratelimit header fields",
          text="Every response should carry RateLimit-Policy (the quota and its window) and R…")
 → Done "Read: RateLimit header fields (IETF draft)" [5854]: a finding came from it
   Finding "Every response should carry RateLimit-Policy (the quota and its window) and…" [37d8] in rate-limits/ · source: datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers
+  change 70d0e27
 
 hive_add(topic="rate-limits/", url="https://en.wikipedia.org/wiki/Token_bucket",
          title="Token bucket (Wikipedia)")
 → To read "Read: Token bucket (Wikipedia)" [09e6] in rate-limits/
+  change a7cdd50
 
 hive_add(topic="rate-limits/", source="token bucket",
          text="A token bucket allows a burst up to its size, then a steady rate; a fixed win…")
 → Done "Read: Token bucket (Wikipedia)" [09e6]: a finding came from it
   Finding "A token bucket allows a burst up to its size, then a steady rate; a fixed…" [d94d] in rate-limits/ · source: en.wikipedia.org/wiki/Token_bucket
+  change 3c0e7ce
 ```
 
 **A third page says what it already wrote down.** Hive refuses the repeat and names the note it
@@ -160,15 +163,17 @@ the page to read is done, since a finding came from it:
 hive_add(topic="rate-limits/", url="https://stripe.com/blog/rate-limiters",
          title="Scaling your API with rate limiters (Stripe)")
 → To read "Read: Scaling your API with rate limiters (Stripe)" [b614] in rate-limits/
+  change 09203d7
 
 hive_add(topic="rate-limits/", source="scaling your api",
          text="A token bucket lets a client burst up to its size, then a steady rate; a fixe…")
-→ error: this looks like [d94d] "A token bucket allows a burst up to its size, then a steady rate; a fixed…". Pass new=true if it says something else, or corroborate=true to add your source to it.
+→ error: this looks like [d94d] "A token bucket allows a burst up to its size, then a steady rate; a fixed…". Pass new=true if it says something else; corroborate=true only if your source says the same thing.
 
 hive_add(source="scaling your api", corroborate=true,
          text="A token bucket lets a client burst up to its size, then a steady rate; a fixe…")
 → Corroborated A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d]
   Done "Read: Scaling your API with rate limiters (Stripe)" [b614]: a finding came from it
+  change be96917
 ```
 
 **Before deciding, it checks what is already known** about the stack. It finds your Redis finding:
@@ -189,18 +194,22 @@ hive_add(topic="rate-limits/", name="rate-limits", title="Rate limits",
          based_on="token bucket allows", based_on="every response should carry", based_on="redis",
          text="Rate limits for the public API …")
 → Decision "Rate limits" [300e] in rate-limits/ · based on: A token bucket allows a burst up to its size, then a steady rate; a fixed… [d94d], Every response should carry RateLimit-Policy (the quota and its window) and… [37d8], The API runs one Redis, shared by every pod; it holds sessions today. [ad63]
+  change f410ff3
 
 hive_done(item="rate-limit the public api", based_on="rate limits",
           result="A token bucket per API key, kept in Redis; the numbers are in Rate limits.")
 → Decided "Rate-limit the public API: which scheme, how much?" [4394] → A token bucket per API key, kept in Redis; the numbers are in Rate limits. · based on: Rate limits [300e]
+  change 5c1acda
 
 hive_add(tags="@todo", based_on="rate limits",
          text="Build it into the api middleware, with the headers")
 → To do "Build it into the api middleware, with the headers" [2216] in api/ · based on: Rate limits [300e]
+  change 5b0dd62
 
 hive_add(topic="web/", tags="@todo", based_on="rate limits",
          text="Show requests left on the dashboard's API page")
 → To do "Show requests left on the dashboard's API page" [d9d0] in web/ · based on: Rate limits [300e]
+  change c1a42f6
 ```
 
 Each note it is based on is pinned to the version the agent read. If one changes, the decision is
@@ -262,7 +271,7 @@ what it is based on and whether that changed:
 ```
 hive_read(item="rate limits")
 → Rate limits [300e]
-  Decision in rate-limits/ · 6 days ago · New from claude-code/2.1
+  Decision in rate-limits/ · 6 days ago · New from claude-code/2.1 · version 427eaf8b
 
   Rate limits for the public API
 
@@ -287,14 +296,17 @@ when the file changes. A note that is also based on the decision is listed with 
 hive_add(based_on="rate limits", source="config/ratelimit.yaml",
          text="The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…")
 → Decision "The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…" [5f9a] in api/ · source: config/ratelimit.yaml · based on: Rate limits [300e]
+  change 0b6d2d5
 
 hive_add(source="loadtest/ratelimit.txt",
          text="Load test: 2,000 keys at 100 requests a minute each, no 429s, p99 up 1.8 ms.")
 → Finding "Load test: 2,000 keys at 100 requests a minute each, no 429s, p99 up 1.8 ms." [c246] in api/ · source: loadtest/ratelimit.txt
+  change 37b9819
 
 hive_done(item="build it into the api",
           result="PR #214: token-bucket middleware and the RateLimit headers; deployed 12 Octob…")
 → Done "Build it into the api middleware, with the headers" [2216] → PR #214: token-bucket middleware and the RateLimit headers; deployed 12 October.
+  change b8f732a
 ```
 
 13 October, in web:
@@ -306,10 +318,12 @@ hive_done(item="build it into the api",
 hive_add(based_on="rate limits", source="src/ApiPage.tsx",
          text="The API page shows requests left from the RateLimit header, and says bursts o…")
 → Decision "The API page shows requests left from the RateLimit header, and says bursts of…" [63d3] in web/ · source: src/ApiPage.tsx · based on: Rate limits [300e]
+  change 71107b5
 
 hive_done(item="show requests left",
           result="PR #88: the API page shows requests left and when the bucket refills.")
 → Done "Show requests left on the dashboard's API page" [d9d0] → PR #88: the API page shows requests left and when the bucket refills.
+  change e6e8de8
 ```
 
 Two repositories are now based on one decision, each through its own note. Nobody has to remember
@@ -396,14 +410,17 @@ finding as the source of the change:
 ```
 hive_move(item="northwind", to="rate-limits/")
 → Moved "Bug: Northwind's nightly import fails with 429 after 20 requests" to rate-limits/
+  change 337de6a
 
 hive_add(topic="rate-limits/", source="gateway logs, 3 November, 02:00 to 02:03",
          text="The Northwind import sends 60 requests in its first second: a burst of 20 emp…")
 → Finding "The Northwind import sends 60 requests in its first second: a burst of 20…" [65c6] in rate-limits/ · source: gateway logs, 3 November, 02:00 to 02:03
+  change 54680b1
 
 hive_edit(item="rate limits", source="northwind import sends 60",
           text="Rate limits for the public API …")
 → Edited "Rate limits" [300e] · source: The Northwind import sends 60 requests in its first second: a burst of 20… [65c6]
+  change 63d16f0
 ```
 
 It raises the burst in `config/ratelimit.yaml` and commits (PR #231). **Then it asks what may be
@@ -434,14 +451,17 @@ looked (editing a note to review keeps it too). Then it closes the bug and rewri
 hive_edit(item="middleware reads its limits",
           text="The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…")
 → Updated "The middleware reads its limits from config/ratelimit.yaml: 100 a minute per…" [5f9a] · kept
+  change b002deb
 
 hive_done(item="northwind",
           result="Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November.")
 → Done "Bug: Northwind's nightly import fails with 429 after 20 requests" [43b6] → Burst raised to 60 (PR #231); Northwind's import ran clean on 4 November.
+  change 6beff16
 
 hive_edit(item="rate-limits/",
           text="Live in api since 12 October: a token bucket per API key, 100 requests a minu…")
 → Summary of rate-limits/
+  change 514f568
 ```
 
 The web repository is another matter: nobody touched it. Reading the decision shows what is based
@@ -556,12 +576,9 @@ diff:
 <!-- agent: e-since e-status -->
 ```
 hive_list(topic="rate-limits/", since="2026-10-14")
-→ rate-limits/                                                 updated 2 weeks ago
-  Live in api since 12 October: a token bucket per API key, 100 requests a minute, bursts of up to 60 (20 until 3 November: too small for batch clients). The web dashboard shows what is left (PR #88).
-  ✓ Decided    Rate-limit the public API: which scheme, how much? → A token bucket per API key, kept in…   +1 more
-  ! Source changed Rate-limit the public API: which scheme, how much?: Rate limits
-  Findings     The Northwind import sends 60 requests in its first second: a burst of 20… [65c6] ← gateway logs, 3 November, 02:00 to 02:03
-  Done         ✓ Bug: Northwind's nightly import fails with 429 after 20 requests [43b6] → Burst raised to 60 (PR #231); Northwind's import ran clean on 4 Novem…
+→ rate-limits/
+  Findings     The Northwind import sends 60 requests in its first second: a burst of 20… [65c6] ← gateway logs, 3 November, 02:00 to 02:03 · rate-limits/
+  Done         ✓ Bug: Northwind's nightly import fails with 429 after 20 requests [43b6] → Burst raised to 60 (PR #231); Northwind's import ran clean on 4 Novem… · rate-limits/
 
 hive_review(diff=true)
 → To review · 1
@@ -589,10 +606,12 @@ moved.
 hive_edit(item="api page shows requests left",
           text="The API page shows requests left from the RateLimit header, and says bursts o…")
 → Updated "The API page shows requests left from the RateLimit header, and says bursts of…" [63d3] · kept
+  change d35f298
 
 hive_keep(item="rate-limit the public api",
           note="Still a token bucket per key in Redis; only the burst moved")
-→ Kept "Rate-limit the public API: which scheme, how much?": Still a token bucket per key in Redis; only the burst moved
+→ Kept "Rate-limit the public API: which scheme, how much?": Still a token bucket per key in Redis; only the burst moved · as they are now: Rate limits [300e]
+  change bdf9c3d
 ```
 
 Later in the session you ask for the requests-left counter again. **Hive refuses the repeat, and

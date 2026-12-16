@@ -334,16 +334,19 @@ hive_add(topic="getting-around/", source="japan rail pass",
          text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…")
 → Done "Read: Japan Rail Pass (official)" [10b2]: a finding came from it
   Finding "A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…" [404f] in trip/getting-around/ · source: japanrailpass.net/en
+  change 5e08836
 
 hive_add(topic="getting-around/", source="smartex",
          text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…")
 → Done "Read: smartEX: shinkansen tickets online" [8bd6]: a finding came from it
   Finding "smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…" [2c26] in trip/getting-around/ · source: smart-ex.jp/en
+  change 69ccfc1
 
 hive_add(source="japan-guide", corroborate=true,
          text="A 14-day Japan Rail Pass costs ¥80,000 per adult and a 7-day one ¥50,000, sin…")
 → Corroborated A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices… [404f]
   Done "Read: japan-guide.com" [2a3e]: a finding came from it
+  change 9df2e39
 ```
 
 - `source=` names where a finding came from: a page to read by a few words of it, or a page, a
@@ -359,14 +362,17 @@ Then it answers, and decides:
 hive_add(topic="getting-around/", tags="@rail", source="smartex", source="japan rail pass",
          text="Single tickets for our route cost about ¥51,000 each; the pass we would need…")
 → Finding "Single tickets for our route cost about ¥51,000 each; the pass we would need…" [b804] in trip/getting-around/ · sources: smart-ex.jp/en, japanrailpass.net/en
+  change 133e1c4
 
 hive_done(item="rail pass or single", based_on="@rail",
           result="Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our da…")
 → Decided "Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo?" [e089] → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our… · based on: Single tickets for our route cost about ¥51,000 each; the pass we would need… [b804]
+  change 9fffe22
 
 hive_add(topic="getting-around/", tags="@todo", based_on="rail pass or single",
          text="Book the four shinkansen legs on smartEX, each one month before")
 → To do "Book the four shinkansen legs on smartEX, each one month before" [7a79] in trip/getting-around/ · based on: Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089]
+  change fc16dbe
 ```
 
 - A to-do closed with `based_on=` is **decided**: the choice and what it was decided on, in one note.
@@ -387,24 +393,29 @@ hive_add(topic="tokyo/", source="ghibli museum",
          text="The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it.")
 → Done "Visit the Ghibli Museum: Sam really wants it" [506e]: a finding came from it
   Finding "The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it." [4a27] in trip/tokyo/ · source: ghibli-museum.jp/en
+  change 4548619
 
 hive_add(topic="tokyo/", tags="@todo", based_on="ghibli tickets go on sale",
          text="Buy Ghibli Museum tickets on 10 March, when April sales open")
 → To do "Buy Ghibli Museum tickets on 10 March, when April sales open" [7897] in trip/tokyo/ · based on: Ghibli tickets go on sale on the 10th of the month before, and sell out within… [9770]
+  change f60a60a
 
 hive_add(topic="kyoto/", source="kyoto official travel guide",
          text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama P…")
 → Done "Read: Kyoto official travel guide" [27fc]: a finding came from it
   Finding "In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama…" [47f4] in trip/kyoto/ · source: kyoto.travel/en
+  change e24f8bd
 
 hive_add(topic="trip/", title="Itinerary", name="itinerary", based_on="dates",
          based_on="closed on tuesdays", based_on="sam prefers a ryokan", based_on="must eat",
          text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
 → Decision "Itinerary" [ed6c] in trip/ · based on: Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27], Sam prefers a ryokan to a hotel for the Kyoto nights [22a6], Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
+  change 53af6b7
 
 hive_add(topic="kyoto/", tags="@todo", based_on="sam prefers a ryokan",
          text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two")
 → To do "Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two" [517b] in trip/kyoto/ · based on: Sam prefers a ryokan to a hotel for the Kyoto nights [22a6]
+  change 72a5007
 ```
 
 A note **based on** other notes is a **decision**. The itinerary is based on four: your dates, the
@@ -602,7 +613,7 @@ hive tag @ask-sam --remove @ask-sam
 ✓ Finding "Sam wants the Peace Memorial" [4ca6] in trip/ · source: Sam, at dinner
 ✓ Decided "Maybe skip Hiroshima to save a day?" [ebdc] → Keep Hiroshima: one night on Mon 12 April · based on: Sam wants the Peace Memorial [4ca6]
 ✓ Ruled out "A day trip to Nara, to see the deer?" [f446] → No free day: Kyoto's four days are full, and the ryokan night is fixed.
-✓ Tagged 3 notes: -@ask-sam
+✓ Tagged 3 notes (Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo?; I would love one night in a ryokan with an onsen, somewhere near Kyoto.; Maybe skip Hiroshima to save a day?): -@ask-sam
 ```
 
 - `done … --based-on` decides, on notes that exist: a reference that names none is refused, so add the note first.
@@ -700,6 +711,7 @@ hive_review()
 hive_edit(item="itinerary", source="dates changed: we now land on Sun 4 April at 22:50",
           text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
 → Updated "Itinerary" [ed6c] · kept · source: dates changed: we now land on Sun 4 April at 22:50
+  change 061378d
 ```
 
 Editing a note to review **updates** it: the edit counts as kept, and says so. A note still

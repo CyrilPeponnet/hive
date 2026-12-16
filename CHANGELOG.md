@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A question gets an answer from the notes.** `hive context --about "…"` (`hive_context about=`) gives what the notes
+  say of it, best first, with sources, what contradicts them and what was ruled out; says when nothing was found
+  or something was left out; and never passes its budget. Rare words, names and ids rank first.
+- **Contradicts.** `hive link NOTE contradicts NOTE` keeps two notes that cannot both hold, each shown beside the other.
+- **A batch as data.** `hive_batch operations=[…]`: no shell quoting, `"$name"` for a note made earlier in it, and what
+  each operation did. `--dry-run`, `--revision` (refused if its notes changed meanwhile) and `--key` (not made twice).
+- **Answers as data.** `format="json"` on every tool. Failures reach the client as errors, with a code.
+- **Several notes in one `hive_read`**, pages in `hive_list`, `topic=` in `hive_review`, and `version=` in `hive_edit`: refused
+  when someone changed the note since you read it.
+
+### Changed
+- **The opposite is not a repeat.** "X is slower" after "X is faster" was refused as already there, with an offer to
+  corroborate it; it is now written, and told the note that seems to say otherwise.
+- **A filtered list looks under the topic too**, and matches whole words.
+- **A write says more:** the id of its change, for undo; what a delete or a tag reached; what a keep looked at.
+- `hive_batch` is marked destructive: it can delete.
+
+### Fixed
+- **Two writers never write at once.** After 30 seconds waiting for another process, a write went ahead without the
+  lock; it is now refused, nothing changed.
+- **Saved is said as saved.** When the commit that pins what a note is based on failed, a change already made was
+  reported as an error, and made again by whoever retried.
+- **A long note reads whole.** `hive read` cut a one-line note at 90 characters.
+- The hive switcher shows on a phone; a hive made or cloned in *Manage* shows in the list at once; the assistant card
+  gives both ways in, the passkey address and `hive mcp`.
+
 ## 0.14.5 — 2026-12-15
 
 ### Added

@@ -81,7 +81,7 @@ hive hives add mika ~/hive-mika             # your hives by name: --hive mika, m
 hive hives switch mika                      # work in mika from now on
 hive sync                  # with its git remote: merge, check, push; --busy, --setup, --check
 hive github share you/notes                 # sync through a GitHub App: setup, repos, share, clone; docs/GITHUB.md
-hive batch -m "together" < commands.txt     # several commands, one commit or none
+hive batch -m "together" < commands.txt     # several commands, one commit or none; --dry-run first
 hive mcp                   # the server assistants connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell
 hive access invite you --admin --url https://hive.example.com   # then: hive serve --install --public URL
@@ -105,12 +105,12 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 
 | Tool | Does |
 |---|---|
-| `hive_context` | call first: pins, what is to review, the topic |
-| `hive_list` | a topic (`topic=`), a tag, words, since |
-| `hive_read` | one item in full |
+| `hive_context` | call first: pins, what is to review, the topic; `about=` a question: what the notes say of it |
+| `hive_list` | a topic (`topic=`), a tag, words, since; `all=true`, then `page=` |
+| `hive_read` | one item in full, or several (a list) |
 | `hive_add` | one thing, in a topic, with `source=` or `based_on=`; `remind=` |
-| `hive_edit` | change an item's text, or a topic's summary; a note to review is kept |
-| `hive_link` | a source or what it is based on afterwards (`rel="based-on"`) |
+| `hive_edit` | change an item's text, or a topic's summary; a note to review is kept; `version=`: refused if it changed since read |
+| `hive_link` | a source, what it is based on (`rel="based-on"`) or what it cannot hold with (`rel="contradicts"`) |
 | `hive_move` | an item or a topic to a topic |
 | `hive_tag` | add or remove tags |
 | `hive_done` | close with what came of it; `based_on=` decides, `ruled_out=true` rules out |
@@ -118,6 +118,6 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_undo` | take back your last change, or `change=` |
 | `hive_review` | what is to review, then what to clean up |
 | `hive_keep` | still true: `item=`, `note=` what you checked; `snapshot=true`: true then |
-| `hive_batch` | several commands, one commit |
+| `hive_batch` | several changes, one commit: `operations=` or `commands=`; `dry_run=`, `revision=`, `key=` |
 
-A list parameter takes the name twice: `source=a source=b`.
+`format=json` on any of them: the answer as data. A list parameter takes the name twice: `source=a source=b`.
