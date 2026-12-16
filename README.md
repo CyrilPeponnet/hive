@@ -10,7 +10,7 @@ Keep what matters. Remember why. Know what needs another look.
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#project-status)
 [![MCP server](https://img.shields.io/badge/MCP-server-8A2BE2.svg)](docs/REFERENCE.md)
 
-[Learn Hive](docs/learn/1-start.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
+**[Try the demo](https://hive-demo-cpof.onrender.com)** · [Learn Hive](docs/learn/1-start.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
 
 <br>
 
@@ -47,6 +47,10 @@ workflow: a single note is a good start. [Learn Hive](docs/learn/1-start.md) wal
 in four short pages.
 
 ## Quick start
+
+**Just looking?** [Try the demo](https://hive-demo-cpof.onrender.com): a notebook of your own in the browser, with no account, that you
+can connect to ChatGPT or Claude. The first visit can take a minute or two to start. Nothing in it is kept, so put nothing
+private there.
 
 **1. Install it**, your way. Either one keeps Hive running, and comes back after a restart.
 
