@@ -1,6 +1,7 @@
 """Public access: the store of people, grants and agents, and the tokens Hive signs."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -290,3 +291,16 @@ def test_a_passkey_for_a_device_from_the_command_line(tmp_path: Path, monkeypatc
     assert run("rename", "cyril", "1", "Cyril's iPhone")[0] == 0
     assert "1  Cyril's iPhone · Apple Passwords" in run("forget", "cyril")[1]
     assert run("rename", "cyril", "2", "x")[0] == 2
+
+
+def test_threads_asking_at_once_each_get_their_own_answer(access: Access) -> None:
+    names = [f"p{i}" for i in range(8)]
+    for name in names:
+        access.invite(name)
+
+    def ask(name: str) -> bool:
+        return all((p := access.person(name)) is not None and p.name == name and len(access.people()) == len(names)
+                   for _ in range(150))
+
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(ask, names))

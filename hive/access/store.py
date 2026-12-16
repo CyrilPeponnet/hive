@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -95,10 +96,18 @@ class Access:
         if not file.exists():
             os.close(os.open(file, os.O_WRONLY | os.O_CREAT, 0o600))
         _private(file)
-        self.con = sqlite3.connect(file, timeout=10.0, isolation_level=None, check_same_thread=False)
-        self.con.execute("PRAGMA foreign_keys = ON")
+        self.file, self.mine, self.opened = file, threading.local(), list[sqlite3.Connection]()
         self._migrate()
         tokens.key(self.folder)
+
+    @property
+    def con(self) -> sqlite3.Connection:
+        """This thread's connection: one shared by two gives a question the other's rows, or joins their transaction."""
+        if not hasattr(self.mine, "con"):
+            self.mine.con = sqlite3.connect(self.file, timeout=10.0, isolation_level=None, check_same_thread=False)
+            self.mine.con.execute("PRAGMA foreign_keys = ON")
+            self.opened.append(self.mine.con)
+        return self.mine.con
 
     @property
     def secret(self) -> bytes:
@@ -111,7 +120,8 @@ class Access:
             self.con.executescript(f"BEGIN; {script}; PRAGMA user_version = {number}; COMMIT;")
 
     def close(self) -> None:
-        self.con.close()
+        for con in self.opened:
+            con.close()
 
     def _one(self, sql: str, *args: object) -> tuple | None:
         return self.con.execute(sql, args).fetchone()
