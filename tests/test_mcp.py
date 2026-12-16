@@ -74,3 +74,25 @@ def test_an_agent_reads_another_listed_hive_by_name(tool, tmp_path: Path) -> Non
     assert "Mika knows the night buses" in tool("hive_list", topic="tokyo/", hive="mika")
     assert tool("hive_read", item="mika:tokyo/buses").startswith("Mika knows the night buses\nIn another hive: mika:tokyo/buses")
     assert tool("hive_list", hive="nobody").startswith("error: no hive named 'nobody' (yours: mika)")
+
+
+def test_from_outside_a_file_named_as_a_source_is_never_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its diff would show a person what another hive, or the server, holds."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for name in ("mine", "theirs"):
+        init_hive(tmp_path / name)
+        hives.add(name, str(tmp_path / name))
+    (tmp_path / "home").mkdir(exist_ok=True)
+    (tmp_path / "home" / "secret.txt").write_text("before\n")
+    mine, theirs = server.tools(tmp_path / "mine"), server.tools(tmp_path / "theirs")
+    theirs["hive_add"][0](text="The plan", topic="plans/", source="a person")
+    file = "theirs/plans/the-plan.md"
+    with hives.reaching(frozenset({"mine"})):
+        for title, source in (("Watched", file), ("Home", "~/secret.txt"), ("Absolute", str(tmp_path / file))):
+            assert "error" not in str(mine["hive_add"][0](text=title, topic="w/", source=source))
+    assert all("evidence_files" not in node.metadata for node in iter_nodes(tmp_path / "mine"))
+    theirs["hive_edit"][0](item="plans/the-plan", text="Meet at nine")
+    with hives.reaching(frozenset({"mine"})):
+        said = str(mine["hive_read"][0](item="w/watched", diff=True))
+    assert file in said and "Meet at nine" not in said and "changed" not in said

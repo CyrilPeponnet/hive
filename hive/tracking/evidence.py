@@ -39,7 +39,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from hive.core import git
+from hive.core import git, hives
 from hive.core.store import Node, now, who
 
 HOME = "~"  # the repo of a file outside any repository: stored home-relative, never as an absolute path
@@ -336,7 +336,12 @@ def pin(sources: list[str], start: Path | None = None, trigger: str = "") -> lis
     repository. Words that are not files there are left alone. A path followed by a
     version (`pricing.py:14 @ 3f2a9c1`, a blob or a commit, as a captured record
     gives it) is pinned at that version, so a change made since it was read shows.
+
+    From outside (hive serve --public), none: the files here are not the caller's to read, and a pin's diff
+    would show them, another hive's included.
     """
+    if hives.restricted():
+        return []
     start = (start or Path.cwd()).resolve()
     here = _toplevel(str(start))
     pins: dict[tuple[str, str, str], dict[str, str]] = {}

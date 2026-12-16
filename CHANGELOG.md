@@ -26,6 +26,9 @@
 - `hive_batch` is marked destructive: it can delete.
 
 ### Fixed
+- **From outside, a file named as a source is never read.** Someone who may write in one hive could name a file of another
+  hive on the same server as a source, and read it in the note's diff. Files on the server are now followed only for
+  whoever works on it; from outside, the source is kept as text. **Update a Hive served with `--public`.**
 - **Two writers never write at once.** After 30 seconds waiting for another process, a write went ahead without the
   lock; it is now refused, nothing changed.
 - **Saved is said as saved.** When the commit that pins what a note is based on failed, a change already made was

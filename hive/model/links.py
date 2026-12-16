@@ -59,7 +59,7 @@ def page_key(url: str) -> str:
 
 def _file(raw: str) -> str:
     found = _FILE.match(raw)
-    if not found:
+    if not found or hives.restricted():  # from outside, not even whether a file is here
         return ""
     given = Path(found.group("path")).expanduser()
     path = given if given.is_absolute() else Path.cwd() / given
