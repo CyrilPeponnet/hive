@@ -1045,6 +1045,7 @@ async function access(action, body, say = text => toast(text, 'err')) {
   }
   if (!res.ok) { say(res.said.error || 'It did not work'); return null; }
   await loadAccess();
+  if (action === 'new-hive' || action === 'clone') { await fetchGraph(); hiveMenu(); }  // a hive more, in the list at the top left
   return res.said;
 }
 // A dialog of the page: a title, fields, the button that runs it (true: done, it closes) and Cancel; Esc cancels
