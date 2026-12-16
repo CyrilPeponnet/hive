@@ -26,6 +26,7 @@ rebuilding it is never a commit, and a clone's cache is not the team's history.
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -314,11 +315,33 @@ def _phrase(text: str) -> str:
     return '"' + text.replace('"', '""') + '"'
 
 
-def search(con: sqlite3.Connection, query: str, limit: int) -> list[tuple[str, float]]:
+def _rarity(con: sqlite3.Connection, words: list[str]) -> dict[str, float]:
+    """How much each word tells the notes apart: near 0 for one most of them have (`hive` in a hive about Hive)."""
+    count = con.execute("SELECT count(*) FROM node").fetchone()[0]
+    found = {w: con.execute("SELECT count(*) FROM fts WHERE fts MATCH ?", (_phrase(w),)).fetchone()[0] for w in words}
+    return {w: math.log(1 + (count - n + 0.5) / (n + 0.5)) for w, n in found.items()}
+
+
+def _names_it(query: str, telling: list[str], handle: str, title: str) -> float:
+    """What a query gains a note it names inside longer words: its id (`what did [7db0] decide`), its whole title,
+    or one of its telling words where a title says what it is about: at its start, or as the label it ends with
+    (`… (D58)`)."""
+    said = query.lower()
+    title = title.lower().strip(" .?!…")
+    if f"[{handle}]" in said or (re.search(r"\d", handle) and re.search(rf"(?<!\w){re.escape(handle)}(?!\w)", said)):
+        return 2.0
+    if " " in title and title in said:
+        return 1.0
+    first = re.match(r"[\w.-]+", title)
+    return 0.75 if any((first and first.group(0) == word) or title.endswith(f"({word})") for word in telling) else 0.0
+
+
+def search(con: sqlite3.Connection, query: str, limit: int, least: float = 0.0) -> list[tuple[str, float]]:
     """`(address, score)` of the current items about `query`, best first; a replaced one is history, not here.
 
-    BM25 over the words, a title counting most; then, among those, one that has more of the query's words, the
-    whole of it as written, or is named exactly by it (its id, address or title) comes first.
+    BM25 over the words, a title counting most; then, among those, one that has more of the query's words, each
+    counting by how rare it is, the whole of it as written, or is named by it (its id, address or title) comes
+    first. `least`: the share of the query, by rarity, an item must have: below it, it only shares common words.
     """
     words = terms(query)
     if not words:
@@ -337,15 +360,21 @@ def search(con: sqlite3.Connection, query: str, limit: int) -> list[tuple[str, f
     def matching(match: str) -> set[int]:
         return {r[0] for r in con.execute(f"SELECT rowid FROM fts WHERE fts MATCH ? AND {among}", (match, *ids))}
 
-    has = [matching(_phrase(word)) for word in words] if len(words) > 1 else []
+    rarity = _rarity(con, words)
+    total = sum(rarity.values()) or 1.0
+    rare = 0.6 * max(rarity.values())  # a word that tells notes apart, or a name like D58, however often it is cited
+    telling = [w for w in words if rarity[w] >= rare or re.fullmatch(r"[a-z]+-?\d+", w)]
+    has = {word: matching(_phrase(word)) for word in words}
     whole = matching(_phrase(" ".join(words))) if len(words) > 1 else set()
     typed = query.strip().strip("[]").lower()
     top = max(row[4] for row in rows) or 1.0
     scored = []
     for node_id, address, handle, title, rank in rows:
-        share = sum(node_id in found for found in has) / len(has) if has else 1.0
+        share = sum(rarity[word] for word in words if node_id in has[word]) / total
         exact = typed in (handle, address, address.rsplit("/", 1)[-1], title.lower())
-        scored.append((address, rank / top + share + 0.5 * (node_id in whole) + 2.0 * exact))
+        named = 2.0 if exact else _names_it(query, telling, handle, title)
+        if share >= least or named >= 1:
+            scored.append((address, rank / top + share + 0.5 * (node_id in whole) + named))
     scored.sort(key=lambda pair: (-pair[1], pair[0]))
     return scored[:limit]
 

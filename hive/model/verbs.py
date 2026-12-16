@@ -10,8 +10,10 @@ from pathlib import Path
 from hive.core import git, hives, okf
 from hive.core.store import (
     BASED_ON,
+    CONTRADICTS,
     SOURCE,
     HiveError,
+    Link,
     Node,
     batch,
     format_commit,
@@ -560,13 +562,14 @@ def edit(
     return result
 
 
-LINKS = ("source", "based-on")
+LINKS = ("source", "based-on", CONTRADICTS)
 
 
 @_locked
 def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = False, trigger: str = "") -> Result:
     if rel not in LINKS:
-        raise HiveError(f"link {rel}? A note has a source, or is based on another: hive link NOTE source|based-on NOTE")
+        raise HiveError(f"link {rel}? A note has a source, is based on another, or contradicts one: "
+                        "hive link NOTE source|based-on|contradicts NOTE")
     nodes = iter_nodes(root)
     node = links.find_item(nodes, ref)
     result = Result()
@@ -576,6 +579,8 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
             _unlink(root, node, rel, targets, result)
         elif rel == "source":
             attach_sources(root, node, targets, trigger, result)
+        elif rel == CONTRADICTS:
+            _contradicts(root, node, targets, result)
         else:
             attach_based_on(root, node, targets, trigger, result)
         result.node = load(root, node.address)
@@ -584,10 +589,24 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
     return result
 
 
+def _contradicts(root: Path, node: Node, targets: list[str], result: Result) -> None:
+    """Two notes that cannot both hold: each is read with the other, until one is replaced or says when it holds."""
+    nodes = iter_nodes(root)
+    fresh = load(root, node.address) or node
+    for raw in links.several(targets):
+        other = links.find_item(nodes, raw)
+        if other.address == node.address:
+            raise HiveError("a note cannot contradict itself")
+        if not any(link.to == other.address and link.rel == CONTRADICTS for link in fresh.links):
+            fresh.links.append(Link(to=other.address, rel=CONTRADICTS))
+        result.lines.append(f"Contradicts {_quoted(other)} {_ref(nodes, other.address)}: each is now read with the other")
+    save(root, fresh)
+
+
 def _unlink(root: Path, node: Node, rel: str, targets: list[str], result: Result) -> None:
     nodes = iter_nodes(root)
-    wanted = SOURCE if rel == "source" else BASED_ON
-    missing = "has no source" if rel == "source" else "is not based on"
+    wanted = {"source": SOURCE, CONTRADICTS: CONTRADICTS}.get(rel, BASED_ON)
+    missing = {"source": "has no source", CONTRADICTS: "does not contradict"}.get(rel, "is not based on")
     for raw in targets:
         value = links.read(nodes, raw)
         before = len(node.links)
@@ -601,7 +620,7 @@ def _unlink(root: Path, node: Node, rel: str, targets: list[str], result: Result
             _add_said(node, kept, "")
         elif len(node.links) == before:
             raise HiveError(f"{node.title} {missing} {raw}")
-        result.lines.append(f"{'source taken off' if rel == 'source' else 'no longer based on'}: {value.shown()}")
+        result.lines.append(f"{ {'source': 'source taken off', CONTRADICTS: 'no longer contradicts'}.get(rel, 'no longer based on')}: {value.shown()}")
     save(root, node)
 
 

@@ -176,10 +176,96 @@ def test_context_about_shows_what_a_decision_is_based_on_and_what_changed(trip: 
     old = verbs.add(trip, "Book the Hilton in Kyoto", topic="trip/kyoto/").node
     verbs.add(trip, "Book the Kikunoya ryokan in Kyoto", topic="trip/kyoto/", replaces=[old.address])
     about = context.context(trip, about="Why the ryokan?").split("About Why the ryokan?\n")[1].split("\n\n")[0]
-    decision, evidence = about.splitlines()[:2]
+    decision, why, evidence = about.splitlines()[:3]
+    assert why == "      to review, do not build on it yet: source changed: Kikunoya is 12k cheaper"
     assert decision.startswith("! Ryokan Kikunoya, not the Hilton") and "←" not in decision
     assert evidence.startswith("      based on: Kikunoya is 12k cheaper [") and evidence.endswith(" · changed")
-    assert "Book the Hilton" not in about  # replaced: history, not an answer
+    assert "\nBook the Hilton" not in about and "      replaces: Book the Hilton in Kyoto [" in about  # history, said as such
+
+
+@pytest.fixture
+def lab(tmp_path: Path) -> Path:
+    """A hive about Hive: its common words are in every note, and the note asked about is one of many."""
+    root = tmp_path / "lab"
+    init_hive(root)
+    body = ("HarnessKG (arXiv 2612.19018)\n\nA memory written for one task, searched against a frozen executor.\n\n"
+            "What Hive can use: keep whole blocks, never cut mid-way.\n\nThe searches ran three times each, on one machine. " + "Each run was timed. " * 30 + "\n\n"
+            "Not for: stale notes; it says nothing on dependencies.")
+    verbs.add(root, body, topic="papers/", sources=["https://arxiv.org/html/2612.19018v1"], name="kg")
+    for n, said in enumerate(("keeps its notes in git", "adopts what a session found", "can quote a note as data",
+                              "adopts one batch per change", "can serve several people")):
+        verbs.add(root, f"Hive {said}, and what Hive can do from it is written here {n}", topic="design/", new=True, sources=["x"])
+    found = verbs.add(root, "Agents lost what they knew between sessions", topic="design/", sources=["log"]).node
+    verbs.add(root, "Knowledge goes across sessions and agents (D58)", topic="design/", based_on=[found.address], name="d58")
+    for n in range(4):
+        verbs.add(root, f"Test {n} (D58): check D58 with {n + 2} agents, D58 says how", topic="work/", tags=["@todo"], new=True)
+    return root
+
+
+def asked(root: Path, about: str, budget: int = 2400) -> list[str]:
+    """The titles an answer gives, best first."""
+    text = context.context(root, about=about, budget=budget)
+    assert len(text) <= budget
+    return [row for row in text.split(f"About {about}\n")[1].split("\n\n")[0].splitlines() if not row.startswith(" ")]
+
+
+@pytest.mark.parametrize(("about", "first"), [
+    ("HarnessKG", "HarnessKG"),
+    ("What is HarnessKG and what can Hive adopt from it?", "HarnessKG"),
+    ("HarnessKG graph evolution memory and its implications for agent knowledge reuse", "HarnessKG"),
+    ("D58", "Knowledge goes across"),
+    ("What did we decide in D58 and why?", "Knowledge goes across"),
+    ("Test 3", "○ Test 3"),
+    ("What is Test 3 about?", "○ Test 3"),
+])
+def test_a_question_finds_the_note_it_names_not_the_ones_that_share_its_common_words(lab: Path, about: str, first: str) -> None:
+    for budget in (600, 2400, 16_000):
+        assert asked(lab, about, budget)[0].startswith(first)
+
+
+def test_an_id_inside_a_question_finds_its_note(lab: Path) -> None:
+    handle = next(n for n in iter_nodes(lab) if n.address == "design/d58").metadata["handle"]
+    assert asked(lab, f"why [{handle}] and what does Hive adopt")[0].startswith("Knowledge goes across")
+
+
+def test_a_larger_budget_says_more_of_what_was_asked(lab: Path) -> None:
+    small, large = (context.context(lab, about="What is HarnessKG?", budget=b) for b in (700, 4000))
+    assert "A memory written for one task" in small and "Not for: stale notes" in small  # when it holds, before details
+    assert "shown in part: a larger budget=" in small and "shown in part" not in large.split("Hive ")[0]
+    assert small.count("Each run was timed") < 10 < large.count("Each run was timed") == 30 and "source: https://arxiv.org" in large
+
+
+def test_nothing_found_is_said_and_only_common_words_is_nothing(lab: Path) -> None:
+    for about in ("zzqx", "Hive zzqx frobnicate"):
+        text = context.context(lab, about=about)
+        assert text.startswith(f'Nothing in this hive is about "{about}"') and "Topics" not in text
+
+
+def test_every_budget_is_kept_and_what_is_to_review_is_the_last_to_go(trip: Path) -> None:
+    verbs.add(trip, "Metric units", topic="trip/", tags=["@pinned"])
+    for budget in (200, 300, 600, 900, 1400, 3000):
+        text = context.context(trip, "kyoto/", budget=budget)
+        assert len(text) <= budget
+        assert "To review · 1" in text or budget < 300
+        assert len(context.context(trip, about="the ryokan", budget=budget)) <= budget
+    warned = context.context(trip, about="Ryokan Kikunoya, not the Hilton", budget=420)
+    assert "do not build on it yet" in warned
+
+
+def test_what_contradicts_a_note_or_was_ruled_out_beside_it_comes_with_it(trip: Path) -> None:
+    rail = verbs.add(trip, "The rail pass pays off over 14 days", topic="trip/", sources=["jrp"]).node
+    verbs.add(trip, "Buy the rail pass", topic="trip/", based_on=[rail.address])
+    lead = verbs.add(trip, "Rent a car instead?", topic="trip/", tags=["@todo"], based_on=[rail.address]).node
+    verbs.done(trip, lead.address, "no parking in Kyoto", ruled_out=True)
+    other = verbs.add(trip, "Single tickets are cheaper on our route", topic="trip/", sources=["hyperdia"]).node
+    verbs.link(trip, other.address, "contradicts", [rail.address])
+    assert "ruled out: Rent a car instead?" in context.context(trip, about="Buy the rail pass")
+    assert "→ no parking in Kyoto" in context.context(trip, about="Buy the rail pass")
+    for about in ("rail pass pays off", "Single tickets are cheaper"):
+        assert "      contradicts: " in context.context(trip, about=about)
+    assert "Contradicts  The rail pass pays off" in item.item_text(trip, other.address)
+    assert "Contradicts  Single tickets are cheaper" in item.item_text(trip, rail.address)
+    assert review.listing(trip).count == 1  # a contradiction is shown, never flagged by itself
 
 
 def test_a_note_names_what_may_be_related_only_when_asked(trip: Path) -> None:

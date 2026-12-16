@@ -123,10 +123,11 @@ class Review:
         return OLD if address in self.old else ""
 
 
-def review(root: Path, nodes: list[Node] | None = None) -> Review:
+def review(root: Path, nodes: list[Node] | None = None, among: set[str] | None = None) -> Review:
+    """What is to review in the hive; `among`: right for these items alone, and much less to check."""
     nodes = iter_nodes(root) if nodes is None else nodes
     closed = {n.address for n in nodes if (items.is_done(n) and items.kind(n) != items.DECIDED) or items.is_snapshot(n)}
-    result = Review(found=[dep for dep in deps.check_all(root) if dep.dependent not in closed])
+    result = Review(found=[dep for dep in deps.check_all(root, among) if dep.dependent not in closed])
     result.changed = {dep.dependent for dep in result.found if dep.state in ATTENTION and not dep.quiet}
     result.elsewhere = {dep.dependent: dep.quiet for dep in result.found
                         if dep.state in ATTENTION and dep.quiet and dep.dependent not in result.changed}

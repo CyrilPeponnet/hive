@@ -125,6 +125,12 @@ def name_of(root: Path) -> str:
     return next((name for name, path in listed().items() if path.resolve() == here), "")
 
 
+def others(root: Path) -> list[str]:
+    """The other hives an agent of this one may read, by name."""
+    here = root.resolve()
+    return [name for name, path in listed().items() if path.resolve() != here]
+
+
 def unknown(name: str) -> str:
     known = ", ".join(listed()) or "none yet"
     return f"no hive named {name!r} (yours: {known}): hive hives add {name} PATH"

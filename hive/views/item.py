@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from hive.core import hives, index, okf
-from hive.core.store import HiveError, Node, iter_nodes, replacements, search
+from hive.core.store import CONTRADICTS, HiveError, Node, iter_nodes, replacements, search
 from hive.model import items, links, topics
 from hive.model.keywords import extract_keywords
 from hive.tracking import deps, evidence, remote
@@ -55,6 +55,12 @@ def related(root: Path, node: Node, nodes: list[Node], limit: int = RELATED) -> 
     return [n for n, _ in search(root, query, limit, keep=lambda n: n.address not in linked and n.kind != "topic")]
 
 
+def against(node: Node, nodes: list[Node]) -> list[Node]:
+    """The notes that cannot hold with this one, whichever of the two says so."""
+    mine = {link.to for link in node.links if link.rel == CONTRADICTS}
+    return [n for n in nodes if n.address in mine or any(x.to == node.address and x.rel == CONTRADICTS for x in n.links)]
+
+
 def item_text(root: Path, ref: str, diff: bool = False, related_too: bool = False) -> str:
     with index.reading(root):
         return _item_text(root, ref, diff, related_too)
@@ -101,6 +107,7 @@ def _item_text(root: Path, ref: str, diff: bool, related_too: bool) -> str:
                                                               f"{dep.label()}",
                                                               *(f"  {t}" for t in dep.diff.splitlines() if diff)]
                            if dep.state != deps.SAME])
+    out += block("Contradicts", [f"{names.named(n.address)}" for n in against(node, nodes)])
     used = [n for n in items.current(nodes) if any(link.to == node.address and link.rel in deps.TRACKED
                                                    for link in n.links)]
     out += block("Used by", [line(n, names, state, with_rests=False) for n in used])

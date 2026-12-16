@@ -42,6 +42,7 @@ from hive.tracking import textlinks
 
 BASED_ON = "based-on"
 SOURCE = "source"
+CONTRADICTS = "contradicts"  # it says otherwise: shown beside the other, never followed by a change
 TRACKED = (BASED_ON, SOURCE)  # pinned links: a change to the target flags the item
 SUPERSEDES = "supersedes"
 # Labels Hive acts on; any other `@word` is a person's own
@@ -773,7 +774,7 @@ def _text_links(root: Path, node: Node) -> None:
 
 
 def search(
-    root: Path, query: str, limit: int = 20, keep: Callable[[Node], bool] | None = None
+    root: Path, query: str, limit: int = 20, keep: Callable[[Node], bool] | None = None, least: float = 0.0
 ) -> list[tuple[Node, float]]:
     """The current nodes about `query`, most relevant first: a replaced one is history, not an answer.
 
@@ -785,15 +786,16 @@ def search(
         query: Free text: words, a question, names as written (`llama.cpp`, `Q4_K_M`), an [id].
         limit: Maximum results.
         keep: Only the nodes it says yes to (default: all), before the limit.
+        least: The share of the query a node must have, 0 to 1: below it, they only share common words.
     """
     try:
         from hive.core import index
 
         with index.cursor(root) as con:
-            scored = index.search(con, query, max(limit * 3, 30) if keep else limit)
+            scored = index.search(con, query, max(limit * 3, 30) if keep else limit, least)
             found = index.nodes(con, [address for address, _ in scored])
     except Exception:  # noqa: BLE001 - the index is a cache, never a reason a search fails
-        return keyword_search(root, query, limit, keep)
+        return [pair for pair in keyword_search(root, query, limit, keep) if pair[1] >= least]
     hits = [(found[address], score) for address, score in scored if address in found]
     return [(node, score) for node, score in hits if keep is None or keep(node)][:limit]
 

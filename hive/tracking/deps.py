@@ -188,11 +188,26 @@ def check(root: Path, node: Node, replaced: dict[str, str] | None = None) -> lis
     return found
 
 
-def check_all(root: Path) -> list[Dependency]:
-    """The state of every dependency in the hive, except those of replaced items: they are history."""
+def under(nodes: list[Node], addresses: set[str]) -> set[str]:
+    """These items and everything they are based on or come from, however deep."""
+    by_address = {node.address: node for node in nodes}
+    seen, queue = set(addresses), list(addresses)
+    while queue:
+        node = by_address.get(queue.pop())
+        new = {link.to for link in node.links if link.rel in TRACKED} - seen if node else set()
+        seen |= new
+        queue += new
+    return seen
+
+
+def check_all(root: Path, among: set[str] | None = None) -> list[Dependency]:
+    """The state of every dependency in the hive, except those of replaced items: they are history. `among`: only
+    what these items rest on, however deep (each one costs git a look)."""
     nodes = iter_nodes(root)
     replaced = replacements(nodes)
-    return [dep for node in nodes if node.address not in replaced for dep in check(root, node, replaced)]
+    wanted = None if among is None else under(nodes, among)
+    return [dep for node in nodes if node.address not in replaced and (wanted is None or node.address in wanted)
+            for dep in check(root, node, replaced)]
 
 
 def dependents(root: Path, target: str) -> list[Node]:
