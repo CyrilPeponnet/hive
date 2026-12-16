@@ -10,7 +10,7 @@ Keep what matters. Remember why. Know what needs another look.
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#project-status)
 [![MCP server](https://img.shields.io/badge/MCP-server-8A2BE2.svg)](docs/REFERENCE.md)
 
-**[Try the demo](https://hive-demo-cpof.onrender.com)** · [Learn Hive](docs/learn/1-start.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
+**[Website](https://yagb.peponnet.fr/hive/)** · **[Try the demo](https://hive-demo-cpof.onrender.com)** · [Learn Hive](docs/learn/1-start.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
 
 <br>
 
