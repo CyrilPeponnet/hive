@@ -127,7 +127,16 @@ async function postTo(url, body) {
   } catch (e) { return {ok: false, status: 0, said: {error: 'Could not reach the hive: ' + e.message}}; }
 }
 // What an action said, and what it would have you do better next time (name the lines of a long file)
-function told(said, ...rest) { toast(said.done, ...rest); for (const h of said.hints || []) toast(h, 'warn'); }
+function told(said, ...rest) { toast(said.done, ...rest); hinted(said); }
+function hinted(said) {
+  for (const h of said.hints || []) toast(h, 'warn');
+  if (said.against) toast('This seems to disagree with “' + cut(said.against.title, 70) + '”.', 'warn', [['Link them', async () => {
+    const {ok, said: linked} = await post('link', {item: said.id, rel: CONTRADICTS, targets: [said.against.id]});
+    if (!ok) return toast(linked.error || 'It did not work', 'err');
+    await fetchGraph([said.id]);
+    told(linked, 'ok', undoOf(linked));
+  }], ['Leave it', () => {}]], true);
+}
 // A toast says what happened; its buttons open what was made, or undo it (one [label, run] or a list of them)
 function toast(text, kind = 'ok', actions = null, stay = false) {
   const list = !actions ? [] : typeof actions[0] === 'string' ? [actions] : actions.filter(Boolean);
@@ -145,6 +154,7 @@ let byId, edges, depEdges, mentions, attention, changedEdges, otherProblems, cau
 const hiddenTopics = new Set(store.get('hive-hidden-topics', [])), hiddenTags = new Set(store.get('hive-hidden-tags', []));
 const outlinedTags = new Set(store.get('hive-outlined-tags', []));
 const isTopic = n => n.kind === 'topic';
+const CONTRADICTS = 'contradicts';
 const within = (path, topic) => path === topic || (path || '').startsWith(topic + '/');
 const topicHidden = path => [...hiddenTopics].some(p => within(path, p));
 const fileCount = () => DATA.nodes.filter(n => n.external && n.kind === 'file').length;
@@ -249,15 +259,19 @@ function holds(path) {
 }
 function around(id) {
   const n = nodeOf(id);
-  if (id === '') return {n, parents: [], kids: [...topicNodes.filter(p => !p.topic), ...sortKids(loose)], basedOn: [], sources: [], usedBy: [], linksTo: [], linkedFrom: []};
+  if (id === '') return {n, parents: [], kids: [...topicNodes.filter(p => !p.topic), ...sortKids(loose)], basedOn: [], sources: [], usedBy: [], against: [], linksTo: [], linkedFrom: []};
   const parents = (parentsOf.get(id) || []).map(p => byId.get(p)).filter(Boolean);
   if (!parents.length && !n.external) parents.push(home);
   const out = rel => depEdges.filter(e => e.s === id && e.rel === rel && byId.has(e.t)).map(e => ({node: byId.get(e.t), edge: e}));
   return {n, parents, kids: sortKids(kidsOf.get(id) || []), basedOn: out('based-on'), sources: out('source'),
           usedBy: depEdges.filter(e => e.t === id && byId.has(e.s)).map(e => ({node: byId.get(e.s), edge: e})),
-          linksTo: mentions.filter(e => e.s === id).map(e => ({node: byId.get(e.t), edge: e})),
-          linkedFrom: mentions.filter(e => e.t === id).map(e => ({node: byId.get(e.s), edge: e}))};
+          against: againstOf(id), linksTo: mentioned('s', id).map(e => ({node: byId.get(e.t), edge: e})),
+          linkedFrom: mentioned('t', id).map(e => ({node: byId.get(e.s), edge: e}))};
 }
+const mentioned = (end, id) => mentions.filter(e => e[end] === id && e.rel !== CONTRADICTS);
+// The notes that cannot hold with this one, whichever of the two says so
+const againstOf = id => [...new Map(mentions.filter(e => e.rel === CONTRADICTS && (e.s === id || e.t === id))
+  .map(e => [e.s === id ? e.t : e.s, e])).entries()].map(([other, edge]) => ({node: byId.get(other), edge}));
 function ancestry(id) {
   const chain = [], seen = new Set();
   let at = id;
@@ -642,24 +656,51 @@ const searchOption = n => [markOf(n), el('span', {class: 't'}, el('span', {text:
 const goto = {box: $('goto'), input: $('gotoq')};
 const yourHives = () => !DATA.live ? [] : [...(DATA.hive ? [] : [{name: DATA.name, path: DATA.path, here: true}]), ...(DATA.hives || [])];
 function gotoFind(text) {
-  if (!text.startsWith('/')) return searchNodes(text, 12);
+  asked.drop();
+  if (!text.startsWith('/')) return [...searchNodes(text, 12), ...(DATA.live && /[\p{L}\p{N}]{2}/u.test(text) ? [{ask: text.trim()}] : [])];
   const q = text.slice(1).trim().toLowerCase();
   return yourHives().filter(h => !q || h.name.toLowerCase().includes(q) || h.path.toLowerCase().includes(q)).map(h => ({...h, hive: true}));
 }
 const hiveOption = h => [ic('hive'), el('span', {class: 't', text: h.name}), el('span', {class: 'ref mono', text: h.here ? 'this one' : shortPath(h.path)})];
-suggest(goto.input, gotoFind, x => { closeGoto(); if (!x.hive) { openAt(x.id); closeSide(); } else if (!x.here) location.href = hiveHref(x.name); },
-  x => x.hive ? hiveOption(x) : searchOption(x), x => x.hive ? 'Your hives' : topicLabel(x));
+// What the notes say of a question, quoted, in the panel it was asked in
+const asked = {box: $('asked'), turn: 0, drop() { this.turn++; this.box.classList.add('hide'); this.box.replaceChildren(); }};
+async function askNotes(question, more = false) {
+  const turn = ++asked.turn, fill = (...kids) => { asked.box.replaceChildren(...kids.filter(Boolean)); asked.box.classList.remove('hide'); };
+  if (more) asked.box.focus(); else fill(el('div', {class: 'muted', text: 'Looking…'}));  // its button goes: the panel keeps the focus
+  let got;
+  try { got = await getJSON(BASE + '/api/ask?q=' + encodeURIComponent(question) + (more ? '&more=1' : '')); }
+  catch (e) { if (turn === asked.turn) fill(errorBox(e.message)); return; }
+  if (turn !== asked.turn) return;
+  if (!got.hits.length) return fill(el('div', {class: 'muted', text: 'Your notes say nothing about this.'}));
+  const open = id => { closeGoto(); openAt(id); closeSide(); };
+  const fact = (label, text) => el('div', {class: 'afact'}, el('span', {text: label}), el('span', {text}));
+  fill(el('div', {class: 'gh', text: 'From your notes, best match first'}), ...got.hits.map(h => {
+    const n = byId.get(h.address), from = h.sources.map(s => s.title || s.said), on = h.based_on.map(s => s.title);
+    return el('div', {class: 'ahit'},
+      el('button', {class: 'atitle', type: 'button', on: {click: () => open(h.address)}}, n ? markOf(n) : null, el('span', {class: 't', text: h.title}),
+        h.to_review ? chip('warn', 'Needs review', h.to_review) : null, n && n.ruled_out ? chip('kind', 'Ruled out') : null, el('span', {class: 'sub', text: h.topic})),
+      h.excerpt ? md(h.excerpt, h.address, open) : null,
+      from.length ? fact('Source', from.join(' · ')) : null, on.length ? fact('Based on', on.join(' · ')) : null,
+      ...h.beside.map(b => fact({contradicts: 'Contradicts', 'ruled out': 'Ruled out', replaces: 'Replaces'}[b.rel], b.title)));
+  }), got.left_out ? el('div', {class: 'amore'}, el('span', {text: plural(got.left_out, 'more note') + ' about this'}),
+    more ? null : el('button', {class: 'btn ghost sm', type: 'button', text: 'Show more', on: {click: () => askNotes(question, true)}})) : null);
+  if (!more) asked.box.scrollTop = 0;
+}
+const askOption = x => [ic('search'), el('span', {class: 't', text: 'What do my notes say about “' + x.ask + '”?'})];
+suggest(goto.input, gotoFind, x => { if (x.ask) return askNotes(x.ask); closeGoto(); if (!x.hive) { openAt(x.id); closeSide(); } else if (!x.here) location.href = hiveHref(x.name); },
+  x => x.ask ? askOption(x) : x.hive ? hiveOption(x) : searchOption(x), x => x.ask ? null : x.hive ? 'Your hives' : topicLabel(x));
 function openGoto() {
   if (!cmd.box.classList.contains('hide')) closeAdd();
   const many = yourHives().length > 1;
   $('gotohives').classList.toggle('hide', !many);
-  goto.input.placeholder = many ? 'Search notes and topics, or / for a hive…' : 'Search notes and topics…';
+  goto.input.placeholder = many ? 'Search, ask a question, or / for a hive…' : 'Search, or ask a question…';
   goto.box.classList.remove('hide');
-  goto.input.value = '';
+  goto.input.value = ''; asked.drop();
   goto.input.focus();
 }
 $('find').addEventListener('click', () => { closeSide(); openGoto(); });
-function closeGoto() { goto.box.classList.add('hide'); goto.input.blur(); }
+goto.box.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.stopPropagation(); closeGoto(); } });
+function closeGoto() { asked.drop(); goto.box.classList.add('hide'); goto.input.blur(); }
 goto.input.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeGoto(); } });
 goto.input.addEventListener('blur', () => setTimeout(() => { if (!goto.box.contains(document.activeElement)) closeGoto(); }, 150));
 
@@ -858,8 +899,9 @@ function readIt(id) {
     n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', md(n.result, n.id, readIt)) : null,
     section('Based on', rows(depEdges.filter(e => e.s === id && e.rel === 'based-on'), e => e.t)),
     section('Used by', rows(depEdges.filter(e => e.t === id), e => e.s)),
-    section('Links to', mentionRows(mentions.filter(e => e.s === id), e => e.t)),
-    section('Linked from', mentionRows(mentions.filter(e => e.t === id), e => e.s))));
+    section('Contradicts', againstOf(id).map(x => irow(x.node))),
+    section('Links to', mentionRows(mentioned('s', id), e => e.t)),
+    section('Linked from', mentionRows(mentioned('t', id), e => e.s))));
   reader.classList.remove('hide'); reader.scrollTop = 0; reader.focus();
   try { history.replaceState(null, '', '#read=' + encodeURIComponent(id)); } catch (e) { /* a file: page may refuse */ }
 }
@@ -918,8 +960,10 @@ function itemPage(n) {
       !url && [...said, ...out('source').map(e => e.t)].some(isWeb) ? el('div', {class: 'hint', text: NOT_WATCHED}) : null),
     explained('Based on', 'what it depends on: if one changes, this comes back to review', edgeRows(out('based-on'), 'left')),
     explained('Used by', 'what depends on this', edgeRows(depEdges.filter(e => e.t === n.id), 'right')),
-    section('Links to', mentionRows(mentions.filter(e => e.s === n.id), e => e.t)),
-    section('Linked from', mentionRows(mentions.filter(e => e.t === n.id), e => e.s)),
+    explained('Contradicts', 'they can’t both be true: check which one holds',
+      againstOf(n.id).map(x => irow(x.node, unlinkButton(byId.get(x.edge.s), CONTRADICTS, x.edge.t)))),
+    section('Links to', mentionRows(mentioned('s', n.id), e => e.t)),
+    section('Linked from', mentionRows(mentioned('t', n.id), e => e.s)),
     n.changed ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unknown_source ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unknown_source + '), so Hive cannot tell you when that changes.'}),
@@ -1440,7 +1484,7 @@ const undoOf = said => said && said.change ? ['Undo', () => undo(said.change)] :
 // A source or a reason taken off: one click, and Undo puts it back
 function unlinkButton(n, rel, target) {
   if (!canAct(n)) return null;
-  const word = rel === 'based-on' ? 'No longer based on this' : 'Take this source off';
+  const word = {'based-on': 'No longer based on this', [CONTRADICTS]: 'Take this off'}[rel] || 'Take this source off';
   return el('button', {class: 'btn icon xs cut', type: 'button', title: word, 'aria-label': word,
     on: {click: async ev => {
       ev.stopPropagation();
@@ -1674,7 +1718,7 @@ async function buildPanel(n, key) {
     const preset = act.preset && byId.get(act.preset);
     act.preset = null;
     let rel = key === 'basedOn' || (preset && preset.kind !== 'source') ? 'based-on' : 'source';
-    const how = key === 'basedOn' ? null : seg([['source', 'Source: where it came from'], ['based-on', 'Based on: what it follows from']], rel, k => { rel = k; });
+    const how = key === 'basedOn' ? null : seg([['source', 'Source: where it came from'], ['based-on', 'Based on: what it follows from'], [CONTRADICTS, 'Contradicts: they can’t both be true']], rel, k => { rel = k; });
     const targets = pickList('a few words of a note, its [id], a URL or a file');
     if (preset) targets.add(preset.id, isTopic(preset) ? preset.path + '/' : preset.title, preset);
     return panel(key === 'basedOn' ? 'What it is based on' : 'Link', [how, targets], f => { const to = targets.read();
@@ -1784,10 +1828,10 @@ function linkChoice(name, read, pick) {
   return el('div', {class: 'lchoices', role: 'radiogroup', 'aria-label': 'What to do with this page'},
     opt(false, 'Save a finding', 'Something learned from this page'), opt(true, 'Read later', 'Keep this page to read'));
 }
-// What was saved, where: Saved to Inbox., Added to To read., Decision saved to Moving house.
+// What was saved, where: Saved to Inbox., Added to To read., Decision saved to moving-house/.
 function savedSaid(n) {
   if (!n) return 'Saved.';
-  const t = topicNodes.find(x => x.path === n.topic), where = !n.topic || n.topic === 'inbox' ? 'Inbox' : t ? t.name : n.topic + '/';
+  const where = !n.topic || n.topic === 'inbox' ? 'Inbox' : n.topic + '/';
   if (n.unread) return 'Added to To read · ' + where + '.';
   const what = n.open ? 'To-do' : n.kind === 'decision' ? 'Decision' : n.kind === 'finding' ? 'Finding' : 'Note';
   return (what === 'Note' ? 'Saved' : what + ' saved') + ' to ' + where + '.';
@@ -1921,7 +1965,7 @@ async function sendAdd(anyway = false) {
   const made = byId.get(said.id), into = made && topicNodes.find(t => t.path === made.topic);
   if (into && !(wasTopic && here === into.path)) select(into.id); else renderInspector();
   toast(savedSaid(made), 'ok', [made ? ['Open note', () => select(made.id)] : null, undoOf(said)]);
-  for (const h of said.hints || []) toast(h, 'warn');
+  hinted(said);
 }
 
 // ── the first visit ──────────────────────────────────────────────────────────
@@ -2001,7 +2045,7 @@ function drawWelcome() {
     goHome();  // Home, with the note just saved open beside it
     if (made) inspect({kind: 'node', id: made.id});
     toast(savedSaid(made), 'ok', [undoOf(got)]);
-    for (const h of got.hints || []) toast(h, 'warn');
+    hinted(got);
   };
   const details = el('button', {class: 'wskip', type: 'button', text: '+ Add details', title: 'Where it came from, what it is based on, more text',
     on: {click: () => openAdd(input.value.trim() + (first.topic === NEW && slug(fresh.value) ? ' ' + slug(fresh.value) + '/' : ''), first.topic === NEW ? null : first.topic)}});
@@ -2685,7 +2729,7 @@ function sizes(W) {
   const side = Math.max(160, Math.min(240, Math.floor((W - center - 2 * 56 - 2 * P) / 2)));
   return {wide: true, center, side, parent: 250, kid: W >= 960 ? 200 : 180};
 }
-const SIDES = ['left', 'right', 'src', 'lto', 'lfrom'], INTO = ['right', 'lfrom'];
+const SIDES = ['left', 'right', 'src', 'anti', 'lto', 'lfrom'], INTO = ['right', 'lfrom'];
 function render(origin, animate = true) {
   if (listing) return;
   showMain();
@@ -2698,6 +2742,7 @@ function render(origin, animate = true) {
   a.basedOn.forEach(x => add(x.node, 'left', x.edge));
   a.sources.forEach(x => add(x.node, 'src', x.edge));
   a.usedBy.forEach(x => add(x.node, 'right', x.edge));
+  a.against.forEach(x => add(x.node, 'anti', x.edge));
   a.linksTo.forEach(x => add(x.node, 'lto', x.edge));
   a.linkedFrom.forEach(x => add(x.node, 'lfrom', x.edge));
   const kids = a.kids.filter(k => !seen.has(k.id));
@@ -2747,7 +2792,7 @@ function render(origin, animate = true) {
     }
     return yy - 10 - GAP;
   };
-  const leftGroups = [['basedOn', 'Based on', group('left')], ['sources', 'Source', group('src')], ['linksTo', 'Links to', group('lto')]];
+  const leftGroups = [['basedOn', 'Based on', group('left')], ['sources', 'Source', group('src')], ['against', 'Contradicts', group('anti')], ['linksTo', 'Links to', group('lto')]];
   const rightGroups = [['usedBy', 'Used by', group('right')], ['linkedFrom', 'Linked from', group('lfrom')]];
   if (S.wide) bottom = Math.max(bottom, column(leftGroups, P, y), column(rightGroups, W - P - S.side, y));
   else if (want.some(w => SIDES.includes(w.role))) bottom = column([...leftGroups, ...rightGroups], P, bottom + GY);
@@ -2799,7 +2844,7 @@ function drawWires() {
   for (const w of plan.slice(1)) {
     if (w.more || (w.role === 'kid' && w.row)) continue;
     drawn.add(w.key);
-    const B = boxOf(w.c), said = w.role === 'lto' || w.role === 'lfrom', dep = !said && w.rel && w.rel.rel !== 'tree';
+    const B = boxOf(w.c), said = ['anti', 'lto', 'lfrom'].includes(w.role), dep = !said && w.rel && w.rel.rel !== 'tree';
     const bad = dep && w.rel.state && w.rel.state !== 'same';
     let d;
     if (w.role === 'parent') d = curve(cx, C.y, B.x + B.w / 2, B.y + B.h, true);
@@ -2814,7 +2859,7 @@ function drawWires() {
     path.setAttribute('class', 'wire' + (said ? ' said' : '') + (dep ? ' dep' : '') + (dep && w.rel.rel === 'source' ? ' other' : '') + (bad ? ' changed' : ''));
     if (dep) path.setAttribute('marker-end', bad ? 'url(#mk-changed)' : 'url(#mk)'); else path.removeAttribute('marker-end');
     path.setAttribute('d', d);
-    if (said !== !!path.firstChild) path.replaceChildren(...(said ? [Object.assign(sv('title'), {textContent: 'mentioned in the text'})] : []));
+    if (said !== !!path.firstChild) path.replaceChildren(...(said ? [Object.assign(sv('title'), {textContent: w.role === 'anti' ? 'they can’t both be true' : 'mentioned in the text'})] : []));
   }
   for (const [key, path] of wires) if (!drawn.has(key)) { path.remove(); wires.delete(key); }
 }

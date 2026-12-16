@@ -59,6 +59,7 @@ class Result:
     hints: list[str] = field(default_factory=list)  # said once, after: "agent.py is 900 lines: name what you read…"
     topic: str = ""  # where a topic moved to
     change: str = ""  # the commit it made: what undo takes ('' inside a batch)
+    against: Node | None = None  # the note it seems to contradict, which its last hint says
 
     def tail(self) -> str:
         said = [f"source{'s' * (len(self.sources) > 1)}: {', '.join(self.sources)}" if self.sources else "",
@@ -350,15 +351,12 @@ def _write(
     return node
 
 
-def _refuse_repeat(nodes: list[Node], text: str, todo: bool, skip: set[str]) -> list[str]:
-    """What to say of a note in the same words that seems to say otherwise: both are kept, for someone to settle."""
+def _refuse_repeat(nodes: list[Node], text: str, todo: bool, skip: set[str]) -> Node | None:
+    """Refused when a note says it already; else the note in the same words that seems to say otherwise, if any."""
     same = items.similar(nodes, text, todo=todo, skip=skip)
     if same is not None:
         raise RepeatError(same, _ref(nodes, same.address))
-    other = None if todo else items.opposite(nodes, text, skip=skip)
-    return [] if other is None else [
-        f'{_ref(nodes, other.address)} "{other.title}" seems to say otherwise: if both hold, say when each does; '
-        "if not, link them (contradicts) or replace the wrong one"]
+    return None if todo else items.opposite(nodes, text, skip=skip)
 
 
 def _named(nodes: list[Node], raws: list[str]) -> set[str]:
@@ -418,7 +416,7 @@ def add(
         result.node = saved
         return result
     if text.strip() and not new:
-        result.hints += _refuse_repeat(nodes, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
+        result.against = _refuse_repeat(nodes, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
     old = frozenset(links.find_item(nodes, ref).address for ref in replaces or [])
     if spot.new:
         result.lines.append(f"New topic {spot.path}/")
@@ -444,6 +442,9 @@ def add(
     shown = "To read" if items.to_read(result.node) else items.kind(result.node).replace("-", " ").capitalize()
     result.lines.append(f"{shown} \"{result.node.title}\" {_ref(nodes, result.node.address)} in {spot.path}/"
                         + result.tail())
+    if result.against is not None:  # both are kept, for someone to settle
+        result.hints.append(f'{_ref(nodes, result.against.address)} "{result.against.title}" seems to say otherwise: if both hold, '
+                            "say when each does; if not, link them (contradicts) or replace the wrong one")
     return result
 
 

@@ -112,10 +112,10 @@ def _under(node: Node, names: Names, state: Review, limit: int) -> list[str]:
 class Found:
     """The notes about some words, and what each can say at each level."""
 
-    def __init__(self, root: Path, about: str, nodes: list[Node]) -> None:
+    def __init__(self, root: Path, about: str, nodes: list[Node], most: int = HITS) -> None:
         self.about, self.nodes, self.words = about, nodes, index.terms(about)
-        hits = search(root, about, limit=HITS + 40, keep=lambda n: n.kind != "topic", least=LEAST)
-        self.hits, self.more = [n for n, _ in hits[:HITS]], max(0, len(hits) - HITS)
+        hits = search(root, about, limit=most + 40, keep=lambda n: n.kind != "topic", least=LEAST)
+        self.hits, self.more = [n for n, _ in hits[:most]], max(0, len(hits) - most)
         self.state = review(root, nodes, among={n.address for n in self.hits})
         self.names = Names(nodes)
 
@@ -137,9 +137,10 @@ class Found:
         """The same block for a program."""
         state, ids = self.state, self.names.ids
         return {**brief(node, self.names, state), "excerpt": excerpt(node, self.words, LEVELS[level]) if level else "",
-                "based_on": [ids.get(a, a) for a in items.based_on(node)],
-                "sources": [*(ids.get(a, a) for a in items.source_links(node)), *items.said_sources(node)],
-                "beside": [{"rel": rel, "id": ids.get(n.address, ""), "title": n.title} for rel, n in beside(node, self.nodes)]}
+                "based_on": [{"id": ids.get(a, a), "title": self.names.title(a)} for a in items.based_on(node)],
+                "sources": [*({"id": ids.get(a, a), "title": self.names.title(a)} for a in items.source_links(node)),
+                            *({"said": said} for said in items.said_sources(node))],
+                "beside": [{"rel": rel, "id": ids.get(n.address, ""), "address": n.address, "title": n.title} for rel, n in beside(node, self.nodes)]}
 
 
 def brief(node: Node, names: Names, state: Review) -> dict[str, object]:
@@ -198,9 +199,9 @@ def nothing(root: Path, about: str) -> str:
             + (f"; other hives you can read: {', '.join(others[:8])} (hive_list hive=NAME words=…)" if others else "") + ".")
 
 
-def recall(root: Path, about: str, nodes: list[Node], budget: int) -> tuple[str, dict[str, object]]:
-    """The answer as text, and the same for a program."""
-    found = Found(root, about, nodes)
+def recall(root: Path, about: str, nodes: list[Node], budget: int, most: int = HITS) -> tuple[str, dict[str, object]]:
+    """The answer as text, and the same for a program; from the `most` best matches."""
+    found = Found(root, about, nodes, most)
     if not found.hits:
         return nothing(root, about)[:budget], {"about": about, "hits": [], "left_out": 0}
     names = found.names

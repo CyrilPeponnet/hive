@@ -54,6 +54,13 @@ def test_the_opposite_is_not_a_repeat(root: Path) -> None:
     assert len([n for n in iter_nodes(root) if n.kind != "topic"]) == 2
 
 
+def test_the_opposite_is_seen_in_a_title_whatever_the_text_goes_on_to_say(root: Path) -> None:
+    verbs.add(root, "Tokyo to Kyoto and back is 28,000 yen; with Hiroshima and Kanazawa we pass 80,000.", topic="trip/",
+              title="The rail pass is worth it for two weeks", sources=["a"])
+    assert verbs.add(root, "The rail pass is not worth it for two weeks", topic="trip/", sources=["b"]).against
+    assert not verbs.add(root, "The ferry to Miyajima is free with a day ticket", topic="trip/", sources=["b"]).against
+
+
 def test_an_opposite_claim_cannot_corroborate(root: Path) -> None:
     verbs.add(root, "Caching is enabled by default on the gateway", topic="x/", sources=["a"])
     with pytest.raises(store.HiveError, match="seems to say otherwise"):

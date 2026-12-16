@@ -1,7 +1,7 @@
 """hive serve: one hive in a browser, live, on this machine only.
 
 It serves the page (/), the whole hive as data (/api/graph), each view as HTML (/api/view), a topic's
-history (/api/history), one item to change (/api/item), the person's actions (POST /api/act/<verb>),
+history (/api/history), what the notes say of a question (/api/ask), one item to change (/api/item), the person's actions (POST /api/act/<verb>),
 its Sync (/api/sync: one `hive sync` round now, or every few minutes), the drawing libraries (/static/)
 and what happens to the hive as server-sent events (/api/events: a commit, whoever made it; a sync, as it
 starts and ends; reset when the history moved in a way that cannot be told). Each of the person's
@@ -349,6 +349,9 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
     def one(request: Request) -> Response:
         return answer(lambda: web.item(pick(request), request.query_params.get("id", "")))
 
+    def ask(request: Request) -> Response:
+        return answer(lambda: web.ask(pick(request), request.query_params.get("q", ""), request.query_params.get("more") == "1"))
+
     def preview(request: Request) -> Response:
         return answer(lambda: web.preview(pick(request), request.query_params.get("q", ""), request.query_params.get("in", "")))
 
@@ -471,7 +474,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
         return Response((STATIC / name).read_bytes(), media_type=OWN.get(name, "text/javascript"))
 
     hived = [("/", page, ["GET"]), ("/api/graph", graph, ["GET"]), ("/api/view", view, ["GET"]),
-             ("/api/history", history, ["GET"]), ("/api/change", change, ["GET"]), ("/api/item", one, ["GET"]), ("/api/preview", preview, ["GET"]),
+             ("/api/history", history, ["GET"]), ("/api/change", change, ["GET"]), ("/api/item", one, ["GET"]), ("/api/ask", ask, ["GET"]), ("/api/preview", preview, ["GET"]),
              ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"])]
     routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")[root is None:]
               for path, endpoint, methods in hived]

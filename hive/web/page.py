@@ -21,9 +21,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from hive.core import git, hives, okf
+from hive.core import git, hives, index, okf
 from hive.core.store import (
     BASED_ON,
+    CONTRADICTS,
     SOURCE,
     HiveError,
     Node,
@@ -39,7 +40,7 @@ from hive.core.store import (
 from hive.model import items, links, topics, verbs, words
 from hive.tracking import evidence, remote
 from hive.tracking.review import Review, review
-from hive.views import context, home, where
+from hive.views import context, home, recall, where
 from hive.views import page as topic_page
 from hive.views import review as listing
 from hive.views.item import item_text
@@ -279,7 +280,7 @@ def graph_data(root: Path, visit: bool = False, person: str = PERSON) -> dict[st
     edges: list[dict[str, object]] = []
     seen: set[tuple[str, str]] = set()
     mentions: list[dict[str, str]] = []
-    said: set[tuple[str, str]] = set()
+    said: set[tuple[str, str, bool]] = set()
 
     def edge(source: str, target: str, rel: str) -> None:
         dep = found.get((source, target))
@@ -295,8 +296,8 @@ def graph_data(root: Path, visit: bool = False, person: str = PERSON) -> dict[st
         for link in n.links:
             if link.rel in RELS:
                 edge(n.address, link.to, link.rel)
-            elif link.to in drawn and link.to != n.address and (n.address, link.to) not in said:
-                said.add((n.address, link.to))
+            elif link.to in drawn and link.to != n.address and (n.address, link.to, link.rel == CONTRADICTS) not in said:
+                said.add((n.address, link.to, link.rel == CONTRADICTS))  # a note its text names too is both
                 mentions.append({"s": n.address, "t": link.to, "rel": link.rel})
     for dep in state.found:
         if dep.dependent in drawn:
@@ -427,6 +428,15 @@ def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
     return out
 
 
+def ask(root: Path, question: str, more: bool = False) -> dict[str, Any]:
+    """What the notes say of a question, best match first: what hive_context(about=) answers, as data."""
+    question = question.strip()[:500]
+    if not question:
+        raise HiveError("ask what?")
+    with index.reading(root):
+        return recall.recall(root, question, iter_nodes(root), *((24_000, 30) if more else (5_000, 8)))[1]
+
+
 def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> dict[str, Any]:
     """One action from the page, through the verb its command calls, as `person`: what came of it, the item,
     and the change it made (its commit), for Undo to take back."""
@@ -485,7 +495,9 @@ def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> 
     node = made.node or (made.moved[0] if made.moved else None)
     shown = topics.page_address(made.topic) if made.topic else node.address if node else ""
     after = git.head(root)
-    return {"done": made.lines[0] if made.lines else "done", "id": shown, "hints": made.hints,
+    against = {"id": made.against.address, "title": made.against.title} if made.against else None  # the page asks of it itself
+    return {"done": made.lines[0] if made.lines else "done", "id": shown, "against": against,
+            "hints": made.hints[:-1] if against else made.hints,
             "change": after[:12] if after != before and action != "undo" else ""}
 
 

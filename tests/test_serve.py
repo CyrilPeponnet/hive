@@ -783,3 +783,19 @@ def test_public_port_goes_with_public(root: Path, monkeypatch: pytest.MonkeyPatc
     assert main(["serve", "--install", "--public", "https://hive.example.com"]) != 0  # nobody can sign in there yet
     said = capsys.readouterr().err
     assert "no admin yet" in said or "--public needs the extra" in said
+
+
+def test_a_question_is_answered_from_the_notes_and_a_disagreement_can_be_linked(app: Any, root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    verbs.add(root, "The rail pass is worth it for two weeks", topic="trip/", sources=["smartex"], name="yes")
+    made = page.act(root, "add", {"text": "The rail pass is not worth it for two weeks", "topic": "trip/", "source": ["Mika"]})
+    assert made["against"] == {"id": "trip/yes", "title": "The rail pass is worth it for two weeks"} and not made["hints"]
+    page.act(root, "link", {"item": made["id"], "rel": "contradicts", "targets": ["trip/yes"]})
+    assert {"s": made["id"], "t": "trip/yes", "rel": "contradicts"} in page.graph_data(root)["mentions"]
+
+    status, _, body = _request(app, "/api/ask", query="q=is+the+rail+pass+worth+it", **auth)
+    said = json.loads(body)
+    assert status == 200 and {h["address"] for h in said["hits"]} == {"trip/yes", made["id"]}
+    assert all(h["beside"][0]["rel"] == "contradicts" and h["beside"][0]["address"] for h in said["hits"])
+    assert json.loads(_request(app, "/api/ask", query="q=zeppelin", **auth)[2])["hits"] == []
+    assert _request(app, "/api/ask", query="q=", **auth)[0] == 404 and _request(app, "/api/ask", query="q=rail")[0] == 401

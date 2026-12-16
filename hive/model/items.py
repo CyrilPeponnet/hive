@@ -127,9 +127,13 @@ def _closest(nodes: list[Node], text: str, todo: bool, skip: set[str] | None, ag
             continue
         head = node.title.rstrip("…")  # cut from the text, most often: not counted twice
         has = node.title if todo else node.content if node.content.lstrip("# ").startswith(head) else f"{head}\n{node.content}"
-        same = likeness(mine, terms(node.title if todo else f"{node.title}\n{node.content}") - apart)
-        if same >= score and opposed(said.strip(), has.strip()) == against:
-            best, score = node, same
+        texts = [(node.title if todo else f"{node.title}\n{node.content}", has)]
+        if against:  # the claim is in its title, whatever its text goes on to say
+            texts.append((node.title, node.title))
+        for words, claim in texts:
+            same = likeness(mine, terms(words) - apart)
+            if same >= score and opposed(said.strip(), claim.strip()) == against:
+                best, score = node, same
     return best
 
 
