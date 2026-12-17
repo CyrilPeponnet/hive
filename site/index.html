@@ -125,11 +125,14 @@ header .in{width:100%;position:relative;z-index:2;pointer-events:none;padding-bl
 .hx button:hover{background:var(--gold)}
 .hx .ok{display:flex;align-items:center;min-height:46px;font-size:17px;font-weight:600;color:var(--green)}
 .days{display:flex;gap:8px;margin-top:6px}
-.days button{background:rgba(27,20,5,.13);width:64px;min-height:56px;font-size:22px;padding:0}
+.days button{background:rgba(27,20,5,.13);width:68px;min-height:56px;font-size:22px;padding:0}
 .days button[aria-pressed=true]{background:var(--ink);color:var(--honey)}
 .wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .wires path{fill:none;stroke:#6b5420;stroke-width:8;vector-effect:non-scaling-stroke;stroke-linecap:round;transition:stroke .3s}
 .wires path.hot{stroke:var(--red)}
+.pick{display:inline-flex;gap:4px;padding:4px;border-radius:14px;background:#2b210b;margin-bottom:36px}
+.pick button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:none;color:#d9c9a0;font:600 17px/1 Gabarito,sans-serif;cursor:pointer}
+.pick button[aria-pressed=true]{background:var(--honey);color:var(--ink)}
 #told{min-height:1.5em;margin-top:34px;font-weight:600;color:var(--honey)}
 
 /* the real page */
@@ -184,6 +187,7 @@ footer p{margin-right:auto}
 <nav><div class="in">
   <a class="name" href="#top"><img src="logo.png" alt="">Hive</a>
   <a class="hide" href="#install">Install</a>
+  <a class="hide" href="https://github.com/CyrilPeponnet/hive/blob/main/docs/DEVELOPERS.md">For developers</a>
   <a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Guide</a>
   <a href="https://github.com/CyrilPeponnet/hive">GitHub</a>
 </div></nav>
@@ -191,11 +195,11 @@ footer p{margin-right:auto}
 <header id="top">
   <div class="in"><div class="say">
     <h1>One memory for you and all your AI agents. <span>It knows when it's out of date.</span></h1>
-    <p class="lead">You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It keeps what was decided, why, and by whom. When something changes, it shows you what to check.</p>
+    <p class="lead">You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It keeps what was decided, why, and by whom. When something changes, it shows you and your agents what to review.</p>
     <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="#install">Install</a></div>
     <p class="small">No account. The first start can take a minute or two.</p>
   </div></div>
-  <svg id="comb" viewBox="-500 -500 1000 1000" role="img" aria-label="A honeycomb of notes about moving house. You, Mika, ChatGPT and Claude add notes to it. When the moving day changes, the two plans based on it turn red until someone checks them.">
+  <svg id="comb" viewBox="-500 -500 1000 1000" role="img" aria-label="A honeycomb of notes about moving house. You, Mika, ChatGPT and Claude add notes to it. When the moving day changes, the two plans based on it turn red until someone reviews them.">
     <defs>
       <clipPath id="clip"><polygon points="0,-88 76.2,-44 76.2,44 0,88 -76.2,44 -76.2,-44"/></clipPath>
       <linearGradient id="pour" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd964"/><stop offset="1" stop-color="#ffc021"/></linearGradient>
@@ -211,17 +215,18 @@ footer p{margin-right:auto}
 </header>
 
 <main>
-<section class="night band"><div class="in">
-  <h2>One date changes. Two plans need checking.</h2>
-  <p class="lead">You're moving house. The movers and the parking permit both depend on the moving day. Change it, and Hive shows you which plans to look at again.</p>
+<section class="night band" id="see"><div class="in">
+  <div class="pick" role="group" aria-label="Choose an example"><button type="button" data-story="move" aria-pressed="true">A house move</button><button type="button" data-story="code" aria-pressed="false">A codebase</button></div>
+  <h2 id="seeh">One date changes. Two plans to review.</h2>
+  <p class="lead" id="seep">You're moving house. The movers and the parking permit both depend on the moving day. Change it, and Hive shows you which plans to review.</p>
   <div class="play">
     <svg class="wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M20 50C45 50 45 25 72 25"/><path d="M20 50C50 50 50 76 84 76"/></svg>
     <div class="hx big" id="day"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div>
-      <span class="k">Moving day</span><strong id="date">Saturday<br>14 March</strong>
-      <div class="days" role="group" aria-label="Choose the moving day, in March"><button type="button" aria-pressed="true">14</button><button type="button" aria-pressed="false">21</button><button type="button" aria-pressed="false">28</button></div></div></div>
+      <span class="k" id="what">Moving day</span><strong id="date">Saturday<br>14 March</strong>
+      <div class="days" role="group" aria-label="Choose another value"></div></div></div>
     <div class="right">
-      <div class="hx" id="movers"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div></div></div>
-      <div class="hx" id="permit"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div></div></div>
+      <div class="hx" id="one"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div></div></div>
+      <div class="hx" id="two"><svg viewBox="0 0 180 200" aria-hidden="true"><use href="#hx"/></svg><div></div></div>
     </div>
   </div>
   <p class="lead" id="told" role="status"></p>
@@ -237,13 +242,13 @@ footer p{margin-right:auto}
     <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--ink);--s:#7c5a10"/><path d="M-34 26L34 -26" stroke="#ffb70f" stroke-width="13"/><circle cx="-34" cy="26" r="19" fill="#ffb70f"/><circle cx="34" cy="-26" r="19" fill="#fffdf6"/></svg>
       <h3>What, why, and by whom</h3><p>Each note says where it came from and who wrote it: you, a teammate or an agent. What was ruled out stays too.</p></div>
     <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--red);--s:#8c1808"/><path d="M0 -42V10" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cy="39" r="10" fill="#fff"/></svg>
-      <h3>It knows when it's out of date</h3><p>When something a note is based on changes, Hive shows you which notes to check.</p></div>
+      <h3>It knows when it's out of date</h3><p>When something a note is based on changes, Hive shows you, and the next agent that reads them, which notes to review.</p></div>
   </div>
 </div></section>
 
 <section class="try band"><div class="in">
   <div><h2>Try it with your own assistant</h2>
-    <p class="lead" style="margin-top:26px">The demo gives you a hive of your own, with a small trip already in it. It can be erased at any time, so put nothing private there.</p>
+    <p class="lead" style="margin-top:26px">The demo gives you a hive of your own, with two examples already in it: a house move and a team shipping a feature. It can be erased at any time, so put nothing private there.</p>
     <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a></div></div>
   <ol>
     <li><span>1</span><div><b>Start your demo.</b> One click, no account.</div></li>
@@ -271,7 +276,7 @@ curl -fsSL https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docker/hive
   --create-dirs -o ~/.local/bin/hive &amp;&amp; chmod +x ~/.local/bin/hive
 hive open</pre></div>
   </div>
-  <div class="guides"><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Learn Hive in four short pages</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/AGENTS.md">Connect your assistants</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/OUTSIDE.md">Put it online</a></div>
+  <div class="guides"><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Learn Hive in four short pages</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/DEVELOPERS.md">Hive for coding agents</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/AGENTS.md">Connect your assistants</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/OUTSIDE.md">Put it online</a></div>
 </div></section>
 <section class="close band"><div class="in">
   <h2>Conversations end. The hive remembers.</h2>
@@ -348,17 +353,17 @@ const STORY = [
   [2600, () => { on('permit', 'd'); say('Claude', 'asked for the permit, based on the moving day'); go('You', [-330, 60]); }],
   [1300, () => go('You', 'day')],
   [900, () => { cells.day.two.textContent = '21 March'; mark('day', 'changed'); run('b'); run('d'); say('You', 'moved the day to 21 March'); }],
-  [3000, () => { for (const id of ['movers', 'permit']) mark(id, 'check'); for (const id of ['b', 'd']) mark(id, 'hot'); say('Hive', 'shows the two plans to check'); go('ChatGPT', [300, -120]); go('Claude', [240, 195]); }],
+  [3000, () => { for (const id of ['movers', 'permit']) mark(id, 'check'); for (const id of ['b', 'd']) mark(id, 'hot'); say('Hive', 'shows the two plans to review'); go('ChatGPT', [300, -120]); go('Claude', [240, 195]); }],
   [1100, () => go('ChatGPT', 'movers')],
   [1700, () => { mark('movers', 'check', false); mark('b', 'hot', false); say('ChatGPT', 'updated the booking'); go('You', 'permit'); go('Claude', 'quote', 30); }],
-  [1700, () => { mark('permit', 'check', false); mark('d', 'hot', false); mark('day', 'changed', false); say('You', 'checked the permit: it still applies'); }],
+  [1700, () => { mark('permit', 'check', false); mark('d', 'hot', false); mark('day', 'changed', false); say('You', 'reviewed the permit: it still applies'); }],
   [1200, () => go('Mika', 'kitchen', 14)],
   [3600, () => { mark('kitchen', 'done'); say('Mika', 'finished packing the kitchen'); go('You', [-180, 60]); go('ChatGPT', [290, -120]); go('Claude', [240, 195]); }],
 ];
 let step = 0, timer = 0, paused = calm, seen = true;
 const next = () => { clearTimeout(timer); if (paused || !seen || document.hidden) return; const [time, act] = STORY[step]; step = (step + 1) % STORY.length; act(); timer = setTimeout(next, time); };
 const icon = () => { $('pause').innerHTML = `<svg viewBox="0 0 18 18"><path d="${paused ? 'M4 1l12 8-12 8z' : 'M3 2h4v14H3zM11 2h4v14h-4z'}"/></svg>`; $('pause').setAttribute('aria-label', paused ? 'Play the animation' : 'Pause the animation'); $('top').classList.toggle('still', paused); };
-if (calm) for (let i = 0; i < 12; i++) STORY[i][1](), step = i + 1;   // one picture: the two plans to check
+if (calm) for (let i = 0; i < 12; i++) STORY[i][1](), step = i + 1;   // one picture: the two plans to review
 icon(); next();
 $('pause').onclick = () => { paused = !paused; icon(); next(); };
 document.addEventListener('visibilitychange', next);
@@ -367,33 +372,51 @@ setInterval(() => { if (!paused && seen && !document.hidden) sweets[Math.random(
 // honey rises under the pointer
 $('comb').addEventListener('pointermove', e => { if (paused) return; const s = document.elementsFromPoint(e.clientX, e.clientY).find(n => n.closest && n.closest('#wells g')); if (s) s.closest('#wells g').querySelector('.sweet')?.classList.add('on'); });
 
-// ── change the date ──
-const state = {day: 14, movers: 14, permit: 14}, hot = document.querySelectorAll('.wires path');
-const show = () => {
-  $('date').innerHTML = `Saturday<br>${state.day} March`;
-  const rows = {movers: [`Movers booked for ${state.movers}\u00a0March`, `Update to ${state.day} March`, 'Up to date'], permit: ['Parking permit for moving day', 'It still applies', 'Still applies']};
-  let left = 0;
-  Object.entries(rows).forEach(([id, [title, act, ok]], i) => {
-    const check = state[id] !== state.day, box = $(id).lastElementChild; left += check;
-    $(id).classList.toggle('check', check); hot[i].classList.toggle('hot', check);
-    box.innerHTML = `<span class="k">${check ? 'The moving day changed' : 'Plan'}</span><strong>${title}</strong>${check ? `<button type="button">${act}</button>` : `<span class="ok">✓ ${ok}</span>`}`;
-    if (check) box.querySelector('button').onclick = () => { state[id] = state.day; show(); told = true; $('told').textContent = message(); };
-  });
-  document.querySelectorAll('.days button').forEach(b => b.setAttribute('aria-pressed', b.textContent == state.day));
-  return left;
+// ── one thing changes, two to review: the same in a house move and in a codebase ──
+const DEMO = 'https://hive-demo-cpof.onrender.com/';
+const STORIES = {
+  move: {title: 'One date changes. Two plans to review.', what: 'Moving day', kind: 'Plan', changed: 'The moving day changed', values: [14, 21, 28],
+    lead: "You're moving house. The movers and the parking permit both depend on the moving day. Change it, and Hive shows you which plans to review.",
+    shown: v => `Saturday<br>${v} March`, done: 'All reviewed. The next assistant you ask reads the new date, and the plans that follow from it.',
+    rows: [[v => `Movers booked for ${v}\u00a0March`, v => `Update to ${v} March`, 'Up to date'], [() => 'Parking permit for moving day', () => 'It still applies', 'Still applies']]},
+  code: {title: 'One limit changes. Two decisions to review.', what: 'Rate limit', kind: 'Decision', changed: 'The rate limit changed', values: [100, 300, 500],
+    lead: "Your team ships an API. The 429 answer and the web client's retries both depend on the rate limit. Change it, and Hive shows you, and the next agent that opens the repository, which decisions to review.",
+    shown: v => `${v} requests<br>a minute`, done: 'All reviewed. The next agent that opens the repository reads the new limit, and the decisions that follow from it.',
+    rows: [[v => `API answers 429 past ${v} a minute`, v => `Update to ${v}`, 'Up to date'], [() => 'Web client waits for Retry-After', () => 'It still applies', 'Still applies']]},
 };
-let told = false;
-const message = () => { const left = +(state.movers !== state.day) + (state.permit !== state.day);
-  return left === 2 ? 'Both plans are based on the date you changed. Check each one.' : left ? 'One checked, one to go.' : told ? 'All checked. The next assistant you ask reads the new date, and the plans that follow from it.' : 'Both plans are up to date. Pick another day and see.'; };
-document.querySelectorAll('.days button').forEach(b => b.onclick = () => { state.day = +b.textContent; told = true; show(); $('told').textContent = message(); });
-show(); $('told').textContent = message();
+let story, now, held, told = false;
+const hot = document.querySelectorAll('.wires path'), boxes = [$('one'), $('two')];
+const show = () => {
+  const left = held.filter(v => v !== now).length;
+  $('date').innerHTML = story.shown(now);
+  story.rows.forEach(([title, act, ok], i) => {
+    const check = held[i] !== now, box = boxes[i].lastElementChild;
+    boxes[i].classList.toggle('check', check); hot[i].classList.toggle('hot', check);
+    box.innerHTML = `<span class="k">${check ? story.changed : story.kind}</span><strong>${title(held[i])}</strong>${check ? `<button type="button">${act(now)}</button>` : `<span class="ok">✓ ${ok}</span>`}`;
+    if (check) box.querySelector('button').onclick = () => { held[i] = now; told = true; show(); };
+  });
+  document.querySelectorAll('.days button').forEach(b => b.setAttribute('aria-pressed', b.textContent == now));
+  $('told').textContent = left === 2 ? 'Both are based on what you changed. Review each one.' : left ? 'One reviewed, one to go.' : told ? story.done : 'Both are up to date. Pick another value and see.';
+};
+const choose = name => {
+  story = STORIES[name]; now = story.values[0]; held = [now, now]; told = false;
+  $('seeh').textContent = story.title; $('seep').textContent = story.lead; $('what').textContent = story.what;
+  document.querySelector('.days').innerHTML = story.values.map(v => `<button type="button" aria-pressed="false">${v}</button>`).join('');
+  document.querySelectorAll('.days button').forEach(b => b.onclick = () => { now = +b.textContent; told = true; show(); });
+  document.querySelectorAll('.pick button').forEach(b => b.setAttribute('aria-pressed', b.dataset.story === name));
+  document.querySelectorAll('a[href^="' + DEMO.slice(0, -1) + '"]').forEach(a => { a.href = DEMO + (name === 'code' ? '?for=api' : ''); });  // the demo opens on the same example
+  show();
+};
+document.querySelectorAll('.pick button').forEach(b => b.onclick = () => choose(b.dataset.story));
+choose(new URLSearchParams(location.search).get('for') === 'code' ? 'code' : 'move');
+if (new URLSearchParams(location.search).get('for') === 'code') $('see').scrollIntoView();
 
 document.querySelectorAll('.cmd button').forEach(b => b.onclick = async () => {
   try { await navigator.clipboard.writeText(b.parentElement.querySelector('pre').textContent); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren(b.parentElement.querySelector('pre')); b.textContent = 'Selected'; }
   setTimeout(() => b.textContent = 'Copy', 1800); });
 
 // The demo sleeps when nobody uses it: woken once the visitor moves, so it is ready sooner
-const wake = () => { fetch('https://hive-demo-cpof.onrender.com/', {mode: 'no-cors'}).catch(() => {}); for (const e of ['pointermove', 'keydown', 'scroll', 'touchstart']) removeEventListener(e, wake); };
+const wake = () => { fetch(DEMO, {mode: 'no-cors'}).catch(() => {}); for (const e of ['pointermove', 'keydown', 'scroll', 'touchstart']) removeEventListener(e, wake); };
 for (const e of ['pointermove', 'keydown', 'scroll', 'touchstart']) addEventListener(e, wake, {passive: true});
 }
 </script>

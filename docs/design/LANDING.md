@@ -22,7 +22,7 @@ people and assistants, one shared notebook, one thing changes, what depends on i
    - Under it: *Keep what matters. Remember why. Know what needs another look.*
    - Buttons: **Try the demo** (primary), **Install**.
    - Under the buttons: *No account. A demo can be erased at any time.*
-3. **One date changes. Two plans need checking.** The graph again, held still and large, moved on by the scroll: the
+3. **One date changes. Two plans to review.** The graph again, held still and large, moved on by the scroll: the
    moving day is saved; two plans are based on it; the day changes; both plans are marked; one is updated, the other
    still applies. One short sentence for each step.
 4. **Three reasons**: Keep what matters, Remember why, Know what needs another look. Words from the README, each with
