@@ -408,9 +408,16 @@ class Public:
             with hives.reaching(reach), within(room):
                 await pages({**scope, "hive.person": f"human:{person.name}", "hive.signed": person.name, "hive.admin": person.admin,
                              "hive.write": level == "write", "hive.still": still,
-                             "hive.demo": {"hives": HIVES} if self.demo else None}, receive, with_headers(send, headers))
+                             "hive.demo": self.demo_said(person.name, hive)}, receive, with_headers(send, headers))
             return
         await answer(scope, receive, with_headers(send, HEADERS))
+
+    def demo_said(self, guest: str, hive: str) -> dict[str, Any] | None:
+        """What the page of a demo is told: how many hives a guest may have, and the hive of each example."""
+        if self.demo is None:
+            return None
+        examples = self.demo.examples(guest)
+        return {"hives": HIVES, "examples": examples, "example": next((e for e, h in examples.items() if h == hive), None)}
 
     # ── together ──────────────────────────────────────────────────────────────
 

@@ -124,6 +124,10 @@ class Demo:
         """The hive a new guest opens on: the example they asked for, else the move."""
         return f"{wanted if wanted in SAMPLES else FIRST}-{guest.removeprefix(PREFIX)}"
 
+    def examples(self, guest: str) -> dict[str, str]:
+        """The hive of each example `guest` started with, by example."""
+        return {sample: f"{sample}-{guest.removeprefix(PREFIX)}" for sample in SAMPLES}
+
     def new_hive(self, guest: str, name: str) -> str:
         """An empty hive for `guest`, named with their own ending: a name says nothing of other guests' hives."""
         with self.public.manage.making:

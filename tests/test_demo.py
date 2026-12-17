@@ -53,8 +53,10 @@ def test_a_visitor_gets_a_hive_of_their_own_and_reaches_no_other(site: dict[str,
     (one, mine), (other, theirs) = guest(site), guest(site)
     assert mine != theirs
     data = page_data(one(f"/h/{mine}/")[2])
-    assert data["demo"] == {"hives": demo.HIVES} and not data["manage"] and not data["readonly"]
     code = mine.replace("move-", "api-")
+    assert data["demo"] == {"hives": demo.HIVES, "examples": {"move": mine, "api": code}, "example": "move"}  # the page guides the first minute
+    assert not data["manage"] and not data["readonly"]
+    assert page_data(one(f"/h/{code}/")[2])["demo"]["example"] == "api"
     assert mine.startswith("move-") and sorted(h["name"] for h in data["hives"]) == [code, mine]
     for hive, changed in ((mine, "21 March"), (code, "15 minutes")):  # each example: a fact just changed, two notes to review
         nodes = page_data(one(f"/h/{hive}/")[2])["nodes"]

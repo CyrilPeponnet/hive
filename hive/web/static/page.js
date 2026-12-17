@@ -986,8 +986,10 @@ function listHead(key) {
   if (key === 'manage') return [];
   if (key === 'cleanup') return [chip(count ? 'warn' : 'good', count ? count + ' to clean up' : 'All clean')];
   if (key !== 'review') return [chip('kind', listOf(key).says ? count + ' ' + listOf(key).says : plural(count, 'note'))];
-  const notes = toReview().length;
-  return [chip(count ? 'warn' : 'good', count ? count + ' to review' + (notes > count ? ' · ' + plural(notes, 'note') : '') : 'Nothing to review')];
+  const notes = toReview().length, more = notes > count ? plural(notes, 'note') : '';
+  const changes = entries().every(e => e.cause || e.node.changed);  // none of them only getting old
+  return [chip(count ? 'warn' : 'good', !count ? 'Nothing to review' : changes ? plural(count, 'change') + (more && ' · affecting ' + more)
+    : count + ' to review' + (more && ' · ' + more))];
 }
 function listActions(key) {
   if (key === 'manage') {
@@ -2224,6 +2226,33 @@ if (DATA.demo) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) demoAlive(); });
 }
 
+// A demo's example opens on what Hive is for: one change, what rests on it to review, then an assistant on the same hive
+const GUIDE = {
+  move: {title: 'See how Hive catches an outdated plan', go: 'Review the two plans', done: 'Both plans reviewed', other: 'Or try the coding example',
+    says: 'The moving day just moved from 14 to 21 March. The movers and the parking permit were planned for the old date, so Hive asks you to review both: update what needs it, keep what still applies.',
+    ask: '“What changed in my move, and what’s left to do?”'},
+  api: {title: 'See how Hive catches an outdated decision', go: 'Review the two decisions', done: 'Both decisions reviewed', other: 'Or try the house move',
+    says: 'After an incident, access tokens last 15 minutes instead of 60. The web app’s renewal timer and the mobile app’s token storage were decided for 60, so Hive asks you to review both: update what needs it, keep what still applies.',
+    ask: '“What changed in sign-in, and what’s left to do?”'},
+};
+const guideOff = () => 'hive-guide-off-' + DATA.demo.example;
+const guided = () => !!(DATA.demo && GUIDE[DATA.demo.example] && !store.get(guideOff(), false));
+function demoGuide(w) {
+  if (!guided()) return null;
+  const say = GUIDE[DATA.demo.example], done = !w.review.length;
+  const other = Object.keys(DATA.demo.examples || {}).find(e => e !== DATA.demo.example && GUIDE[e]);
+  const button = (text, click, cls) => el('button', {class: cls, type: 'button', text, on: {click}});
+  return el('section', {class: 'guide' + (done ? ' done' : ''), 'aria-labelledby': 'guideh'},
+    el('div', {class: 'gtext'},
+      el('h2', {id: 'guideh'}, el('span', {class: 'gmark', 'aria-hidden': 'true'}, ic(done ? 'check' : 'alert')), done ? say.done : say.title),
+      el('p', {text: done ? 'That is Hive: something changes, it shows what rests on it, and you settle each one. Your assistants see the same hive: '
+        + 'connect one and ask ' + say.ask : say.says}),
+      el('div', {class: 'grow'},
+        done ? button('Connect an assistant', demoConnect, 'btn primary') : button(say.go, reviewEach, 'btn primary'),
+        other ? button(say.other, () => { location.href = hiveHref(DATA.demo.examples[other]); }, 'btn') : null,
+        button(done ? 'Close' : 'Explore on your own', () => { store.set(guideOff(), true); drawDash(); }, 'btn ghost'))));
+}
+
 // ── home ───────────────────────────────────────────────────────────────────────
 // Home is a dashboard of DATA.where, which the server builds as the terminal's `hive` does: what needs
 // you, what changed since you were here, each topic as it stands. The graph is one click away.
@@ -2261,6 +2290,12 @@ function reviewFromHome(e) {
   const n = nodeOf(e.address);
   inspect({kind: 'review', key: e.address, id: n ? n.id : null, i: 0, from: 'home'});
   sheet(true);
+}
+// Each note of each change on its own, from Home: what the demo's guide starts with
+function reviewEach() {
+  for (const c of DATA.causes || []) oneByOne.add(c.id);
+  const at = steps()[0];
+  if (at) { inspect({kind: 'review', key: at.key, id: at.node ? at.node.id : null, i: 0, from: 'home'}); sheet(true); }
 }
 // Reviewing from Home stays on Home: the list is not opened, and Esc goes back to Home's own page
 const leaveReview = () => shown.from === 'home' ? inspect({kind: 'node', id: ''}) : showList('review');
@@ -2331,6 +2366,12 @@ function dashSync() {
     ? el('div', {class: 'dsync', role: 'status'}, ic('alert'), el('span', {text: 'Not up to date: the last sync failed.'}),
         el('button', {class: 'link', type: 'button', text: 'Why', on: {click: () => toast(syncSaid(last), 'err')}})) : null;
 }
+// "1 change, affecting 2 notes": said so when each is a change, and some affect more than one note
+function reviewHint(w) {
+  const n = w.review.length, notes = new Set(w.review.flatMap(e => e.affects.length ? e.affects : [e.address])).size;
+  if (!n) return 'nothing waiting';
+  return w.review.some(e => e.concern === 'old') || notes <= n ? 'needs your attention' : `${n === 1 ? 'change' : 'changes'}, affecting ${plural(notes, 'note')}`;
+}
 function drawDash() {
   const w = DATA.where;
   if (!w) return;
@@ -2343,9 +2384,9 @@ function drawDash() {
       el('div', {}, el('h1', {text: 'Home'}), el('div', {class: 'ddate'}, el('span', {text: w.date}),
         pending ? null : el('span', {class: 'calm', text: 'Nothing waiting for review'})))),
     el('div', {id: 'dsync'}, dashSync()),
-    DATA.public || DATA.nodes.some(n => n.agent) ? null : agentsCard(),  // until an agent has written here; from outside, the menu of hives has their addresses
+    demoGuide(w) || (DATA.public || DATA.nodes.some(n => n.agent) ? null : agentsCard()),  // until an agent has written here; from outside, the menu of hives has their addresses
     el('div', {class: 'tiles'},
-      tile('To review', pending, pending ? 'needs your attention' : 'nothing waiting', () => showList('review'), 'alert'),
+      tile('To review', pending, reviewHint(w), () => showList('review'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
       tile('To read', w.read, 'pages saved to read', () => showList('read'), 'read'),
       tile('Clean up', clean, 'no source, or too big', () => showList('cleanup')),

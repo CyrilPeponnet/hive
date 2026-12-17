@@ -678,6 +678,17 @@ b.mk,.mk>b{font-weight:600;width:14px;justify-content:center;flex:none}
 .dhead h1{margin:0;font-size:26px;line-height:1.15;font-weight:650;letter-spacing:-.015em}
 .ddate{display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--ink-2);font-size:13.5px}
 .ddate .calm{color:var(--muted)}.ddate .calm::before{content:'·';margin-right:10px}
+.guide{padding:18px 20px;border:1px solid color-mix(in srgb,var(--m-changed) 35%,var(--border));border-radius:12px;
+  background:color-mix(in srgb,var(--m-changed) 6%,var(--surface))}
+.guide.done{border-color:color-mix(in srgb,var(--good) 35%,var(--border));background:color-mix(in srgb,var(--good) 6%,var(--surface))}
+.gmark{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,var(--m-changed) 14%,transparent);color:var(--m-changed)}
+.guide.done .gmark{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+.gmark .ic svg{width:16px;height:16px}
+.gtext{display:grid;gap:8px}
+.gtext h2{display:flex;align-items:center;gap:10px;margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
+.gtext p{margin:0;max-width:62em;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.grow{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.grow .btn{height:32px;padding:0 12px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
 .tile{display:grid;gap:2px;text-align:left;padding:14px 16px 13px;border:1px solid var(--border);border-radius:10px;background:var(--surface);
   cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.03);position:relative;overflow:hidden;transition:border-color .15s,box-shadow .15s}
