@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 — 2026-12-17
 
 ### Added
-- **The guides, on the website.** Every guide is a page at <https://yagb.peponnet.fr/hive/docs/>, with a menu, pictures that open
-  large and commands that copy; `site/build.py` makes them from the Markdown files. With them, a first article: what
-  happens when an agent remembers something that is no longer true.
+- **A website.** <https://yagb.peponnet.fr/hive/> says what Hive is, with a house move and a codebase to try. Every guide is a page
+  there, with a menu, pictures that open large and commands that copy; `site/build.py` makes them from the Markdown files.
+  With them, a first article: what happens when an agent remembers something that is no longer true.
 - **A question gets an answer from the notes.** `hive context --about "…"` (`hive_context about=`) gives what the notes
   say of it, best first, with sources, what contradicts them and what was ruled out; says when nothing was found
   or something was left out; and never passes its budget. Rare words, names and ids rank first.
@@ -45,6 +45,7 @@
 - **Two writers never write at once.** After 30 seconds waiting for another process, a write went ahead without the
   lock; it is now refused, nothing changed.
 - **Assistants are told Hive's version** when they connect; it was empty.
+- **Two requests at once from outside** shared one database connection, and one could fail; each now has its own.
 - **Saved is said as saved.** When the commit that pins what a note is based on failed, a change already made was
   reported as an error, and made again by whoever retried.
 - **A long note reads whole.** `hive read` cut a one-line note at 90 characters.
