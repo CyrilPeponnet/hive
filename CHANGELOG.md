@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 — 2026-12-17
 
 ### Added
 - **The demo guides its first minute.** Each example opens on what changed and what to review, one note at a time; then it
