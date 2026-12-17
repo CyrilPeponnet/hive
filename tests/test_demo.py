@@ -48,6 +48,12 @@ def guest(site: dict[str, Any]) -> tuple[Browser, str]:
     return browser, browser("/")[1]["location"].split("/")[2]
 
 
+def test_a_demo_reached_at_another_address_sends_people_to_its_own(site: dict[str, Any]) -> None:
+    status, headers, _ = Browser(site["url"])("/?for=api", host="hive-demo.onrender.example")
+    assert status == 308 and headers["location"] == site["url"] + "/?for=api"
+    assert Browser(site["url"])("/demo", form={"x": "1"}, host="hive-demo.onrender.example")[0] == 421  # nothing is started there
+
+
 def test_a_visitor_gets_a_hive_of_their_own_and_reaches_no_other(site: dict[str, Any]) -> None:
     assert "Start my demo" in Browser(site["url"])("/")[2]
     (one, mine), (other, theirs) = guest(site), guest(site)

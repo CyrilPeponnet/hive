@@ -12,6 +12,8 @@
   change. On the website, the example to try comes first, then one week of a team's work across three assistants, what Hive
   does and what stays with you, and why not just a folder of notes or an assistant's own memory.
 - **The session brief shows what changed before and after** (`was:` and `now:`), not only after.
+- **The demo has its own address, <https://tryhive.peponnet.fr>**, and the website <https://gethive.peponnet.fr>. A demo
+  reached at another address sends people to its own.
 - **To review says "1 change, affecting 2 notes"** when each is a change and some affect more than one note.
 - The guides call a note with what it is based on a decision, and say why to record it: Hive then tells you when it changes.
 

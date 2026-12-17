@@ -106,7 +106,7 @@ Check the names and dates against `docs/learn/`, and use the guide's if they dif
 
 ### The demo's address
 
-One constant, `DEMO_URL`, in `site/src/config.ts`. `https://hive-demo-cpof.onrender.com`. Were it empty, hide
+One constant, `DEMO_URL`, in `site/src/config.ts`. `https://tryhive.peponnet.fr`. Were it empty, hide
 **Try the demo** and make **Install** primary: never ship a dead button.
 
 The demo sleeps when nobody uses it and takes a minute or more to wake. On the visitor's first move on the page (pointer, key,

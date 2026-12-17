@@ -17,5 +17,7 @@ services:
     envVars:
       - key: HIVE_DEMO
         value: "1"
+      - key: HIVE_PUBLIC_URL  # its own domain; the address Render gives it leads there
+        value: https://tryhive.peponnet.fr
       - key: PORT
         value: "8801"

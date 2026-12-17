@@ -25,7 +25,7 @@ from pygments.util import ClassNotFound
 ROOT = Path(__file__).resolve().parent.parent
 DOCS, SITE = ROOT / "docs", ROOT / "site"
 REPO = "https://github.com/CyrilPeponnet/hive"
-DEMO = "https://hive-demo-cpof.onrender.com"
+DEMO = "https://tryhive.peponnet.fr"
 
 
 @dataclass(frozen=True)

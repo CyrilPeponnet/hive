@@ -175,4 +175,4 @@ we decided, what we already ruled out, and what has changed since.
 Remembering is half of the problem. The other half is knowing whether to still believe it.
 
 [Hive for coding agents](../DEVELOPERS.md) follows a security fix across two repositories, and you
-can [try Hive in your browser](https://yagb.peponnet.fr/hive/), with no account.
+can [try Hive in your browser](https://gethive.peponnet.fr/), with no account.

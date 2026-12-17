@@ -8,7 +8,7 @@
 <meta property="og:title" content="Hive: one memory for you and all your AI agents">
 <meta property="og:description" content="You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. When the reasons behind a decision change, it shows you what to review.">
 <meta property="og:image" content="https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docs/img/social-preview.png">
-<meta property="og:url" content="https://yagb.peponnet.fr/hive/">
+<meta property="og:url" content="https://gethive.peponnet.fr/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#ffb70f">
 <link rel="icon" href="logo.png">
@@ -247,7 +247,7 @@ footer p{margin-right:auto}
   <div class="in"><div class="say">
     <h1>One memory for you and all your AI agents. <span>It shows you when the reasons change.</span></h1>
     <p class="lead">You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It keeps what was decided, why, and by whom. When something changes, it shows you and your agents what to review.</p>
-    <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="#install">Install</a></div>
+    <div class="row"><a class="btn" href="https://tryhive.peponnet.fr">Try the demo</a><a class="btn light" href="#install">Install</a></div>
     <p class="small">Free and open source, and it runs on your machine.<br>The demo needs no account; its first start can take a minute.</p>
   </div></div>
   <svg id="comb" viewBox="-500 -500 1000 1000" role="img" aria-label="A honeycomb of notes about moving house. You, Mika, ChatGPT and Claude add notes to it. When the moving day changes, the two plans based on it turn red until someone reviews them.">
@@ -347,7 +347,7 @@ footer p{margin-right:auto}
 <section class="try band"><div class="in">
   <div><h2>Try it with your own assistant</h2>
     <p class="lead" style="margin-top:26px">The demo gives you a hive of your own, with two examples already in it: a house move and a team's sign-in tokens. It can be erased at any time, so put nothing private there.</p>
-    <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a></div></div>
+    <div class="row"><a class="btn" href="https://tryhive.peponnet.fr">Try the demo</a></div></div>
   <ol>
     <li><span>1</span><div><b>Start your demo.</b> One click, no account. The first start can take a minute.</div></li>
     <li><span>2</span><div><b>Review the two plans.</b> The moving day just changed: see what Hive shows you, and settle each plan.</div></li>
@@ -395,7 +395,7 @@ hive open</pre></div>
 </div></section>
 <section class="close band"><div class="in">
   <h2>Conversations end. The hive remembers.</h2>
-  <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="https://github.com/CyrilPeponnet/hive">See it on GitHub</a></div>
+  <div class="row"><a class="btn" href="https://tryhive.peponnet.fr">Try the demo</a><a class="btn light" href="https://github.com/CyrilPeponnet/hive">See it on GitHub</a></div>
 </div></section>
 </main>
 <footer><div class="in"><p>Hive, under the MIT license</p><a href="https://github.com/CyrilPeponnet/hive">GitHub</a><a href="docs/">Docs</a><a href="docs/reference.html">Reference</a><a href="docs/stale-memory.html">The experiment</a></div></footer>
@@ -488,7 +488,7 @@ setInterval(() => { if (!paused && seen && !document.hidden) sweets[Math.random(
 $('comb').addEventListener('pointermove', e => { if (paused) return; const s = document.elementsFromPoint(e.clientX, e.clientY).find(n => n.closest && n.closest('#wells g')); if (s) s.closest('#wells g').querySelector('.sweet')?.classList.add('on'); });
 
 // ── one thing changes, two to review: the same in a house move and in a codebase ──
-const DEMO = 'https://hive-demo-cpof.onrender.com/';
+const DEMO = 'https://tryhive.peponnet.fr/';
 const STORIES = {
   move: {title: 'One date changes. Two plans to review.', what: 'Moving day', kind: 'Plan', changed: (was, now) => `Moving day: ${was} → ${now} March`, values: [14, 21, 28],
     lead: "You're moving house. The movers and the parking permit both depend on the moving day. Change it, and Hive shows you which plans to review.",

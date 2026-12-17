@@ -11,7 +11,7 @@ Free and open source, and it runs on your machine.
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#project-status)
 [![MCP server](https://img.shields.io/badge/MCP-server-8A2BE2.svg)](docs/REFERENCE.md)
 
-**[Website](https://yagb.peponnet.fr/hive/)** · **[Try the demo](https://hive-demo-cpof.onrender.com)** · [How Hive works](docs/learn/how-it-works.md) · [Learn Hive](docs/learn/1-start.md) · [For developers](docs/DEVELOPERS.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
+**[Website](https://gethive.peponnet.fr/)** · **[Try the demo](https://tryhive.peponnet.fr)** · [How Hive works](docs/learn/how-it-works.md) · [Learn Hive](docs/learn/1-start.md) · [For developers](docs/DEVELOPERS.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
 
 <br>
 
@@ -56,7 +56,7 @@ in four short pages.
 
 ## Quick start
 
-**Just looking?** [Try the demo](https://hive-demo-cpof.onrender.com): a hive of your own in the browser, with no account, that you
+**Just looking?** [Try the demo](https://tryhive.peponnet.fr): a hive of your own in the browser, with no account, that you
 can connect to ChatGPT or Claude. It starts with two examples, a house move and a team's sign-in tokens. The first visit can take a minute or two to start. Nothing in it is kept, so put nothing
 private there.
 

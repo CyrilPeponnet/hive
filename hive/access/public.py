@@ -463,7 +463,11 @@ class Public:
             elif scope["type"] == "http":
                 host = dict(scope.get("headers") or []).get(b"host", b"").decode("latin-1")
                 if host != self.host:
-                    await Response(f"This server answers at {self.url} only.\n", 421)(scope, receive, send)
+                    if self.demo is not None and scope["method"] in ("GET", "HEAD"):  # a demo's old address leads to its new one
+                        query = scope.get("query_string", b"").decode("latin-1")
+                        await RedirectResponse(self.url + scope["path"] + (f"?{query}" if query else ""), 308)(scope, receive, send)
+                    else:
+                        await Response(f"This server answers at {self.url} only.\n", 421)(scope, receive, send)
                     return
                 if self.demo is not None and self.demo.many(_caller(scope), CALLS):
                     await Response("Too many requests: wait a minute.\n", 429, {"retry-after": "60"})(scope, receive, send)
