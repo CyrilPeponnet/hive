@@ -5,7 +5,15 @@ services:
     name: hive-demo
     runtime: docker
     plan: free
-    autoDeployTrigger: "off"  # each deploy erases the demos under way
+    autoDeployTrigger: checksPass  # each push to main, once CI passes; a deploy erases the demos under way, so only
+    buildFilter:                   # a change to Hive itself deploys, not one to the website or the guides
+      paths:
+        - hive/**
+        - Dockerfile
+        - docker/**
+        - pyproject.toml
+        - uv.lock
+        - render.yaml
     envVars:
       - key: HIVE_DEMO
         value: "1"
