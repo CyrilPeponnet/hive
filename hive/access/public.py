@@ -244,7 +244,7 @@ class Public:
 
     async def sign_in_page(self, request: Request) -> Response:
         if self.demo is not None:
-            return self.try_page(request.query_params.get("next", "/"))
+            return self.try_page(request.query_params.get("next", "/"), first=request.query_params.get("for", ""))
         after = request.query_params.get("next", "/")
         after = after if AFTER_SIGN_IN.match(after) else "/"
         return page("Sign in", '<p>No password: use the passkey on this computer or your phone, with Touch ID, Face ID or a PIN.</p>'
@@ -254,14 +254,15 @@ class Public:
 
     # ── a demo: no account ────────────────────────────────────────────────────
 
-    def try_page(self, after: str = "/", said: str = "", status: int = 200) -> Response:
+    def try_page(self, after: str = "/", said: str = "", status: int = 200, first: str = "") -> Response:
         """The front door; `after`, where they were going: a hive that is gone, or Allow in a browser that has no demo."""
         why = said or ("Open this in the browser where you started your demo: it knows which hive is yours." if after.startswith("/allow")
                        else "That demo was erased. Start a new one, and remove the old Hive connector from your assistant."
                        if after.startswith("/h/") else "")
-        return page("Try Hive", '<p>A shared memory for you and your AI assistants. Yours starts with a small trip to look at.</p>'
+        return page("Try Hive", '<p>A shared memory for you and your AI assistants. Yours starts with two examples, a house move and a team shipping a feature: in each, something just changed.</p>'
                     + (f'<p class="where" role="status">{_e(why)}</p>' if why else "")
-                    + '<form method="post" action="/demo"><p class="actions"><button class="btn primary wide">Start my demo</button></p></form>'
+                    + '<form method="post" action="/demo">' + (f'<input type="hidden" name="for" value="{_e(first)}">' if first else "")
+                    + '<p class="actions"><button class="btn primary wide">Start my demo</button></p></form>'
                     '<p class="muted small">No account. Only you see your notes, but do not put anything private here: a demo can be '
                     'erased at any time.</p>', status, hero=True)
 
@@ -276,7 +277,9 @@ class Public:
             person = await asyncio.to_thread(self.demo.start, _address(request.scope))
         except BusyError as error:
             return self.try_page(said=f"{str(error)[:1].upper()}{str(error)[1:]}.", status=503)
-        return self.session(RedirectResponse("/", 303), person)
+        opened = self.session(RedirectResponse("/", 303), person)
+        opened.set_cookie(self.last, self.demo.first(person.name, str((await request.form()).get("for") or "")), httponly=True, samesite="lax")
+        return opened
 
     async def demo_api(self, request: Request) -> Response:
         """What a demo's page asks: GET, still there (an open page keeps the demo awake); POST hive {name}; POST erase."""

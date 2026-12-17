@@ -54,7 +54,15 @@ def test_a_visitor_gets_a_hive_of_their_own_and_reaches_no_other(site: dict[str,
     assert mine != theirs
     data = page_data(one(f"/h/{mine}/")[2])
     assert data["demo"] == {"hives": demo.HIVES} and not data["manage"] and not data["readonly"]
-    assert [h["name"] for h in data["hives"]] == [mine] and any("ryokan" in n["title"] for n in data["nodes"])
+    code = mine.replace("move-", "api-")
+    assert mine.startswith("move-") and sorted(h["name"] for h in data["hives"]) == [code, mine]
+    for hive, changed in ((mine, "21 March"), (code, "300 requests")):  # each example: a fact just changed, two notes to review
+        nodes = page_data(one(f"/h/{hive}/")[2])["nodes"]
+        assert any(changed in n["title"] for n in nodes) and len([n for n in nodes if n.get("flag")]) == 2, hive
+    asked = Browser(site["url"])
+    assert 'name="for" value="api"' in asked("/?for=api")[2]
+    asked("/demo", form={"for": "api"})
+    assert asked("/")[1]["location"].startswith("/h/api-")
     assert one(f"/h/{theirs}/")[0] == 404 and one(f"/h/{theirs}/api/graph")[0] == 404
     assert one(f"/h/{theirs}/api/act/add", {"text": "in theirs", "topic": "x/"})[0] == 404
     assert one("/api/access")[0] == 404 and one(f"/h/{mine}/api/sync")[0] == 404
@@ -68,7 +76,7 @@ def test_an_assistant_is_allowed_with_no_passkey_and_writes_there_only(site: dic
     token = connect(site, browser, mine)["access_token"]
     assert "Finding" in call(site, mine, token, "hive_add", text="From the assistant", topic="x/", source="a chat")[1]
     assert call(site, theirs, token, "hive_list")[0] == 401
-    assert f"(yours: {mine})" in call(site, mine, token, "hive_list", hive=theirs)[1]
+    assert f"(yours: {mine}, " in call(site, mine, token, "hive_list", hive=theirs)[1]
 
 
 def test_a_demo_is_limited(site: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -148,7 +156,7 @@ def test_the_history_does_not_name_who_runs_the_demo(tmp_path: Path, monkeypatch
 
     monkeypatch.setattr(web, "public_side", Side)
     assert main(["serve", "--demo", "--public", "http://localhost:9", "--hives-folder", str(tmp_path / "made")]) == 0
-    log = subprocess.run(["git", "log", "--format=%an %ae %cn %ce"], cwd=tmp_path / "made" / ".sample",
+    log = subprocess.run(["git", "log", "--format=%an %ae %cn %ce"], cwd=tmp_path / "made" / ".sample" / "move",
                          capture_output=True, text=True, check=True).stdout
     assert "Hive" in log and "olive" not in log.lower()
 

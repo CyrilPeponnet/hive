@@ -10,7 +10,7 @@ import secrets
 import shutil
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from hive.core import hives
 from hive.core.store import HiveError, Room, init_hive
@@ -21,27 +21,43 @@ if TYPE_CHECKING:
     from hive.access.store import Person
 
 GUESTS = 100
-HIVES = 3  # each guest's
+HIVES = 4  # each guest's, the two they start with included
 ROOM = Room(notes=200, size=5_000_000)  # each hive's, its history included
 QUIET = 30 * 60  # seconds without a request after which a guest may make room for another
 PREFIX = "guest-"
 STARTS, CALLS = (20, 60.0), (240, 60.0)  # demos started by everyone, requests of one guest: so many in so many seconds
 STARTS_FROM = (10, 600.0)  # demos started from one address: nobody fills the demo alone, an office still gets in
 BY = "hive/demo"
-SAMPLE = [
-    {"op": "add", "as": "season", "args": {
-        "title": "Cherry blossom peaks in the first week of April", "topic": "kyoto/", "source": "Kyoto tourism office",
-        "text": "Most years the city is in full bloom between 1 and 8 April. Hotels fill up two months before."}},
-    {"op": "add", "as": "rooms", "args": {
-        "title": "A ryokan near Gion costs about ¥28,000 a night", "topic": "kyoto/", "source": "three quotes by email",
-        "text": "Two guests, breakfast included. Free to cancel until 14 days before."}},
-    {"op": "add", "args": {
-        "title": "Go from 2 to 7 April", "topic": "kyoto/", "based_on": ["$season", "$rooms"],
-        "text": "Inside the blossom week, and five nights fit the budget."}},
-    {"op": "add", "args": {"text": "Book the ryokan", "topic": "kyoto/", "tags": ["todo"], "based_on": ["$rooms"]}},
-    {"op": "add", "args": {"text": "Rail pass or single tickets?", "topic": "getting-around/", "tags": ["todo"]}},
-]
-
+# Two small hives to look at, each built, then changed: a fact moves, and what is based on it is to review
+SAMPLES: dict[str, list[list[dict[str, Any]]]] = {
+    "move": [[
+        {"op": "add", "as": "day", "args": {"text": "Moving day: Saturday 14 March.", "topic": "move/", "source": "the sale contract"}},
+        {"op": "add", "as": "quote", "args": {
+            "title": "Swift Movers: £850 for a two-bedroom flat", "topic": "move/", "source": "swiftmovers.example.com, price calculator",
+            "text": "Packing included. The cheapest of three quotes."}},
+        {"op": "add", "args": {"text": "Swift Movers booked for Saturday 14 March, 8am.", "topic": "move/", "based_on": ["$day", "$quote"]}},
+        {"op": "add", "args": {"text": "Parking permit for the van on moving day.", "topic": "move/", "based_on": ["$day"]}},
+        {"op": "add", "args": {"text": "Pack the kitchen", "topic": "move/", "tags": ["todo"]}},
+        {"op": "add", "args": {"text": "Tell the bank the new address", "topic": "move/", "tags": ["todo"]}},
+    ], [
+        {"op": "edit", "args": {"item": "Moving day: Saturday 14 March", "text": "Moving day: Saturday 21 March.",
+                                "source": "the buyers asked for one more week"}},
+    ]],
+    "api": [[
+        {"op": "add", "as": "load", "args": {
+            "title": "A token bucket takes bursts, a fixed window lets two through", "topic": "rate-limit/", "source": "load test, 2,000 requests in 10 s",
+            "text": "With a fixed window a client sends a full burst at the end of one minute and another at the start of the next."}},
+        {"op": "add", "as": "limit", "args": {
+            "text": "Rate limit: 100 requests a minute per API key, token bucket.", "topic": "rate-limit/", "based_on": ["$load"]}},
+        {"op": "add", "args": {"text": "The API answers 429 with Retry-After once a key passes 100 a minute.", "topic": "rate-limit/", "based_on": ["$limit"]}},
+        {"op": "add", "args": {"text": "The web client waits for Retry-After and tries again, three times at most.", "topic": "rate-limit/", "based_on": ["$limit"]}},
+        {"op": "add", "args": {"text": "Write the limit into the API reference", "topic": "rate-limit/", "tags": ["todo"]}},
+    ], [
+        {"op": "edit", "args": {"item": "Rate limit: 100 requests a minute", "text": "Rate limit: 300 requests a minute per API key, token bucket.",
+                                "source": "bug report: a team sharing one key hits 100 within seconds"}},
+    ]],
+}
+FIRST = "move"
 
 class BusyError(HiveError):
     """Too much at once: asked again in a while, it works."""
@@ -56,10 +72,12 @@ class Demo:
             raise HiveError("--demo is for a server of its own: this one has people or hives already")
         self.seen: dict[str, float] = {}  # when each guest last asked for something
         self.asked: dict[str, tuple[float, int]] = {}  # per caller: since when, how many
-        self.sample = folder / ".sample"
-        shutil.rmtree(self.sample, ignore_errors=True)
-        init_hive(self.sample)
-        operations.apply(self.sample, operations.structured(self.sample, SAMPLE, BY), "a trip to try Hive with", BY)
+        self.samples = folder / ".sample"
+        shutil.rmtree(self.samples, ignore_errors=True)
+        for name, stages in SAMPLES.items():
+            init_hive(self.samples / name)
+            for stage in stages:  # each its own change: the second is what the first is to review for
+                operations.apply(self.samples / name, operations.structured(self.samples / name, stage, BY), "an example to try Hive with", BY)
 
     def many(self, caller: str, most: tuple[int, float]) -> bool:
         """Whether `caller` asked more often than `most` allows."""
@@ -80,7 +98,7 @@ class Demo:
         return [hive for hive, rows in self.access.grants().items() if any(who == guest for who, _, _ in rows)]
 
     def start(self, address: str = "") -> "Person":
-        """A new guest, from `address` when known, with a small hive to look at."""
+        """A new guest, from `address` when known, with the examples to look at."""
         with self.public.manage.making:
             if address and self.many("start " + address, STARTS_FROM):
                 raise BusyError("many demos were started from where you are: try again in ten minutes")
@@ -98,8 +116,13 @@ class Demo:
             person = self.access.person(name)
             assert person is not None
             self.saw(name)
-            self._make(name, "trip", self.sample)
+            for sample in SAMPLES:
+                self._make(name, sample, self.samples / sample)
             return person
+
+    def first(self, guest: str, wanted: str = "") -> str:
+        """The hive a new guest opens on: the example they asked for, else the move."""
+        return f"{wanted if wanted in SAMPLES else FIRST}-{guest.removeprefix(PREFIX)}"
 
     def new_hive(self, guest: str, name: str) -> str:
         """An empty hive for `guest`, named with their own ending: a name says nothing of other guests' hives."""
