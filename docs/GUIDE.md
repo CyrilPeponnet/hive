@@ -1016,6 +1016,7 @@ Hive: a memory shared with the person and other agents; it outlives your context
 
 To review · 2: do not build on these until they are kept or updated
   ! Getting to the hotel on arrival: source changed: haneda-late-arrival (hive-trip-mika)
+      was: The limousine bus to Shinjuku runs until 23:30 and drops you at the big hotels. Easiest w…
       now: Since November the last limousine bus to Shinjuku leaves at 22:45. After that it is the t…
   ⏱ Sam prefers a ryokan to a hotel for the Kyoto nig…: getting old: written 2 months ago
 
