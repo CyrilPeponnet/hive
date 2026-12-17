@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hive: one memory for you and all your AI agents</title>
-<meta name="description" content="One memory for you and all your AI agents. It knows when it's out of date. Try it in your browser, with no account.">
+<meta name="description" content="One memory for you and all your AI agents. It shows you when the reasons change. Free, open source, and it runs on your machine.">
 <meta property="og:title" content="Hive: one memory for you and all your AI agents">
-<meta property="og:description" content="You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It knows when it's out of date.">
+<meta property="og:description" content="You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. When the reasons behind a decision change, it shows you what to review.">
 <meta property="og:image" content="https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docs/img/social-preview.png">
 <meta property="og:url" content="https://yagb.peponnet.fr/hive/">
 <meta name="twitter:card" content="summary_large_image">
@@ -163,9 +163,39 @@ header .in{width:100%;position:relative;z-index:2;pointer-events:none;padding-bl
 .try .in{position:relative;display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(40px,6vw,96px);align-items:center}
 .try .row{margin-top:36px}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:16px}
-li{display:grid;grid-template-columns:66px 1fr;gap:20px;align-items:center;font-size:20px;line-height:1.35}
-li b{font-weight:700}
-li span{display:grid;place-items:center;height:74px;font-weight:800;font-size:28px;background:var(--ink);color:var(--honey);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+ol li{display:grid;grid-template-columns:66px 1fr;gap:20px;align-items:center;font-size:20px;line-height:1.35}
+ol li b{font-weight:700}
+ol li span{display:grid;place-items:center;height:74px;font-weight:800;font-size:28px;background:var(--ink);color:var(--honey);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+
+/* one assistant after another */
+#carry .lead{margin-top:26px}
+.trail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,2vw,28px);margin-top:clamp(40px,5vw,64px)}
+.trail>div{display:flex;flex-direction:column;gap:12px;padding:28px;border-radius:22px;background:var(--paper);box-shadow:0 8px 0 var(--wall)}
+.trail .when{font-size:15px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#8f5900}
+.trail p{font-size:18px;line-height:1.45}
+.trail .got{margin-top:auto;padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--paper);font-size:16px;line-height:1.35}
+.trail .got b{display:block;color:var(--honey);font-size:14px;letter-spacing:.06em;text-transform:uppercase}
+.aside{margin-top:40px;max-width:46em;font-size:18px;font-weight:500}
+.aside a{display:block;margin-top:12px;font-weight:700;text-decoration-thickness:2px;text-underline-offset:5px}
+.aside a::after{content:" →"}
+
+/* what Hive does */
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:clamp(40px,5vw,64px)}
+.split>div{padding:clamp(24px,3vw,40px);border-radius:22px;background:#2b210b}
+.split h3{font-size:28px;color:var(--honey)}
+.split ul{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:14px}
+.split li{position:relative;padding-left:36px;font-size:19px;line-height:1.4;color:#efe4c6}
+.split li::before{content:"";position:absolute;left:0;top:.2em;width:20px;height:22px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--honey)}
+.split .yours li::before{background:var(--paper)}
+
+/* why not just */
+.vs{width:100%;margin-top:clamp(32px,4vw,56px);border-collapse:collapse;font-size:18px;line-height:1.42}
+.vs th,.vs td{padding:18px 20px 18px 0;text-align:left;vertical-align:top;border-top:2px solid rgba(27,20,5,.12)}
+.vs thead th{border:0;padding-block:0 12px;font-size:15px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#8f5900}
+.vs tbody th{width:24%;font-weight:700;font-size:20px}
+.vs td:nth-child(2){width:28%}
+#versus .lead{margin-top:clamp(32px,4vw,48px);max-width:40em}
+#versus strong{font-weight:700}
 
 /* install */
 .cmds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:48px}
@@ -191,7 +221,11 @@ footer p{margin-right:auto}
   .wires{display:none}
   .hx.big{justify-self:center;width:min(100%,380px)}
   .play .right>:nth-child(n){justify-self:center;width:min(100%,310px)}
-  .three,.try .in,.cmds,.study{grid-template-columns:minmax(0,1fr)}
+  .three,.try .in,.cmds,.study,.trail,.split{grid-template-columns:minmax(0,1fr)}
+  .vs thead{display:none}
+  .vs tr{display:grid;gap:6px;padding:18px 0;border-top:2px solid rgba(27,20,5,.12)}
+  .vs th,.vs td{border:0;padding:0;width:auto!important}
+  .vs td:nth-child(2){color:#6b5420}
   .shot{width:170%;max-width:none}
   .day{overflow:hidden}
 }
@@ -211,10 +245,10 @@ footer p{margin-right:auto}
 
 <header id="top">
   <div class="in"><div class="say">
-    <h1>One memory for you and all your AI agents. <span>It knows when it's out of date.</span></h1>
+    <h1>One memory for you and all your AI agents. <span>It shows you when the reasons change.</span></h1>
     <p class="lead">You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It keeps what was decided, why, and by whom. When something changes, it shows you and your agents what to review.</p>
     <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="#install">Install</a></div>
-    <p class="small">No account. The first start can take a minute or two.</p>
+    <p class="small">Free and open source, and it runs on your machine.<br>The demo needs no account; its first start can take a minute.</p>
   </div></div>
   <svg id="comb" viewBox="-500 -500 1000 1000" role="img" aria-label="A honeycomb of notes about moving house. You, Mika, ChatGPT and Claude add notes to it. When the moving day changes, the two plans based on it turn red until someone reviews them.">
     <defs>
@@ -232,20 +266,6 @@ footer p{margin-right:auto}
 </header>
 
 <main>
-<section class="day band"><div class="in">
-  <h2>You, your team and your agents share one hive</h2>
-  <p class="lead" style="margin-top:26px">What you find, decide and learn stays there across conversations, assistants and people. The next assistant you talk to starts from it: nothing to explain again. Use it for a trip, a house move or a codebase: why you chose Postgres is still there in six months, and flagged if the reason changes.</p>
-  <img class="shot" src="hive.webp" width="1800" height="1159" loading="lazy" alt="Hive in the browser: a trip to Japan, with two notes to review, four things to do, and a map of every note by topic">
-  <div class="three">
-    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--honey);--s:var(--wall)"/><path d="M-30 -34h60M-30 0h60M-30 34h34" stroke="#1b1405" stroke-width="13" stroke-linecap="round"/></svg>
-      <h3>One memory, every assistant</h3><p>Claude Code on your laptop, ChatGPT on your phone, Codex in your terminal: they all read and write the same hive.</p></div>
-    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--ink);--s:#7c5a10"/><path d="M-34 26L34 -26" stroke="#ffb70f" stroke-width="13"/><circle cx="-34" cy="26" r="19" fill="#ffb70f"/><circle cx="34" cy="-26" r="19" fill="#fffdf6"/></svg>
-      <h3>What, why, and by whom</h3><p>Each note says where it came from and who wrote it: you, a teammate or an agent. What was ruled out stays too.</p></div>
-    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--red);--s:#8c1808"/><path d="M0 -42V10" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cy="39" r="10" fill="#fff"/></svg>
-      <h3>It knows when it's out of date</h3><p>When something a note is based on changes, Hive shows you, and the next agent that reads them, which notes to review.</p></div>
-  </div>
-</div></section>
-
 <section class="night band" id="see"><div class="in">
   <div class="pick" role="group" aria-label="Choose an example"><button type="button" data-story="move" aria-pressed="true">A house move</button><button type="button" data-story="code" aria-pressed="false">A codebase</button></div>
   <h2 id="seeh">One date changes. Two plans to review.</h2>
@@ -262,13 +282,59 @@ footer p{margin-right:auto}
   </div>
   <p class="lead" id="told" role="status"></p>
 </div></section>
-
+<section class="band" id="carry"><div class="in">
+  <h2>Start here. Continue anywhere.</h2>
+  <p class="lead">Each assistant picks up where the last one stopped, because they all read and write the same hive. One week of a team's sign-in tokens:</p>
+  <div class="trail">
+    <div><span class="when">Monday evening</span><h3>ChatGPT, on your phone</h3>
+      <p>A token that leaked in a support ticket was used 40 minutes later. On the train, you talk it through and decide: access tokens will last 15 minutes, not 60. ChatGPT saves the decision, and why.</p>
+      <p class="got"><b>Changed</b> Access tokens: 60 → 15 minutes</p></div>
+    <div><span class="when">Tuesday morning</span><h3>Claude Code, in the web app</h3>
+      <p>Before you type a word, it is told: the token lifetime changed, and the app's 50-minute renewal timer rests on it. It renews from the token's own expiry instead, and records what it did.</p>
+      <p class="got"><b>Reviewed</b> The renewal timer</p></div>
+    <div><span class="when">A month later</span><h3>Codex, for a teammate</h3>
+      <p>Asked to end stolen tokens at once, it reads the hive first. A sessions table was already ruled out, and the reason is there, so it doesn't suggest it again.</p>
+      <p class="got"><b>Ruled out</b> Checking each request against a sessions table</p></div>
+  </div>
+  <p class="aside">Claude Code gets the brief from a hook when each session starts. ChatGPT, Codex and other assistants connect to the hive, and Hive asks them to read it first. <a href="docs/developers.html">Follow the whole story in the developer guide</a></p>
+</div></section>
+<section class="day band"><div class="in">
+  <h2>You, your team and your agents share one hive</h2>
+  <p class="lead" style="margin-top:26px">What you find, decide and learn stays there across conversations, assistants and people. The next assistant you talk to starts from it: nothing to explain again. Use it for a trip, a house move or a codebase: why you chose Postgres is still there in six months, and flagged if the reason changes.</p>
+  <img class="shot" src="hive.webp" width="1800" height="1159" loading="lazy" alt="Hive in the browser: a trip to Japan, with two notes to review, four things to do, and a map of every note by topic">
+  <div class="three">
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--honey);--s:var(--wall)"/><path d="M-30 -34h60M-30 0h60M-30 34h34" stroke="#1b1405" stroke-width="13" stroke-linecap="round"/></svg>
+      <h3>One memory, every assistant</h3><p>Claude Code on your laptop, ChatGPT on your phone, Codex in your terminal: they all read and write the same hive.</p></div>
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--ink);--s:#7c5a10"/><path d="M-34 26L34 -26" stroke="#ffb70f" stroke-width="13"/><circle cx="-34" cy="26" r="19" fill="#ffb70f"/><circle cx="34" cy="-26" r="19" fill="#fffdf6"/></svg>
+      <h3>What, why, and by whom</h3><p>Each note says where it came from and who wrote it: you, a teammate or an agent. What was ruled out stays too.</p></div>
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--red);--s:#8c1808"/><path d="M0 -42V10" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cy="39" r="10" fill="#fff"/></svg>
+      <h3>It shows what changed</h3><p>When something a decision is based on changes, Hive shows what it was, what it is now, and which decisions rest on it: to you, and to the next agent that reads them.</p></div>
+  </div>
+</div></section>
+<section class="night band" id="split"><div class="in">
+  <h2>What Hive does, and what stays with you</h2>
+  <p class="lead">Hive keeps what you and your assistants choose to save, not your conversations. It does the bookkeeping. The judgement stays yours.</p>
+  <div class="split">
+    <div><h3>Hive</h3><ul class="does">
+      <li>Keeps who wrote each note, when, and where it came from.</li>
+      <li>Remembers what each decision is based on, as it was when it was read.</li>
+      <li>Notices when one of those changes: a note in the hive, or a file named as a source.</li>
+      <li>Shows what changed, before and after, to you and to the next assistant.</li>
+      <li>Gives each new session a brief: what changed, what is open, what was ruled out.</li>
+      <li>Keeps every change in git, so any of them can be undone.</li></ul></div>
+    <div><h3>You</h3><ul class="yours">
+      <li>Decide whether something is still true. Hive flags a decision; it never rewrites it.</li>
+      <li>Choose what is worth keeping, or ask your assistant to.</li>
+      <li>Check the web pages you rely on: Hive doesn't watch them.</li>
+      <li>Own the files: plain Markdown, in a git repository, on your machine.</li></ul></div>
+  </div>
+</div></section>
 <section class="day band" id="why"><div class="in">
   <a class="study" href="docs/stale-memory.html">
     <div class="words">
       <span class="kick">The experiment behind Hive</span>
       <h2>Your AI doesn't just forget. It remembers things that are no longer true.</h2>
-      <p>We changed one line of code, then asked four models a question their memory used to answer. With the old note, they were wrong every time, even when warned. Shown what changed, they were right every time.</p>
+      <p>Remembering is half of the problem. The other half is knowing whether to still believe it. We changed one line of code, then asked four models a question their memory used to answer. With the old note, they were wrong every time, even when warned. Shown what changed, they were right every time.</p>
       <span class="btn">Read the article <small>7 min</small></span>
     </div>
     <div class="units" aria-hidden="true">
@@ -278,17 +344,33 @@ footer p{margin-right:auto}
     </div>
   </a>
 </div></section>
-
 <section class="try band"><div class="in">
   <div><h2>Try it with your own assistant</h2>
     <p class="lead" style="margin-top:26px">The demo gives you a hive of your own, with two examples already in it: a house move and a team's sign-in tokens. It can be erased at any time, so put nothing private there.</p>
     <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a></div></div>
   <ol>
-    <li><span>1</span><div><b>Start your demo.</b> One click, no account.</div></li>
-    <li><span>2</span><div><b>Connect ChatGPT or Claude.</b> Copy the address it gives you.</div></li>
-    <li><span>3</span><div><b>Ask for something.</b> “Plan a weekend in Kyoto and keep what you find in my hive.” Then watch the page fill in.</div></li>
+    <li><span>1</span><div><b>Start your demo.</b> One click, no account. The first start can take a minute.</div></li>
+    <li><span>2</span><div><b>Review the two plans.</b> The moving day just changed: see what Hive shows you, and settle each plan.</div></li>
+    <li><span>3</span><div><b>Connect ChatGPT or Claude,</b> with the address the demo gives you, and ask: “What changed in my move, and what's left to do?”</div></li>
   </ol>
 </div></section>
+<section class="day band" id="versus"><div class="in">
+  <h2>Why not just use…</h2>
+  <table class="vs">
+    <thead><tr><th scope="col"></th><th scope="col">Good for</th><th scope="col">Where it stops</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Your assistant's own memory</th><td>Remembering you, inside one assistant.</td><td>ChatGPT's memory isn't Claude's, and your team can't see it. Nothing says what a memory was based on.</td></tr>
+      <tr><th scope="row">A folder of Markdown notes</th><td>Notes you own, that any assistant can read.</td><td>Nothing tells you which notes rest on one that changed. Hive's notes are Markdown files too.</td></tr>
+      <tr><th scope="row">AGENTS.md or CLAUDE.md</th><td>Standing instructions for one repository.</td><td>One file, read whole at every start. No why, no who, and no warning when a line goes stale.</td></tr>
+      <tr><th scope="row">A wiki</th><td>Pages written for people to read.</td><td>Nothing flags a page when something it relies on changes.</td></tr>
+      <tr><th scope="row">Your old conversations</th><td>Everything that was said.</td><td>Including what turned out wrong. Nothing marks what was decided, or what no longer holds.</td></tr>
+    </tbody>
+  </table>
+  <p class="lead">Hive works alongside them: keep your CLAUDE.md for how to work in a repository. <strong>Your notes tell you what you decided. Hive also tells you when the reasons change.</strong></p>
+</div></section>
+
+
+
 
 <section class="night band" id="install"><div class="in">
   <h2>Host it yourself</h2>
@@ -408,11 +490,11 @@ $('comb').addEventListener('pointermove', e => { if (paused) return; const s = d
 // ── one thing changes, two to review: the same in a house move and in a codebase ──
 const DEMO = 'https://hive-demo-cpof.onrender.com/';
 const STORIES = {
-  move: {title: 'One date changes. Two plans to review.', what: 'Moving day', kind: 'Plan', changed: 'The moving day changed', values: [14, 21, 28],
+  move: {title: 'One date changes. Two plans to review.', what: 'Moving day', kind: 'Plan', changed: (was, now) => `Moving day: ${was} → ${now} March`, values: [14, 21, 28],
     lead: "You're moving house. The movers and the parking permit both depend on the moving day. Change it, and Hive shows you which plans to review.",
     shown: v => `Saturday<br>${v} March`, done: 'All reviewed. The next assistant you ask reads the new date, and the plans that follow from it.',
     rows: [[v => `Movers booked for ${v}\u00a0March`, v => `Update to ${v} March`, 'Up to date'], [() => 'Parking permit for moving day', () => 'It still applies', 'Still applies']]},
-  code: {title: 'One token lifetime changes. Two decisions to review.', what: 'Access tokens last', kind: 'Decision', changed: 'The token lifetime changed', values: [60, 15, 5],
+  code: {title: 'One token lifetime changes. Two decisions to review.', what: 'Access tokens last', kind: 'Decision', changed: (was, now) => `Token lifetime: ${was} → ${now} min`, values: [60, 15, 5],
     lead: "Your team's API signs users in, and two repositories depend on how long a token lasts. Shorten it after an incident, and Hive shows you, and the next agent that opens either repository, which decisions to review.",
     shown: v => `${v} minutes`, done: 'All reviewed. The next agent that opens either repository reads the new lifetime, and the decisions that follow from it.',
     rows: [[v => `Web app renews every ${v - (v > 5 ? 10 : 2)} minutes`, v => `Renew for ${v}-minute tokens`, 'Up to date'], [() => 'Mobile keeps the refresh token in the keychain', () => 'It still applies', 'Still applies']]},
@@ -425,7 +507,7 @@ const show = () => {
   story.rows.forEach(([title, act, ok], i) => {
     const check = held[i] !== now, box = boxes[i].lastElementChild;
     boxes[i].classList.toggle('check', check); hot[i].classList.toggle('hot', check);
-    box.innerHTML = `<span class="k">${check ? story.changed : story.kind}</span><strong>${title(held[i])}</strong>${check ? `<button type="button">${act(now)}</button>` : `<span class="ok">✓ ${ok}</span>`}`;
+    box.innerHTML = `<span class="k">${check ? story.changed(held[i], now) : story.kind}</span><strong>${title(held[i])}</strong>${check ? `<button type="button">${act(now)}</button>` : `<span class="ok">✓ ${ok}</span>`}`;
     if (check) box.querySelector('button').onclick = () => { held[i] = now; told = true; show(); };
   });
   document.querySelectorAll('.days button').forEach(b => b.setAttribute('aria-pressed', b.textContent == now));

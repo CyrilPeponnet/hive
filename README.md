@@ -2,15 +2,16 @@
 
 <img src="docs/img/banner.png" alt="Hive: one memory for you and all your AI agents" width="800">
 
-**One memory for you and all your AI agents. It knows when it's out of date.**<br>
-You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive.
+**One memory for you and all your AI agents. It shows you when the reasons change.**<br>
+You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive.<br>
+Free and open source, and it runs on your machine.
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#project-status)
 [![MCP server](https://img.shields.io/badge/MCP-server-8A2BE2.svg)](docs/REFERENCE.md)
 
-**[Website](https://yagb.peponnet.fr/hive/)** · **[Try the demo](https://hive-demo-cpof.onrender.com)** · [Learn Hive](docs/learn/1-start.md) · [For developers](docs/DEVELOPERS.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
+**[Website](https://yagb.peponnet.fr/hive/)** · **[Try the demo](https://hive-demo-cpof.onrender.com)** · [How Hive works](docs/learn/how-it-works.md) · [Learn Hive](docs/learn/1-start.md) · [For developers](docs/DEVELOPERS.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
 
 <br>
 
@@ -28,8 +29,9 @@ you find, decide and learn stays there across conversations, assistants and peop
   your terminal: they all read and write the same hive, and so do the people you share it with.
 - **What, why, and by whom.** Each note says where it came from and who wrote it: you, a teammate
   or an agent. Decisions keep their reasons, and what was tried and ruled out stays.
-- **It knows when it's out of date.** When something a note is based on changes, Hive shows you,
-  and the next agent that reads them, which notes to review. Why that matters:
+- **It shows what changed.** When something a decision is based on changes, Hive shows what it
+  was, what it is now, and which decisions rest on it: to you, and to the next agent that reads
+  them. Why that matters:
   [agents given an out-of-date note were wrong 40 times out of 40](docs/articles/stale-memory.md).
 
 ### One date changes. Two plans to review.

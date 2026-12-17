@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **The demo guides its first minute.** Each example opens on what changed and what to review, one note at a time; then it
+  offers to connect an assistant, or to open the other example. *Explore on your own* puts it away.
+- **How Hive works**, a page first in the guides: one picture, the four things you do, and what Hive does and leaves to you.
+
+### Changed
+- **Hive says what it does in plainer words:** one memory for you and all your AI agents, that shows you when the reasons
+  change. On the website, the example to try comes first, then one week of a team's work across three assistants, what Hive
+  does and what stays with you, and why not just a folder of notes or an assistant's own memory.
+- **The session brief shows what changed before and after** (`was:` and `now:`), not only after.
+- **To review says "1 change, affecting 2 notes"** when each is a change and some affect more than one note.
+- The guides call a note with what it is based on a decision, and say why to record it: Hive then tells you when it changes.
+
 ## 0.15.0 — 2026-12-17
 
 ### Added
