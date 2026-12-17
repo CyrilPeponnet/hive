@@ -331,6 +331,8 @@ def test_a_ruled_out_needs_why(hive: Path) -> None:
         verbs.done(hive, "nara", ruled_out=True)
     made = verbs.done(hive, "nara", "No free day", ruled_out=True)
     assert made.lines[0].startswith("Ruled out") and items.is_ruled_out(made.node)
+    with pytest.raises(verbs.RepeatError, match="already ruled out → No free day"):
+        verbs.add(hive, "A day trip to Nara", topic="trip/", tags=["@todo"])
 
 
 def test_edit_source_adds_up(hive: Path) -> None:

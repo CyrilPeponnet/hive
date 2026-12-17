@@ -75,7 +75,8 @@ class RepeatError(HiveError):
     def __init__(self, node: Node, ref: str) -> None:
         self.node, self.ref = node, ref
         said = f" → {str(node.metadata['result']).rstrip('.')}" if node.metadata.get("result") else ""
-        super().__init__(f'this looks like {ref} "{node.title}"' + (f", already done{said}" if items.is_done(node) else ""))
+        was = "ruled out" if items.is_ruled_out(node) else "done"
+        super().__init__(f'this looks like {ref} "{node.title}"' + (f", already {was}{said}" if items.is_done(node) else ""))
 
     def hint(self, new: str, corroborate: str) -> str:
         if items.is_done(self.node):
