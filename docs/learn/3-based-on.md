@@ -15,7 +15,8 @@ A note can point to two kinds of thing:
   contract.
 - **Based on**: what a plan depends on. The booking depends on the moving day.
 
-A note based on another note is a decision.
+When you decide something, record what it's based on: Hive shows it as a decision, and tells you
+when what it's based on changes.
 
 ---
 

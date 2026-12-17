@@ -227,7 +227,7 @@ hive_list(words="redis")
 → Findings     The API runs one Redis, shared by every pod; it holds the cache today. [ad63] ← deploy/helm/values.yaml · api/
 ```
 
-**It writes the decision, with what it is based on.** A note based on others is a decision. Closing
+**It writes the decision, with what it is based on**, so Hive can say when any of that changes. Closing
 your to-do based on it decides it; the work that follows is based on the decision, one to-do in
 each repository's topic:
 
@@ -611,6 +611,7 @@ Hive: a memory shared with the person and other agents; it outlives your context
 
 To review · 1: do not build on these until they are kept or updated
   ! Session tokens: changed · 2 notes based on it
+      was: Access tokens last 60 minutes.
       now: Access tokens last 15 minutes.
       rests on it: Pentest finding F-3: a stolen access token works for 24 hours, even after… [a87f], The web app renews the access token every 50 minutes, on a timer: 10 minutes… [75d1]
 

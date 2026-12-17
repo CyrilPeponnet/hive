@@ -37,7 +37,8 @@ class Page:
 
 
 SECTIONS: list[tuple[str, str, list[Page]]] = [
-    ("Learn Hive", "Four short lessons in the browser, following a house move over a few weeks.", [
+    ("Learn Hive", "How it works on one page, then four short lessons in the browser, following a house move.", [
+        Page("learn/how-it-works.md", "how-it-works", "How Hive works", "One picture, four things you do, and what stays with you."),
         Page("learn/1-start.md", "learn-1", "1. Save what matters", "Facts, links and things to do for one project, each with where it came from."),
         Page("learn/2-assistant.md", "learn-2", "2. Pick up with your assistant", "Let an assistant do the legwork, and continue in a new conversation."),
         Page("learn/3-based-on.md", "learn-3", "3. Review what changed", "One date moves, and Hive shows the plans that were based on it."),
@@ -59,14 +60,14 @@ SECTIONS: list[tuple[str, str, list[Page]]] = [
         Page("REFERENCE.md", "reference", "Reference", "Notes, sources, topics, sync and the tools, in full."),
     ]),
 ]
-WRITING = ("Writing", "What building Hive taught us.")  # docs/articles/*.md, when there are any
+WRITING = ("Research", "What building Hive taught us.")  # docs/articles/*.md, when there are any
 
 # The pictures of the tour on the docs' first page, in order
 TOUR = [
     ("learn-welcome.png", "Start with one box", "Save an idea, a link or something to do. A single note is a good start."),
     ("learn-topic.png", "One topic per subject", "What was decided, what was found and what is left to do, in the order to act."),
     ("learn-agent.png", "Your assistants write here too", "Each note says who wrote it: you, a teammate or an agent."),
-    ("learn-to-review.png", "It knows when it's out of date", "Something changed: Hive shows the notes that were based on it."),
+    ("learn-to-review.png", "It shows what changed", "Something changed: Hive shows the notes that were based on it."),
     ("dev-decision.png", "A decision keeps its reasons", "What it is based on, and what was built on it."),
     ("dev-map.png", "The Map, across repositories", "One decision, and every note that rests on it."),
 ]
@@ -261,13 +262,13 @@ class Site:
             cards += f'<section class="group"><h2>{title}</h2><p>{about}</p><div class="cards">{rows}</div></section>'
         main = f"""<div class="home">
 <h1>Learn Hive</h1>
-<p class="lead">One memory for you and all your AI agents, that knows when it's out of date. Start with the four short lessons, or go straight to the story closest to your work.</p>
-<p class="row"><a class="btn" href="learn-1.html">Start the lessons</a><a class="btn light" href="developers.html">I work with coding agents</a></p>
+<p class="lead">One memory for you and all your AI agents. It shows you when the reasons change. Start with how it works on one page, or go straight to the story closest to your work.</p>
+<p class="row"><a class="btn" href="how-it-works.html">How Hive works</a><a class="btn light" href="developers.html">I work with coding agents</a></p>
 <div class="tour" aria-label="Hive in six pictures"><div class="window"><div class="bar" aria-hidden="true"><i></i><i></i><i></i></div><div class="frames">{frames}</div></div>
 <div class="steps">{steps}</div></div>
 {cards}
 </div>"""
-        return self.shell("Learn Hive", "Guides for Hive: four short lessons, a story for coding agents, set-up and reference.", main)
+        return self.shell("Learn Hive", "Guides for Hive: how it works, four short lessons, a story for coding agents, set-up and reference.", main)
 
     def build(self, out: Path) -> None:
         if out.exists():
