@@ -84,6 +84,9 @@ def anchor(text: str, seen: dict[str, int]) -> str:
 
 
 def size(picture: Path) -> tuple[int, int] | None:
+    if picture.suffix == ".svg":
+        box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', picture.read_text(encoding="utf-8")[:400])
+        return (round(float(box[1])), round(float(box[2]))) if box else None
     if picture.suffix != ".png":
         return None
     with picture.open("rb") as handle:
