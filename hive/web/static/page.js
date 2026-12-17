@@ -913,16 +913,16 @@ function readIt(id) {
 async function writeIt(id) {
   const n = byId.get(id), loaded = canAct(n) ? await loadItem(n) : null;
   if (!loaded || !reading() || reader.dataset.id !== id) return;
-  const text = noteEditor(loaded.content, id, 'Its text', true);
-  const form = panel('', [text], async f => {
+  const text = noteEditor(loaded.content, id, 'Its text', true), title = titleField(n);
+  const form = panel('', [title, text], async f => {
     f.busy(true);
-    const {ok, status, said} = await post('edit', {item: id, text: text.changed() ? text.read() : '', version: loaded.version});
+    const {ok, status, said} = await post('edit', {item: id, text: text.changed() ? text.read() : '', title: title.read(), version: loaded.version});
     f.busy(false);
     if (!ok) return failed(f, {status, said}, {item: id});
     try { await fetchGraph([id]); } catch (e) { /* drawn again on the next change */ }
     readIt(id); told(said, 'ok', undoOf(said));
   }, 'Save');
-  form.unsaved = text.changed; form.close = () => readIt(id);
+  form.unsaved = () => text.changed() || !!title.read(); form.close = () => readIt(id);
   reader.querySelector('.rpage').classList.add('writing');
   reader.querySelector('.rbody').replaceChildren(form);
   form.querySelector('textarea').focus();
@@ -1603,6 +1603,12 @@ function textArea(value, placeholder, rows = 3) {
   return t;
 }
 // A note's text: written, or seen as it will look (P), or both side by side as it is written; [[ and a few words links a note
+// A note's title, to change: what it reads is the new title, or nothing when it was left as it is
+function titleField(n) {
+  const input = el('input', {class: 'field', type: 'text', value: n.title, 'aria-label': 'Title', placeholder: 'Title', maxlength: '200', autocomplete: 'off'});
+  input.read = () => (input.value.trim() && input.value.trim() !== n.title ? input.value.trim() : '');
+  return input;
+}
 function noteEditor(value, here, placeholder, side = false) {
   const text = grown(textArea(value, placeholder, 8)), view = el('div', {class: 'mdview hide', tabindex: '0'});
   const hint = el('div', {class: 'hint hide', text: 'Link a note: a few words or its ID · Tab: based on it'});
@@ -1766,8 +1772,9 @@ async function buildPanel(n, key) {
   const loaded = await loadItem(n);
   if (!loaded) return null;
   const text = noteEditor(loaded.content, n.id, isTopic(n) ? 'The summary: two or three lines' : 'Its text');
-  const form = panel('', [text], f => send(f, 'edit', {item: ref, text: text.changed() ? text.read() : '', version: loaded.version}), 'Save');
-  form.unsaved = text.changed;
+  const title = isTopic(n) ? null : titleField(n);
+  const form = panel('', [title, text], f => send(f, 'edit', {item: ref, text: text.changed() ? text.read() : '', title: title ? title.read() : '', version: loaded.version}), 'Save');
+  form.unsaved = () => text.changed() || !!(title && title.read());
   return form;
 }
 async function loadItem(n) {

@@ -799,3 +799,22 @@ def test_a_question_is_answered_from_the_notes_and_a_disagreement_can_be_linked(
     assert all(h["beside"][0]["rel"] == "contradicts" and h["beside"][0]["address"] for h in said["hits"])
     assert json.loads(_request(app, "/api/ask", query="q=zeppelin", **auth)[2])["hits"] == []
     assert _request(app, "/api/ask", query="q=", **auth)[0] == 404 and _request(app, "/api/ask", query="q=rail")[0] == 401
+
+
+def test_a_title_is_changed_from_the_page_and_an_edit_says_when_it_was_left(app: Any, root: Path) -> None:
+    made = verbs.add(root, "The movers come on 14 March at 8am.", topic="move/", title="Movers: 14 March").node
+    assert made.description == "Movers: 14 March"
+    status, said = _act(app, "edit", item=made.address, text="The movers come on 21 March at 8am.")
+    assert status == 200 and said["hints"][0].startswith('Its title still says 14: "Movers: 14 March"'), said
+    status, said = _act(app, "edit", item=made.address, title="Movers: 21 March")
+    note = load(root, made.address)
+    assert status == 200 and note is not None and note.title == "Movers: 21 March"
+    named = verbs.add(root, "The van needs a permit.", topic="move/", title="Permit").node
+    _act(app, "edit", item=named.address, title="Parking permit")
+    renamed = load(root, named.address)
+    assert renamed is not None and (renamed.title, renamed.description) == ("Parking permit", "Parking permit")
+    said = _act(app, "edit", item=made.address, text="The movers come on 21 March at 9am.")[1]
+    assert not said["hints"]  # nothing the title says went from the text
+    plain = verbs.add(root, "A title from its first line.", topic="move/").node
+    said = _act(app, "edit", item=plain.address, text="Another first line.")[1]
+    assert not said["hints"] and load(root, plain.address).title == "Another first line."  # type: ignore[union-attr]

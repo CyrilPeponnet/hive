@@ -246,7 +246,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                   title: str = "", remind: str = "", version: str = "") -> str:
         """Replace a note's whole text, or append= a paragraph (source= says why it changed; sources add
         up), or a topic's summary: item="trip/", text="Two weeks in Japan; flights booked". An edit of a note
-        to review keeps it. remind="3m": to review again then. version= as hive_read gave it: refused if the note
+        to review keeps it. title= changes its title: one given on its own does not follow the text. remind="3m": to review again then. version= as hive_read gave it: refused if the note
         changed since, so nobody's words are lost."""
         return write("edit", item=item, text=text, source=source, append=append, title=title, remind=remind, version=version)
 

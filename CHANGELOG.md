@@ -30,6 +30,8 @@
 - `hive_batch` is marked destructive: it can delete.
 
 ### Fixed
+- **A title can be changed on the page**, beside the text. An edit whose text drops a number or a date the title still has says
+  so, to you and to an assistant; a changed title takes the description with it.
 - **From outside, a file named as a source is never read.** Someone who may write in one hive could name a file of another
   hive on the same server as a source, and read it in the note's diff. Files on the server are now followed only for
   whoever works on it; from outside, the source is kept as text. **Update a Hive served with `--public`.**

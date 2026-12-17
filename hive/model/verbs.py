@@ -546,6 +546,9 @@ def _to_review(root: Path, node: Node) -> bool:
     return items.is_old(node) or any(dep.state in ATTENTION and not dep.quiet for dep in deps.check(root, node))
 
 
+_FIGURE = re.compile(r"\d+(?:[.,:/-]\d+)*")  # a number, a date, a time, a price
+
+
 @_locked
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
@@ -577,12 +580,18 @@ def edit(
         _unmoved(root, node)
         if text.strip():
             derived = node.title == _short(_first_line(node.content), 200 if items.is_todo(node) else 80)
+            if not title and not derived:  # a title given on its own does not follow the text: said, so it is not left wrong
+                gone = [n for n in _FIGURE.findall(node.title) if n in _FIGURE.findall(node.content) and n not in _FIGURE.findall(text)]
+                if gone:
+                    result.hints.insert(0, f"Its title still says {', '.join(gone)}: \"{node.title}\". Change the title too if it should follow")
             node.content = text.strip()
             if not title and derived:
                 node.title = _short(_first_line(text), 200 if items.is_todo(node) else 80)
         if append.strip():
             node.content = node.content.rstrip() + "\n\n" + append.strip()
         if title:
+            if node.description == node.title and not (description or text.strip()):
+                node.description = _short(title, 200)
             node.title = _short(title, 200)
         if description or text.strip():
             node.description = _short(description or _first_line(node.content), 200)

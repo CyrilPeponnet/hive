@@ -479,7 +479,7 @@ def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> 
                               trigger=person)
         elif action == "edit":
             made = verbs.edit(root, ref, text("text"), sources=many("source"), append=text("append"),
-                              remind=text("remind"), trigger=person)
+                              title=text("title"), remind=text("remind"), trigger=person)
         elif action == "move":
             made = verbs.move(root, ref, topic("to"), trigger=person)
         elif action == "link":
