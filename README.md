@@ -1,9 +1,9 @@
 <div align="center">
 
-<img src="docs/img/banner.png" alt="Hive: a notebook you share with your assistants" width="800">
+<img src="docs/img/banner.png" alt="Hive: one memory for you and all your AI agents" width="800">
 
-**A notebook you share with your AI assistants.**<br>
-Keep what matters. Remember why. Know what needs another look.
+**One memory for you and all your AI agents. It knows when it's out of date.**<br>
+You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive.
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -20,7 +20,7 @@ Keep what matters. Remember why. Know what needs another look.
 
 ## Why Hive
 
-You and your assistants read and write the same notebook. What you find, decide and learn stays
+You and your assistants read and write the same hive. What you find, decide and learn stays
 there across conversations, assistants and people, in Markdown files you control.
 
 - **Keep what matters.** Ideas, links, findings, decisions and things to do, in one place that

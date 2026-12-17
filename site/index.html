@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hive: a notebook you share with your AI assistants</title>
-<meta name="description" content="Keep what matters, remember why, and know what needs another look. Try it in your browser, with no account.">
-<meta property="og:title" content="Hive: a notebook you share with your AI assistants">
-<meta property="og:description" content="Keep what matters, remember why, and know what needs another look.">
+<title>Hive: one memory for you and all your AI agents</title>
+<meta name="description" content="One memory for you and all your AI agents. It knows when it's out of date. Try it in your browser, with no account.">
+<meta property="og:title" content="Hive: one memory for you and all your AI agents">
+<meta property="og:description" content="You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It knows when it's out of date.">
 <meta property="og:image" content="https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docs/img/social-preview.png">
 <meta property="og:url" content="https://yagb.peponnet.fr/hive/">
 <meta name="twitter:card" content="summary_large_image">
@@ -23,7 +23,11 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--honey);color:var(--ink);font:400 18px/1.5 Gabarito,ui-rounded,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,p{margin:0}
 h1,h2{font-weight:800;letter-spacing:-.03em;line-height:.98;text-wrap:balance}
-h1{font-size:clamp(44px,6vw,92px)}
+h1{font-size:clamp(38px,4.5vw,68px)}
+h1 span{display:block;margin-top:.22em}
+.close{text-align:center}
+.close h2{margin:0 auto 40px;max-width:11em}
+.close .row{justify-content:center}
 h2{font-size:clamp(36px,5vw,72px)}
 h3{font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.01em}
 a{color:inherit}
@@ -51,7 +55,7 @@ nav a:not(.name):hover{text-decoration:underline;text-decoration-thickness:3px;t
 header{position:relative;min-height:min(100svh,1000px);overflow:hidden;display:grid;align-items:center}
 header .in{width:100%;position:relative;z-index:2;pointer-events:none;padding-block:110px 120px}
 .say{width:min(47%,640px);pointer-events:auto}
-.say .lead{margin:26px 0 34px;max-width:19em}
+.say .lead{margin:26px 0 34px;max-width:25em;font-size:clamp(18px,1.4vw,21px)}
 .small{font-size:16px;margin-top:22px;font-weight:500}
 #comb{position:absolute;z-index:1;width:min(60vw,112svh,1060px);aspect-ratio:1;right:-3vw;top:50%;translate:0 -50%;overflow:visible}
 #comb text{font-family:Gabarito,sans-serif;text-anchor:middle}
@@ -186,8 +190,8 @@ footer p{margin-right:auto}
 
 <header id="top">
   <div class="in"><div class="say">
-    <h1>A notebook you share with your AI assistants</h1>
-    <p class="lead">Keep what matters. Remember why. Know what needs another look.</p>
+    <h1>One memory for you and all your AI agents. <span>It knows when it's out of date.</span></h1>
+    <p class="lead">You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It keeps what was decided, why, and by whom. When something changes, it shows you what to check.</p>
     <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="#install">Install</a></div>
     <p class="small">No account. The first start can take a minute or two.</p>
   </div></div>
@@ -202,7 +206,7 @@ footer p{margin-right:auto}
     </defs>
     <g id="wells"></g><g id="links"></g><g id="cells"></g><g id="crew"></g>
   </svg>
-  <div class="feed"><span id="feed" aria-live="off"><b>You</b> and your assistants, on the same notebook</span>
+  <div class="feed"><span id="feed" aria-live="off"><b>You</b> and your agents, in the same hive</span>
     <button id="pause" type="button" aria-label="Pause the animation"><svg viewBox="0 0 18 18"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg></button></div>
 </header>
 
@@ -224,22 +228,22 @@ footer p{margin-right:auto}
 </div></section>
 
 <section class="day band"><div class="in">
-  <h2>You and your assistants read and write the same pages</h2>
+  <h2>You, your team and your agents share one hive</h2>
   <p class="lead" style="margin-top:26px">What you find, decide and learn stays there across conversations, assistants and people. The next assistant you talk to starts from it: nothing to explain again.</p>
   <img class="shot" src="hive.webp" width="1800" height="1159" loading="lazy" alt="Hive in the browser: a trip to Japan, with two notes to review, four things to do, and a map of every note by topic">
   <div class="three">
     <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--honey);--s:var(--wall)"/><path d="M-30 -34h60M-30 0h60M-30 34h34" stroke="#1b1405" stroke-width="13" stroke-linecap="round"/></svg>
-      <h3>Keep what matters</h3><p>Ideas, links, findings, decisions and things to do, in one place that outlives any conversation.</p></div>
+      <h3>One memory, every assistant</h3><p>Claude Code on your laptop, ChatGPT on your phone, Codex in your terminal: they all read and write the same hive.</p></div>
     <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--ink);--s:#7c5a10"/><path d="M-34 26L34 -26" stroke="#ffb70f" stroke-width="13"/><circle cx="-34" cy="26" r="19" fill="#ffb70f"/><circle cx="34" cy="-26" r="19" fill="#fffdf6"/></svg>
-      <h3>Remember why</h3><p>Where each thing came from, why you decided it, and what you tried and ruled out.</p></div>
+      <h3>What, why, and by whom</h3><p>Each note says where it came from and who wrote it: you, a teammate or an agent. What was ruled out stays too.</p></div>
     <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--red);--s:#8c1808"/><path d="M0 -42V10" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cy="39" r="10" fill="#fff"/></svg>
-      <h3>Know what needs another look</h3><p>When something a note is based on changes, Hive shows you which notes to check.</p></div>
+      <h3>It knows when it's out of date</h3><p>When something a note is based on changes, Hive shows you which notes to check.</p></div>
   </div>
 </div></section>
 
 <section class="try band"><div class="in">
   <div><h2>Try it with your own assistant</h2>
-    <p class="lead" style="margin-top:26px">The demo gives you a notebook of your own, with a small trip already in it. It can be erased at any time, so put nothing private there.</p>
+    <p class="lead" style="margin-top:26px">The demo gives you a hive of your own, with a small trip already in it. It can be erased at any time, so put nothing private there.</p>
     <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a></div></div>
   <ol>
     <li><span>1</span><div><b>Start your demo.</b> One click, no account.</div></li>
@@ -268,6 +272,10 @@ curl -fsSL https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docker/hive
 hive open</pre></div>
   </div>
   <div class="guides"><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Learn Hive in four short pages</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/AGENTS.md">Connect your assistants</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/OUTSIDE.md">Put it online</a></div>
+</div></section>
+<section class="close band"><div class="in">
+  <h2>Conversations end. The hive remembers.</h2>
+  <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="https://github.com/CyrilPeponnet/hive">See it on GitHub</a></div>
 </div></section>
 </main>
 <footer><div class="in"><p>Hive, under the MIT license</p><a href="https://github.com/CyrilPeponnet/hive">GitHub</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/GUIDE.md">Guide</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/REFERENCE.md">Reference</a></div></footer>
@@ -329,7 +337,7 @@ const STORY = [
   [2200, () => {
     for (const id in cells) cells[id].classList.remove('on', 'check', 'changed'); for (const id in links) links[id].classList.remove('on', 'hot');
     mark('kitchen', 'done', false); cells.day.two.textContent = '14 March'; on('contract', 'done');
-    go('You', [-160, -250]); go('Mika', [-420, -30]); go('ChatGPT', [255, -390]); go('Claude', [240, 195]); say('You', 'and your assistants, on the same notebook'); }],
+    go('You', [-160, -250]); go('Mika', [-420, -30]); go('ChatGPT', [255, -390]); go('Claude', [240, 195]); say('You', 'and your agents, in the same hive'); }],
   [1100, () => go('You', 'day')],
   [2000, () => { on('day', 'a'); say('You', 'saved the moving day, from the contract'); }],
   [1100, () => go('ChatGPT', 'quote', 30)],
