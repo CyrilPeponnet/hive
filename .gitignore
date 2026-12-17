@@ -15,3 +15,6 @@ htmlcov/
 
 # Files pasted into a session
 /.happier/uploads/
+
+# The website, built by site/build.py
+/_site/

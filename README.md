@@ -29,7 +29,8 @@ you find, decide and learn stays there across conversations, assistants and peop
 - **What, why, and by whom.** Each note says where it came from and who wrote it: you, a teammate
   or an agent. Decisions keep their reasons, and what was tried and ruled out stays.
 - **It knows when it's out of date.** When something a note is based on changes, Hive shows you,
-  and the next agent that reads them, which notes to review.
+  and the next agent that reads them, which notes to review. Why that matters:
+  [agents given an out-of-date note were wrong 40 times out of 40](docs/articles/stale-memory.md).
 
 ### One date changes. Two plans to review.
 
@@ -40,9 +41,9 @@ Hive shows you both plans, because they're based on the date you changed. You re
 update what needs updating, and carry on. The next assistant you talk to reads the new date, the
 decisions and what's left to do from the same hive: nothing to explain again.
 
-**Working in a codebase?** It is the same with a decision instead of a date: a rate limit changes, and Hive
-shows your coding agent the two decisions based on it, in whichever repository they are.
-[Hive for coding agents](docs/DEVELOPERS.md) follows research, a feature and a bug fix.
+**Working in a codebase?** It is the same with a decision instead of a date: after an incident, access tokens go from 60 minutes to 15,
+and Hive shows the next agent that opens the web repository that its renewal timer was based on the old lifetime.
+[Hive for coding agents](docs/DEVELOPERS.md) follows that fix across two repositories, with every output real.
 
 ### Start with anything worth keeping
 
@@ -54,7 +55,7 @@ in four short pages.
 ## Quick start
 
 **Just looking?** [Try the demo](https://hive-demo-cpof.onrender.com): a hive of your own in the browser, with no account, that you
-can connect to ChatGPT or Claude. It starts with two examples, a house move and a team's rate limit. The first visit can take a minute or two to start. Nothing in it is kept, so put nothing
+can connect to ChatGPT or Claude. It starts with two examples, a house move and a team's sign-in tokens. The first visit can take a minute or two to start. Nothing in it is kept, so put nothing
 private there.
 
 **1. Install it**, your way. Either one keeps Hive running, and comes back after a restart.
@@ -272,7 +273,7 @@ change before 1.0.
 | [Hive, explained by Hive](docs/HIVE-BY-HIVE.md) | One page, which is itself a hive |
 | [Learn Hive](docs/learn/1-start.md) | Four short pages, one story (moving house), with your assistant doing the legwork |
 | [docs/GUIDE.md](docs/GUIDE.md) | A trip planned with an assistant over three months, every feature with real output |
-| [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | Research, a feature and a bug fix across two repositories, with coding agents |
+| [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | A security fix across two repositories, with coding agents: research, the build, an incident, the next session |
 | [docs/AGENTS.md](docs/AGENTS.md) | Connect your assistants: on this machine in one command, or from anywhere with a passkey |
 | [docs/DOCKER.md](docs/DOCKER.md) | Hive in Docker: the `hive` command, your assistants, your data, online |
 | [docs/OUTSIDE.md](docs/OUTSIDE.md) | Put Hive online, safely: assistants anywhere, people by passkey, *Manage*, behind a proxy |

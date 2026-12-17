@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **The guides, on the website.** Every guide is a page at <https://yagb.peponnet.fr/hive/docs/>, with a menu, pictures that open
+  large and commands that copy; `site/build.py` makes them from the Markdown files. With them, a first article: what
+  happens when an agent remembers something that is no longer true.
 - **A question gets an answer from the notes.** `hive context --about "…"` (`hive_context about=`) gives what the notes
   say of it, best first, with sources, what contradicts them and what was ruled out; says when nothing was found
   or something was left out; and never passes its budget. Rare words, names and ids rank first.
@@ -16,10 +19,13 @@
 - **Several notes in one `hive_read`**, pages in `hive_list`, `topic=` in `hive_review`, and `version=` in `hive_edit`: refused
   when someone changed the note since you read it.
 - **A demo, for anyone.** `hive serve --demo` gives each visitor a hive of their own with no account, to look at and to connect an
-  assistant to; it starts with two examples, a house move and a team's rate limit, each with a fact just changed and
+  assistant to; it starts with two examples, a house move and a team's sign-in tokens, each with a fact just changed and
   two notes to review. It is erased when the server restarts. `render.yaml` puts it on Render's free plan.
 
 ### Changed
+- **The developer guide tells another story:** a pentest finding on sign-in tokens, fixed in two repositories, then an incident
+  that shortens the token's lifetime, and the next session in the other repository told before it asks.
+- **A lead asked for again says it was ruled out,** and why, where it said "already done".
 - **Hive says what it is in new words:** one memory for you and all your AI agents, that knows when it is out of date. "Your hive"
   where it said "your notebook", on the page, in the guides and in what assistants are told.
 - **Manage, redrawn.** Four tabs with icons: Hives, People, Groups, Security. Open a person for their passkeys, assistants and

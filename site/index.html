@@ -137,6 +137,9 @@ header .in{width:100%;position:relative;z-index:2;pointer-events:none;padding-bl
 
 /* the real page */
 .day{background:var(--paper)}
+.proof{margin-top:clamp(40px,5vw,64px);padding:24px 28px;border-radius:18px;background:var(--ink);color:var(--paper);font-size:clamp(18px,1.5vw,21px);line-height:1.45;max-width:52em}
+.proof b{color:var(--honey)}
+.proof a{font-weight:700;text-decoration-color:var(--honey);text-decoration-thickness:2px;text-underline-offset:5px;white-space:nowrap}
 .shot{display:block;width:100%;height:auto;margin-top:clamp(40px,5vw,72px);border-radius:14px;box-shadow:0 0 0 1px rgba(27,20,5,.14),0 14px 0 var(--honey),0 14px 0 1px var(--honey)}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,64px);margin-top:clamp(56px,6vw,88px)}
 .three svg{width:76px;height:84px;display:block;margin-bottom:20px;overflow:visible}
@@ -187,8 +190,8 @@ footer p{margin-right:auto}
 <nav><div class="in">
   <a class="name" href="#top"><img src="logo.png" alt="">Hive</a>
   <a class="hide" href="#install">Install</a>
-  <a class="hide" href="https://github.com/CyrilPeponnet/hive/blob/main/docs/DEVELOPERS.md">For developers</a>
-  <a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Guide</a>
+  <a class="hide" href="docs/developers.html">For developers</a>
+  <a href="docs/">Docs</a>
   <a href="https://github.com/CyrilPeponnet/hive">GitHub</a>
 </div></nav>
 
@@ -215,6 +218,21 @@ footer p{margin-right:auto}
 </header>
 
 <main>
+<section class="day band"><div class="in">
+  <h2>You, your team and your agents share one hive</h2>
+  <p class="lead" style="margin-top:26px">What you find, decide and learn stays there across conversations, assistants and people. The next assistant you talk to starts from it: nothing to explain again. Use it for a trip, a house move or a codebase: why you chose Postgres is still there in six months, and flagged if the reason changes.</p>
+  <img class="shot" src="hive.webp" width="1800" height="1159" loading="lazy" alt="Hive in the browser: a trip to Japan, with two notes to review, four things to do, and a map of every note by topic">
+  <div class="three">
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--honey);--s:var(--wall)"/><path d="M-30 -34h60M-30 0h60M-30 34h34" stroke="#1b1405" stroke-width="13" stroke-linecap="round"/></svg>
+      <h3>One memory, every assistant</h3><p>Claude Code on your laptop, ChatGPT on your phone, Codex in your terminal: they all read and write the same hive.</p></div>
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--ink);--s:#7c5a10"/><path d="M-34 26L34 -26" stroke="#ffb70f" stroke-width="13"/><circle cx="-34" cy="26" r="19" fill="#ffb70f"/><circle cx="34" cy="-26" r="19" fill="#fffdf6"/></svg>
+      <h3>What, why, and by whom</h3><p>Each note says where it came from and who wrote it: you, a teammate or an agent. What was ruled out stays too.</p></div>
+    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--red);--s:#8c1808"/><path d="M0 -42V10" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cy="39" r="10" fill="#fff"/></svg>
+      <h3>It knows when it's out of date</h3><p>When something a note is based on changes, Hive shows you, and the next agent that reads them, which notes to review.</p></div>
+  </div>
+  <p class="proof"><b>Why it matters.</b> In our tests on small open models, agents given an out-of-date note answered wrong 40 times out of 40, and a warning did not help. Shown what had changed, they were right 40 times out of 40. <a href="docs/stale-memory.html">Read the experiment</a></p>
+</div></section>
+
 <section class="night band" id="see"><div class="in">
   <div class="pick" role="group" aria-label="Choose an example"><button type="button" data-story="move" aria-pressed="true">A house move</button><button type="button" data-story="code" aria-pressed="false">A codebase</button></div>
   <h2 id="seeh">One date changes. Two plans to review.</h2>
@@ -232,23 +250,9 @@ footer p{margin-right:auto}
   <p class="lead" id="told" role="status"></p>
 </div></section>
 
-<section class="day band"><div class="in">
-  <h2>You, your team and your agents share one hive</h2>
-  <p class="lead" style="margin-top:26px">What you find, decide and learn stays there across conversations, assistants and people. The next assistant you talk to starts from it: nothing to explain again. Use it for a trip, a house move or a codebase: why you chose Postgres is still there in six months, and flagged if the reason changes.</p>
-  <img class="shot" src="hive.webp" width="1800" height="1159" loading="lazy" alt="Hive in the browser: a trip to Japan, with two notes to review, four things to do, and a map of every note by topic">
-  <div class="three">
-    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--honey);--s:var(--wall)"/><path d="M-30 -34h60M-30 0h60M-30 34h34" stroke="#1b1405" stroke-width="13" stroke-linecap="round"/></svg>
-      <h3>One memory, every assistant</h3><p>Claude Code on your laptop, ChatGPT on your phone, Codex in your terminal: they all read and write the same hive.</p></div>
-    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--ink);--s:#7c5a10"/><path d="M-34 26L34 -26" stroke="#ffb70f" stroke-width="13"/><circle cx="-34" cy="26" r="19" fill="#ffb70f"/><circle cx="34" cy="-26" r="19" fill="#fffdf6"/></svg>
-      <h3>What, why, and by whom</h3><p>Each note says where it came from and who wrote it: you, a teammate or an agent. What was ruled out stays too.</p></div>
-    <div><svg viewBox="-90 -100 180 200" aria-hidden="true"><use href="#hx" x="-90" y="-100" style="--f:var(--red);--s:#8c1808"/><path d="M0 -42V10" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cy="39" r="10" fill="#fff"/></svg>
-      <h3>It knows when it's out of date</h3><p>When something a note is based on changes, Hive shows you, and the next agent that reads them, which notes to review.</p></div>
-  </div>
-</div></section>
-
 <section class="try band"><div class="in">
   <div><h2>Try it with your own assistant</h2>
-    <p class="lead" style="margin-top:26px">The demo gives you a hive of your own, with two examples already in it: a house move and a team shipping a feature. It can be erased at any time, so put nothing private there.</p>
+    <p class="lead" style="margin-top:26px">The demo gives you a hive of your own, with two examples already in it: a house move and a team's sign-in tokens. It can be erased at any time, so put nothing private there.</p>
     <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a></div></div>
   <ol>
     <li><span>1</span><div><b>Start your demo.</b> One click, no account.</div></li>
@@ -258,8 +262,8 @@ footer p{margin-right:auto}
 </div></section>
 
 <section class="night band" id="install"><div class="in">
-  <h2>Keep it on your own machine</h2>
-  <p class="lead">Your notes are plain Markdown files, in a git repository you control. Hive is free and open source, and still young: expect changes.</p>
+  <h2>Host it yourself</h2>
+  <p class="lead">There is no Hive service to sign up for: you run it, on your laptop or on a server of your own. Your notes are plain Markdown files, in a git repository you control. Hive is free and open source, and still young: expect changes.</p>
   <div class="cmds">
     <div class="cmd"><h3>macOS or Linux</h3><p>You need uv and git.</p><button type="button">Copy</button>
 <pre tabindex="0">uv tool install \
@@ -276,14 +280,14 @@ curl -fsSL https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docker/hive
   --create-dirs -o ~/.local/bin/hive &amp;&amp; chmod +x ~/.local/bin/hive
 hive open</pre></div>
   </div>
-  <div class="guides"><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/learn/1-start.md">Learn Hive in four short pages</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/DEVELOPERS.md">Hive for coding agents</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/AGENTS.md">Connect your assistants</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/OUTSIDE.md">Put it online</a></div>
+  <div class="guides"><a href="docs/learn-1.html">Learn Hive in four short pages</a><a href="docs/developers.html">Hive for coding agents</a><a href="docs/assistants.html">Connect your assistants</a><a href="docs/online.html">Put it online</a></div>
 </div></section>
 <section class="close band"><div class="in">
   <h2>Conversations end. The hive remembers.</h2>
   <div class="row"><a class="btn" href="https://hive-demo-cpof.onrender.com">Try the demo</a><a class="btn light" href="https://github.com/CyrilPeponnet/hive">See it on GitHub</a></div>
 </div></section>
 </main>
-<footer><div class="in"><p>Hive, under the MIT license</p><a href="https://github.com/CyrilPeponnet/hive">GitHub</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/GUIDE.md">Guide</a><a href="https://github.com/CyrilPeponnet/hive/blob/main/docs/REFERENCE.md">Reference</a></div></footer>
+<footer><div class="in"><p>Hive, under the MIT license</p><a href="https://github.com/CyrilPeponnet/hive">GitHub</a><a href="docs/">Docs</a><a href="docs/reference.html">Reference</a></div></footer>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="hx"><polygon class="side" style="fill:var(--s);stroke:var(--s);stroke-width:14;stroke-linejoin:round" points="90,19 166,62 166,150 90,193 14,150 14,62"/><polygon class="face" style="fill:var(--f);stroke:var(--f);stroke-width:14;stroke-linejoin:round" points="90,7 166,50 166,138 90,181 14,138 14,50"/></g></defs></svg>
 
@@ -379,10 +383,10 @@ const STORIES = {
     lead: "You're moving house. The movers and the parking permit both depend on the moving day. Change it, and Hive shows you which plans to review.",
     shown: v => `Saturday<br>${v} March`, done: 'All reviewed. The next assistant you ask reads the new date, and the plans that follow from it.',
     rows: [[v => `Movers booked for ${v}\u00a0March`, v => `Update to ${v} March`, 'Up to date'], [() => 'Parking permit for moving day', () => 'It still applies', 'Still applies']]},
-  code: {title: 'One limit changes. Two decisions to review.', what: 'Rate limit', kind: 'Decision', changed: 'The rate limit changed', values: [100, 300, 500],
-    lead: "Your team ships an API. The 429 answer and the web client's retries both depend on the rate limit. Change it, and Hive shows you, and the next agent that opens the repository, which decisions to review.",
-    shown: v => `${v} requests<br>a minute`, done: 'All reviewed. The next agent that opens the repository reads the new limit, and the decisions that follow from it.',
-    rows: [[v => `API answers 429 past ${v} a minute`, v => `Update to ${v}`, 'Up to date'], [() => 'Web client waits for Retry-After', () => 'It still applies', 'Still applies']]},
+  code: {title: 'One token lifetime changes. Two decisions to review.', what: 'Access tokens last', kind: 'Decision', changed: 'The token lifetime changed', values: [60, 15, 5],
+    lead: "Your team's API signs users in, and two repositories depend on how long a token lasts. Shorten it after an incident, and Hive shows you, and the next agent that opens either repository, which decisions to review.",
+    shown: v => `${v} minutes`, done: 'All reviewed. The next agent that opens either repository reads the new lifetime, and the decisions that follow from it.',
+    rows: [[v => `Web app renews every ${v - (v > 5 ? 10 : 2)} minutes`, v => `Renew for ${v}-minute tokens`, 'Up to date'], [() => 'Mobile keeps the refresh token in the keychain', () => 'It still applies', 'Still applies']]},
 };
 let story, now, held, told = false;
 const hot = document.querySelectorAll('.wires path'), boxes = [$('one'), $('two')];

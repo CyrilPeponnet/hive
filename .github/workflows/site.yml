@@ -1,9 +1,9 @@
-# The landing page: site/ as it is, on GitHub Pages (Settings, Pages, Source: GitHub Actions)
+# The website on GitHub Pages (Settings, Pages, Source: GitHub Actions): site/ and the guides of docs/, by site/build.py
 name: Site
 on:
   push:
     branches: [main]
-    paths: [site/**, .github/workflows/site.yml]
+    paths: [site/**, docs/**, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,8 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-project --with markdown-it-py --with pygments python site/build.py _site
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
