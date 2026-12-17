@@ -1,4 +1,4 @@
-"""The core underneath the model: the store and its index, dependencies, other hives, OKF on disk, research."""
+"""The core underneath the model: the store and its index, dependencies, other hives, OKF on disk."""
 
 import json
 import subprocess
@@ -6,12 +6,26 @@ from pathlib import Path
 
 import pytest
 
-from hive.cli.main import main
 from hive.core import git, visits
-from hive.core.store import HiveError, handles, init_hive, iter_nodes, load, node_path, search
+from hive.core.store import (
+    HiveError,
+    Node,
+    format_commit,
+    handles,
+    init_hive,
+    iter_nodes,
+    load,
+    new_handle,
+    node_path,
+    now,
+    save,
+    search,
+    valid_address,
+    who,
+)
 from hive.model import verbs
-from hive.research import write
 from hive.tracking import deps, review
+from hive.tracking import evidence as evidence_files
 from hive.views import item
 from hive.views.review import listing
 
@@ -33,7 +47,14 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _add(root: Path, address: str, content: str = "body", *, depends_on: list[str] | None = None,
          tags: list[str] | None = None, evidence: str = "") -> None:
-    write.add(root, address, address.rsplit("/", 1)[-1], f"about {address}", content, tags=tags, evidence=evidence)
+    """An item written at an address, as it is on disk: what the store's tests start from."""
+    node = Node(address=address, title=address.rsplit("/", 1)[-1], content=content, description=f"about {address}",
+                labels=set(tags or []), metadata={"handle": new_handle(root, address), "created": now(), "by": who("")})
+    if evidence.strip():
+        node.metadata["evidence"] = evidence.strip()
+        evidence_files.merge(node, evidence_files.pin([evidence], None, ""))
+        evidence_files.prune(node, [evidence])
+    save(root, node, format_commit("add", node.title, "", evidence))
     for target in depends_on or []:
         deps.depend(root, address, target)
 
@@ -52,13 +73,13 @@ def test_add_read_and_nested_addresses(root: Path) -> None:
     assert "Retry 3 times" in item.item_text(root, "retry-policy")  # a bare name resolves when unique
 
 
-def test_add_rejects_a_bad_address_and_a_duplicate(root: Path) -> None:
+def test_a_bad_address_is_refused_and_a_name_is_not_given_twice(root: Path) -> None:
     for bad in ("Notes/X", "patterns/../x", "_files/x"):
-        with pytest.raises(HiveError):
-            _add(root, bad)
-    _add(root, "patterns/x")
-    with pytest.raises(HiveError):
-        _add(root, "patterns/x")
+        assert not valid_address(bad)
+    assert valid_address("patterns/x")
+    verbs.add(root, "A first note.", topic="patterns/", name="x", new=True)
+    with pytest.raises(HiveError, match="already exists"):
+        verbs.add(root, "Another note.", topic="patterns/", name="x", new=True)
 
 
 def test_search_finds_nested_nodes_by_content_and_folds_plurals(root: Path) -> None:
@@ -445,112 +466,6 @@ def test_an_agent_is_named_by_its_client_never_as_a_person(monkeypatch: pytest.M
     assert okf.environment_agent({"AI_AGENT": "claude-code_2-1-332_agent"}) == "claude-code/2.1.332"
     assert okf.environment_agent({"CLAUDECODE": "1"}) == "claude-code/unknown"
     assert okf.environment_agent({}) == ""
-
-
-# ── research: recall, checkpoints, flush ──────────────────────────────────────
-
-
-def test_recall_ranks_the_relevant_items_and_keeps_them_within_budget(root: Path) -> None:
-    from hive.research import api
-
-    _add(root, "perf/fts-speed", "retrieval is fast with the index")
-    _add(root, "perf/scan-cost", "scanning is slow without the index")
-    _add(root, "design/dedup", "titles are deduplicated, newest copy wins")
-    items = api.recall(root, "index retrieval scanning")
-    addresses = [i.address for i in items]
-    assert "perf/fts-speed" in addresses and "perf/scan-cost" in addresses
-    assert addresses.index("perf/fts-speed") < addresses.index("design/dedup")
-    assert items[0].score >= items[-1].score
-    text = api.recall_text(root, "index retrieval scanning", budget=400)
-    assert "fts-speed" in text and "scan-cost" in text
-    assert len(api.recall_text(root, "index retrieval scanning", budget=80)) <= 80 + 60
-
-
-def test_recall_omits_the_active_plane_and_falls_back_to_keywords(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from hive.core import index
-    from hive.research import api
-
-    _add(root, "perf/fts-speed", "retrieval is fast with the index")
-    api.save_checkpoint(root, "scaling", objective="make retrieval fast",
-                        current_state="the retrieval index is the path", next_action="wire recall")
-    assert "_checkpoints/scaling" not in [i.address for i in api.recall(root, "retrieval index")]
-    monkeypatch.setattr(index, "fts_scored", lambda *a, **k: [])
-    assert any(i.address == "perf/fts-speed" for i in api.recall(root, "retrieval fast index"))
-
-
-def test_checkpoint_round_trips_and_is_replaced_in_place(root: Path) -> None:
-    from hive.research import api
-
-    api.save_checkpoint(root, "scaling", objective="go fast", current_state="day one", next_action="build index",
-                        tried=["duckdb: needs a network install"], working_set=["perf/a"], who="agent")
-    ck = api.checkpoint(root, "scaling")
-    assert ck is not None and ck.objective == "go fast" and ck.working_set == ["perf/a"]
-    api.save_checkpoint(root, "scaling", objective="go fast", current_state="day two", next_action="wire recall")
-    ck2 = api.checkpoint(root, "scaling")
-    assert ck2.address == ck.address and ck2.current_state == "day two"
-    assert "Next action: wire recall" in api.checkpoint_text(root, "scaling")
-    assert api.checkpoint(root, "other") is None
-
-
-def test_a_second_agent_resumes_from_the_firsts_checkpoint(root: Path) -> None:
-    from hive.research import api
-
-    _add(root, "perf/fts-speed", "retrieval is fast with the index at 100k items")
-    api.save_checkpoint(root, "scaling", objective="make retrieval fast", current_state="fts is the path",
-                        next_action="wire recall into the manager", working_set=["perf/fts-speed"], who="agent-a")
-    assert "wire recall into the manager" in api.checkpoint_text(root, "scaling")
-    assert "perf/fts-speed" in {i.address for i in api.recall(root, "retrieval fast index")}
-    assert "100k items" in api.read_text(root, "perf/fts-speed")
-
-
-def _record(tmp_path: Path, value: str = "cache-02.payments.internal:6381", key: str = "") -> Path:
-    (tmp_path / "config.yaml").write_text(f"CACHE_HOST: {value}\n")
-    finding = {"claim": "cache host", "description": "the live cache endpoint", "evidence": ["config.yaml"],
-               "values": [{"key": "CACHE_HOST", "value": value, "source": "config.yaml"}],
-               **({"key": key} if key else {})}
-    wrong = {"claim": "cache host is WRONG", "description": "bad", "evidence": ["config.yaml"],
-             "values": [{"key": "CACHE_HOST", "value": "cache-99.wrong", "source": "config.yaml"}]}
-    record = {"project": "payments", "findings": [finding] + ([] if key else [wrong]),
-              "checkpoint": {"objective": "fix the cache", "current_state": "found the host",
-                             "next_action": "repoint CACHE_HOST"}}
-    path = tmp_path / "record.json"
-    path.write_text(json.dumps(record))
-    return path
-
-
-def _flush(capsys: pytest.CaptureFixture[str], *argv: str) -> dict:
-    assert main(["flush", *argv]) == 0
-    return json.loads(capsys.readouterr().out)
-
-
-def test_flush_verifies_writes_and_reports(root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                           capsys: pytest.CaptureFixture[str]) -> None:
-    from hive.research import api
-
-    monkeypatch.setenv("HIVE_HOME", str(root))
-    dry = _flush(capsys, "--json", str(_record(tmp_path)), "--cwd", str(tmp_path), "--dry-run")
-    assert dry["verified"] == 1 and dry["written"] == [] and api.checkpoint(root, "payments") is None
-    report = _flush(capsys, "--json", str(_record(tmp_path)), "--cwd", str(tmp_path))
-    assert report["verified"] == 1 and report["failed"] == 1 and report["written"] == ["captures/payments/0"]
-    assert any("value not in source" in e for e in report["failures"][0]["errors"])
-    assert "cache-02.payments.internal:6381" in api.read_text(root, "captures/payments/0")
-    assert api.checkpoint(root, "payments").next_action == "repoint CACHE_HOST"
-
-
-def test_flush_supersedes_by_key(root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                 capsys: pytest.CaptureFixture[str]) -> None:
-    from hive.research import api
-
-    monkeypatch.setenv("HIVE_HOME", str(root))
-    key = "captures/payments/cache-host"
-    first = _flush(capsys, "--json", str(_record(tmp_path, key=key)), "--cwd", str(tmp_path))
-    assert first["written"] == [key] and first["updated"] == []
-    second = _flush(capsys, "--json", str(_record(tmp_path, "cache-03.payments.internal:6381", key)),
-                    "--cwd", str(tmp_path))
-    assert second["updated"] == [key]
-    text = api.read_text(root, key)
-    assert "cache-03.payments.internal:6381" in text and "cache-02." not in text
-    assert api.load(root, "captures/payments/0") is None
 
 
 def test_pinned_versions_read_right_from_many_threads_at_once(tmp_path: Path) -> None:

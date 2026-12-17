@@ -232,16 +232,13 @@ def test_a_file_outside_home_and_any_repository_is_refused(root: Path, tmp_path:
 # ── a stale claim shows what changed wherever it is shown ─────────────────────
 
 
-def test_lists_search_and_recall_flag_a_stale_note(root: Path, shop: Path) -> None:
-    from hive.research import recall
-
+def test_lists_and_search_flag_a_stale_note(root: Path, shop: Path) -> None:
     _note(root)
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
     _note(root, "VAT is 0.2.", "the tax office")
     shown = page.topic_text(root, "shop/")
     assert "! Free shipping starts at $50." in shown and "! VAT is 0.2." not in shown
     assert "! Free shipping starts at $50." in page.build(root, words=["free", "shipping"]).text()
-    assert "Free shipping starts at $50." in recall.recall_text(root, "free shipping")
 
 
 # ── an agent's note no person reviewed is marked ─────────────────────────────
@@ -260,37 +257,15 @@ def test_an_agent_note_is_marked_until_a_person_reviews_it(root: Path, shop: Pat
     assert "not checked" not in item.item_text(root, person)
 
 
-# ── what the harness records is pinned too ───────────────────────────────────
+# ── a note says the version it read ──────────────────────────────────────────
 
 
-def test_a_record_is_pinned_at_the_version_it_says_it_read(root: Path, shop: Path) -> None:
-    from hive.research import write
-
+def test_a_note_is_pinned_at_the_version_it_says_it_read(root: Path, shop: Path) -> None:
     read_at = subprocess.run(["git", "rev-parse", "HEAD"], cwd=shop, capture_output=True, text=True,
                              check=True).stdout.strip()
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))  # changed before it is recorded
-    write.upsert(root, "shop/free-shipping", "Free shipping", "Free shipping starts at $50.",
-                  "Free shipping starts at $50.", evidence=f"src/pricing.py:1 @ {read_at[:9]}", start=shop)
-    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py:1": deps.CHANGED}  # read at that version
-
-    write.upsert(root, "shop/free-shipping", "Free shipping", "Free shipping starts at $75.",
-                  "Free shipping starts at $75.", evidence="src/pricing.py:1", start=shop)
-    assert _states(root, "shop/free-shipping") == {"file:src/pricing.py:1": deps.SAME}  # refined: read again now
-
-
-def test_flush_pins_the_files_of_what_it_writes(root: Path, shop: Path, tmp_path: Path,
-                                                monkeypatch: pytest.MonkeyPatch) -> None:
-    import json
-
-    from hive.cli.main import main
-
-    record = {"project": "shop", "findings": [{"key": "captures/shop/minimum", "claim": "Free shipping from 50.",
-                                              "evidence": ["src/pricing.py"]}]}
-    path = tmp_path / "record.json"
-    path.write_text(json.dumps(record))
-    monkeypatch.chdir(tmp_path)  # the codebase is given, not where it runs
-    assert main(["--hive", str(root), "flush", "--json", str(path), "--cwd", str(shop)]) == 0
-    assert [p["path"] for p in evidence.pins_of(load(root, "captures/shop/minimum"))] == ["src/pricing.py"]
+    address = _note(root, source=f"src/pricing.py:1 @ {read_at[:9]}")
+    assert _states(root, address) == {"file:src/pricing.py:1": deps.CHANGED}  # read at that version, not as it is now
 
 
 # ── the admission check ──────────────────────────────────────────────────────

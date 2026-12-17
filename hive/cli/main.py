@@ -68,8 +68,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("completion", "print shell completion setup"),
     ]),
 ]
-HIDDEN = {"flush": "write a verified research record from JSON", "interpret": "refine captures into findings",
-          "merge-driver": "git's merge driver for items: merge-driver %O %A %B %P"}
+HIDDEN = {"merge-driver": "git's merge driver for items: merge-driver %O %A %B %P"}
 HELP = {name: text for _, group in COMMANDS for name, text in group} | HIDDEN
 EXAMPLES = {
     "add": ['hive add "Gion is busiest 5-7pm" trip/kyoto/ --source japan-guide.com',
@@ -655,12 +654,6 @@ def cmd_completion(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def cmd_research(args: argparse.Namespace, root: Path) -> int:
-    from hive.research import commands
-
-    return commands.flush(args, root) if args.command == "flush" else commands.interpret_records(args, root)
-
-
 def batch_commands(text: str) -> list[tuple[int, list[str]]]:
     commands: list[tuple[int, list[str]]] = []
     pending, start, glue = "", 0, "\n"
@@ -752,7 +745,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
     "keep": cmd_keep, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
     "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "github": cmd_github, "batch": cmd_batch, "reindex": cmd_reindex,
-    "completion": cmd_completion, "flush": cmd_research, "interpret": cmd_research, "init": cmd_init,
+    "completion": cmd_completion, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
 NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "github", "merge-driver"}
@@ -946,17 +939,6 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("completion")
     p.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"])
     command("merge-driver").add_argument("files", nargs="*", metavar="%O %A %B %P")
-    for name in ("flush", "interpret"):
-        p = command(name)
-        p.add_argument("--json", metavar="FILE")
-        p.add_argument("--cwd", metavar="PATH")
-        p.add_argument("--dry-run", action="store_true")
-        if name == "interpret":
-            from hive.research import interpret
-
-            p.add_argument("--model-url", default=interpret.DEFAULT_URL)
-            p.add_argument("--model", default=interpret.DEFAULT_MODEL)
-            p.add_argument("--max-bytes", type=int, default=8000)
     return parser
 
 

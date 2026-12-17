@@ -120,9 +120,9 @@ changed, and falls back to a full scan (rebuilding the index) if the index canno
 `list`, `review`, the browser page, and completion all stop re-parsing unchanged
 files with no change to their behaviour. `read`, `edit`, `tag`, `done` were already point lookups
 by address. Word search (`list <words>`) keeps its exact keyword ranking over the (now cached) node set, and `impact`
-keeps its graph traversal — the `fts` and `edge` tables are maintained in the index so that the
-progressive, graph-aware retrieval described in *Hive as a context manager* can use them without a
-re-scan, rather than rewiring those two commands and risking a change to their results.
+keeps its graph traversal — the `fts` and `edge` tables are maintained in the index so that a
+later, graph-aware retrieval can use them without a re-scan, rather than rewiring those two
+commands and risking a change to their results.
 
 **What the index does not fix, and the next steps.**
 - The **git substrate** is the remaining wall at true millions: `git add -A` and `git status` over
