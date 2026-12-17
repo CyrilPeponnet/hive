@@ -121,11 +121,11 @@ GUIDES = {
                    Shot("guide-phone", size=(400, 860)),
                    Shot("guide-dark", (f"click {REVIEW}",), dark=True))),
     "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "Nothing waiting for review",
-                 (Shot("dev-decision", opened("Rate limits"), snap="researched"),
+                 (Shot("dev-decision", opened("Session tokens"), snap="researched"),
                   Shot("dev-map", ("click #mode-hive", "wait 1500"), snap="built"),
                   Shot("dev-to-review", (f"click {REVIEW}",), snap="bugged"),
                   Shot("dev-home"),
-                  Shot("dev-topic", (f"click {TOPIC.format('rate-limits/')}",)))),
+                  Shot("dev-topic", (f"click {TOPIC.format('sign-in/')}",)))),
 }
 
 MARKER = re.compile(r"<!-- (out|agent|typealong|run): ([^>]*?) -->\n(```[a-z]*\n)(.*?)```", re.S)

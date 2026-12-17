@@ -44,17 +44,17 @@ SAMPLES: dict[str, list[list[dict[str, Any]]]] = {
                                 "source": "the buyers asked for one more week"}},
     ]],
     "api": [[
-        {"op": "add", "as": "load", "args": {
-            "title": "A token bucket takes bursts, a fixed window lets two through", "topic": "rate-limit/", "source": "load test, 2,000 requests in 10 s",
-            "text": "With a fixed window a client sends a full burst at the end of one minute and another at the start of the next."}},
-        {"op": "add", "as": "limit", "args": {
-            "text": "Rate limit: 100 requests a minute per API key, token bucket.", "topic": "rate-limit/", "based_on": ["$load"]}},
-        {"op": "add", "args": {"text": "The API answers 429 with Retry-After once a key passes 100 a minute.", "topic": "rate-limit/", "based_on": ["$limit"]}},
-        {"op": "add", "args": {"text": "The web client waits for Retry-After and tries again, three times at most.", "topic": "rate-limit/", "based_on": ["$limit"]}},
-        {"op": "add", "args": {"text": "Write the limit into the API reference", "topic": "rate-limit/", "tags": ["todo"]}},
+        {"op": "add", "as": "rotate", "args": {
+            "title": "A refresh token in a browser must be rotated on each use", "topic": "sign-in/", "source": "RFC 9700, OAuth 2.0 security best practice",
+            "text": "When a stolen one is used, the second use of the same token gives the theft away."}},
+        {"op": "add", "as": "life", "args": {
+            "text": "Access tokens last 60 minutes; a refresh token renews them.", "topic": "sign-in/", "based_on": ["$rotate"]}},
+        {"op": "add", "args": {"text": "The web app renews the access token every 50 minutes, on a timer.", "topic": "sign-in/", "based_on": ["$life"]}},
+        {"op": "add", "args": {"text": "The mobile app keeps the refresh token in the keychain, never the access token.", "topic": "sign-in/", "based_on": ["$life"]}},
+        {"op": "add", "args": {"text": "Add sign-out from every device", "topic": "sign-in/", "tags": ["todo"]}},
     ], [
-        {"op": "edit", "args": {"item": "Rate limit: 100 requests a minute", "text": "Rate limit: 300 requests a minute per API key, token bucket.",
-                                "source": "bug report: a team sharing one key hits 100 within seconds"}},
+        {"op": "edit", "args": {"item": "Access tokens last 60 minutes", "text": "Access tokens last 15 minutes; a refresh token renews them.",
+                                "source": "incident: a token leaked in a HAR file was used 40 minutes later"}},
     ]],
 }
 FIRST = "move"
