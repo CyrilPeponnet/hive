@@ -77,6 +77,8 @@ def review_rows(found: where.Where, names: Names) -> list[str]:
     rows = [f"To review · {len(found.review)}: do not build on these until they are kept or updated"]
     for entry in found.review[:where.SHOWN]:
         rows.append(f"  {entry.mark} {short(entry.what, 50)}: {short(entry.why, 60)}")
+        if entry.was:  # before and after: an agent shown what changed answers from the new, not the old
+            rows.append(f"      was: {short(entry.was, 90)}")
         if entry.now:
             rows.append(f"      now: {short(entry.now, 90)}")
         shown = [names.named(a) for a in entry.affects[:AFFECTS] if a != entry.address]

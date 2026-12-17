@@ -241,6 +241,12 @@ def test_nothing_found_is_said_and_only_common_words_is_nothing(lab: Path) -> No
         assert text.startswith(f'Nothing in this hive is about "{about}"') and "Topics" not in text
 
 
+def test_an_agent_is_shown_what_changed_before_and_after(trip: Path) -> None:
+    rows = context.context(trip).splitlines()
+    at = next(i for i, row in enumerate(rows) if "Ryokan Kikunoya, not the Hilton" in row and row.startswith("  ! "))
+    assert rows[at + 1:at + 3] == ["      was: Kikunoya is 15k cheaper", "      now: Kikunoya is 12k cheaper"]
+
+
 def test_every_budget_is_kept_and_what_is_to_review_is_the_last_to_go(trip: Path) -> None:
     verbs.add(trip, "Metric units", topic="trip/", tags=["@pinned"])
     for budget in (200, 300, 600, 900, 1400, 3000):
