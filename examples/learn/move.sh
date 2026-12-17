@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The example behind docs/learn/: moving house over a few weeks, with an
-# assistant doing the legwork. One notebook for all four pages.
+# assistant doing the legwork. One hive for all four pages.
 #
 #   examples/learn/move.sh ~/hive-move
 #   hive --hive ~/hive-move

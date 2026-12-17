@@ -794,7 +794,7 @@ def complete_hives(prefix: str, parsed_args: argparse.Namespace, **_: object) ->
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="hive", description="Hive: a notebook you share with your AI assistants.",
+    parser = argparse.ArgumentParser(prog="hive", description="Hive: one memory for you and all your AI agents.",
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=overview())
     parser.add_argument("--version", action="version", version=f"hive {__version__}")
     parser.add_argument("--hive", metavar="PATH|NAME", help="the hive, or its name in hive hives (env: HIVE_HOME; default ~/.hive)"

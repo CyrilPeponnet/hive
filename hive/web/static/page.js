@@ -848,7 +848,7 @@ function homePage() {
     section('Latest', rowsOf(recent)),
     historyBlock('', BASE + '/api/history?limit=12'))];
 }
-// A topic reads as a notebook page: what needs a look, then what is known, decided and next, then what is behind
+// A topic reads as a page: what needs a look, then what is known, decided and next, then what is behind
 const TOPIC_PARTS = [['Pinned', ['Pinned']], ['What we know', ['Findings', 'Notes']], ['What we decided', ['Decisions']],
                      ["What's next", ['To do']], ['To read', ['To read']], ['Completed work', ['Done']], ['Ruled out', ['Ruled out']]];
 function topicPage(n) {
@@ -2086,7 +2086,7 @@ function drawWelcome() {
   const promise = (icon, title, line) => el('div', {class: 'wpromise'}, el('span', {class: 'wpi'}, ic(icon)), el('div', {}, el('b', {text: title}), el('span', {text: line})));
   $('welcome').replaceChildren(el('div', {class: 'wbox'},
     el('h1', {text: 'Start with something worth keeping.'}),
-    el('p', {class: 'wsub', text: 'A notebook you share with your AI assistants. Save a note, a link or something to do. Sort it into topics later.'}),
+    el('p', {class: 'wsub', text: 'A shared memory for you and your AI assistants. Save a note, a link or something to do. Sort it into topics later.'}),
     el('form', {class: 'wform', on: {submit: save}},
       el('label', {class: 'wlabel', for: 'wtext', text: 'What would you like to save?'}),
       el('div', {class: 'wrow'}, input, go), said,
@@ -2143,7 +2143,7 @@ function tryExample() {
         on: {click: () => { st.changed = true; st.notes[0].title = 'Moving day: Saturday 21 March'; draw(); }}})) : null,
       st.changed && !done && plans().some(x => x.state === 'left') ? el('p', {class: 'hint', text: 'Left for now stays waiting, and in the count: nothing was marked.'}) : null,
       done ? el('div', {class: 'dend'}, el('p', {text: 'That is the whole idea. Say what a plan is based on, and Hive tells you when to look at it again.'}),
-        el('div', {class: 'actbar'}, el('button', {class: 'btn primary', type: 'button', text: 'Start my notebook', on: {click: () => box.close()}}),
+        el('div', {class: 'actbar'}, el('button', {class: 'btn primary', type: 'button', text: 'Start my hive', on: {click: () => box.close()}}),
           el('a', {class: 'btn', href: EXAMPLE, target: '_blank', rel: 'noopener noreferrer', text: 'Read the lesson'}))) : null].filter(Boolean));
     body.querySelector('.dcardx input')?.focus();
   };
@@ -2172,7 +2172,7 @@ function agentsCard() {
   return el('div', {class: 'wagent'},
     el('div', {class: 'whead'}, el('span', {class: 'wpi'}, ic('link')), el('div', {},
       el('div', {class: 'wlabel', text: 'Pick this up with an assistant'}),
-      said('A connected assistant reads and writes this same notebook.'))),
+      said('A connected assistant reads and writes this same hive.'))),
     ...ways);
 }
 

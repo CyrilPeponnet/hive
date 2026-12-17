@@ -27,7 +27,7 @@ from hive.views import item as one
 from hive.views import page as pages
 
 INSTRUCTIONS = """\
-Hive is a notebook shared with the person and other agents; it outlives your context.
+Hive is a memory shared with the person and other agents; it outlives your context.
 - Call hive_context first: what is pinned, what is to review, the topic you work in. With a question, \
 hive_context(about="…"): what the notes say of it, best first; hive_read gives a note in full.
 - Write one thing per note, in a topic (trip/kyoto/): hive_add with source= (where it came from: a page, \

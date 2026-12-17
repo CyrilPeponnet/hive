@@ -6,28 +6,28 @@ fact came from.
 **Situation:** you're moving house. The sale contract gives you a date, and the list of things to
 do is growing.
 
-Hive is a notebook you share with your AI assistants. These four short lessons follow the same
-move over a few weeks, in the same notebook. You can do all of it in the browser.
+Hive is a shared memory for you and your AI assistants. These four short lessons follow the same
+move over a few weeks, in the same hive. You can do all of it in the browser.
 
 ---
 
-## 1. Open your notebook
+## 1. Open your hive
 
-Hive is installed once, then runs in your browser. An empty notebook shows one box: *What would
+Hive is installed once, then runs in your browser. An empty hive shows one box: *What would
 you like to save?*
 
-![An empty notebook in the browser: one box, What would you like to save?](../img/learn-welcome.png)
+![An empty hive in the browser: one box, What would you like to save?](../img/learn-welcome.png)
 
 <details><summary>In the terminal</summary>
 
 ```bash
 uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # installs `hive`
-hive init                                      # creates your notebook in ~/.hive
+hive init                                      # creates your hive in ~/.hive
 claude mcp add --scope user hive -- hive mcp   # lets Claude Code use it (any MCP client works)
 ```
 
-`hive serve` opens the notebook in the browser. `hive serve --install` keeps it running, at login
-and whenever it stops; `hive open` then opens it. The notebook is a folder of plain text files in
+`hive serve` opens the hive in the browser. `hive serve --install` keeps it running, at login
+and whenever it stops; `hive open` then opens it. The hive is a folder of plain text files in
 `~/.hive`.
 
 </details>

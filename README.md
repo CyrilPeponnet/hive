@@ -20,14 +20,15 @@ You, your team, and Claude Code, ChatGPT or Codex all read and write the same hi
 
 ## Why Hive
 
-You and your assistants read and write the same hive. What you find, decide and learn stays
-there across conversations, assistants and people, in Markdown files you control.
+Claude and ChatGPT each remember on their own, and neither notices when what it remembers stops
+being true. Hive is one memory for all of them and for you, in Markdown files you control. What
+you find, decide and learn stays there across conversations, assistants and people.
 
-- **Keep what matters.** Ideas, links, findings, decisions and things to do, in one place that
-  outlives any conversation.
-- **Remember why.** Where each thing came from, why a decision was made, and what was tried and
-  ruled out.
-- **Know what needs another look.** When something a note is based on changes, Hive shows you
+- **One memory, every assistant.** Claude Code on your laptop, ChatGPT on your phone, Codex in
+  your terminal: they all read and write the same hive, and so do the people you share it with.
+- **What, why, and by whom.** Each note says where it came from and who wrote it: you, a teammate
+  or an agent. Decisions keep their reasons, and what was tried and ruled out stays.
+- **It knows when it's out of date.** When something a note is based on changes, Hive shows you
   which notes to check.
 
 ### One date changes. Two plans need checking.
@@ -37,7 +38,7 @@ the parking permit for their van. Later, the moving day changes.
 
 Hive shows you both plans, because they're based on the date you changed. You check each one,
 update what needs updating, and carry on. The next assistant you talk to reads the new date, the
-decisions and what's left to do from the same notebook: nothing to explain again.
+decisions and what's left to do from the same hive: nothing to explain again.
 
 ### Start with anything worth keeping
 
@@ -48,7 +49,7 @@ in four short pages.
 
 ## Quick start
 
-**Just looking?** [Try the demo](https://hive-demo-cpof.onrender.com): a notebook of your own in the browser, with no account, that you
+**Just looking?** [Try the demo](https://hive-demo-cpof.onrender.com): a hive of your own in the browser, with no account, that you
 can connect to ChatGPT or Claude. The first visit can take a minute or two to start. Nothing in it is kept, so put nothing
 private there.
 
@@ -167,7 +168,7 @@ To review · 2
   ⏱ Sam prefers a ryokan to a hotel for the Kyoto nights [22a6] getting old: written 3 months ago
 ```
 
-[Learn Hive](docs/learn/1-start.md) starts from an empty notebook, in four short pages.
+[Learn Hive](docs/learn/1-start.md) starts from an empty hive, in four short pages.
 
 ## In the browser
 

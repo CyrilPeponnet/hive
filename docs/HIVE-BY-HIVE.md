@@ -10,7 +10,7 @@ written by one.
 ```bash
 export HIVE_HOME=~/hive-by-hive   # a hive of its own, next to yours
 hive init
-hive edit hive/ "Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan is based on changes."
+hive edit hive/ "Hive is a memory you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan is based on changes."
 hive add "Pinned: your assistant sees it in every session. Like this one." hive/ @pinned
 hive edit hive/basics/ "A topic is a folder: its summary, and what is in it. This is one."
 hive add "It's plain text files in a git folder, ~/.hive: yours to read, edit and keep." basics/ --source "Hive's README"
@@ -39,7 +39,7 @@ hive list hive/
 <!-- out: b-about -->
 ```
 hive/                                                     updated 19 minutes ago
-Hive is a notebook you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan is based on changes.
+Hive is a memory you and your AI assistant share. It remembers between sessions, says how each thing is known, and tells you when what a plan is based on changes.
 ✓ Decided    A choice is a to-do too: read it all, or start with the basics? → Read it all: closed wit…   +1 more
 ○ To do      A tag groups items across topics: this to-do is also tagged @try-it.   +2 more
 + New        Your assistant writes here too. This finding was written by one, and…, this week

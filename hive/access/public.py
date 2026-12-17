@@ -259,7 +259,7 @@ class Public:
         why = said or ("Open this in the browser where you started your demo: it knows which hive is yours." if after.startswith("/allow")
                        else "That demo was erased. Start a new one, and remove the old Hive connector from your assistant."
                        if after.startswith("/h/") else "")
-        return page("Try Hive", '<p>A notebook you share with your AI assistants. Yours starts with a small trip to look at.</p>'
+        return page("Try Hive", '<p>A shared memory for you and your AI assistants. Yours starts with a small trip to look at.</p>'
                     + (f'<p class="where" role="status">{_e(why)}</p>' if why else "")
                     + '<form method="post" action="/demo"><p class="actions"><button class="btn primary wide">Start my demo</button></p></form>'
                     '<p class="muted small">No account. Only you see your notes, but do not put anything private here: a demo can be '

@@ -19,6 +19,8 @@
   assistant to; it is erased when the server restarts. `render.yaml` puts it on Render's free plan.
 
 ### Changed
+- **Hive says what it is in new words:** one memory for you and all your AI agents, that knows when it is out of date. "Your hive"
+  where it said "your notebook", on the page, in the guides and in what assistants are told.
 - **Manage, redrawn.** Four tabs with icons: Hives, People, Groups, Security. Open a person for their passkeys, assistants and
   hives, those reached through a group too; open a hive for who has access, changed on each row, and its assistants.
 - **The opposite is not a repeat.** "X is slower" after "X is faster" was refused as already there, with an offer to

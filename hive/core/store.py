@@ -127,7 +127,7 @@ def require_hive(root: Path) -> Path:
     return root
 
 
-_ABOUT = """A notebook shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive) as an
+_ABOUT = """A memory shared by people and their agents, kept by [Hive](https://github.com/CyrilPeponnet/hive) as an
 [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) bundle.
 
 - Each folder is a topic; its README.md is the topic's summary. Each other Markdown file is an
@@ -177,7 +177,7 @@ def write_index(root: Path) -> None:
     meta = dict(meta)
     meta.setdefault("okf_version", okf.OKF_VERSION)
     meta.setdefault("title", root.resolve().name)
-    meta.setdefault("description", "A notebook shared by people and their agents.")
+    meta.setdefault("description", "A memory shared by people and their agents.")
     save_node(path, meta, f"# {meta['title']}\n\n{_ABOUT}\n")
 
 

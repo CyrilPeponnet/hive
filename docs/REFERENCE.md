@@ -48,7 +48,7 @@ Inferred from how it is written; never declared.
 
 A topic's page lists, in order: To review, Pinned, To do, To read, Decisions, Findings, Notes,
 Done, Ruled out, Topics. A long group is cut (`--all` shows every line); To review and Ruled out
-never are. In the browser, a topic reads as a notebook page with the same groups in words: *Needs review*,
+never are. In the browser, a topic reads as a page with the same groups in words: *Needs review*,
 *Pinned*, *What we know* (findings and notes), *What we decided*, *What's next* (to-dos), *To read*,
 *Completed work* and *Ruled out*.
 

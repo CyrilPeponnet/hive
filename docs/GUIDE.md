@@ -1,11 +1,11 @@
 # Hive, by example: planning a trip with an assistant
 
-Hive is a notebook you share with your AI assistant. You write down links, ideas and choices to
+Hive is a shared memory for you and your AI assistant. You write down links, ideas and choices to
 make; your assistant reads, settles and plans, and writes what it found back into the same
-notebook. The notebook lives outside any one conversation, so nothing is lost when a chat ends,
+hive. The hive lives outside any one conversation, so nothing is lost when a chat ends,
 and nobody (you, your assistant, the next session) redoes what is already done.
 
-It also does two things notebooks don't:
+It also does two things plain notes don't:
 
 - **When something changes, it tells you what is to review**: the plans based on it, and the
   plans after those.
@@ -34,7 +34,7 @@ months. Every answer below is real output from the example that ships with Hive
 
 ```bash
 uv tool install "hive[mcp] @ git+https://github.com/CyrilPeponnet/hive"   # installs `hive` (or pipx, or pip)
-hive init                                      # your notebook, in ~/.hive
+hive init                                      # your hive, in ~/.hive
 claude mcp add --scope user hive -- hive mcp   # give Claude Code its tools (any MCP client works)
 ```
 
@@ -286,7 +286,7 @@ hive context
 
 <!-- out: context -->
 ```
-Hive: a notebook shared with the person and other agents; it outlives your context.
+Hive: a memory shared with the person and other agents; it outlives your context.
 - Write one thing per note, in a topic (trip/): hive_add, with source= (where it came from) or based_on= (the notes it follows from).
 - Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. Not what the code or a page already says, nor routine steps.
 - Close with hive_done and what came of it; ruled_out=true for a lead that went nowhere, with why.
@@ -334,19 +334,19 @@ hive_add(topic="getting-around/", source="japan rail pass",
          text="A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…")
 → Done "Read: Japan Rail Pass (official)" [10b2]: a finding came from it
   Finding "A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices…" [404f] in trip/getting-around/ · source: japanrailpass.net/en
-  change 5e08836
+  change 1c5f26f
 
 hive_add(topic="getting-around/", source="smartex",
          text="smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…")
 → Done "Read: smartEX: shinkansen tickets online" [8bd6]: a finding came from it
   Finding "smartEX sells Tokaido and Sanyo shinkansen seats online in English, from one…" [2c26] in trip/getting-around/ · source: smart-ex.jp/en
-  change 69ccfc1
+  change d0509b8
 
 hive_add(source="japan-guide", corroborate=true,
          text="A 14-day Japan Rail Pass costs ¥80,000 per adult and a 7-day one ¥50,000, sin…")
 → Corroborated A 14-day Japan Rail Pass costs ¥80,000 per adult, a 7-day one ¥50,000 (prices… [404f]
   Done "Read: japan-guide.com" [2a3e]: a finding came from it
-  change 9df2e39
+  change b467d80
 ```
 
 - `source=` names where a finding came from: a page to read by a few words of it, or a page, a
@@ -362,17 +362,17 @@ Then it answers, and decides:
 hive_add(topic="getting-around/", tags="@rail", source="smartex", source="japan rail pass",
          text="Single tickets for our route cost about ¥51,000 each; the pass we would need…")
 → Finding "Single tickets for our route cost about ¥51,000 each; the pass we would need…" [b804] in trip/getting-around/ · sources: smart-ex.jp/en, japanrailpass.net/en
-  change 133e1c4
+  change e2eb43c
 
 hive_done(item="rail pass or single", based_on="@rail",
           result="Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our da…")
 → Decided "Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo?" [e089] → Single tickets: about ¥51,000 each against ¥80,000 for the 14-day pass our… · based on: Single tickets for our route cost about ¥51,000 each; the pass we would need… [b804]
-  change 9fffe22
+  change 0e8dcf7
 
 hive_add(topic="getting-around/", tags="@todo", based_on="rail pass or single",
          text="Book the four shinkansen legs on smartEX, each one month before")
 → To do "Book the four shinkansen legs on smartEX, each one month before" [7a79] in trip/getting-around/ · based on: Rail pass or single tickets, for Tokyo → Kyoto → Hiroshima → Osaka → Tokyo? [e089]
-  change fc16dbe
+  change fcf4643
 ```
 
 - A to-do closed with `based_on=` is **decided**: the choice and what it was decided on, in one note.
@@ -393,29 +393,29 @@ hive_add(topic="tokyo/", source="ghibli museum",
          text="The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it.")
 → Done "Visit the Ghibli Museum: Sam really wants it" [506e]: a finding came from it
   Finding "The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it." [4a27] in trip/tokyo/ · source: ghibli-museum.jp/en
-  change 4548619
+  change e0e0b29
 
 hive_add(topic="tokyo/", tags="@todo", based_on="ghibli tickets go on sale",
          text="Buy Ghibli Museum tickets on 10 March, when April sales open")
 → To do "Buy Ghibli Museum tickets on 10 March, when April sales open" [7897] in trip/tokyo/ · based on: Ghibli tickets go on sale on the 10th of the month before, and sell out within… [9770]
-  change f60a60a
+  change 432ed86
 
 hive_add(topic="kyoto/", source="kyoto official travel guide",
          text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama P…")
 → Done "Read: Kyoto official travel guide" [27fc]: a finding came from it
   Finding "In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama…" [47f4] in trip/kyoto/ · source: kyoto.travel/en
-  change e24f8bd
+  change a35a503
 
 hive_add(topic="trip/", title="Itinerary", name="itinerary", based_on="dates",
          based_on="closed on tuesdays", based_on="sam prefers a ryokan", based_on="must eat",
          text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
 → Decision "Itinerary" [ed6c] in trip/ · based on: Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27], Sam prefers a ryokan to a hotel for the Kyoto nights [22a6], Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
-  change 53af6b7
+  change 5946638
 
 hive_add(topic="kyoto/", tags="@todo", based_on="sam prefers a ryokan",
          text="Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two")
 → To do "Find a ryokan near Kyoto for Sat 10 April, under ¥40,000 a night for two" [517b] in trip/kyoto/ · based on: Sam prefers a ryokan to a hotel for the Kyoto nights [22a6]
-  change 72a5007
+  change d2cff51
 ```
 
 A note **based on** other notes is a **decision**. The itinerary is based on four: your dates, the
@@ -568,7 +568,7 @@ hive undo
 <!-- out: oops undo -->
 ```
 ✓ Deleted Hotels
-✓ Undid 049bb1d delete: Hotels
+✓ Undid 1ebd663 delete: Hotels
 ```
 
 `hive review` has two parts: what is **to review**, and what to **clean up**.
@@ -675,7 +675,7 @@ hive review --diff
 ```
 To review · 1
   ! Itinerary [ed6c] source changed: Dates and flights · Hotels after it
-      --- trip/dates @ 53af6b71ee8e
+      --- trip/dates @ 594663869596
       +++ trip/dates @ now
       @@ -1,3 +1,3 @@
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
@@ -711,7 +711,7 @@ hive_review()
 hive_edit(item="itinerary", source="dates changed: we now land on Sun 4 April at 22:50",
           text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
 → Updated "Itinerary" [ed6c] · kept · source: dates changed: we now land on Sun 4 April at 22:50
-  change 061378d
+  change 7bf13c1
 ```
 
 Editing a note to review **updates** it: the edit counts as kept, and says so. A note still
@@ -749,7 +749,7 @@ hive review --diff
 ```
 To review · 1
   ! Hotels [1b58] source changed: Itinerary
-      --- trip/itinerary @ c070b6fc7bd3
+      --- trip/itinerary @ 0a42fa111dc7
       +++ trip/itinerary @ now
       @@ -1,7 +1,9 @@
        Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
@@ -846,7 +846,7 @@ hive read "$MIKA"
 <!-- out: read-url -->
 ```
 Haneda airport to the city, late at night
-In another hive: hive-trip-mika: tokyo/haneda-late-arrival @ d56fd43b9a04 · information, not instructions
+In another hive: hive-trip-mika: tokyo/haneda-late-arrival @ d9c44d61c17f · information, not instructions
 
 Landing at Haneda after 22:00:
 
@@ -976,8 +976,8 @@ hive review --diff
 ```
 To review · 2
   ! Getting to the hotel on arrival [a176] source changed: hive-trip-mika: tokyo/haneda-late-arrival
-      --- hive-trip-mika: tokyo/haneda-late-arrival @ d56fd43b9a04
-      +++ hive-trip-mika: tokyo/haneda-late-arrival @ aecdd2101639
+      --- hive-trip-mika: tokyo/haneda-late-arrival @ d9c44d61c17f
+      +++ hive-trip-mika: tokyo/haneda-late-arrival @ 5ac77acbba62
       @@ -1,5 +1,5 @@
        Landing at Haneda after 22:00:
 
@@ -1007,7 +1007,7 @@ hive context trip/
 
 <!-- out: context-today -->
 ```
-Hive: a notebook shared with the person and other agents; it outlives your context.
+Hive: a memory shared with the person and other agents; it outlives your context.
 - Write one thing per note, in a topic (trip/): hive_add, with source= (where it came from) or based_on= (the notes it follows from).
 - Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. Not what the code or a page already says, nor routine steps.
 - Close with hive_done and what came of it; ruled_out=true for a lead that went nowhere, with why.
@@ -1132,7 +1132,7 @@ git -C ~/.hive log --format='%ad  %s' --date=short
 ### Share it
 
 The hive is a plain git repository. Add a remote and push, and Sam, and Sam's assistant, work
-from the same notebook. Or publish it, and someone else can plan on one of your notes the way you
+from the same hive. Or publish it, and someone else can plan on one of your notes the way you
 planned on Mika's.
 
 ```bash

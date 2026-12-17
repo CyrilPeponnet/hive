@@ -2,7 +2,7 @@
 # An example hive that has nothing to do with software: a household renovating
 # an old house, from buying it in March 2025 to November 2026.
 #
-# Two people, Jo and Sam, and a research agent share the notebook. The people
+# Two people, Jo and Sam, and a research agent share the hive. The people
 # save links, write down quotes and decisions, and tick things off; the agent
 # reads what they saved and writes what it finds from it. A few things, the
 # budget, the heat loss survey, the electricity tariff, are what plans are based on,
