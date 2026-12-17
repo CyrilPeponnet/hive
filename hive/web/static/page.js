@@ -2242,6 +2242,7 @@ function demoGuide(w) {
   const say = GUIDE[DATA.demo.example], done = !w.review.length;
   const other = Object.keys(DATA.demo.examples || {}).find(e => e !== DATA.demo.example && GUIDE[e]);
   const button = (text, click, cls) => el('button', {class: cls, type: 'button', text, on: {click}});
+  if (!done && !store.get(tourOff(), false)) setTimeout(tourStart, 300);
   return el('section', {class: 'guide' + (done ? ' done' : ''), 'aria-labelledby': 'guideh'},
     el('div', {class: 'gtext'},
       el('h2', {id: 'guideh'}, el('span', {class: 'gmark', 'aria-hidden': 'true'}, ic(done ? 'check' : 'alert')), done ? say.done : say.title),
@@ -2249,8 +2250,89 @@ function demoGuide(w) {
         + 'connect one and ask ' + say.ask : say.says}),
       el('div', {class: 'grow'},
         done ? button('Connect an assistant', demoConnect, 'btn primary') : button(say.go, reviewEach, 'btn primary'),
+        !done && !tour.on && store.get(tourOff(), false) ? button('Show me around', () => { store.set(tourOff(), false); tourStart(); }, 'btn') : null,
         other ? button(say.other, () => { location.href = hiveHref(DATA.demo.examples[other]); }, 'btn') : null,
         button(done ? 'Close' : 'Explore on your own', () => { store.set(guideOff(), true); drawDash(); }, 'btn ghost'))));
+}
+
+// The tour of an example: the page itself, one element at a time, moving on as the person acts (driver.js, loaded here
+// only). What is shown follows where they are: Home, a note to review, its update, then all reviewed.
+const TOUR = {
+  move: {change: 'The moving day went from 14 to 21 March. The movers and the parking permit were planned for the 14th, so Hive puts them here, first.',
+    notes: [[/permit/i, 'It still applies', 'The permit is for the van on moving day, whichever day that is.', 'Click <b>Still applies</b>.'],
+      [/movers/i, 'It no longer holds', 'The movers are booked for Saturday 14 March.', 'Click <b>Update note</b>.',
+        'Change 14 to 21, then <b>Save</b>. The old version stays in the history.']]},
+  api: {change: 'Access tokens went from 60 to 15 minutes. The web app’s renewal timer and the mobile app’s token storage were decided for 60, so Hive puts them here, first.',
+    notes: [[/mobile|keychain/i, 'It still applies', 'The mobile app keeps the refresh token, never the access token: how long an access token lasts makes no difference.', 'Click <b>Still applies</b>.'],
+      [/web app|renews/i, 'It no longer holds', 'The web app renews every 50 minutes: with 15-minute tokens, users would be signed out.', 'Click <b>Update note</b>.',
+        'Say what it does now, for instance that it renews every 10 minutes, then <b>Save</b>.']]},
+};
+const tour = {on: false, at: '', run: null, welcomed: false, diff: false, timer: 0};
+const tourOff = () => 'hive-tour-off-' + DATA.demo.example;
+const loaded = src => new Promise((ok, no) => document.head.append(src.endsWith('.css')
+  ? el('link', {rel: 'stylesheet', href: src, on: {load: ok, error: no}}) : el('script', {src, on: {load: ok, error: no}})));
+let tourLib = null;
+async function tourStart() {
+  if (tour.on || !guided() || !TOUR[DATA.demo.example]) return;
+  tour.on = true;
+  try { await (tourLib ||= Promise.all([loaded('/static/driver.css'), loaded('/static/driver.js')])); } catch (e) { tour.on = false; return; }
+  tour.timer = setInterval(tourFollow, 400);
+  tourFollow();
+}
+function tourStop(off) {
+  clearInterval(tour.timer); tour.on = false; tour.at = '';
+  const run = tour.run; tour.run = null; run?.destroy();
+  if (off) { store.set(tourOff(), true); drawDash(); }
+}
+// Where the person is: on Home, in the review of the change or of one note, updating it, or done
+function tourWhere() {
+  if (shown.kind === 'review') return !shown.key ? 'done' : !shown.id ? 'cause' : (document.querySelector('#inspbody .apanel') ? 'edit:' : 'ask:') + shown.id;
+  return DATA.where && DATA.where.review.length ? 'home' : 'done';
+}
+function tourFollow() {
+  const at = tourWhere();
+  if (at === tour.at) return;
+  tour.at = at;
+  if (at === 'done' && shown.kind === 'review') { leaveReview(); tour.at = ''; return; }  // back to Home, where the guide says what is next
+  const steps = tourSteps(at);
+  const run = tour.run; tour.run = null; run?.destroy();
+  if (!steps.length) return;
+  tour.run = window.driver.js.driver({steps, popoverClass: 'hive-tour', stagePadding: 6, stageRadius: 10, overlayOpacity: .45,
+    overlayClickBehavior: 'none', waitForElement: 4000, smoothScroll: true, nextBtnText: 'Next', prevBtnText: 'Back', doneBtnText: 'Done',
+    onDestroyed: (el, step, o) => { if (o.reason !== 'api' && o.reason !== 'replaced' && tour.run && o.driver === tour.run) tourStop(true); }});
+  tour.run.drive();
+}
+const tourAct = (element, title, description, instruction) => ({element, popover: {title, description: description + (instruction ? `<p class="tdo">${instruction}</p>` : ''),
+  showButtons: ['close']}});
+function tourSteps(at) {
+  const say = TOUR[DATA.demo.example], steps = [];
+  if (at === 'home') {
+    if (!tour.welcomed) {
+      tour.welcomed = true;
+      steps.push({popover: {title: 'A minute with Hive', description: 'This hive is yours, with an example in it. Something in it just changed: see what Hive does about it.',
+        showButtons: ['next', 'close'], nextBtnText: 'Show me'}});
+    }
+    steps.push({element: '#dattention .drow', popover: {title: 'Something changed', description: say.change, showButtons: ['next', 'close'], side: 'bottom'}});
+    steps.push(document.querySelector('.guide .btn.primary')
+      ? tourAct('.guide .btn.primary', 'Look at each one', 'Hive doesn’t change your plans: it asks you.', 'Click <b>' + GUIDE[DATA.demo.example].go + '</b>.')
+      : tourAct('#dattention .drow', 'Look at each one', 'Hive doesn’t change your plans: it asks you.', 'Click it.'));
+  } else if (at === 'cause') {
+    steps.push(tourAct('#inspbody .ask .actbar', 'One at a time', 'Each note may need something different.', 'Click <b>Go through them one by one</b>.'));
+  } else if (at.startsWith('ask:') || at.startsWith('edit:')) {
+    const n = nodeOf(at.split(':')[1]), [, verdict, why, click, update] = say.notes.find(([re]) => n && re.test(n.title)) || [null, 'Your call', 'Does it still hold with the change?', 'Click <b>Still applies</b> or <b>Update note</b>.'];
+    if (at.startsWith('edit:')) steps.push({...tourAct('#inspbody .apanel', 'Update it', update || 'Write what holds now, then <b>Save</b>.'), disableActiveInteraction: false});
+    else {
+      if (!tour.diff) {
+        tour.diff = true;
+        steps.push({element: '#inspbody .diff', popover: {title: 'What changed', description: 'Before and after, as it was when this was decided, and as it is now.', showButtons: ['next', 'close']}});
+      }
+      steps.push(tourAct('#inspbody .ask .actbar', verdict, why, click));
+    }
+  } else if (at === 'done' && document.querySelector('.guide.done')) {
+    steps.push({element: '.guide.done', popover: {title: 'Now with your assistant', description: 'ChatGPT, Claude or Codex read this same hive. '
+      + 'Connect one, and ask it what changed.', showButtons: ['next'], doneBtnText: 'Done'}});
+  }
+  return steps;
 }
 
 // ── home ───────────────────────────────────────────────────────────────────────

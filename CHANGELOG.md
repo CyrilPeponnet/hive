@@ -5,6 +5,9 @@
 ### Added
 - **The demo guides its first minute.** Each example opens on what changed and what to review, one note at a time; then it
   offers to connect an assistant, or to open the other example. *Explore on your own* puts it away.
+- **A tour of the demo.** The first time an example opens, the page shows the way one element at a time: what changed,
+  each note it affects with what to do and why, the update itself, then an assistant. It waits for each click, and a
+  closed tour can be started again from the guide (*Show me around*). It uses driver.js (MIT), served by Hive itself.
 - **How Hive works**, a page first in the guides: one picture, the four things you do, and what Hive does and leaves to you.
 
 ### Changed

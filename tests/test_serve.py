@@ -324,6 +324,9 @@ def test_the_page_draws_with_the_libraries_served_next_to_it(root: Path) -> None
     assert status == 200 and headers["content-type"].startswith("text/javascript") and b"Cytoscape Consortium" in body[:400]
     status, _, body = _request(app, "/static/qrcode.js", authorization=f"Bearer {TOKEN}")
     assert status == 200 and b"Kazuhiko Arase" in body[:400] and b'src="/static/qrcode.js"' not in page  # when a link is shown
+    for name, kind in (("driver.js", "text/javascript"), ("driver.css", "text/css")):  # the tour of a demo, loaded by it alone
+        status, headers, _ = _request(app, f"/static/{name}", authorization=f"Bearer {TOKEN}")
+        assert status == 200 and headers["content-type"].startswith(kind) and f"/static/{name}".encode() not in page
     for name, kind in server.OWN.items():  # the page's own script, style and logo, each as what it is
         status, headers, _ = _request(app, f"/static/{name}", authorization=f"Bearer {TOKEN}")
         assert status == 200 and headers["content-type"].startswith(kind)
