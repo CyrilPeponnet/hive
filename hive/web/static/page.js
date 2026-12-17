@@ -2104,7 +2104,7 @@ function drawWelcome() {
       promise('branch', 'Understand', 'Know not only what was decided, but why and what supports it.'),
       promise('sync', 'Stay informed', 'Know when something you previously relied on has changed.')),
     el('button', {class: 'wtry', type: 'button', on: {click: tryExample}}, el('span', {class: 'wpi'}, ic('play')),
-      el('span', {}, el('b', {text: 'Try it: one date changes, two plans need checking'}), el('span', {text: 'A one-minute example, played here. Nothing is saved.'})),
+      el('span', {}, el('b', {text: 'Try it: one date changes, two plans to review'}), el('span', {text: 'A one-minute example, played here. Nothing is saved.'})),
       el('span', {class: 'wgo', 'aria-hidden': 'true', text: '→'})),
     agentsCard()));
   show(); look();

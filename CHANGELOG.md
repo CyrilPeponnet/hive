@@ -16,7 +16,8 @@
 - **Several notes in one `hive_read`**, pages in `hive_list`, `topic=` in `hive_review`, and `version=` in `hive_edit`: refused
   when someone changed the note since you read it.
 - **A demo, for anyone.** `hive serve --demo` gives each visitor a hive of their own with no account, to look at and to connect an
-  assistant to; it is erased when the server restarts. `render.yaml` puts it on Render's free plan.
+  assistant to; it starts with two examples, a house move and a team's rate limit, each with a fact just changed and
+  two notes to review. It is erased when the server restarts. `render.yaml` puts it on Render's free plan.
 
 ### Changed
 - **Hive says what it is in new words:** one memory for you and all your AI agents, that knows when it is out of date. "Your hive"
@@ -116,7 +117,7 @@
   next and how much is open.
 - **What Hive is for, at a glance.** The first screen says it in four rows with an icon each: *Remember*,
   *Share*, *Understand*, *Stay informed*.
-- **Try it first.** The empty hive offers *Try it: one date changes, two plans need checking*: the review,
+- **Try it first.** The empty hive offers *Try it: one date changes, two plans to review*: the review,
   played in the page; nothing of it is saved.
 - **Search.** *Go to* is *Search*.
 - **Touch and motion.** Bigger controls on touch screens, nothing only on hover there, less motion when the

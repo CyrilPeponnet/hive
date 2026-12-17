@@ -90,15 +90,15 @@ docker rm -f hive        # then the same docker run as above
 
 ## A demo, for anyone
 
-`HIVE_DEMO=1` with `HIVE_PUBLIC_URL` serves Hive to try, with no account: each visitor gets a hive of their own, with a
-small trip in it, and can connect ChatGPT or Claude to it. Nothing is kept: a restart erases every demo, so use a
+`HIVE_DEMO=1` with `HIVE_PUBLIC_URL` serves Hive to try, with no account: each visitor gets a hive of their own, with
+two examples in it, a house move and a team's rate limit, and can connect ChatGPT or Claude to it. Nothing is kept: a restart erases every demo, so use a
 container of its own, never the one with your notes.
 
 It fits [Render](https://render.com)'s free plan: New, Blueprint, this repository; `render.yaml` has the rest, and
 Render gives the https address. That plan sleeps after 15 minutes without a request, which also erases the demos; an open
 page asks every five minutes, and the next visitor waits about a minute for it to wake.
 
-What a visitor can do is bounded: 3 hives, 200 notes and 5 MB each, no sync with GitHub, and only what they made. At most
+What a visitor can do is bounded: 4 hives, the two examples included, 200 notes and 5 MB each, no sync with GitHub, and only what they made. At most
 100 demos run at once, 10 started from one address in ten minutes; when full, the one left quiet the longest, for at least 30 minutes, makes room.
 
 ## Put it online

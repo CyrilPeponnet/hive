@@ -10,7 +10,7 @@ You, your team, and Claude Code, ChatGPT or Codex all read and write the same hi
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)](#project-status)
 [![MCP server](https://img.shields.io/badge/MCP-server-8A2BE2.svg)](docs/REFERENCE.md)
 
-**[Website](https://yagb.peponnet.fr/hive/)** · **[Try the demo](https://hive-demo-cpof.onrender.com)** · [Learn Hive](docs/learn/1-start.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
+**[Website](https://yagb.peponnet.fr/hive/)** · **[Try the demo](https://hive-demo-cpof.onrender.com)** · [Learn Hive](docs/learn/1-start.md) · [For developers](docs/DEVELOPERS.md) · [Guide](docs/GUIDE.md) · [Cheat sheet](docs/CHEATSHEET.md) · [Reference](docs/REFERENCE.md)
 
 <br>
 
@@ -28,17 +28,21 @@ you find, decide and learn stays there across conversations, assistants and peop
   your terminal: they all read and write the same hive, and so do the people you share it with.
 - **What, why, and by whom.** Each note says where it came from and who wrote it: you, a teammate
   or an agent. Decisions keep their reasons, and what was tried and ruled out stays.
-- **It knows when it's out of date.** When something a note is based on changes, Hive shows you
-  which notes to check.
+- **It knows when it's out of date.** When something a note is based on changes, Hive shows you,
+  and the next agent that reads them, which notes to review.
 
-### One date changes. Two plans need checking.
+### One date changes. Two plans to review.
 
 You're moving house. You save the moving day, then two plans based on it: the movers' booking and
 the parking permit for their van. Later, the moving day changes.
 
-Hive shows you both plans, because they're based on the date you changed. You check each one,
+Hive shows you both plans, because they're based on the date you changed. You review each one,
 update what needs updating, and carry on. The next assistant you talk to reads the new date, the
 decisions and what's left to do from the same hive: nothing to explain again.
+
+**Working in a codebase?** It is the same with a decision instead of a date: a rate limit changes, and Hive
+shows your coding agent the two decisions based on it, in whichever repository they are.
+[Hive for coding agents](docs/DEVELOPERS.md) follows research, a feature and a bug fix.
 
 ### Start with anything worth keeping
 
@@ -50,7 +54,7 @@ in four short pages.
 ## Quick start
 
 **Just looking?** [Try the demo](https://hive-demo-cpof.onrender.com): a hive of your own in the browser, with no account, that you
-can connect to ChatGPT or Claude. The first visit can take a minute or two to start. Nothing in it is kept, so put nothing
+can connect to ChatGPT or Claude. It starts with two examples, a house move and a team's rate limit. The first visit can take a minute or two to start. Nothing in it is kept, so put nothing
 private there.
 
 **1. Install it**, your way. Either one keeps Hive running, and comes back after a restart.
@@ -118,6 +122,7 @@ Claude Desktop, Cursor, claude.ai, ChatGPT: see [Connect your assistants](docs/A
 | I want to… | Read |
 |---|---|
 | Learn Hive in ten minutes | [Learn Hive](docs/learn/1-start.md) |
+| Use it with a coding agent, across repositories | [Hive for coding agents](docs/DEVELOPERS.md) |
 | Connect Claude Desktop, Cursor, claude.ai or ChatGPT | [Connect your assistants](docs/AGENTS.md) |
 | Run it in Docker | [Hive in Docker](docs/DOCKER.md) |
 | Use my hives from claude.ai or ChatGPT, and share them | [Put Hive online, safely](docs/OUTSIDE.md) |
