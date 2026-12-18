@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
+from hive.access import toolbox
 from hive.core import code, git, github, hives
 from hive.core.store import HiveError, require_hive
 from hive.model.verbs import ForceError, RepeatError
@@ -318,6 +319,8 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
             return Response(str(error), 404, media_type="text/plain")
         name = request.path_params.get("hive")
         said: dict[str, Any] = {"outside": outside} if outside else {}  # where agents reach the hives from outside
+        if outside:  # and the toolboxes: those of the person signed in, or every one on this machine
+            said["tools"] = request.scope.get("hive.tools", []) if root is None else list(toolbox.listed())
         if root is None:
             said |= {"public": True, "readonly": not request.scope.get("hive.write"), "signed": request.scope.get("hive.signed", ""),
                      "manage": bool(request.scope.get("hive.admin"))}

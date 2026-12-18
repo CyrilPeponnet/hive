@@ -53,6 +53,7 @@ const store = {
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage may be refused */ } },
 };
 const ICONS = {
+  tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.4 2.4-2.6-.7-.7-2.6z"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M17 6l3 3M14.5 8.5l2 2"/>',
   book: '<path d="M12 6.5C10.5 5 8 4.5 4 4.5v14c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-14c-4 0-6.5.5-8 2z"/><path d="M12 6.5v14"/>',
   branch: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M6 4v11.8M18 8.2c0 5-6 4.5-11.2 8.3"/>',
@@ -70,6 +71,7 @@ const ICONS = {
   up: '<path d="M6 15l6-6 6 6"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.7 3.6M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   outline: '<circle cx="12" cy="12" r="8" stroke-dasharray="3.2 3"/>',
@@ -394,11 +396,13 @@ function hiveMenu() {
       el('span', {class: 'pth mono', text: shortPath(path)}), here ? ic('check') : null),
     here || DATA.public ? null : el('button', {class: 'btn icon xs', type: 'button', title: `Take ${name} off your list (its folder stays)`,
       'aria-label': `Remove ${name} from your list`, on: {click: () => changeHives('remove', {name})}}, ic('x')),
-    listedHere && DATA.outside ? mcpBadge(name) : null);
+    listedHere && DATA.outside ? mcpBadge(name, '/h/' + encodeURIComponent(name) + '/mcp') : null);
+  const toolRow = name => el('div', {class: 'hrow'}, el('span', {class: 'nm tbox'}, ic('tool'), name), mcpBadge(name, '/tools/' + encodeURIComponent(name) + '/mcp', 'toolbox'));
   const rows = () => list.replaceChildren(
     ...(DATA.hive ? [] : [row(DATA.name, DATA.path, location.pathname, true)]),
     ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here, true)),
     ...(DATA.public ? [] : [el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…')]),
+    ...(DATA.outside && (DATA.tools || []).length ? [el('div', {class: 'msep', text: 'Toolboxes'}), ...DATA.tools.map(toolRow)] : []),
     ...(DATA.demo && listed.length < DATA.demo.hives ? [el('button', {class: 'addhive', type: 'button', on: {click: () => { list.classList.add('hide'); demoHive(); }}}, ic('plus'), 'New hive…')] : []),
     ...outsideRows());
   rows();
@@ -410,9 +414,9 @@ function hiveMenu() {
   yours.rows = rows;
 }
 // With --public, each hive's address for agents elsewhere, copied from its badge; from outside, the person's own agents too
-function mcpBadge(name) {
-  const at = `${DATA.outside}/h/${encodeURIComponent(name)}/mcp`, look = () => [ic('shield'), el('span', {text: 'MCP'})];
-  const b = el('button', {class: 'mcpb', type: 'button', title: 'Copy the address for assistants: ' + at, 'aria-label': `Copy ${name}'s address for assistants`,
+function mcpBadge(name, path, kind = 'hive') {
+  const at = DATA.outside + path, look = () => [ic('shield'), el('span', {text: 'MCP'})];
+  const b = el('button', {class: 'mcpb', type: 'button', title: 'Copy the address for assistants: ' + at, 'aria-label': `Copy the ${kind} ${name}'s address for assistants`,
     on: {click: async ev => {
       ev.preventDefault(); ev.stopPropagation();
       try { await navigator.clipboard.writeText(at); } catch (e) { toast(at); return; }
@@ -423,9 +427,10 @@ function mcpBadge(name) {
   return b;
 }
 const yours = {agents: [], rows: () => null};
+const whereOf = a => a.hive.startsWith('tools/') ? 'the toolbox ' + a.hive.slice(6) : a.hive;
 const outsideRows = () => [
   ...(!yours.agents.length ? [] : [el('div', {class: 'msep', text: 'Your assistants'}), ...yours.agents.map(a => el('div', {class: 'orow'},
-    el('span', {class: 'nm', text: a.name}), el('span', {class: 'sub', text: a.hive + ' · Connected ' + dayOf(a.created)}),
+    el('span', {class: 'nm', text: a.name}), el('span', {class: 'sub', text: whereOf(a) + ' · Connected ' + dayOf(a.created)}),
     el('button', {class: 'btn sm', type: 'button', text: 'Disconnect', on: {click: async () => {
       const {ok, said} = await postTo('/api/agents', {agent: a.id});
       if (!ok) return toast(said.error || 'It did not work', 'err');
@@ -994,7 +999,8 @@ function listHead(key) {
 function listActions(key) {
   if (key === 'manage') {
     const s = mg.state && !mg.state.error ? mg.state : null;
-    const add = s && {hives: s.newHive ? ['New hive…', newHive] : null, people: ['Invite…', invite], groups: ['New group…', () => newGroup(s.people)]}[mg.tab];
+    const add = s && {hives: s.newHive ? ['New hive…', newHive] : null, people: ['Invite…', invite], groups: ['New group…', () => newGroup(s.people)],
+      tools: s.addTools ? ['Add a toolbox…', () => toolboxDialog()] : null}[mg.tab];
     return add ? el('button', {class: 'btn primary sm', type: 'button', text: add[0], on: {click: add[1]}}) : null;
   }
   if (key !== 'review' || !reviewCount()) return null;
@@ -1162,18 +1168,33 @@ function manageBody() {
   const s = mg.state;
   if (!s) return [];
   if (s.error) return [empty('', s.error)];
-  const tabs = [['hives', 'Hives', 'hive', s.hives.length], ['people', 'People', 'people', s.people.length], ['groups', 'Groups', 'free', s.groups.length], ['security', 'Security', 'shield']];
+  const tabs = [['hives', 'Hives', 'hive', s.hives.length], ['people', 'People', 'people', s.people.length], ['groups', 'Groups', 'free', s.groups.length],
+    ...(s.tools.length || s.addTools ? [['tools', 'Toolboxes', 'tool', s.tools.length]] : []), ['security', 'Security', 'shield']];
   return [
     el('p', {class: 'intro', text: listOf('manage').about[0]}),
     el('div', {class: 'mgtabs', role: 'tablist', 'aria-label': 'Manage'}, ...tabs.map(([key, label, icon, n]) =>
       el('button', {type: 'button', role: 'tab', 'aria-selected': String(mg.tab === key), on: {click: () => { mg.tab = key; drawList(); }}}, ic(icon), label, n === undefined ? null : el('span', {class: 'n', text: String(n)})))),
-    el('div', {class: 'mgpage', role: 'tabpanel'}, ...{hives: manageHives, people: managePeople, groups: manageGroups, security: manageSecurity}[mg.tab](s).filter(Boolean))];
+    el('div', {class: 'mgpage', role: 'tabpanel'}, ...{hives: manageHives, people: managePeople, groups: manageGroups, tools: manageTools, security: manageSecurity}[mg.tab](s).filter(Boolean))];
 }
-// What someone may do in a hive, changed or taken away where it is said
-const levelOf = (hive, who, level) => el('select', {class: 'field mglevel', 'aria-label': 'Access', on: {change: ev =>
-  ev.target.value ? access('grant', {hive, who, level: ev.target.value}) : access('revoke', {hive, who})}},
-  ...Object.entries(LEVEL).map(([value, text]) => el('option', {value, text, selected: value === level ? '' : null})), el('option', {value: '', text: 'Remove access'}));
-const assistantRow = (a, about) => mgRow(badge('bot'), el('b', {text: a.name}), [about, lastUsed(a)].join(' · '), mgCut('Disconnect', () => access('disconnect', {agent: a.id})));
+const mgX = (label, run) => el('button', {class: 'btn icon mgx', type: 'button', title: label, 'aria-label': label, on: {click: ev => { ev.preventDefault(); ev.stopPropagation(); run(); }}}, ic('x'));
+// What someone may do, changed where it is said, and the cross that takes it away
+const levelOf = (hive, who, level) => el('span', {class: 'mgpair'},
+  el('select', {class: 'field mglevel', 'aria-label': 'Access', on: {change: ev => access('grant', {hive, who, level: ev.target.value})}},
+    ...Object.entries(LEVEL).map(([value, text]) => el('option', {value, text, selected: value === level ? '' : null}))),
+  mgX('Remove access', () => access('revoke', {hive, who})));
+// An assistant: what it may do, never more than its person, said at its end; opened, the same switches as a person's
+// (read only, and on a toolbox each tool), each change kept at once; the cross disconnects it
+function assistantRow(a, about) {
+  const box = mg.state.tools.find(b => toolTarget(b.name) === a.hive), parts = (a.only || '').split(';'), open = 'agent:' + a.id;
+  const offered = box ? usableBy(a.person, box) : [], picked = parts.find(p => p && p !== 'read')?.replace(/^tools:/, '').split(',');
+  const now = {readOnly: parts.includes('read'), tools: picked ? offered.filter(t => picked.includes(t)) : offered};
+  const said = !a.only ? 'As ' + a.person : box ? toolSummary(Object.fromEntries(offered.map(t => [t, box.tools[t]])), now) : 'Read only';
+  const save = to => access('limit', {agent: a.id, level: to.readOnly ? 'read' : '', tools: box ? to.tools : null});
+  return el('details', {class: 'mguse', open: mg.open.has(open) ? '' : null, on: {toggle: ev => { mg.open[ev.target.open ? 'add' : 'delete'](open); }}},
+    el('summary', {}, mgRow(badge('bot'), el('b', {text: a.name}), [about, lastUsed(a)].filter(Boolean).join(' · '),
+      el('span', {class: 'mgfixed', text: said}), ic('next'), mgX('Disconnect', () => access('disconnect', {agent: a.id})))),
+    toolSwitches(box ? box.tools : {}, offered, now, save, !box || offered.some(t => box.tools[t] === 'changes'), box ? aboutOf(box.name) : {}));
+}
 function manageHives(s) {
   const admins = s.people.filter(p => p.admin), membersOfGroup = name => (s.groups.find(g => g.name === name) || {members: []}).members;
   return [...s.hives.map(h => {
@@ -1198,15 +1219,17 @@ function managePeople(s) {
     const through = s.groups.filter(g => g.members.includes(p.name)).flatMap(g => g.grants.map(x => ({...x, via: g.name})));
     const reach = p.admin ? [] : [...p.grants, ...through.filter((g, i) => !p.grants.some(x => x.hive === g.hive) && through.findIndex(x => x.hive === g.hive && x.level === (through.some(y => y.hive === g.hive && y.level === 'write') ? 'write' : 'read')) === i)];
     const also = hive => through.filter(g => g.hive === hive).map(g => `${LEVEL[g.level].toLowerCase()} through ${g.via}`).join(', ');
-    const about = p.admin ? 'Every hive' : reach.length ? reach.map(g => g.hive).join(', ') : 'No hive yet';
+    const about = p.admin ? 'Every hive' : [...reach.map(g => g.hive), ...new Set(p.tools.map(x => x.box))].join(', ') || 'Nothing shared yet';
     return mgCard('person:' + p.name, face(p.name), [el('b', {text: p.name}), p.admin ? chip('mgadmin', 'Admin') : null, p.name === s.me ? chip('kind', 'You') : null,
       p.passkeys ? null : chip('warn', kept ? `Invited, link expires in ${kept.left} min` : 'No passkey yet')], about,
       [fact('key', p.passkeys, 'passkey'), fact('bot', agents.length, 'assistant')],
       mgSub('Passkeys', el('span', {class: 'mgpair'}, kept ? copyLink(kept.link) : null, mgAdd('Add a passkey…', () => addPasskey(p.name))),
         ...(p.keys || []).map(k => passkeyRow(s, p, k)), p.passkeys ? null : mgNone('They sign in once they open their link on their device.')),
-      mgSub('Assistants', null, ...agents.map(a => assistantRow(a, a.hive)), agents.length ? null : mgNone('None connected.')),
+      mgSub('Assistants', null, ...agents.map(a => assistantRow(a, whereOf(a))), agents.length ? null : mgNone('None connected.')),
       mgSub('Hives', null, ...(p.admin ? [mgNone('An admin reaches every hive, and manages them.')] : reach.map(g => mgRow(badge('hive'), el('b', {text: g.hive}), g.via ? 'through ' + g.via : also(g.hive) && 'Also ' + also(g.hive),
         g.via ? el('span', {class: 'mgfixed', text: LEVEL[g.level]}) : levelOf(g.hive, 'person:' + p.name, g.level)))), p.admin || reach.length ? null : mgNone('Share one with them in Hives.')),
+      s.tools.length ? mgSub('Toolboxes', null, ...(p.admin ? [mgNone('An admin can use every toolbox.')] : toolRows([...p.tools, ...s.groups.filter(g => g.members.includes(p.name))
+        .flatMap(g => g.tools.map(x => ({...x, via: g.name})))], 'person:' + p.name, 'Let them use one in Toolboxes.'))) : null,
       el('footer', {class: 'mgfoot'}, tick('Admin: can manage everything', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
         p.name === s.me ? null : mgCut('Remove ' + p.name + '…', () => access('remove', {name: p.name}))));
   });
@@ -1225,12 +1248,126 @@ function manageGroups(s) {
   return s.groups.map(g => {
     const others = s.people.map(p => p.name).filter(n => !g.members.includes(n)), save = members => access('group', {name: g.name, members});
     const who = el('select', {class: 'field', 'aria-label': 'Person'}, ...others.map(n => el('option', {value: n, text: n})));
-    return mgCard('group:' + g.name, badge('people'), el('b', {text: g.name}), g.grants.length ? g.grants.map(x => x.hive).join(', ') : 'No hive yet',
+    return mgCard('group:' + g.name, badge('people'), el('b', {text: g.name}), [...g.grants.map(x => x.hive), ...new Set(g.tools.map(x => x.box))].join(', ') || 'Nothing shared yet',
       [el('span', {class: 'mgfaces', title: g.members.join(', ')}, ...g.members.slice(0, 4).map(face), g.members.length > 4 ? el('span', {class: 'mgface mgmore', text: '+' + (g.members.length - 4)}) : null)],
       mgSub('Members', null, others.length ? el('form', {class: 'mgshare', on: {submit: ev => { ev.preventDefault(); save([...g.members, who.value]); }}}, who, el('button', {class: 'btn', type: 'submit', text: 'Add'})) : null,
-        ...g.members.map(n => mgRow(face(n), el('b', {text: n}), '', g.members.length > 1 ? mgCut('Remove', () => save(g.members.filter(m => m !== n))) : null))),
-      mgSub('Hives', null, ...g.grants.map(x => mgRow(badge('hive'), el('b', {text: x.hive}), '', levelOf(x.hive, 'group:' + g.name, x.level))), g.grants.length ? null : mgNone('Share one with this group in Hives.')));
+        ...g.members.map(n => mgRow(face(n), el('b', {text: n}), '', g.members.length > 1 ? mgX(`Remove ${n} from ${g.name}`, () => save(g.members.filter(m => m !== n))) : null))),
+      mgSub('Hives', null, ...g.grants.map(x => mgRow(badge('hive'), el('b', {text: x.hive}), '', levelOf(x.hive, 'group:' + g.name, x.level))), g.grants.length ? null : mgNone('Share one with this group in Hives.')),
+      s.tools.length ? mgSub('Toolboxes', null, ...toolRows(g.tools, 'group:' + g.name, 'Let this group use one in Toolboxes.')) : null);
   });
+}
+// ── Toolboxes: an MCP server on this machine, its tools offered at their own address to the people chosen ──
+const toolTarget = (box, tool) => 'tools/' + box + (tool ? '/' + tool : '');
+// What one person or group may use of a toolbox: the tools switched on, those that read only when read only
+const usedOf = (kinds, g) => g.tools.filter(t => kinds[t] && (!g.readOnly || kinds[t] === 'reads'));
+const toolSummary = (kinds, g) => {
+  const n = usedOf(kinds, g).length, all = Object.keys(kinds).length;
+  return (n === all && n ? 'Every tool' : n ? `${n} of ${all} tools` : 'No tool yet') + (g.readOnly ? ' · Read only' : '');
+};
+// What a person may use of a toolbox, theirs and their groups': an admin, every tool
+function usableBy(person, b) {
+  const p = mg.state.people.find(x => x.name === person);
+  if (!p || p.admin) return Object.keys(b.tools);
+  const mine = b.grants.filter(g => g.group ? mg.state.groups.find(x => x.name === g.who)?.members.includes(person) : g.who === person);
+  return Object.keys(b.tools).filter(t => mine.some(g => usedOf(b.tools, g).includes(t)));
+}
+// A toolbox on a person's or a group's card: what they may use, and the cross (not through a group)
+const toolRows = (list, who, none) => list.length ? list.map(x => {
+  const b = mg.state.tools.find(t => t.name === x.box);
+  return mgRow(badge('tool'), el('b', {text: x.box}), x.via ? 'through ' + x.via : '', el('span', {class: 'mgpair'},
+    el('span', {class: 'mgfixed', text: b ? toolSummary(b.tools, x) : ''}), x.via ? null : mgX('Remove access', () => access('revoke', {hive: toolTarget(x.box), who}))));
+}) : [mgNone(none)];
+// A tool's mark: an eye, it reads; a pen, it changes things
+const kindMark = kind => el('span', {class: 'tkkind' + (kind === 'changes' ? ' writes' : ''), title: kind === 'changes' ? 'Changes things' : 'Reads'}, ic(kind === 'changes' ? 'pen' : 'eye'));
+const toolName = (name, about) => el('div', {class: 'tkname'}, el('code', {text: name}), about ? el('div', {class: 'tkdesc', text: about}) : null);
+const tkSwitch = (label, on, change, disabled = false) => el('label', {class: 'tkswitch'}, el('input', {type: 'checkbox', role: 'switch', 'aria-label': label,
+  checked: on ? '' : null, disabled: disabled ? '' : null, on: {change: ev => change(ev.target.checked)}}), el('span'));
+// The switches of what someone may use: each tool on or off, under a bar that says how many, with Read only when some
+// tool changes things. Read only is a preset: every tool that reads on, those that change things off and held so
+function toolSwitches(kinds, tools, now, changed, readOnly = true, about = {}) {
+  const box = el('div', {class: 'tklist'}), set = to => { now = to; changed(now); draw(); };
+  const draw = () => {
+    const on = now.tools.filter(t => tools.includes(t) && !(now.readOnly && kinds[t] === 'changes')).length;
+    box.replaceChildren(el('div', {class: 'tkhead'},
+      el('span', {text: tools.length ? `${on} of ${tools.length} tools on` : now.readOnly ? 'It reads, and changes nothing' : 'It reads and changes things'}),
+      readOnly ? el('label', {class: 'tkro'}, 'Read only', tkSwitch('Read only', now.readOnly,
+        ro => set({readOnly: ro, tools: ro ? tools.filter(t => kinds[t] === 'reads') : now.tools}))) : null),
+    ...tools.map(t => {
+      const held = now.readOnly && kinds[t] === 'changes';
+      return el('div', {class: 'tkrow' + (held ? ' off' : ''), title: held ? 'Read only: it changes things' : null}, kindMark(kinds[t]), toolName(t, about[t]),
+        tkSwitch(t, now.tools.includes(t) && !held, on => set({...now, tools: on ? [...now.tools, t] : now.tools.filter(x => x !== t)}), held));
+    }));
+  };
+  draw();
+  return box;
+}
+// The tools its server lists, asked once (which starts it): what each does, and why it does not start
+const TOOLS = {};
+function toolsOf(name) {
+  if (!(name in TOOLS)) {
+    TOOLS[name] = null;
+    access('tools-of', {name}, text => { TOOLS[name] = {error: text}; drawList(); }).then(got => { if (got) { TOOLS[name] = got; drawList(); } });
+  }
+  return TOOLS[name];
+}
+const aboutOf = name => Object.fromEntries((TOOLS[name]?.tools || []).map(t => [t.name, t.description.split('\n')[0]]));
+// Each tool: what it does, as its server says (the mark turns over when it says wrong), and who may use it
+function toolList(b, who) {
+  const known = toolsOf(b.name), about = aboutOf(b.name), names = Object.keys(b.tools);
+  const mark = (t, kind) => el('button', {class: 'tkkind' + (kind === 'changes' ? ' writes' : ''), type: 'button', on: {click: () => access('mark', {name: b.name, tool: t, kind: kind === 'changes' ? 'reads' : 'changes'})},
+    title: (kind === 'changes' ? 'Changes things' : 'Reads') + ': click if it does not', 'aria-label': `${t}: ${kind === 'changes' ? 'changes things' : 'reads'}`}, ic(kind === 'changes' ? 'pen' : 'eye'));
+  return mgSub('Its tools', el('span', {class: 'tklegend'}, ic('eye'), 'Reads', ic('pen'), 'Changes things'),
+    names.length ? el('div', {class: 'tklist'}, ...names.map(t => {
+      const users = who(t);
+      return el('div', {class: 'tkrow'}, mark(t, b.tools[t]), toolName(t, about[t]),
+        el('span', {class: 'tkwho' + (users.length ? '' : ' none'), text: users.length ? users.join(', ') : 'Nobody yet'}));
+    })) : null,
+    !known ? mgNone('Starting it to see its tools…') : known.error ? mgNone(known.error) : names.length ? null : mgNone('It lists no tool.'));
+}
+function manageTools(s) {
+  if (!s.tools.length) return [empty('No toolboxes yet', STDIO + ' Its tools are offered to the assistants of the people you choose.'
+    + (s.addTools ? '' : ' It is added on the machine that serves Hive: hive tools add.'))];
+  const admins = s.people.filter(p => p.admin), membersOfGroup = name => (s.groups.find(g => g.name === name) || {members: []}).members;
+  return s.tools.map(b => {
+    const agents = s.agents.filter(a => a.hive === toolTarget(b.name)), key = g => (g.group ? 'group:' : 'person:') + g.who;
+    const users = b.grants.map(g => g.who), reach = [...new Set([...admins.map(p => p.name), ...b.grants.flatMap(g => g.group ? membersOfGroup(g.who) : [g.who])])];
+    const taken = new Set(b.grants.map(key)), who = el('select', {class: 'field', 'aria-label': 'Person or group'},
+      ...[['Groups', s.groups.map(g => 'group:' + g.name)], ['People', s.people.filter(p => !p.admin).map(p => 'person:' + p.name)]]
+        .map(([label, all]) => [label, all.filter(x => !taken.has(x))]).filter(([, all]) => all.length)
+        .map(([label, all]) => el('optgroup', {label}, ...all.map(x => el('option', {value: x, text: x.slice(x.indexOf(':') + 1)})))));
+    const add = ev => { ev.preventDefault(); mg.open.add(`use:${b.name}:${who.value}`); access('tools-for', {name: b.name, who: who.value}); };
+    const grant = g => {
+      const open = `use:${b.name}:${key(g)}`, save = now => access('tools-for', {name: b.name, who: key(g), readOnly: now.readOnly, tools: now.tools});
+      return el('details', {class: 'mguse', open: mg.open.has(open) ? '' : null, on: {toggle: ev => { mg.open[ev.target.open ? 'add' : 'delete'](open); }}},
+        el('summary', {}, mgRow(g.group ? badge('people') : face(g.who), el('b', {text: g.who}), g.group ? 'Group · ' + membersOfGroup(g.who).join(', ') : '',
+          el('span', {class: 'mgfixed', text: toolSummary(b.tools, g)}), ic('next'), mgX('Remove access', () => access('revoke', {hive: toolTarget(b.name), who: key(g)})))),
+        toolSwitches(b.tools, Object.keys(b.tools), {readOnly: g.readOnly, tools: g.tools}, save, Object.values(b.tools).includes('changes'), aboutOf(b.name)));
+    };
+    return mgCard('tools:' + b.name, badge('tool'), el('b', {text: b.name}), users.length ? 'Used by ' + users.join(', ') : 'Only admins',
+      [el('span', {class: 'mgfaces', title: reach.join(', ')}, ...reach.slice(0, 4).map(face), reach.length > 4 ? el('span', {class: 'mgface mgmore', text: '+' + (reach.length - 4)}) : null), fact('bot', agents.length, 'assistant')],
+      mgSub('How it runs', null, mgRow(badge('cog'), el('b', {text: b.each === 'person' ? 'One per person, each in a folder of their own' : 'One for everyone'}), b.command)),
+      toolList(b, t => b.grants.filter(g => usedOf(b.tools, g).includes(t)).map(g => g.who)),
+      mgSub('Who can use it', null,
+        who.options.length ? el('form', {class: 'mgshare', on: {submit: add}}, who, el('button', {class: 'btn', type: 'submit', text: 'Add'})) : null,
+        ...b.grants.map(grant),
+        ...admins.map(p => mgRow(face(p.name), el('b', {text: p.name}), '', el('span', {class: 'mgfixed', text: 'Admin: every tool'})))),
+      agents.length ? mgSub('Assistants', null, ...agents.map(a => assistantRow(a, 'for ' + a.person))) : null,
+      el('footer', {class: 'mgfoot'}, s.addTools ? mgAdd('Edit…', () => toolboxDialog(b)) : el('span'), mgCut('Remove ' + b.name + '…', () => access('remove-tools', {name: b.name}))));
+  });
+}
+const STDIO = 'A toolbox is an MCP server that Hive starts on this machine with a command, and talks to over stdio. A server reached at a URL cannot be one.';
+// Add a toolbox, or change one (b): its command and how it runs; on this machine only
+function toolboxDialog(b) {
+  const [label, name] = dfield('Name', b ? {value: b.name, disabled: ''} : {});
+  const [said, command] = dfield('The command that starts it', {class: 'field mono', placeholder: 'python3 /path/to/server.py', value: b ? b.command : ''});
+  const each = el('input', {type: 'checkbox', checked: b && b.each === 'person' ? '' : null});
+  dialog(b ? 'Edit ' + b.name : 'Add a toolbox', [el('p', {class: 'dsub', text: STDIO + (b ? ' Changed, it starts again with the new command at the next call.' : ' Its tools are offered at their own address, to the people you choose.')}),
+    label, said, el('label', {class: 'dcheck'}, each, 'One per person, each in a folder of their own')], b ? 'Save' : 'Add',
+    async say => {
+      const done = await access(b ? 'edit-tools' : 'new-tools', {name: name.value.trim(), command: command.value, each: each.checked ? 'person' : 'shared'}, say);
+      if (done) { delete TOOLS[done.done]; drawList(); }
+      return !!done;
+    });
 }
 const manageSecurity = () => [el('div', {class: 'mgcard mgplain'}, mgRow(badge('shield'), el('b', {text: 'Reset all tokens'}), '',
   el('button', {class: 'btn sm mgred', type: 'button', text: 'Reset…', on: {click: resetTokens}})),
