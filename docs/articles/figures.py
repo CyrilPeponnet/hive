@@ -3,7 +3,7 @@
 
     python3 docs/articles/figures.py
 
-The numbers come from hive-research, docs/CONTEXT-EVIDENCE.md: sections 1 and 2 (the staleness and trust
+The numbers come from hive-research, notebook/write-up/evidence/: sections 1 and 2 (the staleness and trust
 tables, and their runs through Hive) and 3.9 (the task with 14 bugs).
 """
 

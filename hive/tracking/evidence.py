@@ -17,7 +17,7 @@ single line (`pricing.py:14`) says where to look, and pins the whole file.
 Why the difference and not only a flag: measured on four models, a finding whose
 evidence had changed, recalled with no warning, gave the old answer 40 times in 40;
 with a warning alone no model got it right; with the diff, 40 in 40
-(hive-research, docs/CONTEXT-MANAGER.md, Experiment 1).
+(hive-research, notebook/write-up/design/, Experiment 1).
 
 What this can say, and what it cannot: "unchanged" means the file still holds the
 bytes the note was written from, not that the note is right. A source that is not
