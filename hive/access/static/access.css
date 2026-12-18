@@ -1,9 +1,9 @@
 :root{color-scheme:light;--plane:#f7f7f8;--panel:#fff;--ink:#18181b;--ink-2:#52525b;--muted:#6b6b74;--border:#e4e4e7;
   --wash:rgba(24,24,27,.04);--wash-2:rgba(24,24,27,.075);--accent:#9a6a12;--accent-wash:rgba(224,160,48,.16);--link:#1d4ed8;
-  --good:#15803d;--good-wash:rgba(22,163,74,.1);--focus:#b45309;--shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.06)}
+  --good:#15803d;--good-wash:rgba(22,163,74,.1);--bad:#b42318;--focus:#b45309;--shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.06)}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--plane:#0b0b0c;--panel:#111113;--ink:#ededef;--ink-2:#a1a1aa;
   --muted:#8b8b94;--border:#27272a;--wash:rgba(255,255,255,.04);--wash-2:rgba(255,255,255,.08);--accent:#e8b04a;
-  --accent-wash:rgba(232,176,74,.16);--link:#93b4ff;--good:#4ade80;--good-wash:rgba(34,197,94,.12);--focus:#f5b041;
+  --accent-wash:rgba(232,176,74,.16);--link:#93b4ff;--good:#4ade80;--good-wash:rgba(34,197,94,.12);--bad:#f87171;--focus:#f5b041;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.35)}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--plane);color:var(--ink);
@@ -42,6 +42,14 @@ form{margin:0}
 .facts div{display:grid;grid-template-columns:120px 1fr;gap:12px;padding:9px 14px}
 .facts div+div{border-top:1px solid var(--border)}
 .facts dt{color:var(--muted)}.facts dd{margin:0;font-weight:550;overflow-wrap:anywhere}
+.pick{margin:0 0 16px;padding:8px 14px 10px;border:1px solid var(--border);border-radius:8px}
+.pick legend{padding:0 6px;margin-left:-6px;color:var(--muted)}
+.pick label{display:flex;align-items:center;gap:10px;padding:4px 0;cursor:pointer}
+.pick input{margin:0;width:15px;height:15px;accent-color:var(--ink)}
+.pick code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.pick .kind{margin-left:auto;color:var(--muted);font-size:12px}.pick .kind.changes{color:var(--focus)}
+.pick:has(input[name=level]:checked) ~ .pick label:has(.kind.changes){opacity:.4;pointer-events:none}
+.said{color:var(--bad);font-weight:550}
 .where{padding:10px 14px;border-radius:8px;background:var(--accent-wash);color:var(--ink)}
 .back{margin:20px 0 0;padding-top:16px;border-top:1px solid var(--border)}
 #said:empty{margin:0}

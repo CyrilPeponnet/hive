@@ -54,6 +54,14 @@ def test_a_demo_reached_at_another_address_sends_people_to_its_own(site: dict[st
     assert Browser(site["url"])("/demo", form={"x": "1"}, host="hive-demo.onrender.example")[0] == 421  # nothing is started there
 
 
+def test_a_demo_offers_no_toolbox(site: dict[str, Any]) -> None:
+    from hive.access import toolbox
+
+    toolbox.add("scratch", ["python3", "scratch.py"])  # listed on the machine, never offered to guests
+    assert Browser(site["url"])("/tools/scratch/mcp", {"jsonrpc": "2.0", "id": 1, "method": "ping"})[0] == 404
+    assert Browser(site["url"])("/.well-known/oauth-protected-resource/tools/scratch/mcp")[0] == 404
+
+
 def test_a_visitor_gets_a_hive_of_their_own_and_reaches_no_other(site: dict[str, Any]) -> None:
     assert "Start my demo" in Browser(site["url"])("/")[2]
     (one, mine), (other, theirs) = guest(site), guest(site)

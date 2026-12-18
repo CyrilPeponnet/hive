@@ -32,7 +32,7 @@ Try it on your own machine first: it takes five minutes.
 3. [Go live, behind a proxy](#3-go-live-behind-a-proxy)
 4. [Connect your assistants](#4-connect-your-assistants)
 
-Then: [Passkeys](#passkeys) · [Safety](#safety) · [When something does not work](#when-something-does-not-work).
+Then: [Toolboxes](#toolboxes) · [Passkeys](#passkeys) · [Safety](#safety) · [When something does not work](#when-something-does-not-work).
 Running Hive in Docker? [DOCKER.md](DOCKER.md#put-it-online) does steps 1 and 3 for you.
 
 ## 1. Try it on this machine
@@ -104,7 +104,7 @@ with `--public`, and from outside for admins only.
 
 | Tab | What you do there |
 |---|---|
-| **Hives** | Each hive with who reaches it. Open one for *Who has access*: pick a person or a group and *Share*; on each row, *Can read*, *Can read and write*, or *Remove access*. A hive that says *Only admins* is shared with no one else. Below, the assistants that reach it, each with *Disconnect*. *New hive…* makes a hive by its name and serves it at once; it is offered only when the server runs with `--hives-folder DIR`, where new hives go. |
+| **Hives** | Each hive with who reaches it. Open one for *Who has access*: pick a person or a group and *Share*; on each row, *Can read* or *Can read and write*, and **×** to remove access. A hive that says *Only admins* is shared with no one else. Below, the assistants that reach it: open one to hold it to reading, **×** to disconnect it. *New hive…* makes a hive by its name and serves it at once; it is offered only when the server runs with `--hives-folder DIR`, where new hives go. |
 | **People** | *Invite…* gives a link that works once, for 15 minutes: send it to them. Open a person for everything of theirs: their passkeys, their assistants, and the hives they reach, on their own or through a group. *Admin: can manage everything* makes them an admin, who reaches every hive. *Remove NAME…* removes them. |
 | **Groups** | *New group…*, then share hives with the group instead of one person at a time. Open one to change its members. |
 | **Security** | *Reset all tokens*: see [Safety](#safety). |
@@ -197,6 +197,72 @@ Each hive has an address for assistants, `https://hive.example.com/h/NAME/mcp`: 
 in the menu of your hives, to copy it. Add it to Claude Code, claude.ai or ChatGPT, sign in once with your passkey, and choose
 *Allow*. [AGENTS.md](AGENTS.md#from-anywhere) walks through each app.
 
+## Toolboxes
+
+A toolbox lets your assistants in the cloud use tools that run on this machine. It is an MCP server that
+Hive starts on this machine with a command and talks to over stdio, the kind you add to Claude Code with
+`claude mcp add NAME -- COMMAND`. **Stdio servers only:** a server reached at a URL cannot be a toolbox. Hive
+offers its tools at their own address, behind the same sign-in as your hives:
+
+```
+https://hive.example.com/tools/NAME/mcp
+```
+
+Only someone at the machine can add one, and it is reached only by the people you grant it to:
+
+```bash
+hive tools add scratch --each person -- python3 examples/toolbox/scratch.py
+hive access grant tools/scratch alex --write
+```
+
+`hive tools add` starts it once and lists its tools. Then connect an assistant to its address as you would to
+a hive: sign in with your passkey and choose *Allow*.
+
+**What each tool does.** Each tool *Reads* or *Changes things*, as its server says (MCP's `readOnlyHint`; a
+tool that does not say changes things). You can say otherwise: click its mark in *Manage*, or
+`hive tools mark scratch write_file changes`.
+
+**Who may use what.** For each person or group you add, each tool is switched on or off. **Read only** is a
+quick way to set them: it switches on every tool that reads and switches off, and holds off, the ones that change
+things. A tool the server lists later is used by no one until you switch it on for someone.
+
+| | Gives |
+|---|---|
+| *Manage* → Toolboxes → *Add* | the tools that read, switched on; then switch each one on or off |
+| `hive access grant tools/NAME alex` | Read only: every tool that reads |
+| `… --write` | every tool it has now |
+| `hive access grant tools/NAME/TOOL alex` | that tool too |
+| On *Allow*, or an assistant opened in *Manage* | the same switches, for that assistant alone, never more than its person |
+
+What a person may use is what they were given and what each of their groups was given, each as it was given. An
+admin can use every tool.
+
+- **One for everyone, or one per person.** By default, one process serves everyone. With `--each person`,
+  each person gets a process of their own, in a folder of their own, with `HIVE_PERSON` set to their name.
+  All of one person's assistants share it: a draft started in ChatGPT can be finished in Claude Code. No one
+  else sees it.
+- **Its folder.** A toolbox runs in `access/toolboxes/NAME/`, in `shared/` or in the person's folder, never in
+  the folder Hive was started from. Each call is recorded in `calls.log` there: when, who, which tool, and
+  whether it worked.
+- **Started when needed.** It starts at the first call, and starts again if it stopped. A call that takes
+  more than two minutes is given up; the others go on.
+
+`examples/toolbox/scratch.py` is one to try: a folder of files per person, which assistants can list and read
+(*Read only*), and write, and nothing outside it.
+
+**A toolbox does what its server can do, as you, on this machine.** Grant it only to people you would let run
+that command. A server that acts as your account (your mail, your sessions) is for you alone: add it, and
+grant it to no one. What a server says of its tools is its word: check what *Reads* before you grant it.
+
+In *Manage*, the **Toolboxes** tab shows each toolbox: how it runs, its tools with what each does and who uses
+it, who can use it (open one to switch their tools), and their assistants. If it does not start, it says why:
+the last line the server wrote. Each person and each group shows what they may use of it. *Add a toolbox…* and *Edit…* (its command, how it runs) are only on the
+page on this machine: from outside, no one can choose a command for it to run. From outside, the menu of your
+hives lists the toolboxes you can use, each with **MCP** to copy its address.
+
+`hive tools` lists them, `hive tools add` with the same name changes one, and `hive tools remove NAME` removes
+one, and who could use it no longer can. A demo has none.
+
 ## Passkeys
 
 A passkey replaces a password. Your device makes it, keeps the private half, and unlocks it with Touch ID,
@@ -241,6 +307,8 @@ no one a way in.
   how that file changed. A file outside any repository, or one git ignores (`.env`, secrets), is kept as a
   fingerprint only: its notes are flagged when it changes, its content is never shown. Files in a git
   repository show their diff: give write grants to people you would let read your repositories.
+- **Toolboxes** run commands on this machine for the people you grant them to: see [Toolboxes](#toolboxes).
+  A token for a hive does not open a toolbox, nor the other way around.
 - **Signing out** ends that session at once, even in a copy of its cookie. A session lasts 12 hours.
 - **Sensitive changes** ask for the passkey again when it was not used in the last 5 minutes: making or
   unmaking an admin, a new passkey for someone already there (whoever opens that link signs in as them),

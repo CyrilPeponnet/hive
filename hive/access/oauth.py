@@ -36,6 +36,7 @@ class Code:
     code: AuthorizationCode
     person: str
     hive: str
+    only: str = ""  # what the person limited the agent to, on the Allow page
 
 
 def host_of(uri: object) -> str:
@@ -48,13 +49,17 @@ class Provider:
         self.codes: dict[str, Code] = {}
 
     def resource(self, hive: str) -> str:
-        return f"{self.url}/h/{hive}/mcp"
+        """A hive's address for agents (URL/h/NAME/mcp), or a toolbox's (tools/NAME: URL/tools/NAME/mcp)."""
+        return f"{self.url}/{hive}/mcp" if hive.startswith("tools/") else f"{self.url}/h/{hive}/mcp"
 
     def hive_of(self, resource: str | None) -> str:
-        """The hive a resource names (`URL/h/NAME/mcp`), or ''."""
-        prefix, rest = f"{self.url}/h/", (resource or "").rstrip("/")
-        name, _, tail = rest.removeprefix(prefix).partition("/")
-        return name if rest.startswith(prefix) and tail == "mcp" and name else ""
+        """The hive a resource names (`URL/h/NAME/mcp`), or the toolbox (`URL/tools/NAME/mcp`: tools/NAME), or ''."""
+        rest = (resource or "").rstrip("/")
+        for prefix, named in ((f"{self.url}/h/", ""), (f"{self.url}/tools/", "tools/")):
+            name, _, tail = rest.removeprefix(prefix).partition("/")
+            if rest.startswith(prefix) and tail == "mcp" and name:
+                return named + name
+        return ""
 
     def allowed(self, uri: object) -> bool:
         """https to a host allowed (by name; `*.name`: under it); http to this machine only."""
@@ -87,8 +92,8 @@ class Provider:
                               x=params.code_challenge, s=params.state, sc=params.scopes or [])
         return f"{self.url}/allow?{urlencode({'p': pending})}"
 
-    def allow(self, request: dict[str, Any], person: str) -> str:
-        """The code for a request the person allowed, sent back where the agent asked."""
+    def allow(self, request: dict[str, Any], person: str, only: str = "") -> str:
+        """The code for a request the person allowed, limited to `only`, sent back where the agent asked."""
         now = time.time()
         for old in [c for c, held in self.codes.items() if held.code.expires_at < now]:
             del self.codes[old]
@@ -96,7 +101,7 @@ class Provider:
         self.codes[code] = Code(AuthorizationCode(
             code=code, scopes=request["sc"], expires_at=now + CODE_TTL, client_id=request["c"],
             code_challenge=request["x"], redirect_uri=request["r"], redirect_uri_provided_explicitly=request["e"],
-            resource=self.resource(request["h"]), subject=person), person, request["h"])
+            resource=self.resource(request["h"]), subject=person), person, request["h"], only)
         return construct_redirect_uri(request["r"], code=code, state=request["s"])
 
     def deny(self, request: dict[str, Any]) -> str:
@@ -110,7 +115,7 @@ class Provider:
         held = self.codes.pop(authorization_code.code, None)
         if held is None:
             raise TokenError("invalid_grant", "this code was used already")
-        refresh = self.access.connect(held.person, held.hive, client.client_id or "", client.client_name or "an assistant")
+        refresh = self.access.connect(held.person, held.hive, client.client_id or "", client.client_name or "an assistant", held.only)
         agent = self.access.agent(refresh.partition(".")[0])
         assert agent is not None
         return self._tokens(agent, refresh, authorization_code.scopes)

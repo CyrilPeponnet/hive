@@ -1,6 +1,7 @@
 """The hive command: the verbs, the views, and what keeps a hive running."""
 
 import argparse
+import asyncio
 import contextlib
 import io
 import json
@@ -17,7 +18,7 @@ from rich.console import Console
 from rich.text import Text
 
 from hive import __version__
-from hive.access import providers
+from hive.access import providers, toolbox
 from hive.access.store import Access
 from hive.core import hives, okf
 from hive.core.store import (
@@ -64,6 +65,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server assistants connect to"),
         ("access", "who may reach which hive from outside (hive mcp --public): people, groups, grants, agents"),
+        ("tools", "MCP servers on this machine offered from outside, each at its own address: tools add NAME -- COMMAND…"),
         ("reindex", "rebuild the cache index from the files"),
         ("completion", "print shell completion setup"),
     ]),
@@ -88,6 +90,8 @@ EXAMPLES = {
                "hive access forget cyril", "hive access rename cyril 1 'work laptop'", "hive access group eng alex sam",
                "hive access grant trip --group eng --write", "hive access grant research alex",
                "hive access revoke trip --group eng", "hive access disconnect alex claude.ai", "hive access remove alex"],
+    "tools": ["hive tools add scratch --each person -- python3 examples/toolbox/scratch.py", "hive access grant tools/scratch alex --write", "hive access grant tools/scratch/read_file sam",
+              "hive tools add clock -- uvx mcp-server-time", "hive tools mark clock convert_time changes", "hive tools", "hive tools remove clock"],
     "github": ["hive github setup --app-id 123456 --key ~/Downloads/my-hive.private-key.pem", "hive github repos",
                "hive github share you/trip-notes", "hive github clone you/trip-notes ~/notes/trip --name trip"],
     "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive hives switch research", "hive --hive research list",
@@ -339,6 +343,54 @@ ACCESS_USAGE = ("hive access [invite NAME [--admin] [--device D] [--url URL] | r
                 "forget NAME [N] | rename NAME N DEVICE | allow-redirect HOST [--remove] | rotate]")
 
 
+def toolboxes_said(public: str) -> None:
+    boxes = toolbox.listed()
+    if boxes:
+        ok(f"Toolboxes: {', '.join(boxes)}, each at {public}/tools/NAME/mcp, for those granted tools/NAME")
+
+
+TOOLS_USAGE = ("hive tools, hive tools add NAME [--each person] -- COMMAND [ARGS…] (a stdio MCP server; again to change it), "
+               "hive tools mark NAME TOOL reads|changes, or hive tools remove NAME")
+
+
+def cmd_tools(args: argparse.Namespace, root: Path) -> int:
+    verb, *rest = args.what or ["list"]
+    if verb == "add" and "--" in rest:  # its own options, before the command: the command's are its own
+        at = rest.index("--")
+        mine, started = rest[:at], rest[at + 1:]
+        each = "shared"
+        if "--each" in mine:
+            at = mine.index("--each")
+            each = mine[at + 1] if at + 1 < len(mine) else ""
+            del mine[at:at + 2]
+        if len(mine) != 1:
+            raise HiveError(TOOLS_USAGE)
+        box = toolbox.add(mine[0], started, each)
+        ok(f"Toolbox {box.name}: {' '.join(box.command)}, " + ("one per person, each in a folder of their own" if box.each == "person" else "one for everyone"))
+        try:
+            box = toolbox.learn(box.name, asyncio.run(toolbox.probe(box, Access().folder / "toolboxes")))
+            print("\n".join(f"  {tool}  {kind}" for tool, kind in box.tools.items()) or "  It lists no tool.")
+        except Exception as error:  # listed all the same: its tools are learnt when it first starts
+            hint(f"It did not start: {error}. Its tools are learnt when it does.")
+        hint(f"At URL/tools/{box.name}/mcp, for those you grant it: hive access grant tools/{box.name} NAME [--write]")
+    elif verb == "mark" and len(rest) == 3:
+        toolbox.mark(*rest)
+        ok(f"{rest[1]} of {rest[0]}: {rest[2]}")
+    elif verb == "remove" and len(rest) == 1:
+        toolbox.remove(rest[0])
+        Access().revoke_all(toolbox.target(rest[0]))
+        ok(f"Removed the toolbox {rest[0]}: its address no longer answers, and who could use it no longer can")
+    elif verb != "list" or rest:
+        raise HiveError(TOOLS_USAGE)
+    else:
+        boxes = toolbox.listed()
+        width = max(map(len, boxes), default=0)
+        print("\n".join(f"{b.name:<{width}}  {' '.join(b.command)}  ({'per person' if b.each == 'person' else 'shared'}; "
+                        + ", ".join(f"{sum(k == kind for k in b.tools.values())} {kind}" for kind in toolbox.KINDS) + ")"
+                        for b in boxes.values()) or f"No toolboxes in {toolbox.file()}: hive tools add NAME -- COMMAND")
+    return 0
+
+
 def cmd_access(args: argparse.Namespace, root: Path) -> int:
     verb, *rest = args.what or ["list"]
     who = [args.group] if args.group else rest[1:]
@@ -358,10 +410,20 @@ def cmd_access(args: argparse.Namespace, root: Path) -> int:
         access.group(rest[0], rest[1:])
         ok(f"{rest[0]}: {', '.join(rest[1:])}" if rest[1:] else f"Removed the group {rest[0]}")
     elif verb in ("grant", "revoke") and len(rest) >= 1 and len(who) == 1:
-        if hives.path_of(rest[0]) is None:
+        box, tool = toolbox.name_of(rest[0]), toolbox.tool_of(rest[0])
+        if box:
+            tools = toolbox.check(rest[0]).tools
+        elif hives.path_of(rest[0]) is None:
             raise HiveError(hives.unknown(rest[0]))
         shown = f"--group {who[0]}" if args.group else who[0]
-        if verb == "grant":
+        if verb == "grant" and box:  # its tools switched on: every one it has now, or one more; read only without --write
+            level, held = access.held(toolbox.target(box), who[0], bool(args.group))
+            on = [*held, tool] if tool else [t for t in tools if args.write or tools[t] == "reads"]
+            access.set_tools(toolbox.target(box), who[0], bool(args.group), level == "read" if tool else not args.write, on)
+            ok(f"{shown} can use {tool} of the toolbox {box}" if tool else
+               f"{shown} can use {'every tool' if args.write else 'the tools that read'} of the toolbox {box}: "
+               + (", ".join(t for t in tools if args.write or tools[t] == "reads") or "none yet"))
+        elif verb == "grant":
             access.grant(rest[0], who[0], bool(args.group), "write" if args.write else "read")
             ok(f"{shown} can {'read and write' if args.write else 'read'} {rest[0]}")
         elif access.revoke(rest[0], who[0], bool(args.group)):
@@ -408,7 +470,7 @@ def access_listed(access: Access) -> str:
         return "No one yet: hive access invite NAME --admin --url https://hive.example.com"
     lines = ["People"]
     for p in people:
-        mine = [f"{a.name} ({a.hive})" for a in agents if a.person == p.name]
+        mine = [f"{a.name} ({a.hive}{', ' + a.said if a.said else ''})" for a in agents if a.person == p.name]
         keys = f"{len(p.passkeys)} passkey{'s' * (len(p.passkeys) != 1)}" if p.passkeys else "no passkey yet"
         lines.append(f"  {p.name}{' · admin' if p.admin else ''} · {keys}" + (f" · assistants: {', '.join(mine)}" if mine else ""))
     if groups := access.groups():
@@ -564,6 +626,7 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
            f"{service.install(root, port, public=public, public_port=public_port, hives_folder=folder)}")
         if public:
             ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from 127.0.0.1:{public_port} behind your proxy")
+            toolboxes_said(public)
         hint("hive open opens it; hive serve --uninstall takes it away" + ("" if public else "; --public URL serves it from outside too"))
         return 0
 
@@ -573,6 +636,7 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
             warn(f"Open to your network on {args.host}: the traffic is not encrypted.")
         if public:
             ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from {args.public_host}:{public_port} behind your proxy")
+            toolboxes_said(public)
         if not args.no_open:
             webbrowser.open(address)
 
@@ -620,6 +684,7 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
 
         def listening(port: int) -> None:
             ok(f"Serving every listed hive at {args.public.rstrip('/')}/h/NAME/mcp, from 127.0.0.1:{port} behind your proxy")
+            toolboxes_said(args.public.rstrip('/'))
             hint("hive access shows who may reach which hive")
 
         with contextlib.suppress(KeyboardInterrupt):
@@ -744,11 +809,11 @@ HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
     "keep": cmd_keep, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
-    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "github": cmd_github, "batch": cmd_batch, "reindex": cmd_reindex,
+    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "tools": cmd_tools, "github": cmd_github, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "init": cmd_init,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
-NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "github", "merge-driver"}
+NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "tools", "github", "merge-driver"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
@@ -886,6 +951,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--group", default="", help="with grant and revoke: a group instead of a person")
     p.add_argument("--write", action="store_true", help="with grant: read and write (default: read)")
     p.add_argument("--remove", action="store_true", help="with allow-redirect: no longer allowed")
+
+    command("tools").add_argument("what", nargs=argparse.REMAINDER, metavar="add NAME [--each person] -- COMMAND… | mark NAME TOOL reads|changes | remove NAME")
 
     p = command("github")
     p.add_argument("what", nargs="*", metavar="setup | repos | share OWNER/REPO | clone OWNER/REPO [PATH]")

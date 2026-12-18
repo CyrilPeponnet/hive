@@ -355,13 +355,23 @@ passkeys, their assistants), groups, grants and the return addresses assistants 
 | `invite NAME [--admin] [--device D] [--url URL]` | prints a link that saves one passkey, once, within 15 minutes; the URL is remembered. Inviting someone again lets them save another passkey (a new or lost device). `--device` names it (iPhone, work laptop). An admin reaches every hive. |
 | `remove NAME` | the person, their passkeys, their grants and their assistants |
 | `group NAME [MEMBER…]` | the group's members, replaced; none: the group and its grants are gone |
-| `grant HIVE NAME\|--group G [--write]` | read, or read and write, one hive |
+| `grant HIVE NAME\|--group G [--write]` | read, or read and write, one hive; `tools/NAME`: that toolbox's tools that read, read only, or every one it has now (`--write`); `tools/NAME/TOOL`: that tool too |
 | `revoke HIVE NAME\|--group G` | |
 | `disconnect NAME [AGENT]` | the person's assistants, or the one with that name |
 | `forget NAME [N]` | alone, the person's passkeys, numbered: the device named, where it lives (Apple Passwords, Google Password Manager, 1Password… when it says), synced or this device only, the browser that saved it, when last used; with N, that one removed (a lost device): they are signed out everywhere, their assistants renew on their own. Not their only one: remove the person instead. |
 | `rename NAME N DEVICE` | passkey N's device, renamed; empty: no name |
 | `allow-redirect HOST [--remove]` | a host assistants may send people back to, over https, besides claude.ai, chatgpt.com and this machine (http there); that host only, `*.example.com` for any under it |
 | `rotate` | a new key: every assistant connects again, every invite and sign-in is void; passkeys stay |
+
+#### `hive tools [add NAME [--each person] -- COMMAND… | mark NAME TOOL reads|changes | remove NAME]`
+
+Toolboxes: stdio MCP servers, started on this machine by their command, offered from outside at
+`URL/tools/NAME/mcp` to the people granted `tools/NAME` (`hive access grant tools/NAME PERSON [--write]`).
+Alone, it lists them. `add` starts it once and lists its tools; with a name already there, it changes it.
+`--each person` starts one process per person, each in a folder of their own with `HIVE_PERSON` set; the
+default is one for everyone. `mark` says what a tool does, when its server says wrong: *Read only* leaves the
+tools that read. Each person's tools are switched on by name; a new tool is used by no one until then. See
+[OUTSIDE.md](OUTSIDE.md#toolboxes).
 
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
 
@@ -452,12 +462,12 @@ only, and on this machine (with `--public`) for whoever has the page's token.
 It has four tabs.
 
 - *Hives*: each with who it is shared with, or "Only admins". Open one for *Who has access*: pick a person or
-  group and *Share*; each row is *Can read*, *Can read and write*, or *Remove access*. Below, the assistants that
-  reach it, with *Disconnect*.
+  group and *Share*; each row is *Can read* or *Can read and write*, with **×** to remove access. Below, the assistants that
+  reach it: open one to hold it to reading (on a toolbox, to switch its tools), **×** to disconnect it.
 - *People*: *Invite…* (their name; whether they are an admin) shows the link once, with *Copy*: send it, it works
   once, for 15 minutes; this browser tab keeps it, so the person has *Copy link* until it expires. Open a person
   for their passkeys (remove one for a lost device, not their only one: they are signed out everywhere, their
-  assistants stay connected), their assistants, with *Disconnect*, and the hives they reach, on their own or
+  assistants stay connected), their assistants (opened, the same; **×** disconnects), and the hives they reach, on their own or
   through a group; *Admin: can manage everything*; *Remove NAME…*.
 - *Groups*: *New group…*; open one to change its members and what it may do in each hive.
 - *Security*: *Reset all tokens* (type "reset"): every assistant is disconnected and everyone signed out; invites
@@ -622,6 +632,19 @@ hives:
   research: ~/Dev/hive-research/notebook
   mika: ~/hive-mika
 current: research
+```
+
+### `toolboxes.yaml`
+
+Beside `hives.yaml`, written by `hive tools add` and `hive tools mark`: each toolbox, the command that starts
+it, `each: person` when given, and what each of its tools does (`reads` or `changes`). Who may use which tool
+is in the access database. Their folders and `calls.log` are in `access/toolboxes/NAME/`.
+
+```yaml
+scratch:
+  command: [python3, examples/toolbox/scratch.py]
+  each: person
+  tools: {list_files: reads, read_file: reads, write_file: changes}
 ```
 
 ### `access/`

@@ -484,6 +484,7 @@ class Who:
     level: str
     reach: frozenset[str]
     room: Room | None = None  # how much a hive may hold, in a demo
+    tools: frozenset[str] | None = None  # a toolbox's tools it may use; None: every one
 
 
 def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., Any]:

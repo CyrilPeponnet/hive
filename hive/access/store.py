@@ -54,8 +54,12 @@ MIGRATIONS = [
     ALTER TABLE passkey ADD COLUMN synced INTEGER;
     ALTER TABLE passkey ADD COLUMN saved_from TEXT NOT NULL DEFAULT '';
     """,
+    """
+    ALTER TABLE agent ADD COLUMN only TEXT NOT NULL DEFAULT '';
+    """,
 ]
 DEVICE_MOST = 40
+AGENT = "id, person, hive, client, name, created, used, only"
 
 
 @dataclass
@@ -76,6 +80,17 @@ class Agent:
     name: str
     created: str
     used: str
+    only: str = ""  # never more than its person: '' as them; read; tools:A,B (a toolbox's); both: read;tools:A,B
+
+    @property
+    def said(self) -> str:
+        """Its limit, in words: '' when there is none."""
+        return ", ".join("read only" if part == "read" else "only " + part.removeprefix("tools:").replace(",", ", ")
+                         for part in filter(None, self.only.split(";")))
+
+    def level(self, level: str | None) -> str | None:
+        """What it may do in its hive: its person's level, read when it is limited to reading."""
+        return "read" if level and "read" in self.only.split(";") else level
 
 
 def folder() -> Path:
@@ -290,8 +305,28 @@ class Access:
                          (hive, who, int(is_group), level))
 
     def revoke(self, hive: str, who: str, is_group: bool) -> bool:
-        return self.con.execute("DELETE FROM grant_ WHERE hive = ? AND who = ? AND is_group = ?",
-                                (hive, who, int(is_group))).rowcount > 0
+        """Their grant on `hive`, and on what is under it (a toolbox's tools)."""
+        return self.con.execute("DELETE FROM grant_ WHERE (hive = ? OR substr(hive, 1, ?) = ?) AND who = ? AND is_group = ?",
+                                (hive, len(hive) + 1, hive + "/", who, int(is_group))).rowcount > 0
+
+    def held(self, target: str, who: str, is_group: bool) -> tuple[str | None, frozenset[str]]:
+        """What one person or group has of a toolbox (tools/NAME): read (read only) or write, and its tools switched on."""
+        rows = self.con.execute("SELECT hive, level FROM grant_ WHERE (hive = ? OR substr(hive, 1, ?) = ?) AND who = ? AND is_group = ?",
+                                (target, len(target) + 1, target + "/", who, int(is_group))).fetchall()
+        level = next((level for hive, level in rows if hive == target), "write" if rows else None)
+        return level, frozenset(hive[len(target) + 1:] for hive, _ in rows if hive != target)
+
+    def set_tools(self, target: str, who: str, is_group: bool, read_only: bool, tools: list[str]) -> None:
+        """A person or group given a toolbox: the tools switched on for them, all, or only those that read (read only)."""
+        self.grant(target, who, is_group, "read" if read_only else "write")
+        self.con.execute("DELETE FROM grant_ WHERE substr(hive, 1, ?) = ? AND who = ? AND is_group = ?",
+                         (len(target) + 1, target + "/", who, int(is_group)))
+        for tool in sorted(set(tools)):
+            self.grant(f"{target}/{tool}", who, is_group, "write")
+
+    def revoke_all(self, target: str) -> None:
+        """Every grant on `target` and on what is under it (a toolbox and each of its tools)."""
+        self.con.execute("DELETE FROM grant_ WHERE hive = ? OR substr(hive, 1, ?) = ?", (target, len(target) + 1, target + "/"))
 
     def grants(self) -> dict[str, list[tuple[str, bool, str]]]:
         out: dict[str, list[tuple[str, bool, str]]] = {}
@@ -306,10 +341,26 @@ class Access:
             return None
         if admin[0]:
             return "write"
-        levels = {r[0] for r in self.con.execute(
-            "SELECT level FROM grant_ WHERE hive = ? AND ((is_group = 0 AND who = ?) OR "
-            "(is_group = 1 AND who IN (SELECT grp FROM member WHERE person = ?)))", (hive, person, person))}
+        levels = {level for _, level in self._granted(person, hive)}
         return "write" if "write" in levels else "read" if levels else None
+
+    def _granted(self, person: str, target: str) -> list[tuple[str, str]]:
+        """The grants `person` has, theirs or their groups', on `target` and on what is under it (tools/NAME/TOOL)."""
+        return list(self.con.execute(
+            "SELECT hive, level FROM grant_ WHERE (hive = ? OR substr(hive, 1, ?) = ?) AND ((is_group = 0 AND who = ?) OR "
+            "(is_group = 1 AND who IN (SELECT grp FROM member WHERE person = ?)))", (target, len(target) + 1, target + "/", person, person)))
+
+    def tools(self, person: str, target: str) -> list[tuple[str, frozenset[str] | None]]:
+        """What `person` may use of a toolbox (tools/NAME), grant by grant (theirs, each of their groups'): read only
+        or not, and the tools switched on there. An admin: every tool (None)."""
+        admin = self._one("SELECT admin FROM person WHERE name = ?", person)
+        if admin is None:
+            return []
+        if admin[0]:
+            return [("write", None)]
+        groups = [g for g, members in self.groups().items() if person in members]
+        held = [self.held(target, who, is_group) for who, is_group in [(person, False), *((g, True) for g in groups)]]
+        return [(level, tools) for level, tools in held if level]
 
     def visible(self, person: str, names: list[str]) -> dict[str, str]:
         """Of these hives, those `person` may reach, with what they may do."""
@@ -344,11 +395,11 @@ class Access:
 
     # ── agents ────────────────────────────────────────────────────────────────
 
-    def connect(self, person: str, hive: str, client: str, name: str) -> str:
-        """An agent connected by `person` to `hive`: its refresh token (only its hash is kept)."""
+    def connect(self, person: str, hive: str, client: str, name: str, only: str = "") -> str:
+        """An agent connected by `person` to `hive`, limited to `only` (see Agent): its refresh token (only its hash is kept)."""
         agent, secret = secrets.token_hex(8), secrets.token_urlsafe(32)
-        self.con.execute("INSERT INTO agent (id, person, hive, client, name, refresh, created, used) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                         (agent, person, hive, client, name, tokens.digest(secret), now(), now()))
+        self.con.execute("INSERT INTO agent (id, person, hive, client, name, refresh, created, used, only) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (agent, person, hive, client, name, tokens.digest(secret), now(), now(), only))
         return f"{agent}.{secret}"
 
     def holder(self, token: str, client: str) -> Agent | None:
@@ -375,11 +426,15 @@ class Access:
         return agent, f"{agent.id}.{fresh}"
 
     def agent(self, agent_id: str) -> Agent | None:
-        row = self._one("SELECT id, person, hive, client, name, created, used FROM agent WHERE id = ?", agent_id)
+        row = self._one(f"SELECT {AGENT} FROM agent WHERE id = ?", agent_id)
         return Agent(*row) if row else None
 
+    def limit(self, agent_id: str, only: str) -> bool:
+        """An agent limited to `only` (see Agent), or no longer ('')."""
+        return self.con.execute("UPDATE agent SET only = ? WHERE id = ?", (only, agent_id)).rowcount > 0
+
     def agents(self, person: str | None = None) -> list[Agent]:
-        sql = "SELECT id, person, hive, client, name, created, used FROM agent" + (" WHERE person = ?" if person else "")
+        sql = f"SELECT {AGENT} FROM agent" + (" WHERE person = ?" if person else "")
         return [Agent(*row) for row in self.con.execute(sql + " ORDER BY person, created", (person,) if person else ())]
 
     def disconnect_agent(self, agent_id: str) -> bool:

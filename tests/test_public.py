@@ -2,8 +2,11 @@
 
 import base64
 import hashlib
+import html
 import json
+import re
 import secrets
+import sys
 import threading
 import time
 import urllib.error
@@ -11,6 +14,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +27,7 @@ from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
 
 from hive import __version__  # noqa: E402
-from hive.access import tokens  # noqa: E402
+from hive.access import tokens, toolbox  # noqa: E402
 from hive.access.public import Public  # noqa: E402
 from hive.access.store import Access  # noqa: E402
 from hive.cli.main import main  # noqa: E402
@@ -85,7 +89,7 @@ class Browser:
 
     def __call__(self, path: str, data: dict | None = None, form: dict | None = None, origin: str | None = "same",
                  **headers: str) -> tuple[int, dict[str, str], str]:
-        body = json.dumps(data).encode() if data is not None else urllib.parse.urlencode(form).encode() if form else None
+        body = json.dumps(data).encode() if data is not None else urllib.parse.urlencode(form, doseq=True).encode() if form else None
         sent = {"cookie": "; ".join(f"{k}={v}" for k, v in self.cookies.items()), **headers}
         if body is not None:
             sent["content-type"] = "application/json" if data is not None else "application/x-www-form-urlencoded"
@@ -161,14 +165,20 @@ def sign_in(browser: Browser, key: SoftKey, verified: bool = True) -> tuple[int,
     return status, text
 
 
+def mcp_at(target: str) -> str:
+    """Where agents reach a hive (/h/NAME/mcp), or a toolbox (tools/NAME: /tools/NAME/mcp)."""
+    return f"/{target}/mcp" if target.startswith("tools/") else f"/h/{target}/mcp"
+
+
 def connect(served: dict[str, Any], browser: Browser, hive: str = "trip", back: str = "http://localhost:9999/cb",
-            scope: str = "") -> dict[str, Any]:
-    """An agent connected to `hive` by the person signed in to `browser`, as a client of the specification does."""
+            scope: str = "", choose: dict[str, Any] | None = None) -> dict[str, Any]:
+    """An agent connected to `hive` by the person signed in to `browser`, as a client of the specification does;
+    `choose`: what the person changes on the Allow page (level=read, tool=[…]); the rest as it is ticked."""
     url = served["url"]
     agent = Browser(url)
-    status, headers, _ = agent(f"/h/{hive}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "ping"}, origin=None)
+    status, headers, _ = agent(mcp_at(hive), {"jsonrpc": "2.0", "id": 1, "method": "ping"}, origin=None)
     assert status == 401 and "resource_metadata" in headers["www-authenticate"]
-    metadata = json.loads(agent(f"/.well-known/oauth-protected-resource/h/{hive}/mcp")[2])
+    metadata = json.loads(agent("/.well-known/oauth-protected-resource" + mcp_at(hive))[2])
     server = json.loads(agent("/.well-known/oauth-authorization-server")[2])
     assert metadata["authorization_servers"][0].rstrip("/") == server["issuer"].rstrip("/") == url
     status, _, text = agent("/register", {"redirect_uris": [back], "client_name": "Test agent", "token_endpoint_auth_method": "none",
@@ -188,7 +198,10 @@ def connect(served: dict[str, Any], browser: Browser, hive: str = "trip", back: 
     assert status == 200 and "Allow" in text and "localhost" in text, text
     check = text.split('name="check" value="')[1].split('"')[0]
     pending = urllib.parse.parse_qs(urllib.parse.urlsplit(allow).query)["p"][0]
-    status, headers, _ = browser("/allow", form={"p": pending, "check": check, "answer": "allow"})
+    ticked: dict[str, list[str]] = {}  # what a browser sends: the boxes ticked, unless the test chooses
+    for name, value in re.findall(r'<input type="(?:checkbox|radio)" name="(\w+)" value="([^"]*)" checked>', text):
+        ticked.setdefault(name, []).append(html.unescape(value))
+    status, headers, _ = browser("/allow", form={"p": pending, "check": check, "answer": "allow", **ticked, **(choose or {})})
     assert status == 303 and headers["location"].startswith(back + "?")
     back_with = urllib.parse.parse_qs(urllib.parse.urlsplit(headers["location"]).query)
     assert back_with["state"] == ["s1"]
@@ -206,14 +219,14 @@ def ask(served: dict[str, Any], at: str, token: str, method: str, params: dict[s
     def result(text: str) -> Any:
         return (next((json.loads(line[5:]) for line in text.splitlines() if line.startswith("data:")), None) or json.loads(text))["result"]
 
-    status, headers, text = agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+    status, headers, text = agent(mcp_at(at), {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": client, "version": "1"}}}, origin=None, **head)
     if status != 200:
         return status, text, None
     hello = result(text)
     session = {"mcp-session-id": headers["mcp-session-id"]} if "mcp-session-id" in headers else {}
-    agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, origin=None, **head, **session)
-    status, _, text = agent(f"/h/{at}/mcp", {"jsonrpc": "2.0", "id": 2, "method": method, "params": params}, origin=None, **head, **session)
+    agent(mcp_at(at), {"jsonrpc": "2.0", "method": "notifications/initialized"}, origin=None, **head, **session)
+    status, _, text = agent(mcp_at(at), {"jsonrpc": "2.0", "id": 2, "method": method, "params": params}, origin=None, **head, **session)
     return status, hello, result(text)
 
 
@@ -587,7 +600,7 @@ def test_when_one_listener_stops_the_other_does(both: dict[str, Any]) -> None:
 
 # ── Manage: /api/access, for admins from outside, for the token's holder here ──
 
-ACTIONS = ("invite", "remove", "admin", "group", "grant", "revoke", "disconnect", "new-key", "new-hive", "github", "clone", "rename")
+ACTIONS = ("invite", "remove", "admin", "group", "grant", "revoke", "disconnect", "new-key", "new-hive", "github", "clone", "rename", "limit", "new-tools", "remove-tools", "tools-of", "tools-for")
 
 
 def stale(served: dict[str, Any], browser: Browser, name: str = "cyril") -> None:
@@ -632,7 +645,7 @@ def test_an_admin_invites_and_the_link_is_told_once_and_works(served: dict[str, 
     assert status == 200 and made["link"].startswith(served["url"] + "/invite#") and made["expires"] > time.time() + 800
     token = made["link"].split("#", 1)[1]
     state = cyril("/api/access")[2]
-    assert token not in state and {"name": "sam", "admin": False, "passkeys": 0, "keys": [], "grants": [], "agents": 0} in json.loads(state)["people"]
+    assert token not in state and {"name": "sam", "admin": False, "passkeys": 0, "keys": [], "grants": [], "tools": [], "agents": 0} in json.loads(state)["people"]
     save_passkey(served["url"], token)
     assert Browser(served["url"])("/passkey/save-options", {"invite": token})[0] == 400  # once
     assert manage(cyril, "invite", name="../x")[0] == 400
@@ -681,7 +694,7 @@ def test_an_admin_grants_switches_and_revokes_and_makes_groups(served: dict[str,
     assert access.level("sam", "secret") == "write"
     assert manage(cyril, "group", name="family", members=["alex"])[0] == 200 and access.level("sam", "secret") is None
     state = json.loads(cyril("/api/access")[2])
-    assert {"name": "family", "members": ["alex"], "grants": [{"hive": "secret", "level": "write"}]} in state["groups"]
+    assert {"name": "family", "members": ["alex"], "grants": [{"hive": "secret", "level": "write"}], "tools": []} in state["groups"]
 
 
 def test_an_admin_disconnects_any_agent(served: dict[str, Any]) -> None:
@@ -891,6 +904,14 @@ def test_manage_on_this_machine_takes_the_token_and_asks_a_plain_yes(both: dict[
     assert local("/api/access/remove", {"name": "sam"}, origin="https://evil.example", **bearer)[0] == 403
     assert local("/api/access/remove", {"name": "sam", "sure": True}, **bearer)[0] == 200
     assert local("/api/access/remove", {"name": "cyril", "sure": True}, **bearer)[0] == 400  # the last admin
+    said = json.loads(local("/api/access/new-tools", {"name": "scratch", "command": " ".join(SCRATCH), "each": "person"}, **bearer)[2])
+    assert said == {"done": "scratch"} and toolbox.listed()["scratch"] == toolbox.Box("scratch", tuple(SCRATCH), "person")
+    assert json.loads(local("/api/access", **bearer)[2])["addTools"] is True
+    assert local("/api/access/edit-tools", {"name": "scratch", "command": " ".join(SCRATCH)}, **bearer)[0] == 200
+    assert toolbox.listed()["scratch"] == toolbox.Box("scratch", tuple(SCRATCH), "shared")  # changed, as given
+    assert local("/api/access/edit-tools", {"name": "nothing", "command": "x"}, **bearer)[0] == 400
+    status, said = (lambda r: (r[0], json.loads(r[2])))(local("/api/access/tools-for", {"name": "scratch", "who": "person:cyril"}, **bearer))
+    assert status == 403 and said["error"] == "Let cyril use scratch? It runs on this machine."
     outside = Browser(both["url"])  # the listener from outside never takes the token
     assert outside("/api/access", **bearer)[0] == 404 and outside("/api/access/invite", {"name": "x"}, **bearer)[0] == 404
 
@@ -919,3 +940,242 @@ def test_a_hive_listed_after_the_start_is_served_here_and_from_outside(both: dic
     assert local("/h/later/", authorization=f"Bearer {both['token']}")[0] == 200
     outside, _ = save_passkey(both["url"], both["invite"])
     assert outside("/h/later/")[0] == 200 and "later" in [h["name"] for h in page_data(outside("/h/trip/")[2])["hives"]]
+
+
+# ── toolboxes: MCP servers on this machine, each at its own address ─────────
+
+SCRATCH = [sys.executable, str(Path(__file__).resolve().parent.parent / "examples" / "toolbox" / "scratch.py")]
+ALL = ["list_files", "read_file", "write_file"]
+
+
+def tool_names(served: dict[str, Any], at: str, token: str) -> list[str]:
+    return [t["name"] for t in ask(served, at, token, "tools/list", {})[2]["tools"]]
+
+
+def test_a_toolbox_is_its_own_address_and_each_person_has_their_own(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    toolbox.add("scratch", SCRATCH, "person")
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    assert "No toolbox named" in alex("/allow?p=" + tokens.sign(access.secret, "pending", 60, c="x", h="tools/scratch", r="http://localhost:9999/cb",
+                                                                     e=True, x="", s="", sc=[]))[2]  # not granted: nothing to allow
+    access.set_tools("tools/scratch", "alex", False, False, ALL)
+    theirs = connect(served, alex, "tools/scratch")["access_token"]
+    assert sorted(tool_names(served, "tools/scratch", theirs)) == ["list_files", "read_file", "write_file"]  # its own, not the hive's
+    assert call(served, "tools/scratch", theirs, "write_file", name="plan.md", text="alex's plan") == (200, "Wrote plan.md: 11 characters")
+    assert call(served, "tools/scratch", theirs, "read_file", name="plan.md")[1] == "alex's plan"
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    mine = connect(served, cyril, "tools/scratch")["access_token"]
+    assert call(served, "tools/scratch", mine, "list_files")[1] == "No files yet."  # another person, another folder
+    assert "nothing outside it" in call(served, "tools/scratch", mine, "read_file", name="../alex/plan.md")[1]  # not theirs
+    assert (access.folder / "toolboxes" / "scratch" / "alex" / "plan.md").read_text() == "alex's plan"
+    calls = (access.folder / "toolboxes" / "scratch" / "calls.log").read_text().splitlines()
+    assert [line.split("\t")[1:] for line in calls[:2]] == [["alex", "write_file", "ok"], ["alex", "read_file", "ok"]]
+    trip = connect(served, alex)["access_token"]
+    assert call(served, "tools/scratch", trip, "list_files")[0] == 401  # a hive's token is not the toolbox's
+    assert call(served, "trip", theirs, "hive_list")[0] == 401  # nor the other way
+    access.revoke("tools/scratch", "alex", False)
+    assert call(served, "tools/scratch", theirs, "list_files")[0] == 401  # the grant is read at each call
+    toolbox.remove("scratch")
+    assert call(served, "tools/scratch", mine, "list_files")[0] == 401  # no longer listed: no longer there
+
+
+def test_read_only_leaves_the_tools_that_read_and_a_new_tool_is_given_to_no_one(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    toolbox.add("scratch", SCRATCH)
+    access.set_tools("tools/scratch", "alex", False, True, ALL)  # every tool switched on, read only
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    token = connect(served, alex, "tools/scratch")["access_token"]  # its tools learnt as it says they are
+    assert toolbox.listed()["scratch"].tools == {"list_files": "reads", "read_file": "reads", "write_file": "changes"}
+    assert tool_names(served, "tools/scratch", token) == ["list_files", "read_file"]
+    assert call(served, "tools/scratch", token, "write_file", name="a", text="b")[1] == "no tool named write_file in this toolbox"
+    toolbox.mark("scratch", "write_file", "reads")  # the admin says otherwise than the server
+    assert tool_names(served, "tools/scratch", token) == ALL
+    access.set_tools("tools/scratch", "alex", False, False, ["read_file"])  # the others switched off
+    assert tool_names(served, "tools/scratch", token) == ["read_file"]
+    boxes = toolbox.listed()
+    toolbox._save({"scratch": replace(boxes["scratch"], tools={"read_file": "reads"})})  # list_files, write_file: as if new since
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    assert [(t["name"], t["kind"]) for t in manage(cyril, "tools-of", name="scratch")[1]["tools"]] == [
+        ("list_files", "reads"), ("read_file", "reads"), ("write_file", "changes")]  # learnt as its server says
+    assert tool_names(served, "tools/scratch", token) == ["read_file"]  # and given to no one
+    assert manage(cyril, "mark", name="scratch", tool="read_file", kind="off")[1] == {"error": "Off? A tool reads, or changes things: reads or changes"}
+
+
+def test_a_toolbox_answers_agents_of_the_newer_protocol(served: dict[str, Any]) -> None:
+    """Claude Code speaks MCP 2026-07-28: its envelope is for the toolbox's address, not passed on to the server it runs."""
+    import asyncio
+
+    import httpx2
+    from mcp.client.client import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    toolbox.add("scratch", SCRATCH)
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    token = connect(served, cyril, "tools/scratch")["access_token"]
+
+    async def use() -> tuple[list[str], Any]:
+        async with httpx2.AsyncClient(headers={"authorization": f"Bearer {token}"}) as http:
+            transport = streamable_http_client(served["url"] + "/tools/scratch/mcp", http_client=http)
+            async with Client(transport, mode="2026-07-28") as client:
+                tools = await client.list_tools()
+                return [t.name for t in tools.tools], await client.call_tool("list_files", {})
+
+    names, listed = asyncio.run(use())
+    assert sorted(names) == ["list_files", "read_file", "write_file"]
+    assert listed.content[0].text == "No files yet."
+
+
+def test_tools_are_switched_on_for_a_person_and_for_their_groups_each_as_given(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    toolbox.add("scratch", SCRATCH, "person")
+    access.set_tools("tools/scratch", "alex", False, False, ["write_file"])
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    pending = tokens.sign(access.secret, "pending", 60, c="x", h="tools/scratch", r="http://localhost:9999/cb", e=True, x="", s="", sc=[])
+    offered = alex("/allow?p=" + pending)[2]
+    assert 'name="tool" value="write_file" checked>' in offered and "read_file" not in offered  # only what alex may use
+    token = connect(served, alex, "tools/scratch")["access_token"]
+    assert tool_names(served, "tools/scratch", token) == ["write_file"]
+    assert call(served, "tools/scratch", token, "read_file", name="a")[1] == "no tool named read_file in this toolbox"
+    access.group("family", ["alex"])
+    access.set_tools("tools/scratch", "family", True, True, ALL)  # the group's: read only, not alex's own write_file
+    assert tool_names(served, "tools/scratch", token) == ALL
+    assert access.held("tools/scratch", "family", True) == ("read", frozenset(ALL))
+    assert access.tools("cyril", "tools/scratch") == [("write", None)]  # an admin: every tool
+    assert access.revoke("tools/scratch", "alex", False) and access.held("tools/scratch", "alex", False) == (None, frozenset())
+
+
+def test_an_admin_grants_toolboxes_from_outside_but_adds_them_only_on_this_machine(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    toolbox.add("scratch", SCRATCH)
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    state = json.loads(cyril("/api/access")[2])
+    assert state["addTools"] is False and state["tools"] == [{"name": "scratch", "each": "shared", "tools": {}, "command": "", "agents": 0, "grants": []}]
+    for action in ("new-tools", "edit-tools"):  # from outside, no one chooses what runs here
+        assert manage(cyril, action, name="scratch", command="rm -rf /")[1]["error"].startswith("A toolbox is added and changed on the machine")
+    found = manage(cyril, "tools-of", name="scratch")[1]["tools"]
+    assert [(t["name"], t["kind"]) for t in found] == [("list_files", "reads"), ("read_file", "reads"), ("write_file", "changes")]
+    assert all(t["description"] for t in found)  # what each does, as its server says
+    assert manage(cyril, "tools-for", name="scratch", who="person:alex") == (200, {"done": "alex"})  # a passkey just used
+    assert access.held("tools/scratch", "alex", False) == ("write", frozenset({"list_files", "read_file"}))  # those that read, to start
+    access.group("family", ["alex"])
+    assert manage(cyril, "tools-for", name="scratch", who="group:family", readOnly=True, tools=ALL)[0] == 200
+    assert manage(cyril, "tools-for", name="scratch", who="group:family", tools=["nope"])[0] == 400
+    assert manage(cyril, "tools-for", name="nothing", who="person:alex")[0] == 400
+    assert manage(cyril, "grant", hive="tools/scratch", who="person:alex", level="read")[0] == 400  # a toolbox's tools, not a level
+    state = json.loads(cyril("/api/access")[2])
+    alex = next(p for p in state["people"] if p["name"] == "alex")
+    assert alex["tools"] == [{"who": "alex", "group": False, "box": "scratch", "readOnly": False, "tools": ["list_files", "read_file"]}]
+    assert all(not g["hive"].startswith("tools/") for g in alex["grants"])
+    assert next(g for g in state["groups"] if g["name"] == "family")["tools"][0]["readOnly"] is True
+    assert [g["who"] for g in state["tools"][0]["grants"]] == ["family", "alex"]
+    assert manage(cyril, "revoke", hive="tools/scratch", who="person:alex")[0] == 200 and access.held("tools/scratch", "alex", False)[0] is None
+    assert manage(cyril, "remove-tools", name="scratch") == (200, {"done": "Removed scratch"})
+    assert toolbox.listed() == {} and not any(t.startswith("tools/") for t in access.grants())  # who could use it no longer can
+
+
+SLOW_SERVER = """
+import os, time
+from mcp.server.mcpserver import MCPServer
+server = MCPServer("slow")
+
+@server.tool()
+def fast() -> str:
+    return str(os.getpid())
+
+@server.tool()
+def slow() -> str:
+    time.sleep(4)
+    return "late"
+
+server.run()
+"""
+
+
+def test_people_sharing_a_toolbox_are_not_held_up_by_one_slow_call(served: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """One process for everyone: calls from several people go on together, and one given up does not stop it."""
+    access: Access = served["access"]
+    script = served["root"].parent / "slow_server.py"
+    script.write_text(SLOW_SERVER)
+    toolbox.add("slow", [sys.executable, str(script)])
+    monkeypatch.setattr(toolbox, "CALL_TIMEOUT", 1.0)
+    access.set_tools("tools/slow", "alex", False, False, ["fast", "slow"])
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    theirs, mine = connect(served, alex, "tools/slow")["access_token"], connect(served, cyril, "tools/slow")["access_token"]
+    pid = call(served, "tools/slow", mine, "fast")[1]
+    late: list[tuple[int, str]] = []
+    waiting = threading.Thread(target=lambda: late.append(call(served, "tools/slow", theirs, "slow")))
+    waiting.start()
+    time.sleep(0.3)
+    assert call(served, "tools/slow", mine, "fast")[1] == pid  # while alex's call runs
+    waiting.join(10)
+    assert late == [(200, "slow took longer than 1 seconds: given up")]
+    assert call(served, "tools/slow", mine, "fast")[1] == pid  # the same process: not started again
+
+
+def test_an_assistant_is_limited_on_the_allow_page_never_beyond_its_person(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    toolbox.add("scratch", SCRATCH)
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+
+    def allow_page(target: str) -> str:
+        return cyril("/allow?p=" + tokens.sign(access.secret, "pending", 60, c="x", h=target, r="http://localhost:9999/cb", e=True, x="", s="", sc=[]))[2]
+
+    assert 'value="read"> Read only' in allow_page("trip")  # an admin writes: it may be held to reading
+    reader = connect(served, cyril, choose={"level": "read"})["access_token"]
+    assert "may read this hive, not change it" in call(served, "trip", reader, "hive_add", text="No", topic="trip-notes/")[1]
+    page = allow_page("tools/scratch")  # the same choice first, then its tools
+    assert 'value="read"> Read only' in page and "<legend>Its tools</legend>" in page and "changes things" in page
+    reads = connect(served, cyril, "tools/scratch", choose={"level": "read"})["access_token"]
+    assert sorted(tool_names(served, "tools/scratch", reads)) == ["list_files", "read_file"]
+    one = connect(served, cyril, "tools/scratch", choose={"tool": ["write_file"]})["access_token"]
+    assert tool_names(served, "tools/scratch", one) == ["write_file"]
+    assert sorted(a.said for a in access.agents() if a.hive == "tools/scratch") == ["only write_file", "read only"]
+    access.set_tools("tools/scratch", "alex", False, False, ["read_file"])  # alex may use read_file only: an assistant gets no more
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    theirs = connect(served, alex, "tools/scratch", choose={"tool": ["read_file", "write_file"]})["access_token"]
+    assert tool_names(served, "tools/scratch", theirs) == ["read_file"]
+
+
+def test_an_admin_limits_an_assistant_in_manage(served: dict[str, Any]) -> None:
+    access: Access = served["access"]
+    toolbox.add("scratch", SCRATCH)
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    token = connect(served, cyril, "tools/scratch")["access_token"]
+    agent = next(a for a in access.agents() if a.hive == "tools/scratch")
+    assert manage(cyril, "limit", agent=agent.id, tools=["list_files"]) == (200, {"done": "Test agent"})
+    assert tool_names(served, "tools/scratch", token) == ["list_files"]  # at the next call
+    assert next(a for a in json.loads(cyril("/api/access")[2])["agents"] if a["id"] == agent.id)["said"] == "only list_files"
+    assert manage(cyril, "limit", agent=agent.id, tools=["../x"])[1] == {"error": "Pick at least one tool"}
+    assert manage(cyril, "limit", agent=agent.id, level="read")[0] == 200 and sorted(tool_names(served, "tools/scratch", token)) == ["list_files", "read_file"]
+    assert manage(cyril, "limit", agent=agent.id)[0] == 200 and len(tool_names(served, "tools/scratch", token)) == 3
+    hive_agent = connect(served, cyril)
+    trip = next(a for a in access.agents() if a.hive == "trip")
+    assert manage(cyril, "limit", agent=trip.id, level="read")[0] == 200
+    assert "may read this hive, not change it" in call(served, "trip", hive_agent["access_token"], "hive_add", text="No", topic="trip-notes/")[1]
+
+
+def test_a_toolbox_that_does_not_start_says_why(served: dict[str, Any]) -> None:
+    toolbox.add("broken", [sys.executable, "-c", "import sys; print('not_authenticated', file=sys.stderr); sys.exit(1)"])
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    status, said = manage(cyril, "tools-of", name="broken")
+    assert status == 400 and said["error"].startswith("Broken did not start: ") and said["error"].endswith("it said: not_authenticated")
+
+
+def test_toolboxes_are_listed_by_an_admin_and_granted_like_hives(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["tools", "add", "scratch", "--each", "person", "--", *SCRATCH]) == 0
+    said = capsys.readouterr().out
+    assert "one per person" in said and "  read_file  reads" in said and "  write_file  changes" in said  # started once, to say
+    assert main(["tools", "mark", "scratch", "list_files", "changes"]) == 0
+    assert main(["tools"]) == 0 and "(per person; 1 reads, 2 changes)" in capsys.readouterr().out
+    assert main(["tools", "mark", "scratch", "list_files", "off"]) == 2
+    Access().invite("alex")
+    assert main(["access", "grant", "tools/nothing", "alex"]) == 2 and "no toolbox named nothing" in capsys.readouterr().err
+    assert main(["access", "grant", "tools/scratch", "alex"]) == 0 and "can use the tools that read of the toolbox scratch: read_file" in capsys.readouterr().out
+    assert Access().held("tools/scratch", "alex", False) == ("read", frozenset({"read_file"}))
+    assert main(["access", "grant", "tools/scratch", "alex", "--write"]) == 0 and "every tool of" in capsys.readouterr().out
+    assert main(["access", "revoke", "tools/scratch/write_file", "alex"]) == 0
+    assert main(["access", "grant", "tools/scratch/write_file", "alex"]) == 0 and "can use write_file of the toolbox scratch" in capsys.readouterr().out
+    assert Access().held("tools/scratch", "alex", False) == ("write", frozenset(ALL))
+    assert main(["access", "grant", "tools/scratch/nope", "alex"]) == 2 and "has no tool named nope" in capsys.readouterr().err
+    assert main(["tools", "remove", "scratch"]) == 0 and toolbox.listed() == {}

@@ -79,7 +79,8 @@ asks for, and choose *Allow*.
 
 ![Allow this assistant?: the assistant's name, the hive, what it can do, and where it returns, with Allow and Deny](img/outside-allow.png)
 
-- *It can* is what you may do on that hive: *read*, or *read and write*.
+- What this assistant may do, never more than you: on a hive you may change, tick *Read only* to keep it from
+  changing anything; on a toolbox, *Read only* and its tools, each ticked or not.
 - *Returns to* is where the assistant is waiting. Allow it only if you started the connection there.
 
 The assistant is connected. It renews its own access, and stays connected as long as it is used at least once
@@ -87,10 +88,12 @@ every 30 days.
 
 ### What an assistant may do
 
-Exactly what its person may do, checked on every call:
+What its person may do, or less, checked on every call:
 
 - A hive that is not shared with you does not exist for your assistant.
 - With a read-only share, the tools that write are refused.
+- An assistant limited on the *Allow* page, or later by an admin in *Manage* (open the assistant), keeps that limit: read
+  only, or some tools of a toolbox. Disconnected and connected again, it is asked again.
 - What it writes is signed as the assistant, for you (`claude-ai/1.0@alex`), and shows as *New from* that
   assistant until a person keeps it.
 

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added
+- **Toolboxes: tools on your machine, for your assistants in the cloud.** `hive tools add NAME -- COMMAND` offers a
+  stdio MCP server, started on this machine, at its own address, `URL/tools/NAME/mcp`, behind the same passkey
+  sign-in as your hives. With `--each person`, each person gets their own process and folder, so their assistants
+  share it with no one else. Each call is recorded. `examples/toolbox/scratch.py` is one to try: a folder of files
+  per person.
+- **Each tool, switched on per person.** Each tool *Reads* or *Changes things*, as its server says; you can say
+  otherwise (`hive tools mark`). For each person or group, each tool is on or off; *Read only* switches on the
+  tools that read and holds off the others (`hive access grant tools/NAME alex [--write]`, or `tools/NAME/TOOL`
+  for one more). A tool the server adds later is used by no one until you switch it on.
+- **An assistant can be given less than its person.** On the *Allow* page, *Read only*, and on a toolbox its tools,
+  each ticked or not; in *Manage*, each assistant opens on the same switches. Never more than its person.
+- **Toolboxes in Manage:** each with how it runs, its tools (what each does, and who uses it), who can use it
+  (open one to switch their tools), and its assistants; on each person and group too. A toolbox is added and
+  edited from the page on this machine only; one that does not start says why. From outside, the menu of your
+  hives lists the toolboxes you can use, with their address to copy.
+
 ### Fixed
 - **A line appended to a note to review no longer keeps it.** `hive edit --append` (and `append=`) said the notes it
   is based on were checked when no one had looked; only new text does that now. The answer says it is still to review.
