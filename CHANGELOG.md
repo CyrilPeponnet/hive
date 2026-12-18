@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A line appended to a note to review no longer keeps it.** `hive edit --append` (and `append=`) said the notes it
+  is based on were checked when no one had looked; only new text does that now. The answer says it is still to review.
+
 ## 0.16.0 — 2026-12-17
 
 ### Added

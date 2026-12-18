@@ -556,6 +556,7 @@ def edit(
     title: str = "", description: str = "", remind: str = "", trigger: str = "", as_read: str = "",
 ) -> Result:
     """Change an item, or a topic's summary. One to review, given new words, is kept: it says what is true now.
+    An appended line is not new words for the whole: the item stays to review.
     `as_read`: the `version` the caller read; refused when the note says something else by now."""
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
@@ -576,7 +577,11 @@ def edit(
     if not (text.strip() or sources or append.strip() or title or description or remind):
         raise HiveError("edit what? Give the new text, --append, --title, --description, --source or --remind")
     result = Result()
-    updated = bool(text.strip() or append.strip()) and _to_review(root, node)
+    pending = bool(text.strip() or append.strip()) and _to_review(root, node)
+    updated = pending and bool(text.strip())
+    if pending and not updated:
+        result.hints.append("Still to review: an appended line does not say the rest still holds. "
+                            "Keep it once checked, or give its new text")
     with batch(root, node.title, trigger, kind="edit"):
         _unmoved(root, node)
         if text.strip():

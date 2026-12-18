@@ -479,6 +479,18 @@ def test_keep_takes_an_optional_note_and_an_edit_of_one_to_review_keeps_it(hive:
     assert verbs.edit(hive, plan, "Take the 9:40 boat").lines[0].startswith('Edited "Take the 9:40 boat"')
 
 
+def test_an_appended_line_alone_leaves_it_to_review(hive: Path) -> None:
+    from hive.tracking.review import CHANGED, review
+
+    fact = verbs.add(hive, "The ferry runs every 20 min", topic="trip/", sources=["timetable"]).node.address
+    plan = verbs.add(hive, "Take the 9:20 boat", topic="trip/", based_on=[fact]).node.address
+    verbs.edit(hive, fact, "The ferry runs every 30 min")
+    said = verbs.edit(hive, plan, append="2026-12-18: missed it once")
+    assert said.lines[0].startswith('Edited "Take the 9:20 boat"') and not said.lines[0].endswith(" · kept")
+    assert any(h.startswith("Still to review") for h in said.hints)
+    assert review(hive).flagged(plan) == CHANGED
+
+
 def test_a_move_and_an_edit_at_once_leave_one_note(hive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each write verb looks its note up inside the lock: an edit cannot write back where a move just took it from."""
     import threading

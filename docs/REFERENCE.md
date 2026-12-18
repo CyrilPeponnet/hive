@@ -387,7 +387,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `page` (100 notes each, with `all`), `hive` |
 | `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `hive` |
 | `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `name`, `corroborate`, `new` |
-| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `remind`, `version` (as `hive_read` gave it: refused if the note changed since); a note to review, edited, is kept |
+| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `remind`, `version` (as `hive_read` gave it: refused if the note changed since); a note to review, given new `text`, is kept; an `append` alone leaves it to review |
 | `hive_link` | `item`, `rel` (`source`, `based-on` or `contradicts`), `to` (list), `remove` |
 | `hive_move` | `item`, `to` |
 | `hive_tag` | `item`, `tags`, `remove` |

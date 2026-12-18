@@ -33,7 +33,7 @@ hive add "Rail pass after all" trip/ --based-on new-fares --replaces "no rail pa
 hive add "…" --corroborate --source japan-guide     # your source for something already there
 hive edit trip/ "Two weeks in Japan, Apr 3-17"      # the topic's summary
 hive edit dates --source "airline email" --content -
-hive edit budget --append "Trains: about £600"     # a note to review, edited, is kept
+hive edit budget --append "Trains: about £600"     # a line added: still to review
 hive link itinerary based-on dates                  # afterwards; --remove takes it off
 hive move bank trip/                                # an item or a topic; ids and links follow
 hive tag "rail pass" @ask-sam                       # --remove @ask-sam; @pinned pins
