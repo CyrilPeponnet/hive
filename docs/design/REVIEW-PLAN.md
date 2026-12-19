@@ -69,7 +69,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.2 | The chosen layout: C, built as recommended | S | ☑ (open to change) |
 | 5.3 | *Follow-up*: a to-do linked to the change | M | ☐ |
 | 5.4 | *Defer*, with a reason | M | ☐ |
-| 5.5 | The notes of one change, reviewed together | M | ☐ |
+| 5.5 | The notes of one change, reviewed together | — | ☑ already there |
 
 ## Not now
 
@@ -216,3 +216,9 @@ person dragged wider is kept, and below 1200 px wide nothing changes. The review
 again, and the change, the note and its text box sit side by side, as in mockup C. It is two CSS rules and one
 line of script, so it was built on "Do what's best" and is easy to take back. 8/10: it fixes what was cramped
 without a new mode; a focus mode (B) stays possible later.
+
+### 5.5 One change's notes together — already there
+
+The review already makes one step of a change several notes rest on: the change with its diff, its notes listed,
+*All N still apply* at once or *Go through them one by one* (the mockups show it). Nothing to build; the outside
+review saw the one-by-one view of the tour.
