@@ -14,7 +14,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | Hero wording | 4.1 | A, agreed (C for the developer page) |
 | Main audience | 4.5 | O1 + O3, agreed |
 | Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | C built on "Do what's best"; a one-line revert if not |
-| Waiting for a to-do: pitch, demo, rules, words | 5.8 | proposed in WAITING.md |
+| Waiting for a to-do | 5.8 | parked: no clear need yet, and it confuses *based on* |
 | Words of 2.2–3.2 | 2.2–3.2 | "Do what's best": kept as proposed, open to change |
 
 ## Proposals out for a decision
@@ -73,7 +73,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.5 | The notes of one change, reviewed together | — | ☑ already there |
 | 5.6 | The right panel: tags, room, history | S | ☑ |
 | 5.7 | The gaps left by 5.3, 5.4 and 5.6 | S | ☑ |
-| 5.8 | Waiting for a to-do: a note comes back with its answer ([WAITING.md](WAITING.md)) | M | ⏸ |
+| 5.8 | Waiting for a to-do ([WAITING.md](WAITING.md)) | M | ✕ parked |
 
 ## Not now
 
@@ -82,6 +82,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | Home | Dropped: the graph stays on Home |
 | `hive setup`, `hive doctor` | Deferred |
 | Upkeep at scale, proof on coding tasks | A separate evaluation, planned on its own |
+| Waiting for a to-do, to-dos after others | Parked until real use shows the need: [WAITING.md](WAITING.md) |
 
 ## Done
 

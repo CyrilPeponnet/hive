@@ -1,4 +1,30 @@
-# Waiting for a to-do (proposal)
+# Waiting for a to-do (parked)
+
+## Parked, and why (December 2026)
+
+Not built, and not to build until using Hive shows the need. Three versions were weighed:
+
+- **A note to review waits for a to-do, and comes back with its answer** (the proposal below). It brings a task
+  tracker's words (waiting, unblocks, back, stuck) for things Hive already shows: *Used by* puts a closed to-do's
+  answer on the note, and *Later…* already comes back on a date. And it would be a second kind of "rests on", next to
+  *based on*.
+- **A to-do waits after another, folded until it is done** (a backlog with blockers). Done through *based on*, closing
+  the first to-do changes it, so every to-do after it would be flagged for review: finishing work would make review
+  chores. Done through a link of its own, it is a second relation to learn. Folding also hides: an idea under a
+  forgotten blocker is lost. And Hive's value is whether what it holds is still true, not the order work is done in.
+- **A closed to-do opens again, and what waited on it with it** (chains): hard to predict, and against a reason in
+  sight for every flag.
+
+Meanwhile: say it in the to-do's words ("after the keys"); people and assistants both read it. Use *Later…* and
+*Still to do* (5.3, 5.4) on real hives, and note each time a to-do should have been folded under another. If that comes
+up often: the smallest version, an *after* link that only changes how lists show (the to-do stays in sight as "3 after
+it" under the first), never the review. About a day.
+
+What came out of it, built: a note left for later reads as not settled in `hive_read` and in answers about it.
+
+The proposal as it was:
+
+---
 
 Nothing here is built. *Later…* (5.4) leaves a note to review until a date. This lets it wait for a to-do instead, and
 come back with the to-do's answer. Words shown on the page are proposed in tables, to approve.
