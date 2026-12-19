@@ -1259,7 +1259,7 @@ function manageBody() {
   if (!s) return [];
   if (s.error) return [empty('', s.error)];
   const tabs = [['hives', 'Hives', 'hive', s.hives.length], ['people', 'People', 'people', s.people.length], ['groups', 'Groups', 'free', s.groups.length],
-    ...(s.tools.length || s.addTools ? [['tools', 'Toolboxes', 'tool', s.tools.length]] : []), ['security', 'Security', 'shield']];
+    ...(s.tools.length || !DATA.demo ? [['tools', 'Toolboxes', 'tool', s.tools.length]] : []), ['security', 'Security', 'shield']];
   const add = {hives: s.newHive ? ['New hive', newHive] : !s.me && !DATA.public ? ['Add a hive', addHiveDialog] : null, people: ['Invite', invite], groups: ['New group', () => newGroup(s.people)],
     tools: s.addTools ? ['Add a toolbox', () => toolboxDialog()] : null}[mg.tab];
   return [
@@ -1463,7 +1463,7 @@ function toolList(b, who) {
 }
 function manageTools(s) {
   if (!s.tools.length) return [empty('No toolboxes yet', STDIO + ' Its tools are offered to the assistants of the people you choose.'
-    + (s.addTools ? '' : ' It is added on the machine that serves Hive: hive tools add.'))];
+    + (s.addTools ? '' : ' A toolbox is added on the machine Hive runs on: Manage on the page there, or hive tools add.'))];
   const admins = s.people.filter(p => p.admin), membersOfGroup = name => (s.groups.find(g => g.name === name) || {members: []}).members;
   return s.tools.map(b => {
     const agents = s.agents.filter(a => a.hive === '*' && usableBy(a.person, b).length && a.limits.tools[b.name] !== 'off'), key = g => (g.group ? 'group:' : 'person:') + g.who;
