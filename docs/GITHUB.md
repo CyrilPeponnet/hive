@@ -54,7 +54,8 @@ hive --hive trip github share you/trip-notes
 ```
 
 It adds `https://github.com/you/trip-notes.git` as `origin` and pushes the hive there. From then on
-`hive sync`, or *Sync* on the page, uses the App for it.
+`hive sync`, or *Sync* on the page, uses the App for it. While `hive serve` runs, it syncs every 5 minutes and a
+few seconds after each change made here (`hive --hive trip sync --every 1h`, or `off`, to change that).
 
 A hive someone already shares, on another machine:
 
@@ -62,12 +63,13 @@ A hive someone already shares, on another machine:
 hive github clone you/trip-notes ~/notes/trip --name trip
 ```
 
-It clones it, lists it as `trip` (`hive --hive trip …`), and syncs through the App.
+It clones it, lists it as `trip` (`hive --hive trip …`), and syncs through the App, every 5 minutes and after
+each change while `hive serve` runs.
 
 On the page:
 
 - **Share a hive:** *Add a git remote to share it*, at the bottom of the side panel, lists your empty GitHub
-  repositories: pick one, then *Share*. Or type any git address.
+  repositories: pick one, then *Share*. Or type any git address. From outside, an admin has it too.
 
   ![Add a git remote to share it, open: the empty GitHub repositories alex/family-hive and alex/notes, alex/notes picked and its address filled in](img/github-share.png)
 

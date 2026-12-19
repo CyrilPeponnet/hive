@@ -74,8 +74,9 @@ The same process now listens in two places:
 | `http://127.0.0.1:8800/?token=…` | you, on this machine: the page, with nothing to sign in | the token in the address |
 | `http://localhost:8801` | everyone from outside: people and assistants | a passkey |
 
-The outside address never accepts the token. It also never serves what acts on the server itself (sync,
-the list of hives, restarting the server), except an admin's *New hive…* and *Clone* in *Manage*.
+The outside address never accepts the token. It also never serves what acts on the server itself (the list
+of hives, restarting the server), except for an admin: *New hive…* and *Clone* in *Manage*, and a hive's *Sync*
+at the bottom of its side panel.
 
 Open the invite link. *Save a passkey* asks your device to make one (Touch ID, Face ID, a PIN, or your
 password manager):

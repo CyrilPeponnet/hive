@@ -221,8 +221,10 @@ button (*Connect an assistant*: the address for assistants and what it reaches),
 the page go (*New hive…* on *Manage*; `~/hives` when not given); kept in the service too.
 
 With a remote, *Sync* at the bottom of the side panel runs `hive sync` now, or every 1 minute to 2 hours while it
-serves (the menu next to it), with or without a page open; how often is this clone's choice, kept in its
-git config (`hive.syncEvery`, in seconds), not in the hive. It says what the last one did, and a note kept
+serves (the menu next to it, or `hive sync --every`), with or without a page open; how often is this clone's choice, kept in its
+git config (`hive.syncEvery`, in seconds), not in the hive. A hive shared or cloned through a remote starts at every 5
+minutes. While it serves, a change made here (on the page, by an assistant, from a terminal) is synced a few seconds
+later, so it reaches the remote without waiting; every listed hive with a remote is synced so, whichever page is open. It says what the last one did, and a note kept
 in two versions by a merge has a button to review it. With no remote, *Add a git remote to share it* adds
 one as `origin` and pushes the hive to it; one that cannot be reached, or holds something else, is taken off again. With a GitHub App (`hive github`), it lists the App's empty repositories to pick from. After a sync the
 page reads the hive again; without one it follows each change as it is made (*Live*). The logo folds the
@@ -308,7 +310,7 @@ theirs); `remove` takes the name off the list and leaves the hive as it is. A na
 letters, digits, `-` and `_`. Then `--hive NAME`, `NAME:address` for an item there, and the
 browser's list of hives (`/h/NAME/`, the same token).
 
-#### `hive sync [--busy] [--remote NAME] [--setup] [--check]`
+#### `hive sync [--busy] [--remote NAME] [--setup] [--check] [--every off|1m|5m|10m|1h|2h]`
 
 Share the hive through its git remote, with no conflict for anyone to resolve: fetch, merge what other
 clones pushed, check the result, push; again when another clone pushed first. Items are merged by
@@ -317,7 +319,8 @@ moved on one side and changed on the other is one item again where it was moved 
 HEAD and the working tree alone (an assistant mid-work): the merge is made in git's objects and pushed, and
 the clone catches up at its next idle sync. `--setup` only sets this clone up (`hive init` does it for a
 new hive); `--check` only checks: every file reads, no key twice, no conflict marker, no handle on two
-items. Exit 2 when the merge does not check (nothing is pushed) or git fails.
+items; `--every` only sets how often `hive serve` syncs this clone (`off`: after each change made here, and on
+*Sync*, no schedule). Exit 2 when the merge does not check (nothing is pushed) or git fails.
 
 What a merge could not combine is kept, both versions, and the item tagged `@merge-conflict`: `hive
 review` lists it as *two versions kept by a merge* until someone reads it and keeps it (`hive keep
@@ -476,8 +479,9 @@ is served from the new folder at the next call.
 In a browser, `https://hive.example.com/h/NAME/` shows the hive's page, as `hive serve` does, signed
 in with the passkey: on a read grant it changes nothing, on a write grant a change is written as the
 person (`human:alex`). Its list of hives holds those they may see; bottom left, *NAME · Sign out*.
-Someone with no hive shared sees "No hive is shared with you yet: ask an admin." Sync, adding or
-removing hives and restarting the server are not served there, admins included.
+Someone with no hive shared sees "No hive is shared with you yet: ask an admin." An admin has the hive's
+*Sync* there too, and *Add a git remote to share it*, when `hive serve --public` serves it; adding or removing hives
+from the list and restarting the server are not served there, admins included.
 
 #### Manage
 

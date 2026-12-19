@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A change reaches the remote at once.** While `hive serve` runs, a hive with a remote is synced a few seconds
+  after each change made on this machine (on the page, by an assistant, from a terminal), not only on its schedule
+  or on *Sync*. Every listed hive with a remote is looked after, with no page open.
+- **`hive sync --every 5m`** (`off`, `1m`, `10m`, `1h`, `2h`) sets how often `hive serve` syncs a hive, from a
+  terminal; a running server picks it up.
+- **An admin syncs from outside.** On a hive's page from outside, an admin has *Sync*, how often, and *Add a git
+  remote to share it*, as on this machine: a server reached only from outside can be shared and synced.
+
+### Changed
+- **A hive shared or cloned through a remote syncs every 5 minutes** (`hive github share` and `clone`, *Clone* in
+  *Manage*, *Add a git remote*), unless set otherwise; before, it synced only when asked.
+
 ## 0.17.0 — 2026-12-18
 
 ### Added
