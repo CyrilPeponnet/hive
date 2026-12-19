@@ -1875,7 +1875,11 @@ function place(list, btn) {
     top: up ? 'auto' : b.bottom + 4 + 'px', bottom: up ? innerHeight - b.top + 4 + 'px' : 'auto', maxHeight: (up ? above : below) + 'px'});
 }
 // it stays where it opened: a scroll or a resize closes it
-const unplace = ev => { if (!(ev.target instanceof Element && ev.target.closest('.menu'))) document.querySelectorAll('.menu.acts').forEach(m => m.classList.add('hide')); };
+const unplace = ev => {
+  if (ev.target instanceof Element && ev.target.closest('.menu, .tagpick')) return;
+  document.querySelectorAll('.menu.acts').forEach(m => m.classList.add('hide'));
+  document.querySelectorAll('.tagpick').forEach(x => x.close());
+};
 addEventListener('scroll', unplace, true);
 addEventListener('resize', unplace);
 // Entries in groups, each with a line saying what it does; on a ⋯, or on a button that says it (`face`)
@@ -1928,16 +1932,60 @@ function topicField(value) {
   wrap.focus = () => input.focus();
   return wrap;
 }
-function tagsField(values) {
-  const input = el('input', {class: 'field', type: 'text', placeholder: '@tags, separated by spaces', autocomplete: 'off', spellcheck: 'false',
-                             value: values.map(t => '@' + t).join(' ') + (values.length ? ' ' : '')});
-  const wrap = el('div', {class: 'fieldwrap'}, input);
-  const last = () => input.value.split(/\s+/).pop().replace(/^@/, '').toLowerCase();
-  suggest(input, () => { const q = last(); return q ? [...tagNames, 'todo', 'pinned'].filter(t => t.includes(q)).slice(0, 8) : []; },
-    t => { input.value = input.value.replace(/\S*$/, '@' + t + ' '); input.focus(); }, wordOption('@'));
-  wrap.read = () => input.value.split(/[\s,]+/).map(t => t.replace(/^@/, '').trim()).filter(Boolean);
-  wrap.focus = () => input.focus();
-  return wrap;
+// + Tag, as GitHub's labels: every tag of the hive, the note's own ticked and first, filtered as you type; a word
+// no tag has is a new one, Pinned shows it to every assistant. Saved as one change when it closes
+const NOT_TAGS = ['done', 'ruled-out', 'unread', 'decided', 'todo', 'to-do', 'pinned'];
+function tagPicker(n, anchor) {
+  if (Date.now() - (anchor.closedAt || 0) < 400) return;  // a click on + Tag again closes it
+  document.querySelectorAll('.tagpick').forEach(x => x.close());
+  const had = new Set([...n.tags, ...(n.pinned ? ['pinned'] : [])]), on = new Set(had), made = [], count = new Map();
+  for (const x of DATA.nodes) for (const t of x.tags) count.set(t, (count.get(t) || 0) + 1);
+  const uses = t => count.get(t) || 0;
+  const order = [...tagNames].sort((a, b) => (had.has(b) - had.has(a)) || (uses(b) - uses(a)) || a.localeCompare(b));
+  const input = el('input', {class: 'field', type: 'text', placeholder: 'Find a tag, or type a new one', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Find a tag, or type a new one'});
+  const list = el('div', {class: 'tplist', role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': 'Tags'});
+  const box = el('div', {class: 'tagpick', role: 'dialog', 'aria-label': 'Tags of this note'}, input, list);
+  let rows = [], at = 0;
+  const flip = t => { on.has(t) ? on.delete(t) : on.add(t); };
+  const row = (t, face, run) => el('button', {class: 'tprow', type: 'button', role: 'option', 'aria-selected': String(t ? on.has(t) : false), tabindex: '-1',
+    on: {mousedown: ev => ev.preventDefault(), click: () => { run(); if (input.value) input.value = ''; draw(); input.focus(); }}}, ...face);
+  function draw() {
+    const q = slug(input.value.replace(/^[@#]/, ''));
+    const tags = [...made, ...order].filter(t => !q || t.includes(q));
+    rows = tags.map(t => row(t, [el('span', {class: 'tick'}, ic('check')), el('span', {class: 'dot', style: '--c:' + tagColour(t)}), el('span', {class: 'nm', text: '@' + t}),
+      el('span', {class: 'n', text: made.includes(t) ? 'new' : String(uses(t))})], () => flip(t)));
+    if (q && !tags.includes(q) && !NOT_TAGS.includes(q))
+      rows.push(row('', [el('span', {class: 'tick on'}, ic('plus')), el('span'), el('span', {class: 'nm', text: 'New tag @' + q})], () => { made.unshift(q); on.add(q); }));
+    if (!q || 'pinned'.includes(q))
+      rows.push(row('pinned', [el('span', {class: 'tick'}, ic('check')), el('span', {class: 'star', text: '★'}), el('span', {class: 'nm', text: 'Pinned'}),
+        el('span', {class: 'n', text: 'every assistant sees it'})], () => flip('pinned')));
+    at = Math.min(at, rows.length - 1);
+    rows.forEach((r, i) => r.classList.toggle('at', i === at));
+    list.replaceChildren(...rows.length ? rows : [el('div', {class: 'hint', text: 'Type a word to make a tag.'})]);
+    rows[at]?.scrollIntoView({block: 'nearest'});
+  }
+  input.addEventListener('input', () => { at = 0; draw(); });
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); at = (at + (ev.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(rows.length, 1); draw(); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); rows[at]?.click(); }
+    else if (ev.key === 'Escape' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); box.close(); }
+  });
+  const outside = ev => { if (box.contains(ev.target)) return; if (anchor.contains(ev.target)) anchor.closedAt = Date.now(); box.close(); };
+  box.close = async () => {
+    if (!box.isConnected) return;
+    box.remove(); removeEventListener('pointerdown', outside, true);
+    if (anchor.isConnected) anchor.focus({preventScroll: true});
+    const add = [...on].filter(t => !had.has(t)), remove = [...had].filter(t => !on.has(t));
+    if (!add.length && !remove.length) return;
+    const {ok, said} = await post('tag', {item: n.id, add, remove});
+    if (!ok) return toast(said.error || 'It did not work', 'err');
+    answered([n.id], 'Tags of “' + cut(n.title, 50) + '”: ' + [...add.map(t => '+@' + t), ...remove.map(t => '−@' + t)].join(' '), said);
+  };
+  document.body.append(box);
+  draw();
+  place(box, anchor);
+  addEventListener('pointerdown', outside, true);
+  input.focus();
 }
 function textArea(value, placeholder, rows = 3) {
   const t = el('textarea', {class: 'field', rows: String(rows), placeholder});
@@ -2021,6 +2069,7 @@ const grouped = (text, field) => el('div', {class: 'alabel', role: 'group', 'ari
 async function openPanel(n, key) {
   if (!canAct(n)) return;
   if (!['node', 'review'].includes(shown.kind) || shown.id !== n.id) select(n.id);
+  if (key === 'tag') return tagPicker(n, insp.querySelector('.ihead .addtag') || insp.querySelector('.ihead h2'));
   act.id = n.id; act.panel = key;
   const form = await buildPanel(n, key);
   if (act.id !== n.id || act.panel !== key) return;
@@ -2089,13 +2138,6 @@ async function buildPanel(n, key) {
     }
     const to = topicField('');
     return panel('Move it', [labelled('To', to)], f => send(f, 'move', {item: ref, to: to.read()}), 'Move');
-  }
-  if (key === 'tag') {
-    const tags = tagsField(n.tags);
-    return panel('Tags', [tags, el('div', {class: 'hint', text: '@todo makes it a to-do, @pinned shows it to every session.'})], f => {
-      const now = tags.read(), add = now.filter(t => !n.tags.includes(t)), remove = n.tags.filter(t => !now.includes(t));
-      send(f, 'tag', {item: ref, add, remove});
-    }, 'Save');
   }
   if (key === 'link' || key === 'basedOn') {
     const preset = act.preset && byId.get(act.preset);
