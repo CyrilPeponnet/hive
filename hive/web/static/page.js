@@ -350,6 +350,7 @@ function stateChips(n, brief) {
   if (brief) return out;
   if (n.new) out.push(chip('', 'New from ' + (n.by || 'an assistant')));
   if (n.pinned) out.push(chip('', '★ Pinned', 'Every assistant sees it'));
+  if (n.deferred) out.push(chip('', 'Later: ' + dayOf(n.deferred.until), 'Left for later: ' + n.deferred.why));
   if (n.open && n.kind !== 'to-do') out.push(chip('', 'To do'));  // a to-do says so by its kind
   else if (n.ruled_out) out.push(chip('', 'Ruled out'));
   else if (n.done && n.kind !== 'decided') out.push(chip('good', 'Done'));  // a decided one says so by its kind
@@ -1001,6 +1002,8 @@ function itemPage(n) {
   const updating = act.id === n.id && act.panel === 'update';
   return [head(n, cut(n.title, 90), chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
     updating ? null : changedBlock(n),
+    n.deferred ? section('Left for later', el('div', {class: 'prose', text: n.deferred.why}),
+      el('div', {class: 'hint', text: 'Back to review on ' + dayOf(n.deferred.until) + (n.deferred.by ? ', left by ' + byWho(n.deferred.by) : '') + '.'})) : null,
     n.hive ? section('In another hive', el('a', {href: hiveHref(n.hive[0], n.hive[1]), class: 'irow static', style: 'cursor:pointer'},
       ic('external'), el('span', {class: 't', text: 'Open it in ' + n.hive[0]}))) : null,
     url ? section('Address', el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', class: 'irow static', style: 'cursor:pointer'},
@@ -1734,7 +1737,8 @@ const recordOf = n => {
     hint: `This note is about ${day}. If it only says what happened that day, stop watching it: the change since does not make it wrong.`};
 };
 const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: note => keepIt(n, note), update: () => openPanel(n, 'update'), note, record: recordOf(n),
-  also: [asksOld(n) ? remindButton(n) : null, ...more]}) : null;
+  also: [asksOld(n) ? remindButton(n) : null, el('button', {class: 'btn sm', type: 'button', title: 'Not now: say why, and it comes back to review later',
+    text: 'Later…', on: {click: () => openPanel(n, 'defer')}}), ...more]}) : null;
 // An answer given: everything drawn again from the hive, the next one to review in view
 async function answered(ids, text, said = {}) {
   act.id = act.panel = act.form = null;
@@ -1953,6 +1957,7 @@ async function buildPanel(n, key) {
       based_on: how && how.value === 'decided' ? basedOn.read() : [], ruled_out: !!how && how.value === 'dead'}), 'Close it');
   }
   if (key === 'update') return updatePanel(n);
+  if (key === 'defer') return deferPanel(n);
   if (key === 'replace') return replacePanel(n);
   if (key === 'remind') { const holds = remindField(n); return panel('Remind me in…', [holds], f => remindIn(n, holds.read(), f), 'Save'); }
   if (key === 'delete') {
@@ -2028,18 +2033,41 @@ async function loadItem(n) {
   try { return await getJSON(BASE + '/api/item?id=' + encodeURIComponent(n.id)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
 }
 // Update: what changed in view, its text to edit; saved, it counts as kept
+// To review, but not now: why it waits, and when it comes back; assistants see it as not settled, with why
+const LATER = [['1d', 'A day'], ['1w', 'A week'], ['1m', 'A month']];
+function deferPanel(n) {
+  const why = el('input', {class: 'field', type: 'text', maxlength: '300', placeholder: 'For instance: waiting for the movers to answer'});
+  let until = '1w';
+  const chips = LATER.map(([k, text]) => el('button', {class: 'rchip' + (k === until ? ' on' : ''), type: 'button', 'data-k': k, text,
+    on: {click: () => { until = k; chips.forEach(c => c.classList.toggle('on', c.dataset.k === k)); }}}));
+  return panel('Leave it for later', [labelled('Why it waits', why), grouped('Back to review in', el('div', {class: 'rchips'}, chips)),
+    el('div', {class: 'hint', text: 'It leaves the review until then. Your assistants see it as not settled, with why.'})], async f => {
+    if (!why.value.trim()) return f.say('Say why it waits, so whoever sees it next knows.');
+    f.busy(true);
+    const done = await post('defer', {item: n.id, why: why.value.trim(), until});
+    f.busy(false);
+    if (!done.ok) return failed(f, done, {item: n.id});
+    answered([n.id], 'Left “' + cut(n.title, 60) + '” for later', done.said);
+  }, 'Leave for later');
+}
 async function updatePanel(n) {
   const loaded = await loadItem(n);
   if (!loaded) return null;
   const text = grown(textArea(loaded.content, isTopic(n) ? 'The summary: two or three lines' : 'What is true now', 6));
   const diffs = changeRows(n);
-  return panel('Update note', [diffs.length ? el('div', {class: 'diffs'}, diffs) : el('div', {class: 'hint', text: whyOf(n) + '.'}), text], async f => {
+  // what the change leaves to do, when the note is right again but the work is not done: a to-do based on it
+  const left = isTopic(n) ? null : el('input', {class: 'field', type: 'text', maxlength: '300', placeholder: 'For instance: rebook the movers for the new date'});
+  return panel('Update note', [diffs.length ? el('div', {class: 'diffs'}, diffs) : el('div', {class: 'hint', text: whyOf(n) + '.'}), text,
+    left ? labelled('Still to do (optional): a to-do, based on this note', left) : null], async f => {
     f.busy(true);
     const edited = text.read().trim() !== loaded.content.trim(), body = {item: n.id, text: text.read(), version: loaded.version};
     const done = edited ? await post('edit', body) : await post('keep', {item: n.id, note: UPDATED});  // an edit keeps it too
+    if (!done.ok) { f.busy(false); return failed(f, done, body); }
+    const todo = left && left.value.trim();
+    const made = todo ? await post('add', {text: todo, topic: n.topic ? n.topic + '/' : '', tags: ['todo'], based_on: [n.id]}) : null;
     f.busy(false);
-    if (!done.ok) return failed(f, done, body);
-    answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”', done.said);
+    if (made && !made.ok) toast('The to-do was not added: ' + (made.said.error || 'HTTP ' + made.status), 'err');
+    answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”' + (made && made.ok ? ', and a to-do' : ''), done.said);
   }, 'Save', null, replaceable(n) ? doIt('Write a new version instead', () => openPanel(n, 'replace')) : null);
 }
 // When to ask again if it is still true (`--remind`, from today)
