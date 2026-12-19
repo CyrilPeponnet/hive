@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 — 2026-12-18
 
 ### Added
 - **One address for assistants, `URL/mcp`.** One connector reaches every hive you reach and every toolbox you may
