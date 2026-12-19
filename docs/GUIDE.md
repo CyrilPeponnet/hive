@@ -236,6 +236,11 @@ In the browser, a tag is in the side panel, under the topics:
 
 ![The @ask-sam tag in the browser: what to ask Sam, from three topics](img/guide-tag.png)
 
+On a note, **+ Tag** (or **T**) lists the hive's tags to tick, its own first; type to find one, or a word no tag
+has to make it. It is saved when it closes (Esc, or a click beside it), in one change you can undo:
+
+![+ Tag: the hive's tags to tick, a box to find one or type a new one, and Pinned](img/guide-tagpick.png)
+
 
 `hive` on its own is **Home**: what is to review, what changed since you were
 last here, and each topic in a line or two, the most active first. A topic's line is built from its

@@ -79,6 +79,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.11 | Buttons without “…”, with icons | S | ☑ |
 | 5.12 | ⏰ folded into *Later* | S | ☑ |
 | 5.13 | *Details* on the top line; the ⋯ menu never cut | S | ☑ |
+| 5.14 | *+ Tag* as GitHub's labels | S | ☑ |
 
 ## Not now
 
@@ -329,3 +330,12 @@ to see: with *checked it*, each is in its colour (green, blue, amber), explained
 The ⋯ menu was cut by the panel in a small window, worst in the middle: it is now fixed to the window, opens
 over its button when there is more room there, scrolls when taller than the window, and closes on a scroll.
 Checked in the three places and on a phone. 9/10: a menu taller than the window still has to scroll.
+
+### 5.14 *+ Tag* as GitHub's labels — rating 8/10
+
+*+ Tag* opened a form with one line of @tags separated by spaces, and you had to know the tags. It now opens a
+list under it, as GitHub's labels: the hive's tags with their colour and how many notes have each, the note's
+own ticked and first, then the most used; typing filters it, a word no tag has offers *New tag*, and *Pinned* is
+the last row. Arrows and Enter pick, a click ticks; Esc, a click beside or *+ Tag* again close it and save what
+changed as one change, with *Undo*; nothing changed, nothing is written. T opens it too, the middle included.
+8/10: a tag's colour comes from its place among the tags, so a new tag can shift the colours of others.

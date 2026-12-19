@@ -24,6 +24,9 @@
 - **Buttons say what they do, with no “…”.** *Done*, *Later*, *Delete* and the others lost the trailing “…”, which
   read like cut text; a note's actions have an icon each, in its panel, in *To review* and in the ⋯ menu.
   *Remind me in…* is *Remind me*; its custom length counts as you type it, with no *Set*.
+- **Tags as on GitHub.** *+ Tag* (or **T**) lists the hive's tags to tick, the note's own first, filtered as you
+  type; a word no tag has makes one, and *Pinned* is there too. It is saved as one change when it closes, with
+  *Undo*.
 - `hive defer ITEM "why" [--until 1w]` and the tool `hive_defer`: a note to review left for later from the command
   line, by an assistant, or in a batch.
 - **The demo ends on what changed for your assistant**, before and after, and tells how the knowledge got there: an
