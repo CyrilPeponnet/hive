@@ -1,4 +1,6 @@
-# Hive for coding agents: a security fix across two repositories
+# Stop your agents building on outdated decisions
+
+*Hive for coding agents: a security fix across two repositories.*
 
 A coding agent forgets everything when its session ends. Tomorrow's session reads the code again,
 tries again what was ruled out, and builds on whatever it is told, true or not. And what one
