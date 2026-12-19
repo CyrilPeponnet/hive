@@ -59,7 +59,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 4.2 | The research beside the hero, the real result with the controlled one | S | ☑ |
 | 4.3 | *When is Hive worth it?* | S | ☑ |
 | 4.4 | Softer comparisons | S | ☑ |
-| 4.5 | Audience: O1 + O3, a developer page of its own | M | ☐ |
+| 4.5 | Audience: O1 + O3, a developer page of its own | M | ☑ |
 
 ## Phase 5: review
 
@@ -179,3 +179,12 @@ played step by step; an animated replay of the history would show it better, at 
 | Demo card, before the review (house move) | Before that, an assistant compared three movers: it saved Swift Movers’ quote with its source, and ruled out Budget Vans, saying why. |
 | Demo card, before the review (coding) | Before that, an assistant looked into how long tokens should last: it saved what the security guidance says, with its source, and ruled out day-long tokens, saying why. |
 | Its link | See what it ruled out |
+
+### 4.5 Two doors, a developer page — rating 7/10
+
+The homepage keeps one message for everyone (O1) and adds a second door under the hero: *Building software with
+agents? Hive for coding agents →*. The developer page is the existing coding-agent guide (O3), now opening on
+hero C, *Stop your agents building on outdated decisions*, with its old title as the line under it. No new page
+to keep up: the guide was already the best developer pitch, real outputs included. 7/10: it is a guide, not a
+landing page; if developers become the main audience, a short page of its own (problem, 30-second setup, the
+guide) would convert better.
