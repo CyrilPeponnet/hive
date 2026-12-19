@@ -118,6 +118,7 @@ GUIDES = {
                    Shot("guide-map", ("click #mode-hive", "wait 1500")),
                    Shot("guide-goto", ("key Meta+k", "type ryokan")),
                    Shot("guide-add", ("key a", "type Book the onsen in Kyoto @todo")),
+                   Shot("guide-middle", (*opened("rail pass or single"), "click .dockpick [data-d=float]", "wait 300")),
                    Shot("guide-phone", size=(400, 860)),
                    Shot("guide-dark", (f"click {REVIEW}",), dark=True))),
     "dev": Guide("DEVELOPERS.md", "dev.sh", "acme", "hive", "Nothing waiting for review",

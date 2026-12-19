@@ -231,6 +231,11 @@ one as `origin` and pushes the hive to it; one that cannot be reached, or holds 
 page reads the hive again; without one it follows each change as it is made (*Live*). The logo folds the
 side panel to its icons and their counts.
 
+A note opens in the panel on the right, 40% of the window wide. The three small windows at its top open
+notes at the bottom instead, or in the middle over the page (Esc or a click beside closes it); the page
+keeps the choice in this browser. Drag the panel's edge to size it; a double-click on the edge goes back
+to the default. On a phone, a note is a sheet from the bottom: drag its top up for the full height.
+
 #### `hive open [topic]`
 
 Opens the browser on the `hive serve` that runs (the installed one first), on this hive, or on a

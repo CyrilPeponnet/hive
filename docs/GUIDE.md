@@ -1089,8 +1089,15 @@ On a note getting old, **⏰** asks again in a week, a month, three months, or o
 
 ![Remind me: a week, a month, three months, or a date](img/guide-remind.png)
 
+A note opens in the panel on the right. The three small windows at the top of that panel open notes
+**at the bottom** instead, under the page, or **in the middle**, over it: Esc or a click beside closes
+it. The page keeps your choice in this browser:
+
+![A note in the middle, over the page](img/guide-middle.png)
+
 Every change made on the page has an **Undo** in its toast. On a phone, the same page in one
-column; and dark, if your system is:
+column, a note a sheet from the bottom (drag its top up for the full height); and dark, if your
+system is:
 
 <p>
 <img src="img/guide-phone.png" alt="Hive on a phone" width="240">

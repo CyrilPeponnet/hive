@@ -74,6 +74,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.6 | The right panel: tags, room, history | S | ☑ |
 | 5.7 | The gaps left by 5.3, 5.4 and 5.6 | S | ☑ |
 | 5.8 | Waiting for a to-do ([WAITING.md](WAITING.md)) | M | ✕ parked |
+| 5.9 | Where notes open: right, bottom or middle | M | ☑ |
 
 ## Not now
 
@@ -280,3 +281,12 @@ together. Titles in a topic's lists wrap to two lines instead of being cut. Two 
 
 Found while thinking through 5.8: a note left for later read as settled in `hive_read` and in answers about it, since
 both looked only at what is to review. Both now say "not settled, left for later until …: why". A test.
+
+### 5.9 Where notes open — rating 8/10
+
+The panel on the right is wider by default, 40% of the window (440 to 680 px), unless you dragged it; a
+double-click on its edge goes back to that. Three small windows at its top open notes at the bottom instead,
+in columns under the page, or in the middle over a dimmed page, where Esc or a click beside closes it and
+the rest waits behind; the choice is kept in this browser, and nothing switches by itself. On a phone, the
+sheet's top drags up to the full height. Checked in the browser at four widths, on a phone, in a review and on
+the Map. 8/10: the bottom's header still takes a good part of a short window.

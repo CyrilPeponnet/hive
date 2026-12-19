@@ -190,7 +190,7 @@ date, saying why, *Leave for now* moves on and writes nothing, ⏰ asks again la
 summary and its history; *Focus* shows one item with its source, what it is based on and what uses
 it; the *Map*, the whole hive, one bubble per topic. Add, close, link and delete from the page, and
 undo any of it from the note it leaves; with `hive hives`, switch between your hives from its top
-left.
+left. A note opens on the right, at the bottom or in the middle, as you choose.
 
 <img src="docs/img/guide-to-review.png" alt="To review in the browser: a decision whose source changed, a finding getting old, each with Still applies and Update note">
 
