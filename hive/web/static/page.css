@@ -65,16 +65,19 @@ a.btn{color:inherit;text-decoration:none}
   border:1px solid color-mix(in srgb,var(--c) 30%,transparent);color:var(--c)}
 .chip.changed,.chip.warn{--c:var(--warning)}.chip.cause{--c:var(--cause)}.chip.good{--c:var(--add)}.mgadmin{--c:var(--accent);color:var(--ink)}  /* the accent is too light for text */
 .chip.kind{background:var(--wash);border-color:transparent}
+.chip.tag{background:color-mix(in srgb,var(--c) 10%,var(--surface));border-color:color-mix(in srgb,var(--c) 40%,transparent);color:var(--ink);gap:5px}
+.chip.tag .dot{width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}button.chip.tag{cursor:pointer;font:inherit;font-size:11.5px;font-weight:500}
+button.chip.tag:hover{background:color-mix(in srgb,var(--c) 20%,var(--surface))}
 input.field,textarea.field,select.field{width:100%;padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink)}
 input.field:focus,textarea.field:focus,select.field:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
 textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 
 /* the frame */
-.app{display:grid;grid-template-rows:48px auto minmax(0,1fr);grid-template-columns:var(--side-w) minmax(0,1fr) var(--insp-w,400px);height:100vh;height:100dvh;--side-w:232px}
+.app{display:grid;grid-template-rows:48px auto minmax(0,1fr);grid-template-columns:var(--side-w) minmax(0,1fr) var(--insp-w,440px);height:100vh;height:100dvh;--side-w:232px}
 .app.insp-off{grid-template-columns:var(--side-w) minmax(0,1fr) 0}
 @media (min-width:761px){.app.folded{--side-w:52px}}
-@media (min-width:1200px){.app.reviewing:not(.insp-off){grid-template-columns:var(--side-w) minmax(0,1fr) max(var(--insp-w,400px),min(680px,48vw))}
-  .app.reviewing:not(.insp-off)~.toasts{right:calc(max(var(--insp-w,400px),min(680px,48vw)) + 16px)}}
+@media (min-width:1200px){.app.reviewing:not(.insp-off){grid-template-columns:var(--side-w) minmax(0,1fr) max(var(--insp-w,440px),min(680px,48vw))}
+  .app.reviewing:not(.insp-off)~.toasts{right:calc(max(var(--insp-w,440px),min(680px,48vw)) + 16px)}}
 .top{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 12px 0 14px;border-bottom:1px solid var(--border);background:var(--panel);min-width:0}
 .brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px;border:0;background:none;padding:4px 6px;margin-left:-6px;border-radius:6px;color:var(--ink);cursor:pointer}
 .brand:hover{background:var(--wash-2)}
@@ -302,17 +305,18 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 #graph svg path.back{opacity:.3}
 
 /* the inspector */
-.ihead{position:sticky;top:0;z-index:2;background:var(--panel);padding:14px 16px 12px;border-bottom:1px solid var(--hairline)}
+.ihead{position:sticky;top:0;z-index:2;background:var(--panel);padding:16px 20px 14px;border-bottom:1px solid var(--hairline)}
 .ihead .crumbs.where{flex-wrap:wrap;padding:0;margin:0 28px 4px -6px;font-size:12px}
 .ihead .itop{display:flex;align-items:flex-start;gap:2px}.ihead .itop:empty{display:none}
 .ihead .iback{margin:-3px 2px 4px -6px;flex:none}
 .ihead .crumbs.where .crumb{padding:1px 6px}
-.ihead h2{margin:0 28px 0 0;font-size:16px;line-height:1.35;font-weight:600;display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+.ihead h2{margin:0 28px 0 0;font-size:17px;line-height:1.35;font-weight:600;display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
 .ihead h2 .mark{margin-top:4px;width:15px;height:15px}
-.ihead .why{margin:4px 28px 0 23px;color:var(--ink-2);font-size:12.5px}
-.ihead .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
-.ihead .x{position:absolute;right:10px;top:10px}
-.ihead .full{position:absolute;right:40px;top:10px}
+.ihead .why{margin:6px 28px 0 23px;color:var(--ink-2);font-size:12.5px}
+.ihead .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chips .tagrow{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+.ihead .x{position:absolute;right:12px;top:12px}
+.ihead .full{position:absolute;right:42px;top:12px}
 .ihead:has(.full) h2{margin-right:60px}
 .reader{position:fixed;inset:0;z-index:60;overflow:auto;background:var(--panel);outline:0}
 .rpage{max-width:760px;margin:0 auto;padding:20px 28px 64px}
@@ -330,9 +334,9 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .noteeditor.side{display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
 .noteeditor.side .hint{grid-column:1/-1}
 .noteeditor.side textarea,.noteeditor.side .mdview{min-height:55vh;max-height:none}
-.ibody{padding:2px 16px 28px}
-.isec{margin-top:18px}
-.isec>h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ibody{padding:4px 20px 32px}
+.isec{margin-top:24px}
+.isec>h4{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .isec>h4 .n{font-weight:500;letter-spacing:0}
 .prose{font-size:13.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .prose.dim{color:var(--ink-2)}
@@ -350,7 +354,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .md li:has(>.mdtask){list-style:none;margin-left:-1.1em}
 .result{border-left:2px solid var(--good);padding:2px 0 2px 10px}
 .rows{display:grid;gap:1px}
-.irow{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 6px;margin:0 -6px;border-radius:6px;cursor:pointer;min-width:0}
+.irow{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;margin:0 -8px;border-radius:6px;cursor:pointer;min-width:0}
 .irow:hover{background:var(--wash-2)}
 .irow .t{flex:1 1 55%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .irow .ref{color:var(--muted);flex:none;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -358,10 +362,10 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .irow.on{background:var(--accent-wash)}
 .irow.static{cursor:default}.irow.static:hover{background:none}
 .irow .sub{color:var(--muted);font-size:12px;flex:0 0 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.props{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 10px;font-size:12.5px}
+.props{display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px 12px;font-size:12.5px}
 .props dt{color:var(--muted)}.props dd{margin:0;overflow-wrap:anywhere}
-.hist{display:grid;gap:2px;font-size:12.5px}
-.hist div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;padding:2px 0}
+.hist{display:grid;gap:4px;font-size:12.5px;line-height:1.45}
+.hist div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:2px 0}
 .hist .when{color:var(--muted);white-space:nowrap}
 .hist .by{color:var(--muted)}
 .about{margin:12px 0 0;color:var(--ink-2);line-height:1.5}
@@ -398,7 +402,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 #find .suggest{max-height:min(480px,72vh)}
 .suggest.up{top:auto;bottom:calc(100% + 4px)}
 
-.toasts{position:fixed;right:calc(var(--insp-w,400px) + 16px);bottom:16px;z-index:50;display:grid;gap:8px;justify-items:end;pointer-events:none}
+.toasts{position:fixed;right:calc(var(--insp-w,440px) + 16px);bottom:16px;z-index:50;display:grid;gap:8px;justify-items:end;pointer-events:none}
 .app.insp-off~.toasts{right:16px}
 @media (max-width:760px){.toasts,.app.insp-off~.toasts{left:12px;right:12px;top:calc(56px + var(--notice-h,0px));bottom:auto;justify-items:stretch}}  /* never over the sheet's actions */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:420px;padding:9px 12px;border-radius:8px;
@@ -469,7 +473,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .menu .msep.first{border-top:0;padding-top:2px;margin-top:2px}
 .menu .msep:empty{padding-top:0;margin:4px 6px}
 .apanel{display:grid;gap:10px;margin:0;padding:14px 16px;border-bottom:1px solid var(--hairline);background:var(--plane)}
-.ibody .apanel{margin:0 -16px;border-top:1px solid var(--hairline)}
+.ibody .apanel{margin:0 -20px;border-top:1px solid var(--hairline)}
 .atitle{font-weight:600}
 .alabel{display:grid;gap:4px;font-size:12px;color:var(--ink-2);font-weight:500}
 .arow{display:flex;gap:6px;align-items:center}
@@ -685,7 +689,7 @@ b.mk,.mk>b{font-weight:600;width:14px;justify-content:center;flex:none}
 .gtext{display:grid;gap:8px}
 .gtext h2{display:flex;align-items:center;gap:10px;margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
 .gtext p{margin:0;max-width:62em;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
-.gtext p.ghow{display:flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--muted)}.ghow svg{width:13px;height:13px;flex:none;align-self:center}
+.gtext p.ghow{font-size:12.5px;color:var(--muted)}.ghow svg{width:13px;height:13px;vertical-align:-2px;margin-right:6px}
 .ghow .linkish{border:0;background:none;padding:0;color:var(--ink-2);cursor:pointer;font:inherit;text-decoration:underline;white-space:nowrap}
 .grow{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .grow .btn{height:32px;padding:0 12px}

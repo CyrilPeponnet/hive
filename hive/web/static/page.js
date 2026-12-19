@@ -115,6 +115,12 @@ const ICONS = {
 };
 function ic(name) { const s = el('span', {class: 'ic', 'aria-hidden': 'true'}); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
 function chip(kind, text, title) { return el('span', {class: 'chip ' + kind, text, title}); }
+// A tag in its own colour, as in the sidebar; in the inspector it lists the notes that have it
+function tagChip(t, go = false) {
+  return el(go ? 'button' : 'span', {class: 'chip tag', style: '--c:' + tagColour(t), ...(go ? {type: 'button', title: 'Every note tagged @' + t, on: {click: () => showList('@' + t)}} : {})},
+    el('span', {class: 'dot', 'aria-hidden': 'true'}), '@' + t);
+}
+const tagRow = n => n.tags.length ? el('div', {class: 'tagrow'}, n.tags.map(t => tagChip(t, true))) : null;
 const BASE = DATA.base || '';
 // What the server says about the page itself, kept when the hive's data comes again
 const SAID = Object.fromEntries(['base', 'outside', 'public', 'readonly', 'signed', 'manage', 'demo'].filter(k => k in DATA).map(k => [k, DATA[k]]));
@@ -344,7 +350,7 @@ function stateChips(n, brief) {
   if (brief) return out;
   if (n.new) out.push(chip('', 'New from ' + (n.by || 'an assistant')));
   if (n.pinned) out.push(chip('', '★ Pinned', 'Every assistant sees it'));
-  if (n.open) out.push(chip('', 'To do'));
+  if (n.open && n.kind !== 'to-do') out.push(chip('', 'To do'));  // a to-do says so by its kind
   else if (n.ruled_out) out.push(chip('', 'Ruled out'));
   else if (n.done && n.kind !== 'decided') out.push(chip('good', 'Done'));  // a decided one says so by its kind
   return out;
@@ -853,13 +859,13 @@ function head(n, title, chips, extra) {
     readable(n) ? el('button', {class: 'btn ghost icon full', type: 'button', title: 'Full page (F)', 'aria-label': 'Full page', on: {click: () => readIt(n.id)}}, ic('full')) : null,
     el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
 }
-function historyBlock(key, url) {
+function historyBlock(key, url, own = '') {
   const box = el('div', {class: 'hist'});
   const again = r => DATA.live && r.change && !phone.matches;  // a change of the hive, replayed on the Map
   const fill = rows => box.replaceChildren(...rows.map(r => el('div', again(r) ? {class: 'replayable', role: 'button', tabindex: '0',
       title: 'See the hive as it was then, on the Map', on: {click: () => { if (mode !== 'hive') setMode('hive'); replay(r.change); }}} : {},
     el('span', {class: 'when', text: r.when, title: whenOf(r.at)}),
-    el('span', {}, r.did ? r.did + ' · ' + r.text : r.what, r.by ? el('span', {class: 'by', text: ' · ' + r.by}) : null))));
+    el('span', {}, r.did ? r.did + (r.text && r.text !== own ? ' · ' + r.text : '') : r.what, r.by ? el('span', {class: 'by', text: ' · ' + r.by}) : null))));
   if (histories.has(key)) fill(histories.get(key));
   if (DATA.live) getJSON(url).then(rows => { histories.set(key, rows); if (box.isConnected) fill(rows); }).catch(() => {});
   return section('History', box);
@@ -939,7 +945,7 @@ function readIt(id) {
     el('div', {class: 'rtop'}, el('button', {class: 'btn sm', type: 'button', on: {click: closeReader}}, ic('back'), 'Back (Esc)'), where(n),
       canAct(n) ? el('button', {class: 'btn sm redit', type: 'button', title: 'Edit the text (e)', text: 'Edit', on: {click: () => writeIt(id)}}) : null),
     el('h1', {}, markOf(n), el('span', {text: n.title})),
-    el('div', {class: 'chips'}, chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))),
+    el('div', {class: 'chips'}, chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), tagRow(n)),
     el('div', {class: 'rbody'}, body ? md(body, n.id, readIt) : null),
     n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', md(n.result, n.id, readIt)) : null,
     section('Based on', rows(depEdges.filter(e => e.s === id && e.rel === 'based-on'), e => e.t)),
@@ -989,7 +995,7 @@ function itemPage(n) {
   })) : null;
   const linked = new Set(out('source').map(e => (byId.get(e.t) || {}).title));
   const said = (n.sources || []).filter(s => !linked.has(s));
-  const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
+  const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), tagRow(n)].filter(Boolean);
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
   const body = textOf(n);
   const updating = act.id === n.id && act.panel === 'update';
@@ -1018,7 +1024,7 @@ function itemPage(n) {
       ['Remind', n.remind ? 'Set for ' + span(n.remind) + (n.remind_at ? (n.old ? ', asking since ' : ', asks again on ') + dayOf(n.remind_at) : '') : ''],
       ['Watched', n.snapshot ? 'No: Hive stopped watching what it is based on' + (n.snapshot === 'unknown' ? '' : ', ' + dayOf(n.snapshot)) : ''],
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
-    n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id)))];
+    n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id), n.title))];
 }
 const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text: title}) : null, text ? el('p', {text}) : null);
 // What a list says about itself, and what can be done with it all: in the inspector while nothing in it is picked
@@ -1594,7 +1600,7 @@ $('insptoggle').addEventListener('click', () => {
   app.classList.toggle('insp-off', off); store.set('hive-insp-off', off);
 });
 if (store.get('hive-insp-off', false)) app.classList.add('insp-off');
-const inspW = store.get('hive-insp-w', 400);
+const inspW = store.get('hive-insp-w', 440);
 document.documentElement.style.setProperty('--insp-w', inspW + 'px');
 $('grip').addEventListener('pointerdown', ev => {
   const grip = ev.currentTarget, startX = ev.clientX, startW = insp.getBoundingClientRect().width;
@@ -2203,7 +2209,7 @@ function drawPreview(p) {
     el('span', {class: 'chip'}, el('span', {class: 'dot', style: 'background:' + colourOf(p.topic)}), p.topic + '/'),
     p.new_topic ? chip('warn', 'New topic') : null,
     !p.typed_topic && p.topic !== 'inbox' ? el('span', {class: 'muted', text: 'where you are'}) : null,
-    ...p.tags.map(t => chip('tag', '@' + t)), p.pinned ? chip('', 'Pinned') : null,
+    ...p.tags.map(t => tagChip(t)), p.pinned ? chip('', 'Pinned') : null,
     host ? el('span', {class: 'chip', title: p.url}, ic('external'), host.length > 40 ? host.slice(0, 39) + '…' : host) : null);
   const parts = [line];
   if (p.text) parts.push(el('div', {class: 'cmdtext', text: p.text}));
@@ -3147,7 +3153,7 @@ function fillCard(c, n, role, rel) {
     const chips = n.id === '' ? [
       reviewCount() ? chip('warn', reviewCount() + ' to review') : null, open ? chip('', open + ' to do') : null,
       read ? chip('warn', read + ' to read') : null, cleanupRows().length ? chip('warn', cleanupRows().length + ' to clean up') : null,
-    ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => chip('tag', '@' + t))];
+    ].filter(Boolean) : [...stateChips(n, false), ...n.tags.map(t => tagChip(t))];
     if (chips.length) parts.push(el('div', {class: 'chips'}, chips));
   } else {
     const meta = n.id === '' ? [plural(tops, 'topic')]
