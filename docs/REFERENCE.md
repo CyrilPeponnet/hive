@@ -522,8 +522,9 @@ It has four tabs, five with toolboxes. Under the tabs, a line says what the tab 
   assistants stay connected), their assistants (opened, the same; **×** disconnects), and the hives they reach, on their own or
   through a group; *Admin: can manage everything*; *Remove NAME*.
 - *Groups*: *New group*; open one to change its members and what it may do in each hive.
-- *Toolboxes* (when there is one): each toolbox, how it runs, its tools with what each does and who may use it; open
-  one to switch its tools on per person, group or assistant; *Add a toolbox*, *Edit*, *Remove NAME*.
+- *Toolboxes*: each toolbox, how it runs, its tools with what each does and who may use it; open one to switch its
+  tools on per person, group or assistant; on this machine, *Add a toolbox*, *Edit*, *Remove NAME*. From outside,
+  with none yet, it says where one is added.
 - *Security*: *Reset all tokens* (type "reset"): every assistant is disconnected and everyone signed out; invites
   not used yet stop working; people, passkeys and grants stay.
 

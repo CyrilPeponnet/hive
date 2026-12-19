@@ -82,6 +82,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.14 | *+ Tag* as GitHub's labels | S | ☑ |
 | 5.15 | A tab says when the page changed | S | ☑ |
 | 5.16 | A tag keeps its colour | S | ☑ |
+| 5.17 | *Toolboxes* from outside, with none yet | S | ☑ |
 
 ## Not now
 
@@ -356,3 +357,10 @@ the server's side; 8/10: a tab that stays in front and connected learns of it on
 A tag's colour came from its place in the sorted list of tags, so a new tag shifted the colours of those after
 it. It now comes from the tag's name, so a tag has the same colour on every page and in every hive, and *New
 tag* shows the colour it will keep. 9/10: two tags can share a colour, as before, with twelve to go round.
+
+### 5.17 *Toolboxes* from outside, with none yet — rating 8/10
+
+From outside, *Manage* hid *Toolboxes* until a toolbox existed, and one can only be added on the machine Hive runs
+on: an admin on a server saw no sign of the feature. The tab now shows for an admin from outside too, and with none
+yet it says where one is added: *Manage* on the page there, or `hive tools add`. Checked in the browser on both
+sides. 8/10: from a container, "the machine Hive runs on" still means `docker exec` or its page on port 8800.

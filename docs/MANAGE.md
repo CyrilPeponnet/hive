@@ -76,8 +76,8 @@ each named after its toolbox: `files_write_file` for `write_file` in `files`.
 
 ### Add one
 
-Only someone at this machine can add a toolbox: from outside, no one can choose a command for the server to run.
-In *Manage* on this machine, *Toolboxes* → *Add a toolbox*:
+Only someone at this machine can add a toolbox: from outside, no one can choose a command for the server to run,
+and *Toolboxes* says where one is added. In *Manage* on this machine, *Toolboxes* → *Add a toolbox*:
 
 ![Add a toolbox: a name, 1, the command that starts it, 2, how it runs: Shared or Isolated](img/manage-add-toolbox.png)
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- *Manage* from outside shows *Toolboxes* even with none yet, and says where one is added: on the machine Hive
+  runs on, in *Manage* there or with `hive tools add`. The tab was hidden until there was one.
+
 ## 0.18.0 — 2026-12-19
 
 ### Added
