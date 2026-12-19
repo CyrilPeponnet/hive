@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 — 2026-12-19
 
 ### Added
 - **What your assistant reads first.** *Connect an assistant* shows, word for word, the text a new assistant gets
