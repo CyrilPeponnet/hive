@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.1 — 2026-12-18
 
 ### Added
 - **A change reaches the remote at once.** While `hive serve` runs, a hive with a remote is synced a few seconds
