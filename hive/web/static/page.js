@@ -90,6 +90,10 @@ const ICONS = {
   hive: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.4 6.5l7.2 1.2M6.8 8.4l1.5 7.2M16.4 10l-5.6 6.2"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.3 7.3a1 1 0 0 1-1.4 0z"/><circle cx="8" cy="8" r="1.4"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.2h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/>',
+  later: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9 14.5h6M13 12.5l2 2-2 2"/>',
   dockright: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5z" fill="currentColor" stroke="none" opacity=".35"/>',
   dockbottom: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 13h18"/><path d="M3 13h18v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" stroke="none" opacity=".35"/>',
   dockfloat: '<rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="2.6 2.2"/><rect x="7" y="8" width="10" height="8" rx="1.2" fill="currentColor" fill-opacity=".35"/>',
@@ -416,8 +420,8 @@ function hiveMenu() {
   const rows = () => list.replaceChildren(
     ...(DATA.hive ? [] : [row(DATA.name, DATA.path, location.pathname, true)]),
     ...listed.map(h => row(h.name, h.path, h.here ? location.pathname : hiveHref(h.name), h.here, true)),
-    ...(DATA.public ? [] : [el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive…')]),
-    ...(DATA.demo && listed.length < DATA.demo.hives ? [el('button', {class: 'addhive', type: 'button', on: {click: () => { list.classList.add('hide'); demoHive(); }}}, ic('plus'), 'New hive…')] : []));
+    ...(DATA.public ? [] : [el('button', {class: 'addhive', type: 'button', on: {click: () => list.replaceChildren(addHiveForm(rows))}}, ic('plus'), 'Add a hive')]),
+    ...(DATA.demo && listed.length < DATA.demo.hives ? [el('button', {class: 'addhive', type: 'button', on: {click: () => { list.classList.add('hide'); demoHive(); }}}, ic('plus'), 'New hive')] : []));
   rows();
   at.after(list);
   at.onclick = ev => { ev.stopPropagation(); rows(); list.classList.toggle('hide'); };
@@ -535,7 +539,7 @@ $('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
 $('find').prepend(ic('search'));
 
 const LISTS = {
-  review: {title: 'To review', icon: 'alert', of: toReview, about: ['Still applies: you checked, and the note is kept as it is. Update note: change it, with what changed in view. Later…: not now, saying why; it comes back on a date. Leave for now: move on; it stays waiting.', 'R goes through them one by one.']},
+  review: {title: 'To review', icon: 'alert', of: toReview, about: ['Still applies: you checked, and the note is kept as it is. Update note: change it, with what changed in view. Later: not now, saying why; it comes back on a date. Leave for now: move on; it stays waiting.', 'R goes through them one by one.']},
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do'), about: ['To-dos still open, by topic.', '✓ marks one done. Pick one to close it with what came of it, decided or ruled out (D).'], says: 'to do', none: ['Nothing to do', 'Add one with A: write it, with @todo.']},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), about: ['Pages saved to read later.', '↗ opens the page, ✓ marks it read. Pick one to say what it said: that becomes a finding.'], says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
   cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean), about: ['Hive can only watch what a note says it came from.', 'Add a source and Hive tells you when it changes. Split a topic too big to read in one go.']},
@@ -1057,7 +1061,7 @@ function itemPage(n) {
     n.changed ? section('Also based on this', rowsOf(alsoOf(n.id))) : null,
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unknown_source ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unknown_source + '), so Hive cannot tell you when that changes.'}),
-      canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source…', () => openPanel(n, 'source'))) : null) : null,
+      canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source', () => openPanel(n, 'source'))) : null) : null,
     folded('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], 
       ['Remind', n.remind ? 'Set for ' + span(n.remind) + (n.remind_at ? (n.old ? ', asking since ' : ', asks again on ') + dayOf(n.remind_at) : '') : ''],
@@ -1108,10 +1112,10 @@ function cleanupBody() {
   const pins = cleanupRows().find(t => t.kind === 'pins');
   return [
     part('source', 'No source', 'Nothing says where these came from, yet other notes are based on them or an assistant wrote them. Add the page, person or file, and Hive tells you when it changes.',
-      (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source…', () => openPanel(n, 'source'))]),
+      (t, n) => [el('span', {class: 'sub', text: t.said}), live('Add a source', () => openPanel(n, 'source'))]),
     part('twice', 'One note in several files', 'The same note is in more than one file, so a change reaches only one of them. Keep the right one and delete the others: hive delete PATH.',
       (t, n) => [el('span', {class: 'sub', text: t.said})]),
-    part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the notes that belong together into a sub-topic (⋯ › Move to a topic…).',
+    part('overflow', 'Topics that got big', 'Too many of one kind to read in one go. Open the topic, then move the notes that belong together into a sub-topic (⋯ › Move to a topic).',
       (t, n) => [el('span', {class: 'sub', text: plainCount(t.count, t.group)}), doIt('Open it', () => select(n.id))]),
     pins ? section('Too many pins · ' + pins.count, el('div', {class: 'hint', text: 'Every assistant reads pinned notes in full before anything else, and these no longer fit. Unpin the ones that are not true everywhere.'}),
       rowsOf(LISTS.pinned.of(), n => [live('Unpin', () => unpin(n))])) : null,
@@ -1252,8 +1256,8 @@ function manageBody() {
   if (s.error) return [empty('', s.error)];
   const tabs = [['hives', 'Hives', 'hive', s.hives.length], ['people', 'People', 'people', s.people.length], ['groups', 'Groups', 'free', s.groups.length],
     ...(s.tools.length || s.addTools ? [['tools', 'Toolboxes', 'tool', s.tools.length]] : []), ['security', 'Security', 'shield']];
-  const add = {hives: s.newHive ? ['New hive…', newHive] : !s.me && !DATA.public ? ['Add a hive…', addHiveDialog] : null, people: ['Invite…', invite], groups: ['New group…', () => newGroup(s.people)],
-    tools: s.addTools ? ['Add a toolbox…', () => toolboxDialog()] : null}[mg.tab];
+  const add = {hives: s.newHive ? ['New hive', newHive] : !s.me && !DATA.public ? ['Add a hive', addHiveDialog] : null, people: ['Invite', invite], groups: ['New group', () => newGroup(s.people)],
+    tools: s.addTools ? ['Add a toolbox', () => toolboxDialog()] : null}[mg.tab];
   return [
     el('p', {class: 'intro', text: listOf('manage').about[0]}),
     el('div', {class: 'mgtabs', role: 'tablist', 'aria-label': 'Manage'}, ...tabs.map(([key, label, icon, n]) =>
@@ -1322,7 +1326,7 @@ function manageHives(s) {
     const level = el('select', {class: 'field', 'aria-label': 'Access'}, ...Object.entries(LEVEL).map(([value, text]) => el('option', {value, text})));
     return mgCard('hive:' + h.name, badge('hive'), el('b', {text: h.name}), h.grants.length ? 'Shared with ' + h.grants.map(g => g.who).join(', ') : 'Only admins',
       [el('span', {class: 'mgfaces', title: reach.join(', ')}, ...reach.slice(0, 4).map(face), reach.length > 4 ? el('span', {class: 'mgface mgmore', text: '+' + (reach.length - 4)}) : null), fact('bot', agents.length, 'assistant')],
-      mgSub('What it is for', mgAdd(h.about ? 'Edit…' : 'Say it…', () => aboutHive(h)),
+      mgSub('What it is for', mgAdd(h.about ? 'Edit' : 'Say it', () => aboutHive(h)),
         h.about ? el('p', {class: 'mgabout', text: h.about}) : mgNone('Not said yet. An assistant that reaches several hives reads it to pick this one.')),
       mgSub('Who has access', null,
         free.length ? el('form', {class: 'mgshare', on: {submit: ev => { ev.preventDefault(); access('grant', {hive: h.name, who: who.value, level: level.value}); }}}, who, level, el('button', {class: 'btn', type: 'submit', text: 'Share'})) : null,
@@ -1347,7 +1351,7 @@ function managePeople(s) {
     return mgCard('person:' + p.name, face(p.name), [el('b', {text: p.name}), p.admin ? chip('mgadmin', 'Admin') : null, p.name === s.me ? chip('kind', 'You') : null,
       p.passkeys ? null : chip('warn', kept ? `Invited, link expires in ${kept.left} min` : 'No passkey yet')], about,
       [fact('key', p.passkeys, 'passkey'), fact('bot', agents.length, 'assistant')],
-      mgSub('Passkeys', el('span', {class: 'mgpair'}, kept ? copyLink(kept.link) : null, mgAdd('Add a passkey…', () => addPasskey(p.name))),
+      mgSub('Passkeys', el('span', {class: 'mgpair'}, kept ? copyLink(kept.link) : null, mgAdd('Add a passkey', () => addPasskey(p.name))),
         ...(p.keys || []).map(k => passkeyRow(s, p, k)), p.passkeys ? null : mgNone('They sign in once they open their link on their device.')),
       mgSub('Assistants', null, ...agents.map(a => assistantRow(a, whereOf(a))), agents.length ? null : mgNone('None connected.')),
       mgSub('Hives', null, ...(p.admin ? [mgNone('An admin reaches every hive, and manages them.')] : reach.map(g => mgRow(badge('hive'), el('b', {text: g.hive}), g.via ? 'through ' + g.via : also(g.hive) && 'Also ' + also(g.hive),
@@ -1355,7 +1359,7 @@ function managePeople(s) {
       s.tools.length ? mgSub('Toolboxes', null, ...(p.admin ? [mgNone('An admin can use every toolbox.')] : toolRows([...p.tools, ...s.groups.filter(g => g.members.includes(p.name))
         .flatMap(g => g.tools.map(x => ({...x, via: g.name})))], 'person:' + p.name, 'Let them use one in Toolboxes.'))) : null,
       el('footer', {class: 'mgfoot'}, tick('Admin: can manage everything', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
-        p.name === s.me ? null : mgCut('Remove ' + p.name + '…', () => access('remove', {name: p.name}))));
+        p.name === s.me ? null : mgCut('Remove ' + p.name, () => access('remove', {name: p.name}))));
   });
 }
 // A passkey: the device named, where it lives (its icon when well known), synced or not, saved from, last used
@@ -1481,7 +1485,7 @@ function manageTools(s) {
         ...b.grants.map(grant),
         ...admins.map(p => mgRow(face(p.name), el('b', {text: p.name}), '', el('span', {class: 'mgfixed', text: 'Admin: every tool'})))),
       agents.length ? mgSub('Assistants', null, ...agents.map(a => assistantRow(a, 'for ' + a.person, {box: b.name}))) : null,
-      el('footer', {class: 'mgfoot'}, s.addTools ? mgAdd('Edit…', () => toolboxDialog(b)) : el('span'), mgCut('Remove ' + b.name + '…', () => access('remove-tools', {name: b.name}))));
+      el('footer', {class: 'mgfoot'}, s.addTools ? mgAdd('Edit', () => toolboxDialog(b)) : el('span'), mgCut('Remove ' + b.name, () => access('remove-tools', {name: b.name}))));
   });
 }
 const STDIO = 'A toolbox is an MCP server that Hive starts on this machine with a command, and talks to over stdio. A server reached at a URL cannot be one.';
@@ -1502,7 +1506,7 @@ function toolboxDialog(b) {
     });
 }
 const manageSecurity = () => [el('div', {class: 'mgcard mgplain mgdanger'}, mgRow(badge('shield'), el('b', {text: 'Reset all tokens'}), '',
-  el('button', {class: 'btn sm mgred', type: 'button', text: 'Reset…', on: {click: resetTokens}})),
+  el('button', {class: 'btn sm mgred', type: 'button', text: 'Reset', on: {click: resetTokens}})),
   el('p', {class: 'mgsay', text: 'If you think a token or a link leaked. Every assistant is disconnected and everyone is signed out; invites not used yet stop working. People, passkeys and what is shared stay.'}))];
 function copyLink(link) {
   const b = copyButton(link);
@@ -1730,23 +1734,23 @@ const act = {id: null, panel: null, form: null};
 const canAct = n => WRITES && n && n.id !== '' && !n.external;
 // A new version replaces an item of the same kind (`add --replaces`); a to-do is edited or closed instead
 const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
-const asksOld = n => n.old && !n.changed;  // Getting old: Remind me in… is one of its answers
+const asksOld = n => n.old && !n.changed;  // Getting old: Remind me (⏰) is one of its answers
 const PANELS = {
-  done: {label: 'Done…', hint: 'close it with what came of it', group: 'Now', icon: 'check', key: 'D', when: n => n.open},
+  done: {label: 'Done', hint: 'close it with what came of it', group: 'Now', icon: 'check', key: 'D', when: n => n.open},
   said: {label: 'Write what it said', hint: 'close the page to read with what you found', group: 'Now', icon: 'check', key: 'D', when: n => n.unread},
-  move: {label: 'Move to a topic…', hint: 'file it somewhere else', group: 'Organise', key: 'M', when: () => true,
-    topicLabel: 'Rename or move…', topicHint: 'a new path renames it, everything in it follows'},
-  tag: {label: 'Tags…', hint: 'group it with others, pin it for every assistant', group: 'Organise', key: 'T', when: n => !isTopic(n)},
-  source: {label: 'Add a source…', hint: 'where it came from: a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
-  basedOn: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
-  pick: {label: 'Link to another note…', hint: 'then pick it, in Focus or on the Map', group: 'Links', key: 'L', when: n => !isTopic(n) || n.page},
-  replace: {label: 'Write a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
-  remind: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
-  snapshot: {label: 'Stop watching it…', hint: 'true then: Hive does not ask about it again', group: 'Over time',
+  move: {label: 'Move to a topic', hint: 'file it somewhere else', group: 'Organise', icon: 'folder', key: 'M', when: () => true,
+    topicLabel: 'Rename or move', topicHint: 'a new path renames it, everything in it follows'},
+  tag: {label: 'Tags', hint: 'group it with others, pin it for every assistant', group: 'Organise', icon: 'tag', key: 'T', when: n => !isTopic(n)},
+  source: {label: 'Add a source', hint: 'where it came from: a page, a person, a file', group: 'Links', icon: 'external', when: n => !isTopic(n)},
+  basedOn: {label: 'Add what it is based on', hint: 'the notes it follows from', group: 'Links', icon: 'branch', when: n => !isTopic(n) || n.page},
+  pick: {label: 'Link to another note', hint: 'then pick it, in Focus or on the Map', group: 'Links', icon: 'link', key: 'L', when: n => !isTopic(n) || n.page},
+  replace: {label: 'Write a new version', hint: 'the old one stays in its history', group: 'Over time', icon: 'reload', when: n => replaceable(n)},
+  remind: {label: 'Remind me', hint: 'when to ask again if it is still true', group: 'Over time', icon: 'clock', when: n => replaceable(n) && !asksOld(n)},
+  snapshot: {label: 'Stop watching it', hint: 'true then: Hive does not ask about it again', group: 'Over time', icon: 'unwatch',
     when: n => !isTopic(n) && !n.snapshot && !n.dated && (n.changed || n.after)},
-  delete: {label: 'Delete…', hint: 'one commit: Undo brings it back', group: '', danger: true, when: () => true},
+  delete: {label: 'Delete', hint: 'one commit: Undo brings it back', group: '', danger: true, icon: 'trash', when: () => true},
   update: {label: 'Update', when: () => false},  // the answer's own button
-  link: {label: 'Link…', when: () => false},  // opened with what was picked on the map
+  link: {label: 'Link', when: () => false},  // opened with what was picked on the map
 };
 function actionBar(n) {
   if (!canAct(n) || (act.id === n.id && act.panel === 'update')) return null;
@@ -1754,14 +1758,14 @@ function actionBar(n) {
   const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].group !== undefined && PANELS[k].when(n));
   const more = menuButton(rest.map(k => {
     const p = PANELS[k], topic = isTopic(n) && p.topicLabel;
-    return {label: topic ? p.topicLabel : p.label, hint: topic ? p.topicHint : p.hint, group: p.group, danger: p.danger, key: p.key,
+    return {label: topic ? p.topicLabel : p.label, hint: topic ? p.topicHint : p.hint, group: p.group, danger: p.danger, key: p.key, icon: p.icon,
       run: k === 'pick' ? () => linkFrom(n.id) : () => openPanel(n, k)};
   }));
   if (n.changed || n.old) return askItem(n, [more], true);
   return el('div', {class: 'actbar'},
     first ? el('button', {class: 'btn primary sm', type: 'button', on: {click: () => openPanel(n, first)}}, ic('check'), PANELS[first].label) : null,
     n.new && !first ? el('button', {class: 'btn sm', type: 'button', title: 'You read what the assistant wrote, and it looks right: it is no longer new', on: {click: () => keepIt(n, LOOKED)}}, ic('check'), 'Looks right') : null,
-    el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}, text: 'Edit'}), more);
+    el('button', {class: 'btn sm', type: 'button', title: 'Edit the text (e)', on: {click: () => openPanel(n, 'edit')}}, ic('pen'), 'Edit'), more);
 }
 // Still true? Keep it in one click (a note says what you checked), or Update it: edited, it counts as kept
 const KEPT = 'Checked: still applies', UPDATED = 'Updated after the change', LOOKED = 'Read it: looks right';
@@ -1808,7 +1812,7 @@ function ask({keep, update, keepLabel = 'Still applies', updateLabel = 'Update n
   const box = el('div', {class: 'ask'},
     el('div', {class: 'actbar'},
       ...(many ? [1, 0] : [0, 1]).map(first => first
-        ? el('button', {class: 'btn sm ans no', type: 'button', title: updateTip, on: {click: update}}, updateLabel)
+        ? el('button', {class: 'btn sm ans no', type: 'button', title: updateTip, on: {click: update}}, many ? null : ic('pen'), updateLabel)
         : el('button', {class: 'btn sm ans yes', type: 'button', title: keepTip, on: {click: yes}}, ic('check'), keepLabel)),
       record ? el('button', {class: 'btn sm rec', type: 'button', title: record.tip, on: {click: () => record.run((said && said.value.trim()) || record.note)}},
         ic('unwatch'), record.label) : null, ...also),
@@ -1824,7 +1828,7 @@ const recordOf = n => {
 };
 const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: note => keepIt(n, note), update: () => openPanel(n, 'update'), note, record: recordOf(n),
   also: [asksOld(n) ? remindButton(n) : null, el('button', {class: 'btn sm', type: 'button', title: 'Not now: say why, and it comes back to review later',
-    text: 'Later…', on: {click: () => openPanel(n, 'defer')}}), ...more]}) : null;
+    on: {click: () => openPanel(n, 'defer')}}, ic('later'), 'Later'), ...more]}) : null;
 // An answer given: everything drawn again from the hive, the next one to review in view
 async function answered(ids, text, said = {}) {
   act.id = act.panel = act.form = null;
@@ -1881,7 +1885,7 @@ function menuButton(entries, face = '') {
     i && e.group !== entries[i - 1].group ? el('div', {class: 'msep', role: 'separator'}, e.group ? el('span', {text: e.group}) : null)
       : !i && e.group ? el('div', {class: 'msep first'}, el('span', {text: e.group})) : null,
     el('button', {type: 'button', role: 'menuitem', class: e.danger ? 'danger' : null, on: {click: () => { list.classList.add('hide'); e.run(); }}},
-      el('span', {class: 'ml', text: e.label}, e.key ? el('span', {class: 'kbd', 'aria-hidden': 'true', text: e.key}) : null),
+      el('span', {class: 'ml'}, e.icon ? ic(e.icon) : null, e.label, e.key ? el('span', {class: 'kbd', 'aria-hidden': 'true', text: e.key}) : null),
       e.hint ? el('span', {class: 'mh', text: e.hint}) : null)]));
   const btn = el('button', {class: face ? 'btn sm' : 'btn sm icon', type: 'button', title: face ? null : 'More', 'aria-label': face || 'More actions', 'aria-haspopup': 'true',
     on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); place(list); }}},
@@ -2046,7 +2050,7 @@ async function buildPanel(n, key) {
   if (key === 'update') return updatePanel(n);
   if (key === 'defer') return deferPanel(n);
   if (key === 'replace') return replacePanel(n);
-  if (key === 'remind') { const holds = remindField(n); return panel('Remind me in…', [holds], f => remindIn(n, holds.read(), f), 'Save'); }
+  if (key === 'remind') { const holds = remindField(n); return panel('Remind me', [holds], f => remindIn(n, holds.read(), f), 'Save'); }
   if (key === 'delete') {
     const what = isTopic(n) ? n.path + '/ and everything in it' : '“' + cut(n.title, 60) + '”';
     return panel('Delete ' + what + '?', [el('div', {class: 'hint', text: 'It is one commit: Undo brings it back.'})], async f => {
@@ -2406,7 +2410,7 @@ function drawWelcome() {
   const NEW = '+new';  // no topic's path has a +
   const where = el('select', {class: 'field wwhere', 'aria-label': 'Topic', on: {change: () => { first.topic = where.value; fresh.classList.toggle('hide', where.value !== NEW); if (where.value === NEW) fresh.focus(); look(); }}},
     el('option', {value: '', text: 'Inbox'}), topicNodes.filter(t => t.path !== 'inbox').map(t => el('option', {value: t.path, text: t.name})),
-    el('option', {value: NEW, text: 'New topic…'}));
+    el('option', {value: NEW, text: 'New topic'}));
   where.value = first.topic;
   fresh.classList.toggle('hide', first.topic !== NEW);
   // what it would be, as the server reads it: the button says so, a page with words asks finding or read later
@@ -2554,7 +2558,7 @@ function demoBar(gone = false) {
   const bar = $('notice'), button = (text, click, cls = 'btn sm') => el('button', {class: cls, type: 'button', text, on: {click}});
   bar.replaceChildren(ic('alert'), ...(gone
     ? [el('span', {text: 'This demo was erased. Remove the old Hive connector from your assistant.'}), button('Start a new one', () => { location.href = '/'; })]
-    : [el('span', {text: 'Demo: only you see it, and it can be erased at any time.'}), button('Connect an assistant', demoConnect), button('Erase it…', demoErase, 'btn ghost sm')]));
+    : [el('span', {text: 'Demo: only you see it, and it can be erased at any time.'}), button('Connect an assistant', demoConnect), button('Erase it', demoErase, 'btn ghost sm')]));
   bar.classList.remove('hide');
   document.documentElement.style.setProperty('--notice-h', bar.offsetHeight + 'px');
 }
