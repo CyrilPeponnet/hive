@@ -57,6 +57,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Review", [
         ("review", "what is to review, then what to clean up (exit 1 if anything is to review)"),
         ("keep", "keep a note to review: it is still true (keep ITEM 'what you checked'); --snapshot: true then"),
+        ("defer", "leave a note to review for later, saying why (defer ITEM 'why it waits'); --until 1w"),
     ]),
     ("Set up", [
         ("init", "create the hive"),
@@ -87,6 +88,7 @@ EXAMPLES = {
     "review": ["hive review", "hive review --diff"],
     "keep": ['hive keep d4e5 "still 25k cheaper"', 'hive keep pricing.py "VAT unchanged"',
              'hive keep 13af --snapshot "the results of that run"'],
+    "defer": ['hive defer d4e5 "waiting for the landlord\'s answer"', 'hive defer permit "the council reopens on the 5th" --until 2w'],
     "undo": ["hive undo", "hive undo 3f2a1c9"],
     "use": ["hive use dev/billing/", "hive use --remove"],
     "access": ["hive access invite cyril --admin --url https://hive.example.com", "hive access invite cyril --device iPhone",
@@ -290,6 +292,10 @@ def cmd_context(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_keep(args: argparse.Namespace, root: Path) -> int:
     return said(verbs.keep(root, args.item, _rest(args), args.trigger, snapshot=args.snapshot))
+
+
+def cmd_defer(args: argparse.Namespace, root: Path) -> int:
+    return said(verbs.defer(root, args.item, _rest(args), args.until, args.trigger))
 
 
 def cmd_review(args: argparse.Namespace, root: Path) -> int:
@@ -843,11 +849,11 @@ def cmd_batch(args: argparse.Namespace, root: Path) -> int:
 HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
-    "keep": cmd_keep, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
+    "keep": cmd_keep, "defer": cmd_defer, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
     "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "tools": cmd_tools, "github": cmd_github, "batch": cmd_batch, "reindex": cmd_reindex,
     "completion": cmd_completion, "init": cmd_init, "about": cmd_about,
 }
-WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
+WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep", "defer"}
 NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "tools", "github", "merge-driver"}
 
 
@@ -971,6 +977,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = named(command("keep"), "NOTE")
     p.add_argument("--snapshot", action="store_true",
                    help="it was true then (a run's results, what was built): what it is based on stops flagging")
+    p = named(command("defer"), "WHY")
+    p.add_argument("--until", default=verbs.DEFER, metavar="1d|1w|1m", help=f"back to review in (default {verbs.DEFER})")
     p = command("use")
     completed(p.add_argument("topic", nargs="?", default=""))
     p.add_argument("--remove", action="store_true", help="this folder no longer sends its work to a topic")
@@ -1056,7 +1064,7 @@ def overview() -> str:
 
 
 INTERMIXED = {"add": "words", "list": "words", "edit": "rest", "done": "rest", "tag": "rest", "link": "rest",
-              "keep": "rest"}
+              "keep": "rest", "defer": "rest"}
 
 
 def parse(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace:

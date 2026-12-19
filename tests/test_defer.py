@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 
+from hive.cli.main import main, run_batch
 from hive.core.store import HiveError, init_hive, load
+from hive.mcp import server
 from hive.model import items, verbs
 from hive.tracking.review import CHANGED, review
 from hive.views import context
@@ -66,3 +68,18 @@ def test_from_the_page_it_is_left_for_later_and_the_note_says_so(hive: Path) -> 
     page.act(hive, "defer", {"item": plan, "why": "waiting for the timetable", "until": "1d"})
     node = next(n for n in page.graph_data(hive)["nodes"] if n["id"] == plan)
     assert node["deferred"]["why"] == "waiting for the timetable" and node["deferred"]["by"] and not node["flag"]
+
+
+def test_from_the_command_line_an_assistant_and_a_batch(hive: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    _, plan = _changed(hive)
+    monkeypatch.setenv("HIVE_HOME", str(hive))
+    assert main(["defer", plan, "asking", "the", "ferry", "company", "--until", "1d"]) == 0
+    assert "Left for later" in capsys.readouterr().out
+    assert review(hive).deferred[plan]["why"] == "asking the ferry company"
+    verbs.undo(hive)
+    said = server.tools(hive)["hive_defer"][0](item=plan, why="")
+    assert said.startswith("error: say why")
+    assert server.tools(hive)["hive_defer"][0](item=plan, why="the timetable changes in May").startswith("Left for later")
+    verbs.undo(hive)
+    run_batch(hive, f'defer {plan} "waits for May" --until 1m', "later")
+    assert review(hive).deferred[plan]["why"] == "waits for May"

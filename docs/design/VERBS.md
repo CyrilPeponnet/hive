@@ -26,6 +26,7 @@ moved over once by `scripts/migrate_vocabulary.py`).
 | An agent's note nobody looked at | new | New from claude-code | "New from claude-code" | the same | `new` | — |
 | Still true | keep | Keep · Keep all | `hive keep ITEM ["note"]` | `hive_keep(item, note)` | `keep()` | `verified` |
 | Not true any more | update | Update | `hive edit` (on a note to review, it also keeps it) | `hive_edit` (the same) | `edit()` | — |
+| Not now: it waits | defer | Later… | `hive defer ITEM "why" [--until 1w]` | `hive_defer(item, why, until)` | `deferred` | `x-hive-deferred` |
 | True then, not now | snapshot | It was true then | `hive keep ITEM --snapshot` | `hive_keep(…, snapshot=true)` | `snapshot` | `x-hive-snapshot` |
 | A new version | replace | Write a new version | `--replaces` | `replaces=` | `replaces` | `superseded_by` |
 | Remove | delete | Delete | `hive delete` | `hive_delete` | `delete()` | — |

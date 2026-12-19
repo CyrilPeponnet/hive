@@ -82,10 +82,15 @@ def _keep(root: Path, trigger: str, item: str, note: str = "", snapshot: bool = 
     return verbs.keep(root, item, note, trigger, snapshot=bool(snapshot))
 
 
+def _defer(root: Path, trigger: str, item: str, why: str = "", until: str = "") -> verbs.Result:
+    return verbs.defer(root, item, why, until or verbs.DEFER, trigger)
+
+
 OPS: dict[str, Callable[..., verbs.Result]] = {
-    "add": _add, "edit": _edit, "link": _link, "move": _move, "tag": _tag, "done": _done, "delete": _delete, "keep": _keep}
+    "add": _add, "edit": _edit, "link": _link, "move": _move, "tag": _tag, "done": _done, "delete": _delete, "keep": _keep,
+    "defer": _defer}
 NEEDS = {"edit": ("item",), "link": ("item", "rel", "to"), "move": ("item", "to"), "tag": ("item",), "done": ("item",),
-         "delete": ("item",), "keep": ("item",)}
+         "delete": ("item",), "keep": ("item",), "defer": ("item", "why")}
 
 
 def takes(op: str) -> tuple[str, ...]:

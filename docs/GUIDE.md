@@ -1183,5 +1183,5 @@ when, and what they checked; `hive undo` takes a change back.
 
 **The assistant's tools**: `hive_context` · `hive_list` · `hive_read` · `hive_add` · `hive_edit` ·
 `hive_link` · `hive_move` · `hive_tag` · `hive_done` · `hive_delete` · `hive_undo` · `hive_review` ·
-`hive_keep` · `hive_batch`.
+`hive_keep` · `hive_defer` · `hive_batch`.
 `hive mcp --call TOOL name=value…` runs any of them, as above.

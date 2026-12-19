@@ -70,6 +70,7 @@ hive keep itinerary "Sunday start still fits"      # still true: kept, with what
 hive keep itinerary                                # the note is optional
 hive keep pricing.py "VAT unchanged"               # every note based on that change, at once
 hive keep 13af --snapshot "that run's results"     # it was true then: never flagged again
+hive defer permit "council reopens on the 5th"     # not now: back to review in a week (--until 1m)
 ```
 
 ## Set up
@@ -121,6 +122,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_undo` | take back your last change, or `change=` |
 | `hive_review` | what is to review, then what to clean up |
 | `hive_keep` | still true: `item=`, `note=` what you checked; `snapshot=true`: true then |
+| `hive_defer` | not now: `item=`, `why=` what it waits for; `until=` 1d, 1w (default), 1m |
 | `hive_batch` | several changes, one commit: `operations=` or `commands=`; `dry_run=`, `revision=`, `key=` |
 
 `format=json` on any of them: the answer as data. A list parameter takes the name twice: `source=a source=b`.

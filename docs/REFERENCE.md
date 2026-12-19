@@ -282,6 +282,13 @@ meeting decided), so later changes to what it is based on do not make it wrong. 
 read "as it was, 30 Nov", and are not checked any more; `hive read` says it is a snapshot, by whom,
 when and the note. The page calls it *Stop watching*, beside ✓ and ✗.
 
+#### `hive defer ITEM WHY… [--until 1w]`
+
+To review, but not now: it waits for something (an answer, a date). It leaves the review until `--until` (a day, a
+week, a month: `1d`, `1w`, `1m`; default `1w`), and comes back then. The reason is required, and the note and what an
+assistant reads first (*Left for later*) say it, with the date and who left it. Keeping or editing it ends the wait
+sooner. The commit says `defer:`. The page calls it *Later…*.
+
 ### Set up
 
 #### `hive init [--in-repo] [--about TEXT]`
@@ -416,6 +423,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_undo` | `change` (default: the caller's last change) |
 | `hive_review` | `diff`, `elsewhere`, `topic` (only there) |
 | `hive_keep` | `item` (required: an item, or a file or an item that changed: all that is based on it), `note`, `snapshot` |
+| `hive_defer` | `item`, `why` (both required), `until` (`1d`, `1w`, `1m`; default `1w`) |
 | `hive_batch` | `operations` (list) or `commands`, `message`, `dry_run`, `revision`, `key` |
 
 `hive_batch` takes the other tools as data, so no text needs quoting: `op` is a tool's name without `hive_`, `args` its

@@ -194,7 +194,7 @@ def test_every_tool_answers_as_data(root: Path, tool, name: str) -> None:
     given = {"hive_read": {"item": "One"}, "hive_add": {"text": "New words", "topic": "x/"}, "hive_edit": {"item": "One", "append": "and"},
              "hive_link": {"item": "One", "rel": "contradicts", "to": "Another"}, "hive_move": {"item": "One", "to": "y/"},
              "hive_tag": {"item": "One", "tags": "sam"}, "hive_done": {"item": "One", "result": "yes"}, "hive_delete": {"item": "One"},
-             "hive_keep": {"item": "One"}, "hive_undo": {"change": made}, "hive_batch": {"operations": PLAN}}.get(name, {})
+             "hive_keep": {"item": "One"}, "hive_defer": {"item": "One", "why": "waits"}, "hive_undo": {"change": made}, "hive_batch": {"operations": PLAN}}.get(name, {})
     reply = through(root, name, format="json", **given)
     assert isinstance(reply.structured_content, dict)
     assert not reply.is_error or name == "hive_keep", reply.content[0].text
