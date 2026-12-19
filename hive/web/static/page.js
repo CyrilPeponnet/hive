@@ -90,6 +90,9 @@ const ICONS = {
   hive: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.4 6.5l7.2 1.2M6.8 8.4l1.5 7.2M16.4 10l-5.6 6.2"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  dockright: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5z" fill="currentColor" stroke="none" opacity=".35"/>',
+  dockbottom: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 13h18"/><path d="M3 13h18v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" stroke="none" opacity=".35"/>',
+  dockfloat: '<rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="2.6 2.2"/><rect x="7" y="8" width="10" height="8" rx="1.2" fill="currentColor" fill-opacity=".35"/>',
   pin: '<path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3z"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
   pause: '<path d="M8 5.5v13M16 5.5v13" stroke-width="3"/>',
@@ -761,6 +764,23 @@ goto.input.addEventListener('blur', () => setTimeout(() => { if (!goto.box.conta
 // Whatever is selected, as one page: an item, a topic, a list, or home when nothing is.
 let shown = {kind: 'node', id: ''};
 const app = $('app'), insp = $('insp'), inspBody = $('inspbody');
+// Where it opens, kept in this browser: beside the page, under it, or over it in the middle
+const DOCKS = {right: 'Notes on the right', bottom: 'Notes at the bottom', float: 'Notes in the middle, over the page'};
+let dock = 'right';
+const dockPick = () => el('div', {class: 'dockpick', role: 'group', 'aria-label': 'Where notes open'}, ...Object.entries(DOCKS).map(([d, t]) =>
+  el('button', {type: 'button', class: d === dock ? 'on' : '', title: t, 'aria-label': t, 'aria-pressed': String(d === dock), 'data-d': d,
+    on: {click: () => setDock(d)}}, ic('dock' + d))));
+function placeDock(d) { dock = Object.hasOwn(DOCKS, d) ? d : 'right'; for (const k in DOCKS) app.classList.toggle('dock-' + k, k === dock); }
+placeDock(store.get('hive-dock', 'right'));
+function setDock(d) {
+  placeDock(d); store.set('hive-dock', d);
+  for (const b of insp.querySelectorAll('.dockpick button')) { b.classList.toggle('on', b.dataset.d === d); b.setAttribute('aria-pressed', String(b.dataset.d === d)); }
+  dockIdle();
+  if (d === 'float' && app.classList.contains('insp-idle')) toast('Notes now open in the middle, over the page.');
+}
+// At the bottom or in the middle, nothing to show for a list; in the middle, only a note, a change or a review
+const openNote = () => ['review', 'change'].includes(shown.kind) || (shown.kind === 'node' && shown.id !== '' && !isTopic(nodeOf(shown.id)));
+const dockIdle = () => app.classList.toggle('insp-idle', dock !== 'right' && (shown.kind === 'list' || (dock === 'float' && !openNote())));
 const histories = new Map();
 // What it showed before, for its ← and the browser's Back
 const seen = [];
@@ -860,6 +880,7 @@ function head(n, title, chips, extra) {
   return el('div', {class: 'ihead'}, el('div', {class: 'itop'}, back, n ? where(n) : null),
     el('h2', {}, n ? markOf(n) : null, el('span', {text: title})), byline(n), n && whyOf(n) ? el('div', {class: 'why', text: whyOf(n)}) : null,
     chips && chips.length ? el('div', {class: 'chips'}, chips) : null, extra || null,
+    phone.matches ? null : dockPick(),
     readable(n) ? el('button', {class: 'btn ghost icon full', type: 'button', title: 'Full page (F)', 'aria-label': 'Full page', on: {click: () => readIt(n.id)}}, ic('full')) : null,
     el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
 }
@@ -889,6 +910,7 @@ function renderInspector() {
   inspBody.replaceChildren(...page.filter(Boolean));
   // on a phone, no sheet that only repeats the page under it: Home, or a list with nothing picked
   insp.classList.toggle('idle', shown.kind === 'list' || (shown.kind === 'node' && shown.id === '' && mode === 'brain' && current === ''));
+  dockIdle();
   insp.scrollTop = keep;
   sayTitle();
 }
@@ -1598,7 +1620,8 @@ function sayTitle() {
 function closeInspector() {
   if (listing && shown.kind !== 'list') inspect({kind: 'list', key: listing});
   if (phone.matches) { sheet(false); return; }
-  app.classList.add('insp-off'); store.set('hive-insp-off', true);
+  app.classList.add('insp-off');
+  if (dock !== 'float') store.set('hive-insp-off', true);  // closing what is over the page does not fold the panel away
 }
 $('insptoggle').addEventListener('click', () => {
   if (phone.matches) { sheet(!insp.classList.contains('up')); return; }
@@ -1606,19 +1629,50 @@ $('insptoggle').addEventListener('click', () => {
   app.classList.toggle('insp-off', off); store.set('hive-insp-off', off);
 });
 if (store.get('hive-insp-off', false)) app.classList.add('insp-off');
-const inspW = store.get('hive-insp-w', 440);
-document.documentElement.style.setProperty('--insp-w', inspW + 'px');
-$('grip').addEventListener('pointerdown', ev => {
-  const grip = ev.currentTarget, startX = ev.clientX, startW = insp.getBoundingClientRect().width;
+// Its size, once dragged, is kept: a width on the right, a height at the bottom; a double-click goes back to the default
+const inspSizes = {w: '--insp-w', h: '--insp-h'}, rootStyle = document.documentElement.style;
+for (const k in inspSizes) { const v = store.get('hive-insp-' + k, null); if (v) rootStyle.setProperty(inspSizes[k], v + 'px'); }
+const grip = $('grip'), gripSide = () => (dock === 'bottom' ? 'h' : 'w');
+grip.addEventListener('pointerdown', ev => {
+  const k = gripSide(), box = insp.getBoundingClientRect(), x = ev.clientX, y = ev.clientY;
+  const size = e => Math.round(k === 'h' ? Math.max(160, Math.min(innerHeight - 160, box.height + y - e.clientY))
+    : Math.max(300, Math.min(innerWidth * 0.6, box.width + x - e.clientX)));
+  let moved = false;
   grip.setPointerCapture(ev.pointerId); grip.classList.add('on');
-  const move = e => document.documentElement.style.setProperty('--insp-w', Math.max(300, Math.min(680, startW + startX - e.clientX)) + 'px');
-  const up = () => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); store.set('hive-insp-w', Math.round(insp.getBoundingClientRect().width)); };
+  const move = e => { moved = true; rootStyle.setProperty(inspSizes[k], size(e) + 'px'); };
+  const up = e => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); if (moved) store.set('hive-insp-' + k, size(e)); };
   grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up, {once: true});
 });
+grip.addEventListener('dblclick', () => { const k = gripSide(); rootStyle.removeProperty(inspSizes[k]); store.set('hive-insp-' + k, null); });
+// In the middle, a note is over the page: the rest waits behind it, and a click beside it or Esc closes it
+let floated = false, focusedBefore = null;
+function floatCheck() {
+  const on = dock === 'float' && !phone.matches && !app.classList.contains('insp-off') && !app.classList.contains('insp-idle');
+  if (on === floated) return;
+  floated = on;
+  for (const x of app.children) if (x !== insp) x.inert = on;
+  if (on) { focusedBefore = document.activeElement; insp.focus({preventScroll: true}); }
+  else if (focusedBefore && focusedBefore.isConnected) focusedBefore.focus({preventScroll: true});
+}
+new MutationObserver(floatCheck).observe(app, {attributes: true, attributeFilter: ['class']});
+app.addEventListener('click', ev => { if (ev.target === app && floated) closeInspector(); });
 // On a phone: the inspector is a sheet from the bottom, the topics a drawer from the left
 const phone = matchMedia('(max-width: 760px)');
-function sheet(up) { if (phone.matches) insp.classList.toggle('up', up); }
-insp.addEventListener('click', ev => { if (phone.matches && !insp.classList.contains('up') && !ev.target.closest('.x')) sheet(true); });
+phone.addEventListener('change', floatCheck);
+function sheet(up, full = false) { if (phone.matches) { insp.classList.toggle('up', up); insp.classList.toggle('full', up && full); } }
+let swiped = 0;
+insp.addEventListener('click', ev => { if (phone.matches && !insp.classList.contains('up') && !ev.target.closest('.x') && Date.now() - swiped > 400) sheet(true); });
+// Its top dragged up opens it, then to the full height; dragged down, a step back
+insp.addEventListener('pointerdown', ev => {
+  if (!phone.matches || !ev.target.closest('.ihead') || ev.target.closest('button,a,input,textarea,select')) return;
+  const y = ev.clientY;
+  addEventListener('pointerup', e => {
+    const dy = e.clientY - y, up = insp.classList.contains('up');
+    if (Math.abs(dy) < 40) return;
+    swiped = Date.now();
+    if (dy < 0) sheet(true, up); else sheet(insp.classList.contains('full'));
+  }, {once: true});
+});
 function closeSide() { $('side').classList.remove('open'); }
 $('menu').addEventListener('click', ev => { ev.stopPropagation(); $('side').classList.toggle('open'); });
 // The logo folds the side panel to its icons, with their counts; again unfolds it
@@ -3144,6 +3198,7 @@ addEventListener('keydown', ev => {
     if (reading() && !writing()) { closeReader(); ev.stopImmediatePropagation(); return; }
     if (pop) { closePopover(true); ev.stopImmediatePropagation(); return; }
     if (linking) { stopLinking(); ev.stopImmediatePropagation(); return; }
+    if (floated && !ev.target.closest('input,textarea,select,form,[contenteditable]')) { closeInspector(); ev.stopImmediatePropagation(); return; }
     return;
   }
   if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey || !cmd.box.classList.contains('hide') || pop || reading()) return;
@@ -3819,7 +3874,7 @@ addEventListener('keydown', ev => {
   if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); if (goto.box.classList.contains('hide')) openGoto(); else closeGoto(); return; }
   if (typing() || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (ev.key === 'a' && cmd.box.classList.contains('hide')) { ev.preventDefault(); openAdd(); return; }
-  if (ev.key !== 'Escape') return;
+  if (ev.key !== 'Escape' || floated) return;  // over the page, Esc in a field only leaves the field
   // one step back, both panes together: what is picked in a list, then the list, then the map's trail
   if (listing) { if (shown.kind === 'list') goHome(); else inspect({kind: 'list', key: listing}); }
   else if (mode === 'brain') back(); else if (state.hiveSel) { selectHive(null); inspect({kind: 'node', id: ''}); }

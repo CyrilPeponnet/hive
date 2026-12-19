@@ -75,11 +75,31 @@ input.field:focus,textarea.field:focus,select.field:focus{outline:none;border-co
 textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 
 /* the frame */
-.app{display:grid;grid-template-rows:48px auto minmax(0,1fr);grid-template-columns:var(--side-w) minmax(0,1fr) var(--insp-w,440px);height:100vh;height:100dvh;--side-w:232px}
+:root{--iw:var(--insp-w,clamp(440px,40vw,680px))}  /* the panel on the right: 40% of the window, unless dragged */
+.app{display:grid;grid-template-rows:48px auto minmax(0,1fr);grid-template-columns:var(--side-w) minmax(0,1fr) var(--iw);height:100vh;height:100dvh;--side-w:232px}
 .app.insp-off{grid-template-columns:var(--side-w) minmax(0,1fr) 0}
 @media (min-width:761px){.app.folded{--side-w:52px}}
-@media (min-width:1200px){.app.reviewing:not(.insp-off){grid-template-columns:var(--side-w) minmax(0,1fr) max(var(--insp-w,440px),min(680px,48vw))}
-  .app.reviewing:not(.insp-off)~.toasts{right:calc(max(var(--insp-w,440px),min(680px,48vw)) + 16px)}}
+@media (min-width:1200px){.app.reviewing:not(.insp-off,.dock-bottom,.dock-float){grid-template-columns:var(--side-w) minmax(0,1fr) max(var(--iw),min(680px,48vw))}
+  .app.reviewing:not(.insp-off,.dock-bottom,.dock-float)~.toasts{right:calc(max(var(--iw),min(680px,48vw)) + 16px)}}
+/* at the bottom: under the page, as tall as dragged; in the middle: over the page, the rest dimmed behind it */
+@media (min-width:761px){
+  .app.dock-bottom,.app.dock-float{grid-template-columns:var(--side-w) minmax(0,1fr) 0}
+  .app.dock-bottom{grid-template-rows:48px auto minmax(0,1fr) var(--insp-h,46vh)}
+  .app.dock-bottom:is(.insp-off,.insp-idle,.first){grid-template-rows:48px auto minmax(0,1fr) 0}
+  .app.dock-bottom>.side{grid-row:3/5}
+  .app.dock-bottom>.insp{grid-column:2/4;grid-row:4;border-left:0;border-top:1px solid var(--border)}
+  .app.dock-bottom .grip{position:sticky;top:0;left:auto;bottom:auto;width:auto;height:6px;margin-bottom:-6px;cursor:row-resize}
+  .app.dock-bottom .ihead{position:relative;top:auto;padding:12px 20px 10px}.app.dock-bottom .ihead .chips{margin-top:8px}.app.dock-bottom .chips .tagrow{flex-basis:auto}
+  .app.dock-bottom:not(.reviewing) .insp .ibody{padding-top:14px;column-width:380px;column-gap:40px;column-rule:1px solid var(--hairline)}
+  .app.dock-bottom:not(.reviewing) .insp .ibody>*{break-inside:avoid}.app.dock-bottom:not(.reviewing) .insp .ibody>:first-child{margin-top:0}
+  .app.dock-bottom:not(.insp-off,.insp-idle)~.toasts{right:16px;bottom:calc(var(--insp-h,46vh) + 16px)}
+  .app.dock-float>.insp{position:fixed;z-index:40;left:0;right:0;top:7vh;margin:0 auto;width:min(820px,calc(100vw - 48px));max-height:86vh;
+    border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+  .app.dock-float:not(.insp-off,.insp-idle)::after{content:"";position:fixed;inset:0;z-index:39;background:rgba(20,20,28,.32)}
+  .app.dock-float:is(.insp-off,.insp-idle)>.insp,.app.dock-bottom:is(.insp-off,.insp-idle)>.insp{display:none}
+  .app.dock-float .grip{display:none}
+  .app.dock-float~.toasts{right:16px}}
+.insp:focus{outline:0}
 .top{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 12px 0 14px;border-bottom:1px solid var(--border);background:var(--panel);min-width:0}
 .brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px;border:0;background:none;padding:4px 6px;margin-left:-6px;border-radius:6px;color:var(--ink);cursor:pointer}
 .brand:hover{background:var(--wash-2)}
@@ -320,6 +340,14 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .ihead .x{position:absolute;right:12px;top:12px}
 .ihead .full{position:absolute;right:42px;top:12px}
 .ihead:has(.full) h2{margin-right:60px}
+/* where notes open: three small pictures of the window, left of Full page */
+.dockpick{position:absolute;top:12px;right:42px;display:inline-flex;gap:1px;padding:2px;border:1px solid var(--border);border-radius:7px;background:var(--panel)}
+.ihead:has(.full) .dockpick{right:76px}
+.dockpick button{width:24px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:none;color:var(--muted);padding:0;cursor:pointer}
+.dockpick button:hover{color:var(--ink)}.dockpick button.on{background:var(--wash-2);color:var(--ink)}
+.dockpick .ic,.dockpick .ic svg{width:15px;height:15px}.dockpick .ic svg{stroke-width:1.6}
+.ihead:has(.dockpick) .itop{padding-right:118px}
+.ihead:has(.dockpick) .itop:empty+h2{margin-right:150px}
 .reader{position:fixed;inset:0;z-index:60;overflow:auto;background:var(--panel);outline:0}
 .rpage{max-width:760px;margin:0 auto;padding:20px 28px 64px}
 .rtop{display:flex;align-items:center;gap:12px;margin-bottom:18px}
@@ -387,7 +415,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .diffs{max-height:42vh;overflow:auto;display:grid;gap:4px}
 
 #tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;
-  padding:8px 10px;max-width:300px;box-shadow:var(--shadow);display:none;z-index:30;font-size:12.5px}
+  padding:8px 10px;max-width:300px;box-shadow:var(--shadow);display:none;z-index:45;font-size:12.5px}
 #tip .t{font-weight:600}#tip .d{color:var(--ink-2);margin-top:2px}#tip .k{color:var(--muted);font-size:11.5px}
 #tip .chip{margin-top:6px}
 
@@ -404,7 +432,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 #find .suggest{max-height:min(480px,72vh)}
 .suggest.up{top:auto;bottom:calc(100% + 4px)}
 
-.toasts{position:fixed;right:calc(var(--insp-w,440px) + 16px);bottom:16px;z-index:50;display:grid;gap:8px;justify-items:end;pointer-events:none}
+.toasts{position:fixed;right:calc(var(--iw) + 16px);bottom:16px;z-index:50;display:grid;gap:8px;justify-items:end;pointer-events:none}
 .app.insp-off~.toasts{right:16px}
 @media (max-width:760px){.toasts,.app.insp-off~.toasts{left:12px;right:12px;top:calc(56px + var(--notice-h,0px));bottom:auto;justify-items:stretch}}  /* never over the sheet's actions */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:420px;padding:9px 12px;border-radius:8px;
@@ -430,6 +458,8 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   .insp{position:fixed;left:0;right:0;bottom:0;height:64px;z-index:15;border:0;border-top:1px solid var(--border);border-radius:14px 14px 0 0;
     box-shadow:0 -8px 30px rgba(0,0,0,.12);transition:height .22s cubic-bezier(.2,.7,.2,1)}
   .insp.up{height:72vh;height:72dvh}
+  .insp.up.full{height:calc(100dvh - 56px)}
+  .insp .ihead{touch-action:none}
   .insp::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--axis);z-index:3}
   .insp:not(.up){overflow:hidden}
   .insp.idle:not(.up){display:none}
