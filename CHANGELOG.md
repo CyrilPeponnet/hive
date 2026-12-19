@@ -11,10 +11,13 @@
   settled, with why.
 - **Still to do.** *Update note* takes a to-do the change leaves (rebook the movers…), saved as a to-do based on
   the note, in the same change: *Undo* takes back both.
-- **Notes where you want them.** The panel on the right is wider: 40% of the window. The three small windows at
-  its top open notes at the bottom instead, or in the middle over the page (Esc or a click beside closes it), kept
-  in this browser. A double-click on the panel's edge goes back to its default size. On a phone, a note's sheet
-  drags up to the full height.
+- **Notes where you want them.** The panel on the right is wider: 40% of the window, and as dragged it keeps its
+  share of the window when the window changes. The three small windows at its top open notes at the bottom
+  instead, or in the middle over the page, moved by its header (Esc or a click beside closes it), kept in this
+  browser. A double-click on the panel's edge goes back to its default size. On a phone, a note's sheet drags up
+  to the full height.
+- **A lighter note.** What kind of note it is (*Decision*, *To-do*…) is a word under its title, no longer a chip
+  that looked like a tag; *+ Tag* sits on the line of its chips; *Details* and *History* are folded until opened.
 - `hive defer ITEM "why" [--until 1w]` and the tool `hive_defer`: a note to review left for later from the command
   line, by an assistant, or in a batch.
 - **The demo ends on what changed for your assistant**, before and after, and tells how the knowledge got there: an

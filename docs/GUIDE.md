@@ -1090,8 +1090,8 @@ On a note getting old, **⏰** asks again in a week, a month, three months, or o
 ![Remind me: a week, a month, three months, or a date](img/guide-remind.png)
 
 A note opens in the panel on the right. The three small windows at the top of that panel open notes
-**at the bottom** instead, under the page, or **in the middle**, over it: Esc or a click beside closes
-it. The page keeps your choice in this browser:
+**at the bottom** instead, under the page, or **in the middle**, over it: drag its header to move it,
+and Esc or a click beside closes it. The page keeps your choice in this browser:
 
 ![A note in the middle, over the page](img/guide-middle.png)
 

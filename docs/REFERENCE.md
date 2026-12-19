@@ -232,9 +232,12 @@ page reads the hive again; without one it follows each change as it is made (*Li
 side panel to its icons and their counts.
 
 A note opens in the panel on the right, 40% of the window wide. The three small windows at its top open
-notes at the bottom instead, or in the middle over the page (Esc or a click beside closes it); the page
-keeps the choice in this browser. Drag the panel's edge to size it; a double-click on the edge goes back
-to the default. On a phone, a note is a sheet from the bottom: drag its top up for the full height.
+notes at the bottom instead, or in the middle over the page (its header moves it; Esc or a click beside
+closes it); the page keeps the choice in this browser. Drag the panel's edge to size it: it keeps that
+share of the window as the window changes, and a double-click on the edge goes back to the default. Under
+a note's title, what kind of note it is (*Decision*, *To-do*…), who added it and when; *Details* and
+*History* open with a click. On a phone, a note is a sheet from the bottom: drag its top up for the full
+height.
 
 #### `hive open [topic]`
 

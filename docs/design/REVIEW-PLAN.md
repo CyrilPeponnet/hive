@@ -75,6 +75,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.7 | The gaps left by 5.3, 5.4 and 5.6 | S | ☑ |
 | 5.8 | Waiting for a to-do ([WAITING.md](WAITING.md)) | M | ✕ parked |
 | 5.9 | Where notes open: right, bottom or middle | M | ☑ |
+| 5.10 | Your pass on 5.9: narrow windows, the middle moved, a lighter note | S | ☑ |
 
 ## Not now
 
@@ -290,3 +291,12 @@ in columns under the page, or in the middle over a dimmed page, where Esc or a c
 the rest waits behind; the choice is kept in this browser, and nothing switches by itself. On a phone, the
 sheet's top drags up to the full height. Checked in the browser at four widths, on a phone, in a review and on
 the Map. 8/10: the bottom's header still takes a good part of a short window.
+
+### 5.10 Your pass on 5.9 — rating 8/10
+
+In a narrow window the switcher fell off the right edge: a width dragged once was kept in pixels. The panel's
+width (and the bottom's height) is now a share of the window, as dragged, so it follows the window, and the
+switcher is always drawn, hidden only on a phone. The middle is centred both ways and moves by its header,
+never so far that its top leaves the window. A note's kind is a word under its title instead of a chip like
+a tag; *+ Tag* sits on the line of its chips; *Details* and *History* are folded, and stay open once opened.
+Checked in the browser from 1440 down to a phone. 8/10: a dragged width from before is dropped, once.
