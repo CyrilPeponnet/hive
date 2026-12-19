@@ -83,6 +83,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.15 | A tab says when the page changed | S | ☑ |
 | 5.16 | A tag keeps its colour | S | ☑ |
 | 5.17 | *Toolboxes* from outside, with none yet | S | ☑ |
+| 5.18 | A new title puts what rests on it to review | S | ☑ |
 
 ## Not now
 
@@ -364,3 +365,12 @@ From outside, *Manage* hid *Toolboxes* until a toolbox existed, and one can only
 on: an admin on a server saw no sign of the feature. The tab now shows for an admin from outside too, and with none
 yet it says where one is added: *Manage* on the page there, or `hive tools add`. Checked in the browser on both
 sides. 8/10: from a container, "the machine Hive runs on" still means `docker exec` or its page on port 8800.
+
+### 5.18 A new title puts what rests on it to review — rating 9/10
+
+Hive compared only a note's text to tell whether it changed, never its frontmatter, where the title lives: a fact
+corrected in its title alone (*The launch is on May 17*) left the decisions based on it untouched. The title now
+counts with the text, in the review's before and after, in a change's diff and in the "changed since you opened
+it" check; the rest of the frontmatter still does not, so keeping a note does not flag what rests on it. A test
+fails on the old code. 9/10: a title changed in the past is caught now too, so an update can bring a few notes
+to review at once.

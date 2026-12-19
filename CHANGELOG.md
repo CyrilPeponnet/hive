@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- A note's new title now puts what is based on it to review, as new text does, and shows in what changed. Only
+  its text counted, so a fact corrected in its title alone left the decisions resting on it as they were.
 - *Manage* from outside shows *Toolboxes* even with none yet, and says where one is added: on the machine Hive
   runs on, in *Manage* there or with `hive tools add`. The tab was hidden until there was one.
 
