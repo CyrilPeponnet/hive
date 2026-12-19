@@ -14,6 +14,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | Hero wording | 4.1 | A, agreed (C for the developer page) |
 | Main audience | 4.5 | O1 + O3, agreed |
 | Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | mockups to make |
+| Words of 2.2–3.2 | 2.2–3.2 | "Do what's best": kept as proposed, open to change |
 
 ## Proposals out for a decision
 
@@ -47,7 +48,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | # | Task | Size | State |
 |---|---|---|---|
 | 3.1 | Last step: what your next agent knows, before and after | M | ☑ (words to approve) |
-| 3.2 | How the knowledge got there: one step replayed from the example's history | M | ☐ |
+| 3.2 | How the knowledge got there: one step replayed from the example's history | M | ☑ (words to approve) |
 | 3.3 | Render cold start | — | the user's |
 
 ## Phase 4: pitch
@@ -163,3 +164,18 @@ now visible, but five buttons on the card is the most it should hold.
 | Demo card, done, first button | Connect an assistant | See what your assistant now knows |
 | Demo card, done, then | — | Connect an assistant · Install Hive |
 | Tour, last step | … Connect one, and ask it what changed. | … See what a new one now reads first, or connect one and ask it what changed. |
+
+### 3.2 How the knowledge got there — rating 7/10
+
+Each example is now built in steps, each its own change in the history, and one is an assistant's (`claude-code`):
+it saves the quote (or the security guidance) with its source and rules out a lead, saying why (Budget Vans: no
+packing, no Saturday slot; day-long tokens). Before the review, the card says so in one line with *See what it
+ruled out*, which opens that real note: added by the assistant, its source, why it was ruled out. A demo test
+checks each example has the assistant's ruled-out lead. 7/10: the story is real and short, but it is told, not
+played step by step; an animated replay of the history would show it better, at a cost the demo does not need yet.
+
+| Where | Proposed |
+|---|---|
+| Demo card, before the review (house move) | Before that, an assistant compared three movers: it saved Swift Movers’ quote with its source, and ruled out Budget Vans, saying why. |
+| Demo card, before the review (coding) | Before that, an assistant looked into how long tokens should last: it saved what the security guidance says, with its source, and ruled out day-long tokens, saying why. |
+| Its link | See what it ruled out |
