@@ -71,6 +71,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.4 | *Defer*, with a reason | M | ☑ |
 | 5.5 | The notes of one change, reviewed together | — | ☑ already there |
 | 5.6 | The right panel: tags, room, history | S | ☑ |
+| 5.7 | The gaps left by 5.3, 5.4 and 5.6 | S | ☑ |
 
 ## Not now
 
@@ -229,7 +230,7 @@ Tags now sit on their own line, each in its colour from the sidebar, and a click
 no longer look like the kind and state chips. A to-do no longer says "To-do" and "To do". The panel has more room
 (padding 20 px, sections 24 px apart, rows 32 px, a calmer history), its default width is 440 px instead of 400 (a
 width the person dragged is kept), and a note's history no longer repeats the note's own title on each row. 7/10:
-it reads clearly better, but long lists in a topic still cut titles beside their state; a two-line row would fix it.
+it reads clearly better, but long lists in a topic still cut titles beside their state; a two-line row would fix it (done in 5.7).
 
 Then two buttons for what only had a key: a dashed *+ Tag* chip at the end of a note's tags (or alone when it has
 none) opens the tag box, and the *…* menu shows each item's key beside it (M, T, L, D). 8/10: small, and it makes
@@ -240,7 +241,7 @@ the keys learnable without a help page; the other key-only actions (full page, F
 *Update note* has a *Still to do* line: what the change leaves undone (in the demo, "Tell the movers the new address
 for the 21st"). Saved, the note is updated and a to-do based on it is added in its topic; the toast says "and a
 to-do". It uses the actions that exist, so nothing new on the server. 7/10: the to-do is based on the updated note
-rather than on the change itself, and *Undo* in the toast takes back the update, not the to-do.
+rather than on the change itself, and *Undo* in the toast takes back the update, not the to-do (both, since 5.7).
 
 | Where | Proposed |
 |---|---|
@@ -254,7 +255,7 @@ The note leaves the review until then, says *Later: Dec 26* with the reason and 
 itself; keeping or editing it ends the wait, and *Undo* takes it back. A new verb (`defer`) records it on the note;
 the review leaves it out until the date; what an assistant reads first lists it under *Left for later*, "to
 review, not settled", with why. Four tests. 8/10: complete on the page and for assistants reading; there is no
-`hive defer` command or MCP tool yet for an assistant to defer one itself.
+`hive defer` command or MCP tool yet for an assistant to defer one itself (added in 5.7).
 
 | Where | Proposed |
 |---|---|
@@ -265,3 +266,11 @@ review, not settled", with why. Four tests. 8/10: complete on the page and for a
 | Under it | It leaves the review until then. Your assistants see it as not settled, with why. |
 | On the note | Later: Dec 26 · section *Left for later*: the reason, "Back to review on Dec 26, left by you." |
 | For assistants | Left for later · N: to review, not settled |
+
+### 5.7 The gaps — rating 8/10
+
+Three of the four gaps noted above are closed. `hive defer ITEM "why" [--until 1w]` and the assistants' `hive_defer(item,
+why, until)` leave a note for later as the page does, also in a batch, and the assistants' instructions name it.
+*Update note* with *Still to do* is now one change on the server, so *Undo* takes back the update and the to-do
+together. Titles in a topic's lists wrap to two lines instead of being cut. Two tests, and checked in the browser.
+8/10: the fourth, testing the new headline on readers, cannot be done in code.

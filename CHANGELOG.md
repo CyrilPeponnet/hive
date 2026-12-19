@@ -10,11 +10,14 @@
   leaves the review until then and comes back; keeping or editing it ends the wait. Assistants see it as not
   settled, with why.
 - **Still to do.** *Update note* takes a to-do the change leaves (rebook the movers…), saved as a to-do based on
-  the note.
+  the note, in the same change: *Undo* takes back both.
+- `hive defer ITEM "why" [--until 1w]` and the tool `hive_defer`: a note to review left for later from the command
+  line, by an assistant, or in a batch.
 - **The demo ends on what changed for your assistant**, before and after, and tells how the knowledge got there: an
   assistant's research, with a lead it ruled out.
 
 ### Changed
+- Titles in a topic's lists wrap to two lines instead of being cut.
 - A *+ Tag* chip after a note's tags; the *…* menu shows each item's key.
 - The panel widens while reviewing, so the change, the note and its text fit side by side; its default width is
   440 px.
