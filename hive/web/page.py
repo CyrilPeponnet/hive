@@ -28,6 +28,7 @@ from hive.core.store import (
     SOURCE,
     HiveError,
     Node,
+    batch,
     describe,
     handles,
     hive_inside,
@@ -482,6 +483,14 @@ def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> 
         if not ref:
             raise HiveError("act on what? Select a note first")
         _unchanged_since(root, ref, text("version"))
+        if todo := text("todo"):  # what the change leaves to do: a to-do based on the note, in the same change
+            node = links.find_item(iter_nodes(root), ref)
+            where_ = topics.topic_of(node.address)
+            with batch(root, node.title, person, kind=action):
+                made = act(root, action, {**data, "todo": ""}, person)
+                verbs.add(root, todo, topic=f"{where_}/" if where_ else "", tags=["todo"], based_on=[node.address],
+                          trigger=person)
+            return {**made, "change": git.head(root)[:12]}
         if action == "done":
             made = verbs.done(root, ref, text("result"), based_on=many("based_on"), ruled_out=bool(data.get("ruled_out")),
                               trigger=person)

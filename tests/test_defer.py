@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from hive.cli.main import main, run_batch
-from hive.core.store import HiveError, init_hive, load
+from hive.core.store import HiveError, init_hive, iter_nodes, load
 from hive.mcp import server
 from hive.model import items, verbs
 from hive.tracking.review import CHANGED, review
@@ -83,3 +83,14 @@ def test_from_the_command_line_an_assistant_and_a_batch(hive: Path, monkeypatch:
     verbs.undo(hive)
     run_batch(hive, f'defer {plan} "waits for May" --until 1m', "later")
     assert review(hive).deferred[plan]["why"] == "waits for May"
+
+
+def test_an_update_and_what_it_leaves_to_do_are_one_change_undone_together(hive: Path) -> None:
+    _, plan = _changed(hive)
+    before = {n.address for n in iter_nodes(hive)}
+    made = page.act(hive, "edit", {"item": plan, "text": "Take the 9:30 boat", "todo": "Tell Sam the new time"})
+    todo = next(n for n in iter_nodes(hive) if n.address not in before)
+    assert todo.title == "Tell Sam the new time" and items.is_open(todo) and items.based_on(todo) == [plan]
+    assert todo.address.startswith("trip/") and not review(hive).flagged(plan)
+    page.act(hive, "undo", {"change": made["change"]})
+    assert {n.address for n in iter_nodes(hive)} == before and review(hive).flagged(plan) == CHANGED

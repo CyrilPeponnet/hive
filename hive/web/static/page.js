@@ -2064,14 +2064,13 @@ async function updatePanel(n) {
   return panel('Update note', [diffs.length ? el('div', {class: 'diffs'}, diffs) : el('div', {class: 'hint', text: whyOf(n) + '.'}), text,
     left ? labelled('Still to do (optional): a to-do, based on this note', left) : null], async f => {
     f.busy(true);
-    const edited = text.read().trim() !== loaded.content.trim(), body = {item: n.id, text: text.read(), version: loaded.version};
-    const done = edited ? await post('edit', body) : await post('keep', {item: n.id, note: UPDATED});  // an edit keeps it too
-    if (!done.ok) { f.busy(false); return failed(f, done, body); }
-    const todo = left && left.value.trim();
-    const made = todo ? await post('add', {text: todo, topic: n.topic ? n.topic + '/' : '', tags: ['todo'], based_on: [n.id]}) : null;
+    // the to-do goes in the same change, so Undo takes back both
+    const todo = left ? left.value.trim() : '', edited = text.read().trim() !== loaded.content.trim();
+    const body = edited ? {item: n.id, text: text.read(), version: loaded.version, todo} : {item: n.id, note: UPDATED, todo};
+    const done = await post(edited ? 'edit' : 'keep', body);  // an edit keeps it too
     f.busy(false);
-    if (made && !made.ok) toast('The to-do was not added: ' + (made.said.error || 'HTTP ' + made.status), 'err');
-    answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”' + (made && made.ok ? ', and a to-do' : ''), done.said);
+    if (!done.ok) return failed(f, done, body);
+    answered([n.id], (edited ? 'Updated “' : 'Kept “') + cut(n.title, 60) + '”' + (todo ? ', and a to-do' : ''), done.said);
   }, 'Save', null, replaceable(n) ? doIt('Write a new version instead', () => openPanel(n, 'replace')) : null);
 }
 // When to ask again if it is still true (`--remind`, from today)
