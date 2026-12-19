@@ -499,6 +499,15 @@ def cmd_about(args: argparse.Namespace, root: Path) -> int:
 def cmd_sync(args: argparse.Namespace, root: Path) -> int:
     from hive.core import sync
 
+    if args.every is not None:
+        from hive.web.sharing import WORDS, Sharing
+
+        if args.every not in WORDS:
+            raise HiveError(f"--every {args.every}: one of {', '.join(WORDS)}")
+        Sharing(root).set_every(WORDS[args.every])
+        ok(f"hive serve syncs it every {args.every}, and a few seconds after each change" if WORDS[args.every]
+           else "hive serve syncs it a few seconds after each change made here, and on Sync; no longer on a schedule")
+        return 0
     if args.check:
         found = sync.check(root)
         for problem in found:
@@ -565,7 +574,7 @@ def cmd_github(args: argparse.Namespace, root: Path) -> int:
         where = github.clone(*repo, Path(rest[1] if len(rest) == 2 else repo[1]))
         hives.add(name, str(where))
         ok(f"Cloned {'/'.join(repo)}: the hive in {where}, listed as {name}")
-        hint(f"hive --hive {name} sync gets what others push")
+        hint(f"hive serve syncs it every 5m, and after each change: hive --hive {name} sync --every to change it")
         return 0
     if verb or rest:
         raise HiveError(GITHUB_USAGE)
@@ -1016,6 +1025,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--busy", action="store_true",
                    help="leave HEAD and the working tree alone: merge in git's objects and push that")
     p.add_argument("--remote", default="origin")
+    p.add_argument("--every", metavar="|".join(["off", "1m", "5m", "10m", "1h", "2h"]),
+                   help="only set how often hive serve syncs it (it also pushes a few seconds after each change)")
     p = writes(command("batch"))
     p.add_argument("-m", "--message", default="changes made together", help="the commit's summary")
     p.add_argument("--evidence", default="", help="why, in the commit")

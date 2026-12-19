@@ -289,6 +289,7 @@ def test_clone_makes_a_hive_that_syncs_through_the_app(remote: Path, tmp_path: P
     assert (where / "index.md").exists()
     assert _helpers(where) == ["", github.helper()]
     assert _git(where, "config", "merge.hive.name")  # syncs with hive's merge driver
+    assert _git(where, "config", "hive.syncEvery") == "300"  # kept up to date with GitHub while hive serve runs
     with pytest.raises(HiveError, match="is there already"):
         github.clone("alex", "trip", where)
 

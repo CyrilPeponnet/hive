@@ -1,4 +1,5 @@
-"""The page's Sync: one `hive sync` round on demand, or every few minutes while hive serve runs.
+"""The page's Sync: one `hive sync` round on demand, every few minutes while hive serve runs, and a few
+seconds after a change made here, so what is written reaches the remote.
 
 How often is this clone's choice, kept in its git config (`hive.syncEvery`, in seconds), not in the hive.
 """
@@ -13,6 +14,9 @@ from hive.core import git, github, sync
 from hive.core.store import HiveError
 
 EVERY = (0, 60, 300, 600, 3600, 7200)  # Off, 1 min, 5 min, 10 min, 1 hour, 2 hours
+WORDS = {"off": 0, "1m": 60, "5m": 300, "10m": 600, "1h": 3600, "2h": 7200}  # hive sync --every
+SHARED = 300  # a hive shared or cloned through a remote gets what others push every 5 minutes, unless set otherwise
+SETTLE = 5.0  # seconds after a change here before it is pushed: the writes of those seconds go in one sync
 KEY = "hive.syncEvery"
 REMOTE = "origin"
 TRIGGER = "operator"  # a sync from the page is the person's
@@ -26,8 +30,23 @@ class Sharing:
         self.lock = threading.Lock()
         self.last: dict[str, Any] | None = None
         self.started = float("-inf")  # due at once: time.monotonic() may start near 0, at boot
-        raw = git._run("config", "--get", KEY, cwd=root, check=False).stdout.strip()
-        self.every = int(raw) if raw.isdigit() and int(raw) in EVERY else 0
+        self.changed: float | None = None  # when a change made here is waiting to be pushed
+        self.synced = ""  # HEAD after the last sync: what it merged in is no change of this clone
+        where = git._run("rev-parse", "--git-path", "config", cwd=root, check=False).stdout.strip()
+        self.config, self.seen, self._every = (root / where if where else None), None, 0
+
+    @property
+    def every(self) -> int:
+        """Read again once the clone's config changed, so `hive sync --every` reaches a running hive serve."""
+        try:
+            seen = self.config.stat().st_mtime_ns if self.config else None
+        except OSError:
+            seen = None
+        if seen is None or seen != self.seen:
+            self.seen = seen
+            raw = git._run("config", "--get", KEY, cwd=self.root, check=False).stdout.strip()
+            self._every = int(raw) if raw.isdigit() and int(raw) in EVERY else 0
+        return self._every
 
     def shared(self) -> bool:
         return git._run("remote", "get-url", REMOTE, cwd=self.root, check=False).returncode == 0
@@ -39,7 +58,7 @@ class Sharing:
             git._run("config", KEY, str(seconds), cwd=self.root)
         else:
             git._run("config", "--unset", KEY, cwd=self.root, check=False)
-        self.every = seconds
+        self.seen = None
 
     def connect(self, url: str) -> dict[str, Any]:
         """Share the hive through the remote at `url`: added, then synced; taken off again if it cannot be reached
@@ -78,6 +97,8 @@ class Sharing:
             if problem:
                 undo()
                 raise ValueError(problem)
+            if not self.every:
+                self.set_every(SHARED)
         finally:
             self.lock.release()
         return self.run()
@@ -97,16 +118,23 @@ class Sharing:
             return ""  # this hive, as another clone pushed it
         return "It holds something else already: share this hive through an empty repository"
 
+    def made(self, head: str) -> None:
+        """A commit at `head`, seen on this clone: unless a sync just merged it, it goes out SETTLE seconds on."""
+        if head and head != self.synced and self.changed is None and self.shared():
+            self.changed = time.monotonic()
+
     def due(self, now: float | None = None) -> bool:
-        return bool(self.every) and not self.lock.locked() and (now or time.monotonic()) - self.started >= self.every \
-            and self.shared()
+        now = now or time.monotonic()
+        pushing = self.changed is not None and now - self.changed >= SETTLE
+        timed = bool(self.every) and now - self.started >= self.every
+        return (pushing or timed) and not self.lock.locked() and self.shared()
 
     def run(self) -> dict[str, Any]:
         """One round, unless one is running already; what the page shows either way."""
         if not self.lock.acquire(blocking=False):
             return self.state()
         try:
-            self.started = time.monotonic()
+            self.started, self.changed = time.monotonic(), None
             if not self.shared():
                 return self.state()
             try:
@@ -117,6 +145,7 @@ class Sharing:
             except (sync.SyncError, git.GitError, OSError) as error:
                 self.last = {"state": "refused", "got": 0, "sent": 0, "kept": [], "problems": [], "said": str(error)}
             self.last["at"] = datetime.now(UTC).isoformat(timespec="seconds")
+            self.synced = git.head(self.root)
         finally:
             self.lock.release()
         return self.state()

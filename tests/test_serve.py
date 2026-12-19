@@ -744,6 +744,28 @@ def test_a_sync_is_due_once_its_interval_has_passed_and_only_with_a_remote(root:
     assert failed["state"] == "refused" and "git fetch" in failed["said"]
 
 
+def test_a_change_made_here_is_pushed_a_few_seconds_on_and_what_a_sync_merged_is_not(root: Path, tmp_path: Path) -> None:
+    shared = sharing.Sharing(root)
+    shared.made(git.head(root))
+    assert shared.changed is None  # no remote: nowhere to push
+    up = tmp_path / "up.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(up))
+    _git(root, "remote", "add", "origin", str(up))
+    shared.made(git.head(root))
+    assert shared.changed is not None and not shared.due(now=shared.changed + 1)
+    assert shared.due(now=shared.changed + sharing.SETTLE)
+    assert shared.run()["last"]["state"] == "pushed" and shared.changed is None
+    shared.made(git.head(root))  # HEAD as the sync left it: nothing new to push
+    assert shared.changed is None
+
+
+def test_how_often_is_read_again_once_the_clones_config_changes(root: Path) -> None:
+    shared = sharing.Sharing(root)
+    assert shared.every == 0
+    _git(root, "config", sharing.KEY, "600")  # hive sync --every 10m, while hive serve runs
+    assert shared.every == 600
+
+
 def test_a_remote_added_from_the_page_shares_the_hive_and_one_out_of_reach_is_taken_off(app: Any, root: Path,
                                                                                          tmp_path: Path) -> None:
     for wrong in ("", "-uhack", "ext::sh -c touch% /tmp/x", "two words"):
@@ -756,6 +778,7 @@ def test_a_remote_added_from_the_page_shares_the_hive_and_one_out_of_reach_is_ta
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(up))
     status, said = _sync(app, remote=str(up))
     assert status == 200 and said["shared"] and said["last"]["state"] == "pushed"
+    assert said["every"] == sharing.SHARED  # shared: it gets what others push every 5 minutes, unless set otherwise
     assert subprocess.run(["git", "rev-parse", "main"], cwd=up, capture_output=True, text=True).stdout.strip() == git.head(root)
     assert _sync(app, remote=str(up))[0] == 400  # shared already
 

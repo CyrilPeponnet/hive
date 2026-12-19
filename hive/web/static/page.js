@@ -4256,7 +4256,7 @@ async function syncEvery(every) {
   if (!done.ok) { toast(done.said.error || 'It could not be changed.', 'err'); return; }
   showSync(done.said);
 }
-if (DATA.live && !DATA.public) {
+if (DATA.live && (!DATA.public || DATA.manage) && !DATA.demo) {  // from outside, an admin's
   getJSON(BASE + '/api/sync').then(showSync).catch(() => {});
   setInterval(() => sync.state && showSync(sync.state), 30000);
 }

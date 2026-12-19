@@ -329,6 +329,8 @@ def clone(owner: str, name: str, where: Path) -> Path:
             raise HiveError(f"{owner}/{name} holds no hive yet: share one there from its page")
         wire(where)
         sync.setup(found)
+        from hive.web.sharing import KEY, SHARED
+        git._run("config", KEY, str(SHARED), cwd=where)  # kept up to date with GitHub while hive serve runs
     except BaseException:
         shutil.rmtree(where, ignore_errors=True)
         raise

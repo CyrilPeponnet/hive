@@ -37,6 +37,7 @@ from hive.web import service
 from hive.web.sharing import Sharing
 
 INTERVAL = 1.0  # seconds between two looks at the hive
+ADOPT = 60.0  # seconds between two looks for a listed hive newly shared through a remote
 # The libraries the page draws the whole hive with (hive/static/LICENSES.md), served from here: no other site
 STATIC = Path(__file__).parent / "static"
 LIBRARIES = ("cytoscape.min.js", "layout-base.js", "cose-base.js", "cytoscape-fcose.js", "cytoscape-layers.min.js",
@@ -142,6 +143,8 @@ class Hub:
                 events = []
             if events:
                 self.publish(events)
+                if self.syncs:
+                    self.sharing.made(self.feed.head)
             await asyncio.sleep(interval)
 
 
@@ -287,14 +290,20 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
             watching.append(asyncio.create_task(hub.run(interval)))
         return hubs[at.resolve()]
 
+    async def adopt() -> None:
+        """Every listed hive shared through a remote syncs with no page open; one shared later, within a minute."""
+        while True:
+            for listed in hives.listed().values():
+                with contextlib.suppress(HiveError, git.GitError, OSError):
+                    if listed.resolve() not in hubs and await asyncio.to_thread(Sharing(require_hive(listed)).shared):
+                        hub_of(listed)
+            await asyncio.sleep(ADOPT)
+
     @contextlib.asynccontextmanager
     async def lifespan(_: Any) -> AsyncIterator[None]:
         if root is not None:
             hub_of(root)
-        for listed in hives.listed().values() if root is not None else ():  # a listed hive set to sync syncs with no page open
-            with contextlib.suppress(HiveError, git.GitError, OSError):
-                if Sharing(require_hive(listed)).every:
-                    hub_of(listed)
+            watching.append(asyncio.create_task(adopt()))
         try:
             yield
         finally:
@@ -430,7 +439,9 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"x-accel-buffering": "no"})
 
-    async def syncing(request: Request) -> Response:
+    async def syncing(request: Request) -> Response:  # from outside, an admin's only
+        if root is None and (not request.scope.get("hive.admin") or request.scope.get("hive.demo")):
+            return Response("not found", 404, media_type="text/plain")
         try:
             hub = hub_of(pick(request))
         except HiveError as error:
@@ -487,8 +498,9 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
     routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")[root is None:]
               for path, endpoint, methods in hived]
     routes.append(Route("/static/{name}", library))
-    if root is not None:  # what reaches past one hive: its remote, the machine's list of hives, the server itself
-        routes += [Route(prefix + "/api/sync", syncing, methods=["GET", "POST"]) for prefix in ("", "/h/{hive}")]
+    if root is not None or syncs:  # a hive's remote: here, and from outside for an admin when hive serve syncs
+        routes += [Route(prefix + "/api/sync", syncing, methods=["GET", "POST"]) for prefix in ("", "/h/{hive}")[root is None:]]
+    if root is not None:  # what reaches past one hive: the machine's list of hives, the server itself
         routes += [Route("/api/server", about, methods=["GET"]), Route("/api/server/restart", restarting, methods=["POST"]),
                    Route("/api/hives/{action}", yours, methods=["POST"])]
         if manage is not None:

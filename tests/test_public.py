@@ -119,7 +119,7 @@ def three_hives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.
 
 
 def _served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
-            hives_folder: Path | None = None) -> Iterator[dict[str, Any]]:
+            hives_folder: Path | None = None, hubs: bool = False) -> Iterator[dict[str, Any]]:
     import uvicorn
 
     from hive.web import server as web
@@ -132,7 +132,7 @@ def _served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     access.grant("trip", "alex", False, "read")
     monkeypatch.setattr(public_module, "WATCH", 0.2)
     public = Public(url, access, hives_folder)
-    server = uvicorn.Server(uvicorn.Config(public.app(), log_level="warning", lifespan="on"))
+    server = uvicorn.Server(uvicorn.Config(public.app({} if hubs else None), log_level="warning", lifespan="on"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     while not server.started:
@@ -479,6 +479,19 @@ def test_what_reaches_past_one_hive_is_not_served_even_to_an_admin(served: dict[
     assert hives.listed().keys() == {"trip", "research", "secret"}
 
 
+def test_with_hive_serve_an_admin_syncs_a_hive_from_outside_and_no_one_else(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                            capsys: pytest.CaptureFixture[str]) -> None:
+    running = _served(tmp_path, monkeypatch, capsys, hubs=True)
+    served = next(running)
+    admin, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    status, _, text = admin("/h/trip/api/sync")
+    assert status == 200 and json.loads(text)["shared"] is False
+    assert admin("/h/trip/api/sync", {"every": 300})[0] == 200
+    reader, _ = save_passkey(served["url"], served["invites"]["alex"])
+    assert reader("/h/trip/api/sync")[0] == 404 and reader("/h/trip/api/sync", {"now": True})[0] in (403, 404)
+    next(running, None)
+
+
 def test_revoking_a_grant_ends_the_page_and_its_stream_at_once(served: dict[str, Any]) -> None:
     from hive.model import verbs
 
@@ -575,8 +588,9 @@ def test_the_listener_from_outside_never_takes_the_token_nor_serves_what_reaches
     status, headers, _ = stranger(f"/h/trip/?token={token}")
     assert status == 303 and headers["location"].startswith("/signin") and not stranger.cookies
     admin, _ = save_passkey(both["url"], both["invite"])
-    for path in ("/api/server/restart", "/api/hives/add", "/api/sync", "/h/trip/api/sync", "/h/trip/api/server/restart"):
+    for path in ("/api/server/restart", "/api/hives/add", "/api/sync", "/h/trip/api/server/restart"):
         assert admin(path, {"name": "x", "path": "/tmp/x", "now": True}, authorization=f"Bearer {token}")[0] == 404, path
+    assert admin("/h/trip/api/sync", {"now": True})[0] == 200  # a hive's Sync: an admin's, from outside too
     assert admin("/api/server", authorization=f"Bearer {token}")[0] == 404
     assert stranger("/", host=f"127.0.0.1:{port}")[0] == 421  # the local address is not served there
 

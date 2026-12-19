@@ -286,3 +286,15 @@ def test_hives_made_from_outside_go_in_one_folder_of_the_server(tmp_path: Path, 
     assert hives_folder(argparse.Namespace(public="https://h.example", hives_folder="")) == tmp_path / "hives"
     assert hives_folder(argparse.Namespace(public="https://h.example", hives_folder=str(tmp_path / "x"))) == tmp_path / "x"
     assert _tilde(tmp_path / "hives") == "~/hives"  # as the start says it
+
+
+def test_sync_every_sets_how_often_hive_serve_syncs_this_clone(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import subprocess
+
+    code, out = run(capsys, "sync", "--every", "5m")
+    assert code == 0 and "every 5m" in out
+    assert subprocess.run(["git", "config", "hive.syncEvery"], cwd=hive, capture_output=True, text=True).stdout.strip() == "300"
+    assert run(capsys, "sync", "--every", "off")[0] == 0
+    assert subprocess.run(["git", "config", "hive.syncEvery"], cwd=hive, capture_output=True).returncode == 1
+    code, out = run(capsys, "sync", "--every", "7m")
+    assert code != 0 and "one of off, 1m, 5m" in out
