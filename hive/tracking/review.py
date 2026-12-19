@@ -45,6 +45,7 @@ class Review:
     merged: set[str] = field(default_factory=set)
     unknown_source: dict[str, str] = field(default_factory=dict)
     used_by: dict[str, int] = field(default_factory=dict)
+    deferred: dict[str, dict[str, str]] = field(default_factory=dict)  # to review later, with why: not now
 
     def state(self, dep: deps.Dependency) -> str:
         if dep.state == deps.SAME and dep.target in self.changed | self.after:
@@ -128,7 +129,9 @@ def review(root: Path, nodes: list[Node] | None = None, among: set[str] | None =
     nodes = iter_nodes(root) if nodes is None else nodes
     closed = {n.address for n in nodes if (items.is_done(n) and items.kind(n) != items.DECIDED) or items.is_snapshot(n)}
     result = Review(found=[dep for dep in deps.check_all(root, among) if dep.dependent not in closed])
-    result.changed = {dep.dependent for dep in result.found if dep.state in ATTENTION and not dep.quiet}
+    result.deferred = {n.address: said for n in nodes if (said := items.deferred(n))}
+    result.changed = {dep.dependent for dep in result.found if dep.state in ATTENTION and not dep.quiet
+                      and dep.dependent not in result.deferred}
     result.elsewhere = {dep.dependent: dep.quiet for dep in result.found
                         if dep.state in ATTENTION and dep.quiet and dep.dependent not in result.changed}
     grew = True
@@ -136,7 +139,7 @@ def review(root: Path, nodes: list[Node] | None = None, among: set[str] | None =
         grew = False
         for dep in result.found:
             if (dep.state == deps.SAME and dep.target in result.changed | result.after
-                    and dep.dependent not in result.changed | result.after):
+                    and dep.dependent not in result.changed | result.after | result.deferred.keys()):
                 result.after.add(dep.dependent)
                 grew = True
     for dep in result.found:
@@ -147,7 +150,7 @@ def review(root: Path, nodes: list[Node] | None = None, among: set[str] | None =
     for node in nodes:
         if node.address in replaced:
             continue
-        if items.is_old(node):
+        if items.is_old(node) and node.address not in result.deferred:
             result.old.add(node.address)
         if not is_claim(node) or sourced(node):
             continue

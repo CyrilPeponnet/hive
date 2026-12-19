@@ -177,7 +177,7 @@ def _moved(root: Path, head: str) -> dict[str, str]:
 
 DID = {"add": "Added", "todo": "Added", "corroborate": "Seen again", "done": "Done", "ruled-out": "Ruled out",
        "edit": "Updated", "summary": "Updated", "replace": "Replaced", "link": "Linked", "depend": "Linked",
-       "move": "Moved", "tag": "Tagged", "delete": "Deleted", "drop": "Deleted", "keep": "Kept", "confirm": "Kept",
+       "move": "Moved", "tag": "Tagged", "delete": "Deleted", "drop": "Deleted", "keep": "Kept", "confirm": "Kept", "defer": "Left for later",
        "check": "Kept", "review": "Kept", "undo": "Undid", "note": "Added", "save": "Saved", "batch": "Changed",
        "migrate": "Upgraded", "init": "Started"}
 
@@ -256,6 +256,7 @@ def graph_data(root: Path, visit: bool = False, person: str = PERSON) -> dict[st
             "new": bool(n and items.is_new(n)), "flag": state.flagged(n.address) if n else "",
             "unknown_source": state.unknown_source.get(n.address, "") if n else "",
             "elsewhere": state.elsewhere.get(n.address, "") if n else "", "snapshot": _since_unwatched(n),
+            "deferred": ({**later, "by": shown_by(later.get("by", ""), me)} if n and (later := state.deferred.get(n.address)) else None),
             "dated": dated.get(n.address, "") if n else "",
             "sources": items.said_sources(n) if n else [],
             "replaces": sorted(by_address[old].title for old, new in gone.items() if n and new == n.address),
@@ -497,8 +498,10 @@ def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> 
             made = verbs.tag(root, ref, many("add"), many("remove"), trigger=person)
         elif action == "keep":
             made = verbs.keep(root, ref, text("note"), trigger=person, snapshot=bool(data.get("snapshot")))
+        elif action == "defer":
+            made = verbs.defer(root, ref, text("why"), text("until") or verbs.DEFER, trigger=person)
         else:
-            raise HiveError(f"no action {action!r}: add, done, edit, move, link, delete, tag, keep, undo")
+            raise HiveError(f"no action {action!r}: add, done, edit, move, link, delete, tag, keep, defer, undo")
     node = made.node or (made.moved[0] if made.moved else None)
     shown = topics.page_address(made.topic) if made.topic else node.address if node else ""
     after = git.head(root)

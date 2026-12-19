@@ -897,8 +897,30 @@ def _keep_item(root: Path, node: Node, note: str, trigger: str) -> Node | None:
             fresh.metadata["verified"] = [*fresh.metadata.get("verified", []), {"by": who(trigger), "at": now()}]
         if items.is_old(fresh):
             _remind(fresh, str(fresh.metadata.get(items.REMIND) or "ever"))
+        fresh.metadata.pop(items.DEFERRED, None)  # looked at: no longer left for later
         save(root, fresh)
     return load(root, node.address)
+
+
+DEFER = "1w"
+
+
+def defer(root: Path, ref: str, why: str, until: str = DEFER, trigger: str = "") -> Result:
+    """To review, but later: it leaves the review until `until` (a duration, as --remind takes it), and says why.
+    Keeping or editing it ends that sooner."""
+    why = why.strip()
+    if not why:
+        raise HiveError("say why it waits, so whoever sees it next knows")
+    if until in ("ever", "forever"):
+        raise HiveError("until when? a number and min, h, d, w, m (months) or y: it comes back then")
+    when = remind_at(until)
+    node = links.find_item(iter_nodes(root), ref)
+    with batch(root, node.title, trigger, evidence=why, kind="defer"):
+        _unmoved(root, node)
+        fresh = load(root, node.address) or node
+        fresh.metadata[items.DEFERRED] = {"why": why, "until": when, "by": who(trigger), "at": now()}
+        save(root, fresh)
+    return Result(node=load(root, node.address), lines=[f"Left for later, until {when[:10]}: {_quoted(node)}: {why}"])
 
 
 MERGED = "merge-conflict"  # the label a merge gives an item it kept two versions of (hive.core.merge)

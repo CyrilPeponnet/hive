@@ -200,6 +200,12 @@ def _context(root: Path, topic: str, room: int, me: str, nodes: list[Node]) -> t
     waiting = [UP_TO_DATE] if not found.review else [f"To review · {len(found.review)}, not to build on until kept: hive_review"]
     parts = [Part(HOW.format(topic=topic or busiest).splitlines(), less=HOW_LESS.splitlines()),
              Part(["", *review_rows(found, names)], less=["", *waiting])]
+    if state.deferred:  # to review, left for later by someone who said why: not to build on as settled either
+        titles = {n.address: n.title for n in nodes}
+        later = [f"  {short(titles.get(a, a), 60).rstrip('.')}: {short(said.get('why', ''), 70)} (until {said.get('until', '')[:10]})"
+                 for a, said in list(state.deferred.items())[:where.SHOWN]]
+        parts.append(Part(["", f"Left for later · {len(state.deferred)}: to review, not settled", *later], (1, 0),
+                          "Left for later", "hive_review"))
     pins = sorted((n for n in current if n.pinned), key=lambda n: str(n.metadata.get("created") or ""), reverse=True)
     pins.sort(key=lambda n: not (work and topics.under(n.address, work)))
     if pins:

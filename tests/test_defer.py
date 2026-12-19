@@ -1,0 +1,68 @@
+"""Defer: a note to review, left for later with a reason; it is out of the review until then, and back after."""
+
+from pathlib import Path
+
+import pytest
+
+from hive.core.store import HiveError, init_hive, load
+from hive.model import items, verbs
+from hive.tracking.review import CHANGED, review
+from hive.views import context
+from hive.web import page
+
+
+@pytest.fixture
+def hive(tmp_path: Path) -> Path:
+    root = tmp_path / "hive"
+    init_hive(root)
+    return root
+
+
+def _changed(root: Path) -> tuple[str, str]:
+    fact = verbs.add(root, "The ferry runs every 20 min", topic="trip/", sources=["timetable"]).node.address
+    plan = verbs.add(root, "Take the 9:20 boat", topic="trip/", based_on=[fact]).node.address
+    verbs.edit(root, fact, "The ferry runs every 30 min")
+    return fact, plan
+
+
+def test_a_deferred_note_waits_with_its_reason_and_an_assistant_is_told(hive: Path) -> None:
+    _, plan = _changed(hive)
+    said = verbs.defer(hive, plan, "asking the ferry company first", "1w")
+    assert said.lines[0].startswith("Left for later, until ") and said.lines[0].endswith(": asking the ferry company first")
+    assert not review(hive).flagged(plan)
+    assert review(hive).deferred[plan]["why"] == "asking the ferry company first"
+    told = context.context(hive)
+    assert "Left for later · 1" in told and "Take the 9:20 boat: asking the ferry company first" in told
+    assert "Nothing waiting for review" in told
+
+
+def test_it_is_back_once_its_date_has_come(hive: Path) -> None:
+    _, plan = _changed(hive)
+    verbs.defer(hive, plan, "next week", "1w")
+    node = load(hive, plan)
+    assert node is not None and items.deferred(node)
+    assert items.deferred(node, at="2999-01-01T00:00:00Z") is None
+
+
+def test_keeping_it_ends_the_wait_and_a_reason_and_a_date_are_needed(hive: Path) -> None:
+    _, plan = _changed(hive)
+    with pytest.raises(HiveError, match="say why"):
+        verbs.defer(hive, plan, "  ")
+    with pytest.raises(HiveError, match="until when"):
+        verbs.defer(hive, plan, "later", "ever")
+    verbs.defer(hive, plan, "later")
+    verbs.undo(hive)
+    assert review(hive).flagged(plan) == CHANGED  # undone: to review again
+    verbs.defer(hive, plan, "later")
+    verbs.keep(hive, plan, "the 9:30 boat works too")
+    node = load(hive, plan)
+    assert node is not None and items.DEFERRED not in node.metadata and not review(hive).flagged(plan)
+
+
+def test_from_the_page_it_is_left_for_later_and_the_note_says_so(hive: Path) -> None:
+    _, plan = _changed(hive)
+    with pytest.raises(HiveError, match="say why"):
+        page.act(hive, "defer", {"item": plan})
+    page.act(hive, "defer", {"item": plan, "why": "waiting for the timetable", "until": "1d"})
+    node = next(n for n in page.graph_data(hive)["nodes"] if n["id"] == plan)
+    assert node["deferred"]["why"] == "waiting for the timetable" and node["deferred"]["by"] and not node["flag"]

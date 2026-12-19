@@ -57,6 +57,7 @@ def is_decision(node: Node) -> bool:
 
 SNAPSHOT = "x-hive-snapshot"  # {by, at, note}: true then, so what it is based on is not checked any more
 REMIND, REMIND_AT = "x-hive-remind", "x-hive-remind-at"  # how long until it asks again (`3m`), and when
+DEFERRED = "x-hive-deferred"  # {why, until, by, at}: to review, but not before `until`, for `why`
 
 
 def is_snapshot(node: Node) -> bool:
@@ -89,6 +90,19 @@ def same_kind(a: Node, b: Node) -> bool:
 
 def tags(node: Node) -> list[str]:
     return sorted(node.labels - set(STATES))
+
+
+def deferred(node: Node, at: str = "") -> dict[str, str] | None:
+    """Left for later with a reason, until a date: what it says, while that date has not come."""
+    said = node.metadata.get(DEFERRED)
+    if not isinstance(said, dict) or not said.get("until"):
+        return None
+    try:
+        due = datetime.fromisoformat(okf.instant(str(said["until"])).replace("Z", "+00:00"))
+        here = datetime.fromisoformat((at or now()).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return {k: str(v) for k, v in said.items()} if here < due.astimezone(UTC) else None
 
 
 def is_old(node: Node, at: str = "") -> bool:
