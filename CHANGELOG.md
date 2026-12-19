@@ -15,6 +15,7 @@
   assistant's research, with a lead it ruled out.
 
 ### Changed
+- A *+ Tag* chip after a note's tags; the *…* menu shows each item's key.
 - The panel widens while reviewing, so the change, the note and its text fit side by side; its default width is
   440 px.
 - The right panel: more room; tags on their own line in their colours, a click lists them; one to-do chip; a

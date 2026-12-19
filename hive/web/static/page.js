@@ -120,7 +120,10 @@ function tagChip(t, go = false) {
   return el(go ? 'button' : 'span', {class: 'chip tag', style: '--c:' + tagColour(t), ...(go ? {type: 'button', title: 'Every note tagged @' + t, on: {click: () => showList('@' + t)}} : {})},
     el('span', {class: 'dot', 'aria-hidden': 'true'}), '@' + t);
 }
-const tagRow = n => n.tags.length ? el('div', {class: 'tagrow'}, n.tags.map(t => tagChip(t, true))) : null;
+const tagRow = n => {
+  const add = canAct(n) && !isTopic(n) ? el('button', {class: 'chip addtag', type: 'button', title: 'Add a tag, or pin it (T)', on: {click: () => openPanel(n, 'tag')}}, ic('plus'), 'Tag') : null;
+  return n.tags.length || add ? el('div', {class: 'tagrow'}, ...n.tags.map(t => tagChip(t, true)), add) : null;
+};
 const BASE = DATA.base || '';
 // What the server says about the page itself, kept when the hive's data comes again
 const SAID = Object.fromEntries(['base', 'outside', 'public', 'readonly', 'signed', 'manage', 'demo'].filter(k => k in DATA).map(k => [k, DATA[k]]));
@@ -1646,14 +1649,14 @@ const canAct = n => WRITES && n && n.id !== '' && !n.external;
 const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
 const asksOld = n => n.old && !n.changed;  // Getting old: Remind me in… is one of its answers
 const PANELS = {
-  done: {label: 'Done…', hint: 'close it with what came of it', group: 'Now', icon: 'check', when: n => n.open},
-  said: {label: 'Write what it said', hint: 'close the page to read with what you found', group: 'Now', icon: 'check', when: n => n.unread},
-  move: {label: 'Move to a topic…', hint: 'file it somewhere else', group: 'Organise', when: () => true,
+  done: {label: 'Done…', hint: 'close it with what came of it', group: 'Now', icon: 'check', key: 'D', when: n => n.open},
+  said: {label: 'Write what it said', hint: 'close the page to read with what you found', group: 'Now', icon: 'check', key: 'D', when: n => n.unread},
+  move: {label: 'Move to a topic…', hint: 'file it somewhere else', group: 'Organise', key: 'M', when: () => true,
     topicLabel: 'Rename or move…', topicHint: 'a new path renames it, everything in it follows'},
-  tag: {label: 'Tags…', hint: 'group it with others, pin it for every assistant', group: 'Organise', when: n => !isTopic(n)},
+  tag: {label: 'Tags…', hint: 'group it with others, pin it for every assistant', group: 'Organise', key: 'T', when: n => !isTopic(n)},
   source: {label: 'Add a source…', hint: 'where it came from: a page, a person, a file', group: 'Links', when: n => !isTopic(n)},
   basedOn: {label: 'Add what it is based on…', hint: 'the notes it follows from', group: 'Links', when: n => !isTopic(n) || n.page},
-  pick: {label: 'Link to another note…', hint: 'then pick it, in Focus or on the Map', group: 'Links', when: n => !isTopic(n) || n.page},
+  pick: {label: 'Link to another note…', hint: 'then pick it, in Focus or on the Map', group: 'Links', key: 'L', when: n => !isTopic(n) || n.page},
   replace: {label: 'Write a new version…', hint: 'the old one stays in its history', group: 'Over time', when: n => replaceable(n)},
   remind: {label: 'Remind me in…', hint: 'when to ask again if it is still true', group: 'Over time', when: n => replaceable(n) && !asksOld(n)},
   snapshot: {label: 'Stop watching it…', hint: 'true then: Hive does not ask about it again', group: 'Over time',
@@ -1668,7 +1671,7 @@ function actionBar(n) {
   const rest = Object.keys(PANELS).filter(k => k !== first && PANELS[k].group !== undefined && PANELS[k].when(n));
   const more = menuButton(rest.map(k => {
     const p = PANELS[k], topic = isTopic(n) && p.topicLabel;
-    return {label: topic ? p.topicLabel : p.label, hint: topic ? p.topicHint : p.hint, group: p.group, danger: p.danger,
+    return {label: topic ? p.topicLabel : p.label, hint: topic ? p.topicHint : p.hint, group: p.group, danger: p.danger, key: p.key,
       run: k === 'pick' ? () => linkFrom(n.id) : () => openPanel(n, k)};
   }));
   if (n.changed || n.old) return askItem(n, [more], true);
@@ -1795,7 +1798,8 @@ function menuButton(entries, face = '') {
     i && e.group !== entries[i - 1].group ? el('div', {class: 'msep', role: 'separator'}, e.group ? el('span', {text: e.group}) : null)
       : !i && e.group ? el('div', {class: 'msep first'}, el('span', {text: e.group})) : null,
     el('button', {type: 'button', role: 'menuitem', class: e.danger ? 'danger' : null, on: {click: () => { list.classList.add('hide'); e.run(); }}},
-      el('span', {class: 'ml', text: e.label}), e.hint ? el('span', {class: 'mh', text: e.hint}) : null)]));
+      el('span', {class: 'ml', text: e.label}, e.key ? el('span', {class: 'kbd', 'aria-hidden': 'true', text: e.key}) : null),
+      e.hint ? el('span', {class: 'mh', text: e.hint}) : null)]));
   const btn = el('button', {class: face ? 'btn sm' : 'btn sm icon', type: 'button', title: face ? null : 'More', 'aria-label': face || 'More actions', 'aria-haspopup': 'true',
     on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); place(list); }}},
     face ? [face, ic('down')] : ic('dots'));

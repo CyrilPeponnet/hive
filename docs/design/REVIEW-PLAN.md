@@ -231,6 +231,10 @@ no longer look like the kind and state chips. A to-do no longer says "To-do" and
 width the person dragged is kept), and a note's history no longer repeats the note's own title on each row. 7/10:
 it reads clearly better, but long lists in a topic still cut titles beside their state; a two-line row would fix it.
 
+Then two buttons for what only had a key: a dashed *+ Tag* chip at the end of a note's tags (or alone when it has
+none) opens the tag box, and the *…* menu shows each item's key beside it (M, T, L, D). 8/10: small, and it makes
+the keys learnable without a help page; the other key-only actions (full page, Focus, Map) already have buttons.
+
 ### 5.3 Still to do — rating 7/10
 
 *Update note* has a *Still to do* line: what the change leaves undone (in the demo, "Tell the movers the new address
