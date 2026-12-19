@@ -115,6 +115,12 @@ in *Manage*, under its person and under each hive it reaches.
 
 ![From outside, Connect an assistant: what it reaches, then Your assistants with Disconnect](img/outside-your-agents.png)
 
+## What it reads first
+
+*Connect an assistant* ends with *What your assistant reads first*: *Show it* gives the text a new assistant gets
+when it starts (`hive_context`, as `hive context` prints it), word for word, with its rough size in tokens and
+*Copy*. After a review, *See what it reads first* shows the same, with what the review changed in it first.
+
 ## When something does not work
 
 | You see | What to do |

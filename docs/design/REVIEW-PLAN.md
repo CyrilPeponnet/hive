@@ -39,14 +39,14 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | # | Task | Size | State |
 |---|---|---|---|
 | 2.1 | Where it lives | S | ☑ A + B |
-| 2.2 | The view: current, in doubt, ruled out, open; its size; Copy | M | ☐ |
-| 2.3 | Before / after a change | M | ☐ |
+| 2.2 | The view: what a new assistant reads first; its size; Copy | M | ☑ (words to approve) |
+| 2.3 | Before / after a review | M | ☑ (words to approve) |
 
 ## Phase 3: the demo's happy ending
 
 | # | Task | Size | State |
 |---|---|---|---|
-| 3.1 | Last step: what your next agent knows, before and after | M | ☐ |
+| 3.1 | Last step: what your next agent knows, before and after | M | ☑ (words to approve) |
 | 3.2 | How the knowledge got there: one step replayed from the example's history | M | ☐ |
 | 3.3 | Render cold start | — | the user's |
 
@@ -115,3 +115,51 @@ page's card style in the light band. Checked on a phone width: nothing overflows
 
 Four "nothing / no" lines now say "rarely", "seldom", "on its own" or "few", where a reader could name an exception.
 The last row (old conversations) stays: it holds as written. The closing line is unchanged.
+
+### 2.2 What your assistant reads first — rating 7/10
+
+The page now shows, word for word, the text a new assistant gets first (`hive_context`), from a new
+`/api/context`, with its size in tokens and Copy. It sits at the end of *Connect an assistant* behind *Show it*
+(A), and when a review is finished the panel says *All reviewed* with *See what it reads first* (B). A test checks
+the page gets exactly what `hive context` prints. 7/10: it is honest and simple, but the text opens with the
+instructions to the assistant, so what is in doubt or open is below the fold; a split into parts (2.3, 3.1)
+would read better for a person.
+
+Words to approve:
+
+| Where | Proposed |
+|---|---|
+| Section title in *Connect an assistant* | What your assistant reads first |
+| Under it | The same text a new assistant gets when it starts: what to review and what changed, what is pinned, each topic and what is next. |
+| Button | Show it |
+| Under the text | About N tokens · Copy |
+| Review finished, title | All reviewed |
+| Review finished, line | Your next assistant starts from what you just checked. |
+| Review finished, button | See what it reads first |
+
+### 2.3 Before and after a review — rating 7/10
+
+When a review starts, the page keeps what a new assistant read then; at the end, *See what it reads first* opens
+with *What changed for your assistant with this review*: the lines that went (Was) and came (Now), the rest
+folded, as a source's change is shown. It is a small line diff on the page, no new server work, so it is exact
+for what the assistant reads. 7/10: it covers a review run only, not "the hive a week ago"; that needs the hive
+rebuilt at an earlier commit, which would mark file sources as unreachable, so it was left out on purpose.
+
+| Where | Proposed |
+|---|---|
+| Above the text, after a review | What changed for your assistant with this review |
+
+### 3.1 The demo's happy ending — rating 8/10
+
+The first time an example's Home is shown, the page keeps what a new assistant would read; once both are
+reviewed, the green card leads with *See what your assistant now knows*, which opens the before and after (the
+"to review" block gone, the movers' line fixed), then *Connect an assistant* and *Install Hive*. The tour's last
+step points at it. It reuses 2.2 and 2.3, so the demo shows exactly what an assistant gets. 8/10: the payoff is
+now visible, but five buttons on the card is the most it should hold.
+
+| Where | Was | Proposed |
+|---|---|---|
+| Demo card, done, text | … Your assistants see the same hive: connect one and ask “…” | … A new assistant now starts from what you checked, not from the old plan. See what it reads, or connect one and ask “…” |
+| Demo card, done, first button | Connect an assistant | See what your assistant now knows |
+| Demo card, done, then | — | Connect an assistant · Install Hive |
+| Tour, last step | … Connect one, and ask it what changed. | … See what a new one now reads first, or connect one and ask it what changed. |
