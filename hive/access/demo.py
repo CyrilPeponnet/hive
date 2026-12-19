@@ -30,34 +30,60 @@ STARTS_FROM = (10, 600.0)  # demos started from one address: nobody fills the de
 BY = "hive/demo"
 ABOUT = {"move": "Moving house: the date, the movers, the van, what is left to pack.",
          "api": "A team's API work: decisions, the limits found, what to do next."}
-# Two small hives to look at, each built, then changed: a fact moves, and what is based on it is to review
-SAMPLES: dict[str, list[list[dict[str, Any]]]] = {
-    "move": [[
-        {"op": "add", "as": "day", "args": {"text": "Moving day: Saturday 14 March.", "topic": "move/", "source": "the sale contract"}},
-        {"op": "add", "as": "quote", "args": {
-            "title": "Swift Movers: £850 for a two-bedroom flat", "topic": "move/", "source": "swiftmovers.example.com, price calculator",
-            "text": "Packing included. The cheapest of three quotes."}},
-        {"op": "add", "args": {"text": "Swift Movers booked for Saturday 14 March, 8am.", "topic": "move/", "based_on": ["$day", "$quote"]}},
-        {"op": "add", "args": {"text": "Parking permit for the van on moving day.", "topic": "move/", "based_on": ["$day"]}},
-        {"op": "add", "args": {"text": "Pack the kitchen", "topic": "move/", "tags": ["todo"]}},
-        {"op": "add", "args": {"text": "Tell the bank the new address", "topic": "move/", "tags": ["todo"]}},
-    ], [
-        {"op": "edit", "args": {"item": "Moving day: Saturday 14 March", "text": "Moving day: Saturday 21 March.",
-                                "source": "the buyers asked for one more week"}},
-    ]],
-    "api": [[
-        {"op": "add", "as": "rotate", "args": {
-            "title": "A refresh token in a browser must be rotated on each use", "topic": "sign-in/", "source": "RFC 9700, OAuth 2.0 security best practice",
-            "text": "When a stolen one is used, the second use of the same token gives the theft away."}},
-        {"op": "add", "as": "life", "args": {
-            "text": "Access tokens last 60 minutes; a refresh token renews them.", "topic": "sign-in/", "based_on": ["$rotate"]}},
-        {"op": "add", "args": {"text": "The web app renews the access token every 50 minutes, on a timer.", "topic": "sign-in/", "based_on": ["$life"]}},
-        {"op": "add", "args": {"text": "The mobile app keeps the refresh token in the keychain, never the access token.", "topic": "sign-in/", "based_on": ["$life"]}},
-        {"op": "add", "args": {"text": "Add sign-out from every device", "topic": "sign-in/", "tags": ["todo"]}},
-    ], [
-        {"op": "edit", "args": {"item": "Access tokens last 60 minutes", "text": "Access tokens last 15 minutes; a refresh token renews them.",
-                                "source": "incident: a token leaked in a HAR file was used 40 minutes later"}},
-    ]],
+ASSISTANT = "claude-code"
+# Two small hives to look at, each built in steps, then changed: a fact moves, and what is based on it is to review.
+# Each step is its own change, by whom and why: an assistant's research among them, for the page to tell how the
+# knowledge got there. A step names a note of an earlier one by its words.
+SAMPLES: dict[str, list[tuple[str, str, list[dict[str, Any]]]]] = {
+    "move": [
+        (BY, "an example to try Hive with", [
+            {"op": "add", "args": {"text": "Moving day: Saturday 14 March.", "topic": "move/", "source": "the sale contract"}},
+            {"op": "add", "args": {"text": "Pack the kitchen", "topic": "move/", "tags": ["todo"]}},
+            {"op": "add", "args": {"text": "Tell the bank the new address", "topic": "move/", "tags": ["todo"]}},
+        ]),
+        (ASSISTANT, "compared three movers", [
+            {"op": "add", "args": {
+                "title": "Swift Movers: £850 for a two-bedroom flat", "topic": "move/", "source": "swiftmovers.example.com, price calculator",
+                "text": "Packing included. The cheapest of three quotes with packing."}},
+            {"op": "add", "as": "vans", "args": {"text": "Budget Vans: £620, van and driver only", "topic": "move/",
+                                                 "source": "budgetvans.example.com", "tags": ["todo"]}},
+            {"op": "done", "args": {"item": "$vans", "ruled_out": True,
+                                    "result": "No packing, and no Saturday slot left in March."}},
+        ]),
+        (BY, "an example to try Hive with", [
+            {"op": "add", "args": {"text": "Swift Movers booked for Saturday 14 March, 8am.", "topic": "move/",
+                                   "based_on": ["Moving day: Saturday 14 March", "Swift Movers: £850"]}},
+            {"op": "add", "args": {"text": "Parking permit for the van on moving day.", "topic": "move/",
+                                   "based_on": ["Moving day: Saturday 14 March"]}},
+        ]),
+        (BY, "an example to try Hive with", [
+            {"op": "edit", "args": {"item": "Moving day: Saturday 14 March", "text": "Moving day: Saturday 21 March.",
+                                    "source": "the buyers asked for one more week"}},
+        ]),
+    ],
+    "api": [
+        (ASSISTANT, "looked into how long tokens should last", [
+            {"op": "add", "args": {
+                "title": "A refresh token in a browser must be rotated on each use", "topic": "sign-in/",
+                "source": "RFC 9700, OAuth 2.0 security best practice",
+                "text": "When a stolen one is used, the second use of the same token gives the theft away."}},
+            {"op": "add", "as": "long", "args": {"text": "Access tokens that last a day, with no refresh token", "topic": "sign-in/",
+                                                 "source": "RFC 9700, OAuth 2.0 security best practice", "tags": ["todo"]}},
+            {"op": "done", "args": {"item": "$long", "ruled_out": True,
+                                    "result": "A stolen token would work for a whole day, and nothing would give the theft away."}},
+        ]),
+        (BY, "an example to try Hive with", [
+            {"op": "add", "as": "life", "args": {"text": "Access tokens last 60 minutes; a refresh token renews them.", "topic": "sign-in/",
+                                                 "based_on": ["A refresh token in a browser must be rotated"]}},
+            {"op": "add", "args": {"text": "The web app renews the access token every 50 minutes, on a timer.", "topic": "sign-in/", "based_on": ["$life"]}},
+            {"op": "add", "args": {"text": "The mobile app keeps the refresh token in the keychain, never the access token.", "topic": "sign-in/", "based_on": ["$life"]}},
+            {"op": "add", "args": {"text": "Add sign-out from every device", "topic": "sign-in/", "tags": ["todo"]}},
+        ]),
+        (BY, "an example to try Hive with", [
+            {"op": "edit", "args": {"item": "Access tokens last 60 minutes", "text": "Access tokens last 15 minutes; a refresh token renews them.",
+                                    "source": "incident: a token leaked in a HAR file was used 40 minutes later"}},
+        ]),
+    ],
 }
 FIRST = "move"
 
@@ -79,8 +105,8 @@ class Demo:
         for name, stages in SAMPLES.items():
             init_hive(self.samples / name)
             describe(self.samples / name, ABOUT[name], BY)
-            for stage in stages:  # each its own change: the second is what the first is to review for
-                operations.apply(self.samples / name, operations.structured(self.samples / name, stage, BY), "an example to try Hive with", BY)
+            for by, why, stage in stages:  # each its own change: the last is what the others are to review for
+                operations.apply(self.samples / name, operations.structured(self.samples / name, stage, by), why, by)
 
     def many(self, caller: str, most: tuple[int, float]) -> bool:
         """Whether `caller` asked more often than `most` allows."""

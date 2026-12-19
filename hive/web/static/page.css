@@ -683,6 +683,8 @@ b.mk,.mk>b{font-weight:600;width:14px;justify-content:center;flex:none}
 .gtext{display:grid;gap:8px}
 .gtext h2{display:flex;align-items:center;gap:10px;margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
 .gtext p{margin:0;max-width:62em;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.gtext p.ghow{display:flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--muted)}.ghow svg{width:13px;height:13px;flex:none;align-self:center}
+.ghow .linkish{border:0;background:none;padding:0;color:var(--ink-2);cursor:pointer;font:inherit;text-decoration:underline;white-space:nowrap}
 .grow{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .grow .btn{height:32px;padding:0 12px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}

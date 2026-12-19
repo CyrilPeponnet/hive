@@ -2465,10 +2465,12 @@ if (DATA.demo) {
 const GUIDE = {
   move: {title: 'See how Hive catches an outdated plan', go: 'Review the two plans', done: 'Both plans reviewed', other: 'Or try the coding example',
     says: 'The moving day just moved from 14 to 21 March. The movers and the parking permit were planned for the old date, so Hive asks you to review both: update what needs it, keep what still applies.',
-    ask: '“What changed in my move, and what’s left to do?”'},
+    ask: '“What changed in my move, and what’s left to do?”',
+    how: 'Before that, an assistant compared three movers: it saved Swift Movers’ quote with its source, and ruled out Budget Vans, saying why.'},
   api: {title: 'See how Hive catches an outdated decision', go: 'Review the two decisions', done: 'Both decisions reviewed', other: 'Or try the house move',
     says: 'After an incident, access tokens last 15 minutes instead of 60. The web app’s renewal timer and the mobile app’s token storage were decided for 60, so Hive asks you to review both: update what needs it, keep what still applies.',
-    ask: '“What changed in sign-in, and what’s left to do?”'},
+    ask: '“What changed in sign-in, and what’s left to do?”',
+    how: 'Before that, an assistant looked into how long tokens should last: it saved what the security guidance says, with its source, and ruled out day-long tokens, saying why.'},
 };
 const guideOff = () => 'hive-guide-off-' + DATA.demo.example;
 const guided = () => !!(DATA.demo && GUIDE[DATA.demo.example] && !store.get(guideOff(), false));
@@ -2481,12 +2483,15 @@ function demoGuide(w) {
   if (!done && asked) setTimeout(tourStart, 300);
   const before = 'hive-read-before-' + DATA.hive;  // what a new assistant read before the review, for the end: before and after
   if (!done && !store.get(before, '')) getJSON(BASE + '/api/context').then(got => store.set(before, got.text), () => null);
+  const ruled = [...byId.values()].find(n => n.ruled_out);  // how the knowledge got there: an assistant's lead, ruled out
   const knows = () => dialogOf('What your assistant reads first', firstRead(true, store.get(before, '') || readBefore));
   return el('section', {class: 'guide' + (done ? ' done' : ''), 'aria-labelledby': 'guideh'},
     el('div', {class: 'gtext'},
       el('h2', {id: 'guideh'}, el('span', {class: 'gmark', 'aria-hidden': 'true'}, ic(done ? 'check' : 'alert')), done ? say.done : say.title),
       el('p', {text: done ? 'That is Hive: something changes, it shows what rests on it, and you settle each one. A new assistant now starts '
         + 'from what you checked, not from the old plan. See what it reads, or connect one and ask ' + say.ask : say.says}),
+      !done && ruled ? el('p', {class: 'ghow'}, ic('bot'), el('span', {text: say.how + ' '}),
+        el('button', {class: 'linkish', type: 'button', text: 'See what it ruled out', on: {click: () => select(ruled.id)}})) : null,
       el('div', {class: 'grow'},
         ...(done ? [button('See what your assistant now knows', knows, 'btn primary'), button('Connect an assistant', demoConnect, 'btn'),
           el('a', {class: 'btn', href: 'https://gethive.peponnet.fr/#install', target: '_blank', rel: 'noopener', text: 'Install Hive'})]

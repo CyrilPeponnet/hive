@@ -80,6 +80,7 @@ def test_a_visitor_gets_a_hive_of_their_own_and_reaches_no_other(site: dict[str,
     for hive, changed in ((mine, "21 March"), (code, "15 minutes")):  # each example: a fact just changed, two notes to review
         nodes = page_data(one(f"/h/{hive}/")[2])["nodes"]
         assert any(changed in n["title"] for n in nodes) and len([n for n in nodes if n.get("flag")]) == 2, hive
+        assert [n["by"] for n in nodes if n.get("ruled_out")] == [demo.ASSISTANT], hive  # how it got there: an assistant ruled a lead out
     asked = Browser(site["url"])
     assert 'name="for" value="api"' in asked("/?for=api")[2]
     asked("/demo", form={"for": "api"})
