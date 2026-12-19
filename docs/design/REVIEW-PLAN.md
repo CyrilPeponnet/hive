@@ -10,9 +10,9 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 
 | Decision | For | State |
 |---|---|---|
-| Where the agent view lives (A: *Connect an assistant*; B: at the end of a review) | 2.x, 3.1 | proposed A + B |
-| Hero wording | 4.1 | proposed, see below |
-| Main audience | 4.5 | options proposed, see below |
+| Where the agent view lives (A: *Connect an assistant*; B: at the end of a review) | 2.x, 3.1 | A + B, agreed |
+| Hero wording | 4.1 | A, agreed (C for the developer page) |
+| Main audience | 4.5 | O1 + O3, agreed |
 | Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | mockups to make |
 
 ## Proposals out for a decision
@@ -38,7 +38,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 
 | # | Task | Size | State |
 |---|---|---|---|
-| 2.1 | Where it lives | S | ⏸ |
+| 2.1 | Where it lives | S | ☑ A + B |
 | 2.2 | The view: current, in doubt, ruled out, open; its size; Copy | M | ☐ |
 | 2.3 | Before / after a change | M | ☐ |
 
@@ -54,11 +54,11 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 
 | # | Task | Size | State |
 |---|---|---|---|
-| 4.1 | Hero: *Your AI remembers. But is it still true?* | S | ⏸ |
-| 4.2 | The research beside the hero, the real result with the controlled one | S | ☐ |
-| 4.3 | *When is Hive worth it?* | S | ☐ |
-| 4.4 | Softer comparisons | S | ☐ |
-| 4.5 | Audience: a note with options | S | ⏸ |
+| 4.1 | Hero: *Your AI remembers. But is it still true?* | S | ☑ |
+| 4.2 | The research beside the hero, the real result with the controlled one | S | ☑ |
+| 4.3 | *When is Hive worth it?* | S | ☑ |
+| 4.4 | Softer comparisons | S | ☑ |
+| 4.5 | Audience: O1 + O3, a developer page of its own | M | ☐ |
 
 ## Phase 5: review
 
@@ -91,3 +91,27 @@ through one note at a time counts its notes, not itself. Checked by driving the 
 Each example kept its own "tour seen" mark, so opening the second example started the tour again. Now the first
 tour marks the whole demo (its examples, so a new demo tours again), and the second example opens with *Show me
 around* instead. Checked: the house move tours, the coding example does not, and *Show me around* starts it.
+
+### 4.1 Hero — rating 8/10
+
+The headline is now *Your AI remembers. But is it still true?*, with a line under it that says what Hive keeps and
+what it shows when something changes; the page title and the link previews say the same. It leads with the problem
+rather than with "a memory". The comb animation and the buttons are unchanged. Not tested on readers yet, hence 8.
+
+### 4.2 Research beside the hero — rating 8/10
+
+The block is titled *Remembering the wrong thing can be worse than forgetting* and now shows a fourth row: Hive's own
+session brief, 36 of 50 right and none stale, beside the controlled 40 of 40. The text says the rest mostly went to
+look the value up, and the button reads *Read the experiment and its limits*. Figures taken from the article, not
+from the review's summary (which missed the one wrong answer).
+
+### 4.3 When is Hive worth it? — rating 8/10
+
+A section after the comparisons, two cards: worth it (several assistants or people, lasting work, decisions on facts
+that change, files you own) and not worth it (one chat, a to-do list, throwaway work, no one recording). It reuses the
+page's card style in the light band. Checked on a phone width: nothing overflows.
+
+### 4.4 Softer comparisons — rating 9/10
+
+Four "nothing / no" lines now say "rarely", "seldom", "on its own" or "few", where a reader could name an exception.
+The last row (old conversations) stays: it holds as written. The closing line is unchanged.

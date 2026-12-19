@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hive: one memory for you and all your AI agents</title>
-<meta name="description" content="One memory for you and all your AI agents. It shows you when the reasons change. Free, open source, and it runs on your machine.">
-<meta property="og:title" content="Hive: one memory for you and all your AI agents">
-<meta property="og:description" content="You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. When the reasons behind a decision change, it shows you what to review.">
+<title>Hive: your AI remembers. But is it still true?</title>
+<meta name="description" content="Your AI remembers. But is it still true? Hive is one memory for you and your AI agents: when something changes, it shows which decisions need another look. Free, open source, and it runs on your machine.">
+<meta property="og:title" content="Hive: your AI remembers. But is it still true?">
+<meta property="og:description" content="One memory for you and your AI agents: what was decided, why, and what it rests on. When something changes, Hive shows which decisions need another look.">
 <meta property="og:image" content="https://raw.githubusercontent.com/CyrilPeponnet/hive/main/docs/img/social-preview.png">
 <meta property="og:url" content="https://gethive.peponnet.fr/">
 <meta name="twitter:card" content="summary_large_image">
@@ -149,7 +149,8 @@ header .in{width:100%;position:relative;z-index:2;pointer-events:none;padding-bl
 .units strong{display:block;margin-top:6px;font-size:clamp(26px,2.6vw,36px);font-weight:800;letter-spacing:-.02em}
 .row40{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;max-width:440px}
 .row40 i{aspect-ratio:1/1.12;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--red);transform:scale(0);transition:transform .35s var(--ease)}
-.row40.right i{background:#2fa7cc}
+.row40.right i,.row40 i.b{background:#2fa7cc}.row40.brief i.o{background:#6e5f3c}
+.units strong small{font-size:15px;font-weight:600;color:#d9c9a0;letter-spacing:0;margin-left:6px}
 .row40.flagged i.o{background:#6e5f3c}.row40.flagged i.r{background:none;box-shadow:inset 0 0 0 2px #6e5f3c}
 .row40.flagged i.r{background:#3a2d10}
 .study.seen .row40 i{transform:none}
@@ -187,6 +188,8 @@ ol li span{display:grid;place-items:center;height:74px;font-weight:800;font-size
 .split li{position:relative;padding-left:36px;font-size:19px;line-height:1.4;color:#efe4c6}
 .split li::before{content:"";position:absolute;left:0;top:.2em;width:20px;height:22px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--honey)}
 .split .yours li::before{background:var(--paper)}
+.day .split>div{background:#fff1c9}.day .split h3{color:#8f5900}.day .split li{color:var(--ink)}.day .split .no li::before{background:#c9b88f}
+.day h2.next{margin-top:clamp(56px,7vw,96px)}
 
 /* why not just */
 .vs{width:100%;margin-top:clamp(32px,4vw,56px);border-collapse:collapse;font-size:18px;line-height:1.42}
@@ -245,8 +248,8 @@ footer p{margin-right:auto}
 
 <header id="top">
   <div class="in"><div class="say">
-    <h1>One memory for you and all your AI agents. <span>It shows you when the reasons change.</span></h1>
-    <p class="lead">You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive. It keeps what was decided, why, and by whom. When something changes, it shows you and your agents what to review.</p>
+    <h1>Your AI remembers. <span>But is it still true?</span></h1>
+    <p class="lead">Hive is one memory for you and your AI agents: what was decided, why, and what it rests on. When something changes, it shows which decisions need another look. You, your team, and Claude Code, ChatGPT or Codex all read and write the same hive.</p>
     <div class="row"><a class="btn" href="https://tryhive.peponnet.fr">Try the demo</a><a class="btn light" href="#install">Install</a></div>
     <p class="small">Free and open source, and it runs on your machine.<br>The demo needs no account; its first start can take a minute.</p>
   </div></div>
@@ -333,14 +336,15 @@ footer p{margin-right:auto}
   <a class="study" href="docs/stale-memory.html">
     <div class="words">
       <span class="kick">The experiment behind Hive</span>
-      <h2>Your AI doesn't just forget. It remembers things that are no longer true.</h2>
-      <p>Remembering is half of the problem. The other half is knowing whether to still believe it. We changed one line of code, then asked four models a question their memory used to answer. With the old note, they were wrong every time, even when warned. Shown what changed, they were right every time.</p>
-      <span class="btn">Read the article <small>7 min</small></span>
+      <h2>Remembering the wrong thing can be worse than forgetting.</h2>
+      <p>We changed one line of code, then asked models a question their memory used to answer. With the old note, they were wrong every time, even when warned. Shown what changed, they were right every time. Through Hive's own short session brief, none answered from the old value, but only 36 of 50 were right: most of the others went to look it up. A small experiment, with its limits written down.</p>
+      <span class="btn">Read the experiment and its limits <small>7 min</small></span>
     </div>
     <div class="units" aria-hidden="true">
       <div><b>The old note</b><span class="row40 wrong"></span><strong>0 / 40</strong></div>
       <div><b>The note, flagged as out of date</b><span class="row40 flagged"></span><strong>0 / 40</strong></div>
       <div><b>The note and what changed</b><span class="row40 right"></span><strong>40 / 40</strong></div>
+      <div><b>Hive's session brief, with what changed</b><span class="row40 brief"></span><strong>36 / 50 <small>none stale</small></strong></div>
     </div>
   </a>
 </div></section>
@@ -359,14 +363,27 @@ footer p{margin-right:auto}
   <table class="vs">
     <thead><tr><th scope="col"></th><th scope="col">Good for</th><th scope="col">Where it stops</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Your assistant's own memory</th><td>Remembering you, inside one assistant.</td><td>ChatGPT's memory isn't Claude's, and your team can't see it. Nothing says what a memory was based on.</td></tr>
-      <tr><th scope="row">A folder of Markdown notes</th><td>Notes you own, that any assistant can read.</td><td>Nothing tells you which notes rest on one that changed. Hive's notes are Markdown files too.</td></tr>
-      <tr><th scope="row">AGENTS.md or CLAUDE.md</th><td>Standing instructions for one repository.</td><td>One file, read whole at every start. No why, no who, and no warning when a line goes stale.</td></tr>
-      <tr><th scope="row">A wiki</th><td>Pages written for people to read.</td><td>Nothing flags a page when something it relies on changes.</td></tr>
+      <tr><th scope="row">Your assistant's own memory</th><td>Remembering you, inside one assistant.</td><td>Each assistant keeps its own, and your team rarely sees it. It seldom says what a memory was based on.</td></tr>
+      <tr><th scope="row">A folder of Markdown notes</th><td>Notes you own, that any assistant can read.</td><td>Nothing tells you, on its own, which notes rest on one that changed. Hive's notes are Markdown files too.</td></tr>
+      <tr><th scope="row">AGENTS.md or CLAUDE.md</th><td>Standing instructions for one repository.</td><td>One file, read whole at every start. It holds what you write, rarely why or who, and no warning when a line goes stale.</td></tr>
+      <tr><th scope="row">A wiki</th><td>Pages written for people to read.</td><td>Few wikis flag a page when something it relies on changes.</td></tr>
       <tr><th scope="row">Your old conversations</th><td>Everything that was said.</td><td>Including what turned out wrong. Nothing marks what was decided, or what no longer holds.</td></tr>
     </tbody>
   </table>
   <p class="lead">Hive works alongside them: keep your CLAUDE.md for how to work in a repository. <strong>Your notes tell you what you decided. Hive also tells you when the reasons change.</strong></p>
+  <h2 id="worth" class="next">When is Hive worth it?</h2>
+  <div class="split">
+    <div><h3>Worth it</h3><ul>
+      <li>Several assistants, or several people, on the same work.</li>
+      <li>Work that lasts months, where why something was done matters later.</li>
+      <li>Decisions that rest on facts that change: settings, prices, dates, an API.</li>
+      <li>You want the files: plain Markdown, in git, on your machine.</li></ul></div>
+    <div class="no"><h3>Not worth it</h3><ul>
+      <li>One quick chat with one assistant.</li>
+      <li>A to-do list: use a to-do app.</li>
+      <li>Throwaway projects, done in an afternoon.</li>
+      <li>No one, person or assistant, will record what was decided.</li></ul></div>
+  </div>
 </div></section>
 
 
@@ -541,6 +558,7 @@ for (const e of ['pointermove', 'keydown', 'scroll', 'touchstart']) addEventList
   fill(document.querySelector('.row40.wrong'), [[40, '']]);
   fill(document.querySelector('.row40.flagged'), [[17, ''], [13, 'o'], [10, 'r']]);
   fill(document.querySelector('.row40.right'), [[40, '']]);
+  fill(document.querySelector('.row40.brief'), [[36, 'b'], [1, ''], [13, 'o']]);
   const study = document.querySelector('.study');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) study.classList.add('seen');
   else new IntersectionObserver((seen, me) => { if (seen[0].isIntersecting) { study.classList.add('seen'); me.disconnect(); } }, {threshold: .35}).observe(study);
