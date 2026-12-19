@@ -866,6 +866,7 @@ function historyBlock(key, url) {
 }
 function renderInspector() {
   const keep = insp.scrollTop;
+  app.classList.toggle('reviewing', shown.kind === 'review');  // wider while reviewing: the change, the note and its text side by side
   let page;
   if (shown.kind === 'list') page = listPage(shown.key);
   else if (shown.kind === 'review') page = reviewPage();
