@@ -94,7 +94,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
   .app.dock-bottom:not(.reviewing) .insp .ibody>*{break-inside:avoid}.app.dock-bottom:not(.reviewing) .insp .ibody>:first-child{margin-top:0}
   .app.dock-bottom:not(.insp-off,.insp-idle)~.toasts{right:16px;bottom:calc(var(--ih) + 16px)}
   .app.dock-float>.insp{position:fixed;z-index:40;inset:0;margin:auto;width:min(820px,calc(100vw - 48px));height:-webkit-fit-content;height:fit-content;max-height:86vh;
-    translate:var(--fx,0) var(--fy,0);border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+    top:var(--fy,0px);bottom:calc(-1 * var(--fy,0px));left:var(--fx,0px);right:calc(-1 * var(--fx,0px));border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
   .app.dock-float .ihead,.app.dock-float .qbar{cursor:move}  /* its header moves it */
   .app.dock-float:not(.insp-off,.insp-idle)::after{content:"";position:fixed;inset:0;z-index:39;background:rgba(20,20,28,.32)}
   .app.dock-float:is(.insp-off,.insp-idle)>.insp,.app.dock-bottom:is(.insp-off,.insp-idle)>.insp{display:none}
@@ -401,8 +401,6 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .irow.on{background:var(--accent-wash)}
 .irow.static{cursor:default}.irow.static:hover{background:none}
 .irow .sub{color:var(--muted);font-size:12px;flex:0 0 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.props{display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px 12px;font-size:12.5px}
-.props dt{color:var(--muted)}.props dd{margin:0;overflow-wrap:anywhere}
 .hist{display:grid;gap:4px;font-size:12.5px;line-height:1.45}
 .hist div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:2px 0}
 .hist .when{color:var(--muted);white-space:nowrap}
@@ -502,6 +500,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .ask>.field{flex:1 1 100%;max-width:420px;padding:5px 8px;font-size:12.5px}
 .qitem>.ask{margin:2px 0 0;flex:none}
 .menuwrap{position:relative}
+.menu.acts{overflow-y:auto;overscroll-behavior:contain}
 .menu{position:absolute;left:0;top:calc(100% + 4px);z-index:30;min-width:190px;padding:4px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow)}
 .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-radius:6px;cursor:pointer}
 .menu button:hover{background:var(--wash-2)}
@@ -914,8 +913,9 @@ ol.tl li.many summary::-webkit-details-marker{display:none}ol.tl li.many summary
 /* the note page: who wrote it, what a section means */
 .byline{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 0 26px;font-size:12.5px;color:var(--muted)}
 .byline .ikind{color:var(--ink-2);font-weight:500}  /* what kind of note: a word, not a chip like a tag */
-.byline .checked{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2)}
-.byline .checked .ic svg{width:13px;height:13px;stroke:var(--good)}
+.byline .iref{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);background:none;border:0;padding:0;cursor:copy}.byline .iref:hover{color:var(--ink)}
+.byline .bmark{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2)}.byline .bmark .ic svg{width:13px;height:13px}
+.byline .checked .ic svg{stroke:var(--good)}
 .isec>h4:has(.means){flex-wrap:wrap;row-gap:1px}
 .isec>h4 .means{flex-basis:100%;font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
 .drow .wasnow{display:block;font-size:12.5px;color:var(--ink-2);margin:1px 0}.drow .wasnow s{color:var(--muted)}.drow .wasnow b{font-weight:600;color:var(--ink)}

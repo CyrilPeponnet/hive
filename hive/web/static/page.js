@@ -867,9 +867,15 @@ function byline(n) {
   const closed = n.ruled_out ? 'ruled out ' : n.unread === false && n.url ? 'read ' : 'done ';
   const said = [n.written ? 'Added' + (n.by ? ' by ' + byWho(n.by) : '') + ' · ' + dayOf(n.written) : n.by ? 'By ' + byWho(n.by) : '',
     done && !decided ? closed + dayOf(n.when) : ''].filter(Boolean).join(' · ');
-  const check = checks[0];
-  return el('div', {class: 'byline'}, el('span', {}, kind, said ? ' · ' + said : ''),
-    check ? el('span', {class: 'checked', title: check.evidence || ''}, ic('check'), check.by + ' checked it · ' + dayOf(check.reviewed)) : null);
+  const check = checks[0], ref = n.ref ? el('button', {class: 'iref', type: 'button', text: n.ref, title: 'Its ID, to name it to an assistant or in a hive command: click to copy',
+    on: {click: async ev => { if (await copied(n.ref, ev.currentTarget)) toast('Copied ' + n.ref); }}}) : null;
+  // when it asks again (once it does, the line under says so), and that it is no longer watched
+  const asks = n.remind_at && n.remind && n.remind !== 'ever' && !n.old
+    ? el('span', {class: 'bmark', title: 'Reminder set for ' + span(n.remind)}, ic('clock'), 'asks again ' + dayOf(n.remind_at)) : null;
+  const still = n.snapshot ? el('span', {class: 'bmark', title: 'True on that day: Hive no longer watches what it is based on'}, ic('unwatch'),
+    'not watched' + (n.snapshot === 'unknown' ? '' : ' since ' + dayOf(n.snapshot))) : null;
+  return el('div', {class: 'byline'}, el('span', {}, kind, said ? ' · ' + said : '', ref ? ' · ' : '', ref),
+    check ? el('span', {class: 'bmark checked', title: check.evidence || ''}, ic('check'), check.by + ' checked it · ' + dayOf(check.reviewed)) : null, asks, still);
 }
 function rowsOf(list, trail = () => [], acts = () => []) {
   return list.length ? el('div', {class: 'rows'}, list.map(n => { const row = irow(n, ...trail(n)); row.append(...acts(n).filter(Boolean)); return row; })) : null;
@@ -1062,11 +1068,6 @@ function itemPage(n) {
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unknown_source ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unknown_source + '), so Hive cannot tell you when that changes.'}),
       canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source', () => openPanel(n, 'source'))) : null) : null,
-    folded('Details', el('dl', {class: 'props'}, ...[
-      ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], 
-      ['Remind', n.remind ? 'Set for ' + span(n.remind) + (n.remind_at ? (n.old ? ', asking since ' : ', asks again on ') + dayOf(n.remind_at) : '') : ''],
-      ['Watched', n.snapshot ? 'No: Hive stopped watching what it is based on' + (n.snapshot === 'unknown' ? '' : ', ' + dayOf(n.snapshot)) : ''],
-    ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', {text: k}), el('dd', {class: k === 'ID' ? 'mono' : '', text: v})]))),
     n.external ? null : historyBlock('i:' + n.id, BASE + '/api/history?limit=15&item=' + encodeURIComponent(n.id), n.title))];
 }
 const empty = (title, text) => el('div', {class: 'empty'}, title ? el('b', {text: title}) : null, text ? el('p', {text}) : null);
@@ -1861,15 +1862,19 @@ function unlinkButton(n, rel, target) {
       told(said, 'ok', undoOf(said));
     }}}, ic('x'));
 }
-// A menu opens under its button, moved over as far as it takes to stay inside the pane it is in
-function place(list) {
-  list.style.left = list.style.right = '';
+// A menu opens under its button, or over it when there is more room there; fixed to the window, so no pane
+// cuts it, and scrolled when taller than the room
+function place(list, btn) {
   if (list.classList.contains('hide')) return;
-  const room = (list.closest('.insp, #listview, header') || document.body).getBoundingClientRect(), box = list.getBoundingClientRect();
-  if (box.left >= room.left + 8 && box.right <= room.right - 8) return;
-  const left = Math.max(room.left + 8, Math.min(box.left, room.right - 8 - box.width));
-  Object.assign(list.style, {left: left - list.parentElement.getBoundingClientRect().left + 'px', right: 'auto'});
+  list.style.maxHeight = '';
+  const b = btn.getBoundingClientRect(), below = innerHeight - b.bottom - 12, above = b.top - 12, up = list.offsetHeight > below && above > below;
+  Object.assign(list.style, {position: 'fixed', right: 'auto', left: bound(8, innerWidth - 8 - list.offsetWidth, b.left) + 'px',
+    top: up ? 'auto' : b.bottom + 4 + 'px', bottom: up ? innerHeight - b.top + 4 + 'px' : 'auto', maxHeight: (up ? above : below) + 'px'});
 }
+// it stays where it opened: a scroll or a resize closes it
+const unplace = ev => { if (!(ev.target instanceof Element && ev.target.closest('.menu'))) document.querySelectorAll('.menu.acts').forEach(m => m.classList.add('hide')); };
+addEventListener('scroll', unplace, true);
+addEventListener('resize', unplace);
 // Entries in groups, each with a line saying what it does; on a ⋯, or on a button that says it (`face`)
 function menuButton(entries, face = '') {
   const wrap = el('div', {class: 'menuwrap'});
@@ -1880,7 +1885,7 @@ function menuButton(entries, face = '') {
       el('span', {class: 'ml'}, e.icon ? ic(e.icon) : null, e.label, e.key ? el('span', {class: 'kbd', 'aria-hidden': 'true', text: e.key}) : null),
       e.hint ? el('span', {class: 'mh', text: e.hint}) : null)]));
   const btn = el('button', {class: face ? 'btn sm' : 'btn sm icon', type: 'button', title: face ? null : 'More', 'aria-label': face || 'More actions', 'aria-haspopup': 'true',
-    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); place(list); }}},
+    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); place(list, btn); }}},
     face ? [face, ic('down')] : ic('dots'));
   wrap.append(btn, list);
   return wrap;
@@ -2389,13 +2394,17 @@ function renderWelcome() {
   $('welcome').classList.toggle('hide', !on);
   if (on && !$('welcome').contains(document.activeElement)) drawWelcome();
 }
+// To the clipboard; where the page may not, `shown` selected to copy by hand
+async function copied(text, shown) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const range = document.createRange(); range.selectNodeContents(shown);
+    getSelection().removeAllRanges(); getSelection().addRange(range); return false;
+  }
+}
 function copyButton(text, label = 'Copy') {
   const b = el('button', {class: 'btn sm', type: 'button', title: 'Copy it'}, ic('copy'), el('span', {text: label}));
   b.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(text); } catch (e) {
-      const range = document.createRange(); range.selectNodeContents(b.previousElementSibling);
-      getSelection().removeAllRanges(); getSelection().addRange(range); return;
-    }
+    if (!await copied(text, b.previousElementSibling)) return;
     b.lastChild.textContent = 'Copied'; setTimeout(() => { b.lastChild.textContent = label; }, 1600);
   });
   return b;
