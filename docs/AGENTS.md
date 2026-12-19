@@ -52,22 +52,24 @@ claude.ai and ChatGPT run in the cloud, not on your machine: they can only reach
 public HTTPS address. [Put Hive online](OUTSIDE.md) first. The MCP server is then protected by OAuth: each
 assistant is allowed once, by its person, signed in with their passkey.
 
-Each hive then has an address for assistants:
+Assistants then have one address, for every hive you reach and every toolbox you may use:
 
 ```
-https://hive.example.com/h/NAME/mcp
+https://hive.example.com/mcp
 ```
 
-You don't have to type it: on the page, open the menu of your hives (top left) and click **MCP** next to
-the hive. Its address is copied.
+You don't have to type it: on the page, click the assistant button at the bottom left, beside the cog. *Connect
+an assistant* has the address and the commands, each with *Copy*, and what it reaches: your hives and toolboxes.
 
-![The menu of your hives: each hive with an MCP badge that copies its address for assistants](img/outside-local-addresses.png)
+![Connect an assistant: the commands and the address, each with Copy, then the hives it reaches](img/outside-local-addresses.png)
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport http trip https://hive.example.com/h/trip/mcp
+claude mcp add --transport http --scope user hive https://hive.example.com/mcp
 ```
+
+Already added `hive` on this machine (`hive mcp`)? Give this one another name: `… --scope user hive-online https://…`.
 
 Then type `/mcp` in Claude Code and choose *Authenticate*.
 
@@ -77,10 +79,12 @@ paste the address. There is no client id or secret to fill in.
 **Then, the first time, you allow it.** A page opens: sign in with your passkey, read what the assistant
 asks for, and choose *Allow*.
 
-![Allow this assistant?: the assistant's name, the hive, what it can do, and where it returns, with Allow and Deny](img/outside-allow.png)
+![Allow this assistant?: the assistant's name, each hive with No access, Can read or Can read and write, and where it returns, with Allow and Deny](img/outside-allow.png)
 
-- What this assistant may do, never more than you: on a hive you may change, tick *Read only* to keep it from
-  changing anything; on a toolbox, *Read only* and its tools, each ticked or not.
+- What this assistant may do, never more than you: for each hive you reach, *No access*, *Can read*, or *Can read and
+  write* where you may; for each toolbox, its tools, each on or off (with *Read only* when some change things).
+  *Can read* stays so: if you may change that hive later, the assistant still only reads it until you say otherwise
+  in *Manage*.
 - *Returns to* is where the assistant is waiting. Allow it only if you started the connection there.
 
 The assistant is connected. It renews its own access, and stays connected as long as it is used at least once
@@ -92,17 +96,24 @@ What its person may do, or less, checked on every call:
 
 - A hive that is not shared with you does not exist for your assistant.
 - With a read-only share, the tools that write are refused.
-- An assistant limited on the *Allow* page, or later by an admin in *Manage* (open the assistant), keeps that limit: read
-  only, or some tools of a toolbox. Disconnected and connected again, it is asked again.
+- An assistant limited on the *Allow* page, or later by an admin in *Manage* (open the assistant), keeps that limit:
+  some hives, some read only, some tools of a toolbox. Disconnected and connected again, it is asked again.
+- **It names the hive it writes to.** There is no default: `hive=` on the tool, or a note named with its hive
+  (`trip:[a1b2]`). When it may change only one hive, that one. `hive_context` lists the hives it reaches with what
+  each is for and, with more than one, each answer starts with the hive it is about (*In trip:*). A hive shared with you later is there
+  at its next call.
+- A toolbox's tools are named after it: `files_write_file`.
+- For one hive only, an assistant can use `https://hive.example.com/h/NAME/mcp`.
 - What it writes is signed as the assistant, for you (`claude-ai/1.0@alex`), and shows as *New from* that
   assistant until a person keeps it.
 
 ### See and disconnect your assistants
 
-From outside, the menu of your hives has *Your assistants*, each with *Disconnect*. An admin sees every assistant
-in *Manage*, under its person and under its hive.
+From outside, *Connect an assistant* (the assistant button at the bottom left) ends with *Your assistants*, each
+with *Disconnect*. An admin sees every assistant
+in *Manage*, under its person and under each hive it reaches.
 
-![From outside, the menu of your hives: each hive with its MCP badge, then Your assistants with Disconnect](img/outside-your-agents.png)
+![From outside, Connect an assistant: what it reaches, then Your assistants with Disconnect](img/outside-your-agents.png)
 
 ## When something does not work
 
@@ -113,4 +124,5 @@ in *Manage*, under its person and under its hive.
 | The sign-in page never opens | In Claude Code, type `/mcp` and choose *Authenticate*. |
 | Adding the connector fails: "does not send people back to HOST" | The app returns to an address Hive does not know: `hive access allow-redirect HOST` (see [Safety](OUTSIDE.md#safety)). |
 | After an update of Hive, the assistant does not see what is new, or a call is refused before it reaches Hive | Its app kept the old list of tools; signing in again may not renew it. In ChatGPT, open the connector in *Settings* and choose *Refresh*, then start a new conversation. No *Refresh*? Remove the connector and add it again. |
+| "which hive? hive= one of: …" | It reaches several hives and named none: tell it which, and say what each is for (*Manage* → *What it is for*, or `hive about`). |
 | The assistant may read but not write | Your share of that hive is read-only: ask an admin for *Can read and write*. |

@@ -71,10 +71,10 @@ The same process now listens in two places:
 
 | Address | For | Signed in by |
 |---|---|---|
-| `http://127.0.0.1:8800/?token=…` | you, on this machine: the page as before | the token in the address |
+| `http://127.0.0.1:8800/?token=…` | you, on this machine: the page, with nothing to sign in | the token in the address |
 | `http://localhost:8801` | everyone from outside: people and assistants | a passkey |
 
-The outside address never accepts the token. It also never serves what reaches past one hive (sync,
+The outside address never accepts the token. It also never serves what acts on the server itself (sync,
 the list of hives, restarting the server), except an admin's *New hive…* and *Clone* in *Manage*.
 
 Open the invite link. *Save a passkey* asks your device to make one (Touch ID, Face ID, a PIN, or your
@@ -100,38 +100,15 @@ port is 8801 (`--public-port` for another).
 Open *Manage*: the cog at the bottom left of the page. It appears on this machine when the server runs
 with `--public`, and from outside for admins only.
 
-![Manage, Hives: trip open, with who has access (the family group can read and write, alex is an admin) and the assistants that reach it](img/outside-manage.png)
+![Manage, Hives: trip open, with what it is for, who has access (the family group can read and write, alex is an admin) and the assistants that reach it](img/outside-manage.png)
 
-| Tab | What you do there |
-|---|---|
-| **Hives** | Each hive with who reaches it. Open one for *Who has access*: pick a person or a group and *Share*; on each row, *Can read* or *Can read and write*, and **×** to remove access. A hive that says *Only admins* is shared with no one else. Below, the assistants that reach it: open one to hold it to reading, **×** to disconnect it. *New hive…* makes a hive by its name and serves it at once; it is offered only when the server runs with `--hives-folder DIR`, where new hives go. |
-| **People** | *Invite…* gives a link that works once, for 15 minutes: send it to them. Open a person for everything of theirs: their passkeys, their assistants, and the hives they reach, on their own or through a group. *Admin: can manage everything* makes them an admin, who reaches every hive. *Remove NAME…* removes them. |
-| **Groups** | *New group…*, then share hives with the group instead of one person at a time. Open one to change its members. |
-| **Security** | *Reset all tokens*: see [Safety](#safety). |
+- **People** → *Invite…*: a name, and a link that works once, for 15 minutes. Send it to them.
+- **Hives** → open a hive → *Who has access*: a person or a group, *Can read* or *Can read and write*.
+- **Groups** share a hive with several people at once; **Toolboxes** give tools on this machine to people's
+  assistants.
 
-![Manage, People: alex open, an admin, with a passkey, two assistants, and every hive](img/outside-manage-person.png)
-
-Each passkey says its device, where it lives (with its icon when well known), whether it is synced, the
-browser that saved it, and when it was last used. *Add a passkey…* is for another device (named first:
-iPhone, work laptop); *Rename* it, or *Remove* it when the device is lost.
-
-*Invite…* asks a name, and whether they are an admin, then shows the link once. Copy it and send it. The
-person's row keeps *Copy link* in this browser tab until the link expires; the server keeps no link.
-
-![Invite: the link to send, with Copy; behind it, kim is in the list, invited](img/outside-invite.png)
-
-Everything in *Manage* can also be done from a terminal with `hive access`:
-
-```bash
-hive access                                   # people, groups, grants, agents
-hive access invite alex                       # a link for alex
-hive access group eng alex sam                # the group eng is alex and sam
-hive access grant trip --group eng --write    # eng reads and changes trip
-hive access grant research alex               # alex reads research
-hive access revoke research alex
-hive access disconnect alex                   # all of alex's assistants
-hive access remove alex                       # alex, their passkeys, grants and assistants
-```
+[MANAGE.md](MANAGE.md) walks through each tab, toolboxes and assistants included, and gives the same from a
+terminal (`hive access`).
 
 When someone you invited opens the link, they save a passkey and land on their hive. With a read grant,
 they see everything and change nothing. With a write grant, their changes are written as them
@@ -152,8 +129,11 @@ there:
 
 ```bash
 hive access invite you --admin --url https://hive.example.com
-hive serve --install --public https://hive.example.com --hives-folder ~/hives
+hive serve --install --public https://hive.example.com
 ```
+
+Hives an admin makes from the page (*New hive…*) go in `~/hives`; `--hives-folder DIR` puts them elsewhere. From
+outside, no one ever types a folder of the server: only a name, in that one folder.
 
 With **Caddy**:
 
@@ -193,75 +173,32 @@ log out.
 
 ## 4. Connect your assistants
 
-Each hive has an address for assistants, `https://hive.example.com/h/NAME/mcp`: click **MCP** next to the hive,
-in the menu of your hives, to copy it. Add it to Claude Code, claude.ai or ChatGPT, sign in once with your passkey, and choose
-*Allow*. [AGENTS.md](AGENTS.md#from-anywhere) walks through each app.
+Assistants have one address, `https://hive.example.com/mcp`: every hive you reach, and every toolbox you may use.
+Click the assistant button at the bottom left of the page and copy it there. Add it to Claude Code, claude.ai or ChatGPT, sign in once with
+your passkey, and choose *Allow*: there you pick the hives and tools it gets. [AGENTS.md](AGENTS.md#from-anywhere)
+walks through each app.
+
+**There is no default hive.** An assistant names the hive it writes to, or is given the one it may change when
+there is only one. To pick, it reads what each hive is for: say it in *Manage* (*What it is for*) or with
+`hive --hive NAME about Trips: where, when and the bookings. Not work.`
+
+For one hive only, an assistant can use `https://hive.example.com/h/NAME/mcp`.
 
 ## Toolboxes
 
-A toolbox lets your assistants in the cloud use tools that run on this machine. It is an MCP server that
-Hive starts on this machine with a command and talks to over stdio, the kind you add to Claude Code with
-`claude mcp add NAME -- COMMAND`. **Stdio servers only:** a server reached at a URL cannot be a toolbox. Hive
-offers its tools at their own address, behind the same sign-in as your hives:
-
-```
-https://hive.example.com/tools/NAME/mcp
-```
-
-Only someone at the machine can add one, and it is reached only by the people you grant it to:
+A toolbox lets your assistants in the cloud use tools that run on this machine: an MCP server that Hive starts
+here with a command and talks to over stdio. Its tools are offered at the same address as your hives, given tool
+by tool to the people you choose:
 
 ```bash
-hive tools add scratch --each person -- python3 examples/toolbox/scratch.py
-hive access grant tools/scratch alex --write
+hive tools add files --isolated -- npx -y @modelcontextprotocol/server-filesystem .
+hive access grant tools/files alex
 ```
 
-`hive tools add` starts it once and lists its tools. Then connect an assistant to its address as you would to
-a hive: sign in with your passkey and choose *Allow*.
-
-**What each tool does.** Each tool *Reads* or *Changes things*, as its server says (MCP's `readOnlyHint`; a
-tool that does not say changes things). You can say otherwise: click its mark in *Manage*, or
-`hive tools mark scratch write_file changes`.
-
-**Who may use what.** For each person or group you add, each tool is switched on or off. **Read only** is a
-quick way to set them: it switches on every tool that reads and switches off, and holds off, the ones that change
-things. A tool the server lists later is used by no one until you switch it on for someone.
-
-| | Gives |
-|---|---|
-| *Manage* → Toolboxes → *Add* | the tools that read, switched on; then switch each one on or off |
-| `hive access grant tools/NAME alex` | Read only: every tool that reads |
-| `… --write` | every tool it has now |
-| `hive access grant tools/NAME/TOOL alex` | that tool too |
-| On *Allow*, or an assistant opened in *Manage* | the same switches, for that assistant alone, never more than its person |
-
-What a person may use is what they were given and what each of their groups was given, each as it was given. An
-admin can use every tool.
-
-- **One for everyone, or one per person.** By default, one process serves everyone. With `--each person`,
-  each person gets a process of their own, in a folder of their own, with `HIVE_PERSON` set to their name.
-  All of one person's assistants share it: a draft started in ChatGPT can be finished in Claude Code. No one
-  else sees it.
-- **Its folder.** A toolbox runs in `access/toolboxes/NAME/`, in `shared/` or in the person's folder, never in
-  the folder Hive was started from. Each call is recorded in `calls.log` there: when, who, which tool, and
-  whether it worked.
-- **Started when needed.** It starts at the first call, and starts again if it stopped. A call that takes
-  more than two minutes is given up; the others go on.
-
-`examples/toolbox/scratch.py` is one to try: a folder of files per person, which assistants can list and read
-(*Read only*), and write, and nothing outside it.
-
-**A toolbox does what its server can do, as you, on this machine.** Grant it only to people you would let run
-that command. A server that acts as your account (your mail, your sessions) is for you alone: add it, and
-grant it to no one. What a server says of its tools is its word: check what *Reads* before you grant it.
-
-In *Manage*, the **Toolboxes** tab shows each toolbox: how it runs, its tools with what each does and who uses
-it, who can use it (open one to switch their tools), and their assistants. If it does not start, it says why:
-the last line the server wrote. Each person and each group shows what they may use of it. *Add a toolbox…* and *Edit…* (its command, how it runs) are only on the
-page on this machine: from outside, no one can choose a command for it to run. From outside, the menu of your
-hives lists the toolboxes you can use, each with **MCP** to copy its address.
-
-`hive tools` lists them, `hive tools add` with the same name changes one, and `hive tools remove NAME` removes
-one, and who could use it no longer can. A demo has none.
+Only someone at this machine can add one. **A toolbox does what its server can do, as you, on this machine**:
+give it only to people you would let run that command. [MANAGE.md](MANAGE.md#toolboxes) explains how each runs
+(shared or isolated), what each tool does, who can use which, and where it keeps its files and its record of
+calls. A demo has none.
 
 ## Passkeys
 
@@ -308,7 +245,7 @@ no one a way in.
   fingerprint only: its notes are flagged when it changes, its content is never shown. Files in a git
   repository show their diff: give write grants to people you would let read your repositories.
 - **Toolboxes** run commands on this machine for the people you grant them to: see [Toolboxes](#toolboxes).
-  A token for a hive does not open a toolbox, nor the other way around.
+  A toolbox's tools are only at `/mcp`: a token for one hive, at `/h/NAME/mcp`, does not reach them.
 - **Signing out** ends that session at once, even in a copy of its cookie. A session lasts 12 hours.
 - **Sensitive changes** ask for the passkey again when it was not used in the last 5 minutes: making or
   unmaking an admin, a new passkey for someone already there (whoever opens that link signs in as them),
@@ -329,4 +266,4 @@ no one a way in.
 | The browser does not offer the passkey | The passkey was saved on another address (localhost or the real one), or in another password manager. See [Passkeys](#passkeys). |
 | Adding a connector fails: "does not send people back to HOST" | The app returns to an address Hive does not know: `hive access allow-redirect HOST`. |
 | *Manage* is missing | On this machine, the server must run with `--public`. From outside, only admins see it. |
-| *New hive…* is missing | Start the server with `--hives-folder DIR`. |
+| *New hive…* is missing | Only an admin sees it, from outside. On this machine, Manage has *Add a hive…* (a name and its folder). |

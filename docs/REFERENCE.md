@@ -212,13 +212,13 @@ away.
 
 `--public URL` also serves every listed hive from outside, as [`hive mcp --public`](#from-outside-hive-mcp---public)
 does, in the same process: a second listener on 127.0.0.1:8801 (`--public-port`) for your proxy, which
-never takes the token and serves nothing that reaches past one hive. `--host` is for the page on this
+never takes the token and serves nothing that acts on the server itself (sync, the list of hives, restarting it). `--host` is for the page on this
 machine only; `--public-host` is the outside listener's (`0.0.0.0` in a container, never with
 `--install`). With `--install --public URL` the service serves both; `hive serve --install` again
-without `--public` stops serving from outside. The page here then lists, in the menu of your hives,
-each one with *MCP*, which copies its address for assistants, and the cog at the bottom left opens
+without `--public` stops serving from outside. The page here then has, at the bottom left, the assistant
+button (*Connect an assistant*: the address for assistants and what it reaches), and the cog opens
 [*Manage*](#manage): who reaches which hive from outside. `--hives-folder DIR`: where hives made from
-the page go (*New hive…* on *Manage*); kept in the service too.
+the page go (*New hive…* on *Manage*; `~/hives` when not given); kept in the service too.
 
 With a remote, *Sync* at the bottom of the side panel runs `hive sync` now, or every 1 minute to 2 hours while it
 serves (the menu next to it), with or without a page open; how often is this clone's choice, kept in its
@@ -282,9 +282,16 @@ when and the note. The page calls it *Stop watching*, beside ✓ and ✗.
 
 ### Set up
 
-#### `hive init [--in-repo]`
+#### `hive init [--in-repo] [--about TEXT]`
 
-Create the hive. `--in-repo`: a folder of the git repository it is in, next to the rest.
+Create the hive. `--in-repo`: a folder of the git repository it is in, next to the rest. `--about`: what it is
+for, as `hive about` says it.
+
+#### `hive about [TEXT]`
+
+What the hive is for, in one or two sentences (300 characters at most): what goes in it, and what does not. It
+is the `description` of its `index.md`, committed, so it travels with the hive. Assistants that reach several
+hives at one address read it to pick the one to write to. No text: what it says now.
 
 #### `hive use [topic/] [--remove]`
 
@@ -363,14 +370,14 @@ passkeys, their assistants), groups, grants and the return addresses assistants 
 | `allow-redirect HOST [--remove]` | a host assistants may send people back to, over https, besides claude.ai, chatgpt.com and this machine (http there); that host only, `*.example.com` for any under it |
 | `rotate` | a new key: every assistant connects again, every invite and sign-in is void; passkeys stay |
 
-#### `hive tools [add NAME [--each person] -- COMMAND… | mark NAME TOOL reads|changes | remove NAME]`
+#### `hive tools [add NAME --shared|--isolated -- COMMAND… | remove NAME]`
 
 Toolboxes: stdio MCP servers, started on this machine by their command, offered from outside at
-`URL/tools/NAME/mcp` to the people granted `tools/NAME` (`hive access grant tools/NAME PERSON [--write]`).
+`URL/mcp`, their tools named `NAME_TOOL`, to the people granted `tools/NAME` (`hive access grant tools/NAME PERSON [--write]`).
 Alone, it lists them. `add` starts it once and lists its tools; with a name already there, it changes it.
-`--each person` starts one process per person, each in a folder of their own with `HIVE_PERSON` set; the
-default is one for everyone. `mark` says what a tool does, when its server says wrong: *Read only* leaves the
-tools that read. Each person's tools are switched on by name; a new tool is used by no one until then. See
+How it runs is required: `--shared`, one process for everyone; `--isolated`, one per person, each in a folder of
+their own with `HIVE_PERSON` set (all of one person's assistants share theirs). Each tool reads or changes things as its server says (one that says nothing changes
+things): *Read only* leaves the tools that read. Each person's tools are switched on by name; a new tool is used by no one until then. See
 [OUTSIDE.md](OUTSIDE.md#toolboxes).
 
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
@@ -389,7 +396,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 `--call`. An error is one line starting with `error:`, saying what to do instead, and an error to the client (`isError`).
 `format="json"`, on every tool, answers as data (`structuredContent`, and the same as text); an error is then
 `{"error": {"code", "message"}}`, its code one of `refused`, `not-found`, `repeat`, `needs-force`, `changed`, `busy`,
-`read-only`, `unexpected`. Every write ends with the id of its change, for `hive_undo`.
+`read-only`, `which-hive` (at the one address, the hive is not said and more than one fits), `denied`, `unexpected`. Every write ends with the id of its change, for `hive_undo`.
 
 | Tool | Parameters |
 |---|---|
@@ -417,7 +424,8 @@ parameters, and `as` names what it makes for the operations after it. The answer
 ```
 
 `corroborate=true` adds the caller's source to the item it repeats. `hive="mika"` reads one of the
-person's listed hives; `item="mika:tokyo/x"` too. Read tools (`hive_review` among them) are marked
+person's listed hives; `item="mika:tokyo/x"` too. At the one address from outside (`URL/mcp`), every tool takes
+`hive=`: see below. Read tools (`hive_review` among them) are marked
 read-only, `hive_delete` and `hive_batch` destructive. `hive_undo` takes back the assistant's own last change, as
 `hive undo` does a person's.
 
@@ -435,16 +443,32 @@ Step by step, with passkeys and what to do when something fails: [OUTSIDE.md](OU
    on 127.0.0.1:8801 (`--public-port`). Point the proxy (Traefik, below) at 8801. Open the invite
    link: your device saves the passkey. `hive mcp --public https://hive.example.com` serves the
    outside part alone (`--port`, `--host`), without the page here; run one or the other, not both.
-4. `https://hive.example.com`, signed in, opens the hive you opened last. Its menu of hives (top
-   left) lists your hives, each with *MCP*, which copies its address for assistants, and *Your
-   assistants*, with *Disconnect*. In an assistant, add one as an MCP server, `https://hive.example.com/h/NAME/mcp`:
+4. `https://hive.example.com`, signed in, opens the hive you opened last. At the bottom left,
+   the assistant button opens *Connect an assistant*: the address and commands, each with *Copy*, the hives
+   and toolboxes it reaches, and *Your assistants*, with *Disconnect*. In an assistant, add it as an MCP server, `https://hive.example.com/mcp`:
    it opens a sign-in page, then *Allow*. Claude Code:
-   `claude mcp add --transport http trip https://hive.example.com/h/trip/mcp`. On this machine, the
-   menu of your hives on the page has the same *MCP* next to each hive.
+   `claude mcp add --transport http --scope user hive https://hive.example.com/mcp`. On this machine, the page
+   has the same button.
 
-Each hive is its own address, and an assistant's token works there only. What an assistant may do is what
-its person may, checked on every call: a hive without a grant is not there for them, a read grant
-refuses the tools that write, and other hives (`hive="…"`) are those they may read. A change is
+`URL/mcp` is every hive the person reaches and every toolbox they may use, less what *Allow* or *Manage* took
+from the assistant: per hive, none, read only (kept, should the person write later), or as its person; per toolbox, its tools. What an assistant may do
+is checked on every call: a hive without a grant is not there for it, a read grant refuses the tools that write.
+There is no default hive:
+
+- Each tool takes `hive=`, listing only the hives it may use there; a note named with its hive (`trip:[a1b2]`,
+  `trip:plans/`) says it too. With one hive to choose from, `hive=` is not asked; with several and none named, the
+  call is refused: "which hive? hive= one of: …".
+- `hive_context` and `hive_review` with no hive go through every hive it reaches; `hive_context` starts with
+  "Hives you reach:", each with can read and write or can read, and what it is for (`hive about`).
+- With more than one hive, each answer starts with the hive it is about: "In trip:".
+- A toolbox's tools are there too, named `BOX_TOOL` (`files_write_file`), their description starting `[BOX]`.
+- When what decides its tools changes (a grant, a group, its limits, a toolbox and its tools, the hives served),
+  from *Manage* or from `hive access` and `hive tools` in a terminal, a connected assistant is told within a few
+  seconds to list its tools again: `notifications/tools/list_changed`, on `subscriptions/listen` for MCP 2026-07-28.
+  An app that ignores it lists them again at its next start.
+
+`URL/h/NAME/mcp` is that hive alone: its token works there only, other hives (`hive="…"`) are those
+its person may read, and no toolbox is there. A change is
 written as the assistant, for its person (`claude-ai/1.0@alex`). A hive listed while it runs is served at
 once, here and on the page on this machine; one listed again under the same name with another folder
 is served from the new folder at the next call.
@@ -459,27 +483,31 @@ removing hives and restarting the server are not served there, admins included.
 
 *Manage*, the cog at the bottom left of the page, is `hive access` in the browser: from outside for admins
 only, and on this machine (with `--public`) for whoever has the page's token.
-It has four tabs.
+It has four tabs, five with toolboxes. Under the tabs, a line says what the tab holds, with its button to add one
+(*New hive…*, *Invite…*, *New group…*, *Add a toolbox…*).
 
-- *Hives*: each with who it is shared with, or "Only admins". Open one for *Who has access*: pick a person or
-  group and *Share*; each row is *Can read* or *Can read and write*, with **×** to remove access. Below, the assistants that
-  reach it: open one to hold it to reading (on a toolbox, to switch its tools), **×** to disconnect it.
+- *Hives*: each with who it is shared with, or "Only admins". Open one for *What it is for* (`hive about`;
+  *New hive…* asks it too) and *Who has access*: pick a person or group and *Share*; each row is *Can read* or
+  *Can read and write*, with **×** to remove access. Below, the assistants that reach it: open one to limit it,
+  **×** to disconnect it. An assistant at `URL/mcp` opens on each hive its person reaches (*No access*, *Can read*,
+  or *Can read and write* where its person may) and each toolbox (its tools); one at `URL/h/NAME/mcp` on *Read only*.
 - *People*: *Invite…* (their name; whether they are an admin) shows the link once, with *Copy*: send it, it works
   once, for 15 minutes; this browser tab keeps it, so the person has *Copy link* until it expires. Open a person
   for their passkeys (remove one for a lost device, not their only one: they are signed out everywhere, their
   assistants stay connected), their assistants (opened, the same; **×** disconnects), and the hives they reach, on their own or
   through a group; *Admin: can manage everything*; *Remove NAME…*.
 - *Groups*: *New group…*; open one to change its members and what it may do in each hive.
+- *Toolboxes* (when there is one): each toolbox, how it runs, its tools with what each does and who may use it; open
+  one to switch its tools on per person, group or assistant; *Add a toolbox…*, *Edit…*, *Remove NAME…*.
 - *Security*: *Reset all tokens* (type "reset"): every assistant is disconnected and everyone signed out; invites
   not used yet stop working; people, passkeys and grants stay.
 
 *New hive…* asks only a
-name: the hive is made (as `hive init` does) in the folder given by `--hives-folder DIR`, listed, and
-served at once; without that flag it is not offered. Removing a hive from the list stays on the
+name: the hive is made (as `hive init` does) in `~/hives` (or `--hives-folder DIR`), listed, and
+served at once. On this machine, *Add a hive…* takes a name, its folder and what it is for, as the menu of hives does. Removing a hive from the list stays on the
 server. *On GitHub*, with a GitHub App (`hive github`): the hives on GitHub that are not here
 yet (the App's repositories with something in them that no listed hive syncs with), each with *Clone*: a
-name, and the hive is cloned in that folder, listed and served at once; without the flag, the row gives
-the `hive github clone` command instead.
+name, and the hive is cloned in that folder, listed and served at once.
 
 From outside, anyone but an admin gets "Not Found" from its data (`/api/access`). Making someone an
 admin, removing a person and a new key want the passkey used in the last 5 minutes: else *Confirm it
@@ -636,15 +664,15 @@ current: research
 
 ### `toolboxes.yaml`
 
-Beside `hives.yaml`, written by `hive tools add` and `hive tools mark`: each toolbox, the command that starts
-it, `each: person` when given, and what each of its tools does (`reads` or `changes`). Who may use which tool
+Beside `hives.yaml`, written by `hive tools add`: each toolbox, the command that starts
+it, how it runs (`run: shared` or `isolated`), and what each of its tools does (`reads` or `changes`). Who may use which tool
 is in the access database. Their folders and `calls.log` are in `access/toolboxes/NAME/`.
 
 ```yaml
-scratch:
-  command: [python3, examples/toolbox/scratch.py]
-  each: person
-  tools: {list_files: reads, read_file: reads, write_file: changes}
+files:
+  command: [npx, -y, '@modelcontextprotocol/server-filesystem', .]
+  run: isolated
+  tools: {list_directory: reads, read_text_file: reads, write_file: changes}
 ```
 
 ### `access/`

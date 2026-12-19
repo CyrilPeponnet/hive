@@ -3,21 +3,37 @@
 ## Unreleased
 
 ### Added
-- **Toolboxes: tools on your machine, for your assistants in the cloud.** `hive tools add NAME -- COMMAND` offers a
-  stdio MCP server, started on this machine, at its own address, `URL/tools/NAME/mcp`, behind the same passkey
-  sign-in as your hives. With `--each person`, each person gets their own process and folder, so their assistants
-  share it with no one else. Each call is recorded. `examples/toolbox/scratch.py` is one to try: a folder of files
-  per person.
-- **Each tool, switched on per person.** Each tool *Reads* or *Changes things*, as its server says; you can say
-  otherwise (`hive tools mark`). For each person or group, each tool is on or off; *Read only* switches on the
-  tools that read and holds off the others (`hive access grant tools/NAME alex [--write]`, or `tools/NAME/TOOL`
-  for one more). A tool the server adds later is used by no one until you switch it on.
-- **An assistant can be given less than its person.** On the *Allow* page, *Read only*, and on a toolbox its tools,
-  each ticked or not; in *Manage*, each assistant opens on the same switches. Never more than its person.
+- **One address for assistants, `URL/mcp`.** One connector reaches every hive you reach and every toolbox you may
+  use, instead of one per hive. On *Allow*, you give it each hive (*No access*, *Can read*, *Can read and write*) and the tools of each
+  toolbox; in *Manage*, an assistant opens on the same switches. Never more than its person, checked on every call:
+  a hive shared with you later is there at its next call; one given *Can read* stays read, even when you may write it later. When what it may use changes, from the page or a terminal,
+  connected assistants are told to list their tools again (MCP's `tools/list_changed`), within a few seconds. **Connect an assistant**, a button at the bottom left, has
+  it all in one place: the address and commands to copy, the hives and toolboxes it reaches, and your assistants.
+- **No default hive there.** Each tool takes `hive=`, listing only the hives it may use, or a note named with its
+  hive (`trip:[a1b2]`); with one hive to choose from, it is not asked. A write that could go to several is refused
+  until it says which. `hive_context` and `hive_review` go through every hive and, with more than one, each answer starts with
+  the hive it is about (*In trip:*).
+- **What a hive is for.** `hive about TEXT` (or `hive init --about`, or *What it is for* in *Manage*, *New hive…*
+  too) says what goes in it, and what does not, in its `index.md`: `hive_context` lists each hive with it, so an
+  assistant picks the right one.
+- **Toolboxes: tools on your machine, for your assistants in the cloud.** `hive tools add NAME --shared|--isolated -- COMMAND` offers a
+  stdio MCP server, started on this machine, at the same address as your hives, its tools named `NAME_TOOL`, behind
+  the same passkey sign-in. You say how it runs: `--shared`, one server for everyone, or
+  `--isolated`, one per person in their own folder, so their assistants share it with no one else. Each call is recorded.
+- **Each tool, switched on per person.** Each tool *Reads* or *Changes things*, as its server says. For each person or group, each tool is on or off; *Read only* switches on the
+  tools that read and holds off the others (`hive access grant tools/NAME alex`; `--write` for every tool;
+  `tools/NAME/TOOL` for one more). A tool the server adds later is used by no one until you switch it on.
 - **Toolboxes in Manage:** each with how it runs, its tools (what each does, and who uses it), who can use it
   (open one to switch their tools), and its assistants; on each person and group too. A toolbox is added and
-  edited from the page on this machine only; one that does not start says why. From outside, the menu of your
-  hives lists the toolboxes you can use, with their address to copy.
+  edited from the page on this machine only; one that does not start says why. *Connect an assistant* lists the toolboxes you can use.
+
+### Changed
+- **Hive's printed addresses for assistants are `URL/mcp`.** `URL/h/NAME/mcp` still works, for that hive alone.
+- **An admin makes hives from outside without a flag.** With `--public`, *New hive…* puts them in `~/hives`
+  (`--hives-folder DIR` elsewhere): a name only, never a folder of the server. On this machine, *Manage* has *Add a
+  hive…* (a name, its folder, what it is for), and the menu's *Add a hive* asks what it is for too.
+- **Assistants have one button.** The MCP addresses and *Your assistants* left the menu of hives, and Home's
+  connect card is gone: all of it is in *Connect an assistant*, at the bottom left.
 
 ### Fixed
 - **A line appended to a note to review no longer keeps it.** `hive edit --append` (and `append=`) said the notes it

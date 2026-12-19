@@ -53,6 +53,7 @@ SECTIONS: list[tuple[str, str, list[Page]]] = [
         Page("AGENTS.md", "assistants", "Connect your assistants", "Claude Code, Claude Desktop, Cursor, claude.ai, ChatGPT: one command or one address."),
         Page("DOCKER.md", "docker", "Hive in Docker", "One container, your notes in a volume, and the demo for anyone."),
         Page("OUTSIDE.md", "online", "Put Hive online, safely", "Reach your hive from your phone and share it, with passkeys."),
+        Page("MANAGE.md", "manage", "Manage: who can use what", "People, groups, hives, toolboxes and assistants: who gets what, and how."),
         Page("GITHUB.md", "github", "Sync with GitHub", "Keep each hive in a repository, as a GitHub App."),
     ]),
     ("Look up", "When you know what you are looking for.", [

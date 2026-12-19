@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Retake the pictures of docs/OUTSIDE.md and docs/GITHUB.md: signing in, Allow, the hive from outside, Manage.
+"""Retake the pictures of docs/OUTSIDE.md, docs/MANAGE.md and docs/GITHUB.md: signing in, Allow, the hive from
+outside, Manage and its toolboxes.
 
     uv run --with playwright python docs/outside_shots.py [--public-port 8801]
 
 Everything happens in a folder of its own, deleted at the end: its own home, list of hives, cache, access
 store and git identity, so nothing of yours is read or written. Two made-up hives (trip, research), three
-people (alex, an admin; sam; kim, invited on screen) and three agents. The browser has a passkey in
-software. A made-up GitHub, on this machine, has a GitHub App installed on four repositories. The pictures go
-to docs/img/outside-*.png and github-*.png. The port matches the guide's addresses: stop your own
-`hive serve --public` while it runs.
+people (alex, an admin; sam; kim, invited on screen), a group (family), a toolbox (files: the tests' own small
+file server, one per person) and three agents. The browser has a passkey in software. A made-up GitHub, on this
+machine, has a GitHub App installed on four repositories. The pictures go to docs/img/outside-*.png,
+manage-*.png and github-*.png; numbered marks on some are what the text refers to. The port matches the guide's
+addresses: stop your own `hive serve --public` while it runs.
 """
 
 import argparse
@@ -34,6 +36,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from playwright.async_api import async_playwright
 
 IMG = Path(__file__).resolve().parent / "img"
+FILES = Path(__file__).resolve().parent.parent / "tests" / "toolbox_scratch.py"  # a small stdio MCP server: list, read, write files
 HIVE = shutil.which("hive", path=str(Path(sys.executable).parent)) or "hive"  # this checkout's, under uv run
 
 
@@ -53,18 +56,22 @@ def setup(top: Path, public: str) -> dict[str, str]:
         return subprocess.run([HIVE, *args], env={**env, **more}, check=True, capture_output=True, text=True).stdout
 
     research = {"HIVE_HOME": str(home / "research")}
-    hive("init"), hive("hives", "add", "trip", str(home / "trip"))
+    hive("init", "--about", "Our trip to Japan in April: where, when, the bookings. Not work."), hive("hives", "add", "trip", str(home / "trip"))
     hive("add", "Kyoto in April: book the ryokan before February", "kyoto/")
     hive("add", "Rail pass or single tickets?", "@todo", "getting-around/")
     hive("add", "Single tickets come to ¥51,000 for the whole trip", "getting-around/", "--source", "https://smart-ex.jp/en/")
     hive("add", "Sam prefers a ryokan to a hotel for the Kyoto nights", "kyoto/", HIVE_TRIGGER="human:sam")
-    hive("init", **research), hive("hives", "add", "research", str(home / "research"))
+    hive("init", "--about", "What we learn about small language models, with sources. Not plans.", **research)
+    hive("hives", "add", "research", str(home / "research"))
     hive("add", "Small models summarise well under 4k tokens", "models/", **research)
     link = lambda said: next(w for w in said.split() if "/invite#" in w)  # noqa: E731
     env["ALEX"] = link(hive("access", "invite", "alex", "--admin", "--url", public))
     env["SAM"] = link(hive("access", "invite", "sam"))
     hive("access", "group", "family", "sam"), hive("access", "grant", "trip", "--group", "family", "--write")
     hive("access", "grant", "research", "sam")
+    hive("tools", "add", "files", "--isolated", "--", sys.executable, str(FILES))
+    hive("access", "grant", "tools/files", "--group", "family")  # the tools that read
+    hive("access", "grant", "tools/files/write_file", "sam")  # and one more, for sam alone
     (home / "hives").mkdir()
     return env
 
@@ -115,6 +122,41 @@ def github(top: Path) -> dict[str, str]:
             "HIVE_GITHUB_APP_KEY": str(top / "app.pem")}
 
 
+# Numbered marks drawn over a picture, each around what the text refers to; in a dialog when one is open
+MARK = """([boxes, gold]) => {
+  document.querySelectorAll('.shot-mark').forEach(e => e.remove());
+  const host = document.querySelector('dialog[open]') || document.body, add = style => {
+    const e = document.createElement('div'); e.className = 'shot-mark'; Object.assign(e.style, {position: 'fixed', zIndex: 99999, pointerEvents: 'none', ...style});
+    host.append(e); return e; };
+  for (const [n, x, y, w, h] of boxes) {
+    add({left: x - 4 + 'px', top: y - 4 + 'px', width: w + 8 + 'px', height: h + 8 + 'px', border: `2.5px solid ${gold}`, borderRadius: '10px',
+      boxShadow: '0 0 0 4px rgba(224,160,48,.16)', boxSizing: 'border-box'});
+    if (n) add({left: x - 15 + 'px', top: y - 15 + 'px', width: '22px', height: '22px', borderRadius: '50%', background: gold, color: '#fff',
+      font: '700 12px/22px Inter,system-ui,sans-serif', textAlign: 'center', boxShadow: '0 1px 3px rgba(0,0,0,.3)'}).textContent = n;
+  }
+}"""
+
+
+async def marked(p, path: str, *marks, height: int = 0) -> None:
+    """A picture of the page with numbered marks: (number, locator) each; the marks gone after. `height`: the
+    page that much taller for it, so what is marked is all in view."""
+    size = p.viewport_size
+    if height:
+        await p.set_viewport_size({"width": size["width"], "height": height})
+        await p.wait_for_timeout(400)
+    boxes = []
+    for n, where in marks:
+        box = await where.bounding_box()
+        if box is None:
+            raise SystemExit(f"nothing to mark for {path}: {where}")
+        boxes.append([str(n), box["x"], box["y"], box["width"], box["height"]])
+    await p.evaluate(MARK, [boxes, "#e0a030"])
+    await p.screenshot(path=IMG / path)
+    await p.evaluate("document.querySelectorAll('.shot-mark').forEach(e => e.remove())")
+    if height:
+        await p.set_viewport_size(size)
+
+
 def post(public: str, path: str, data: dict, form: bool = False) -> dict:
     body = urllib.parse.urlencode(data).encode() if form else json.dumps(data).encode()
     kind = "application/x-www-form-urlencoded" if form else "application/json"
@@ -140,25 +182,69 @@ async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> 
                 "isUserVerified": True, "automaticPresenceSimulation": True}})
         return p
 
-    async def connect(p, hive, name, back, shot=""):
-        """An agent connected to `hive` as a client of MCP's sign-in does; `shot`: the Allow page, first."""
+    async def connect(p, hive, name, back, shot="", choose=()):
+        """An agent connected to `hive` as a client of MCP's sign-in does; `shot`: the Allow page, first; `choose`:
+        what the person clicks on it before Allow."""
         client = post(public, "/register", {"redirect_uris": [back], "client_name": name, "token_endpoint_auth_method": "none",
                                             "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]})["client_id"]
         verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        resource, got = f"{public}/h/{hive}/mcp", {}
+        resource, got = f"{public}/mcp" if hive == "*" else f"{public}/h/{hive}/mcp", {}
         p.on("request", lambda r: r.url.startswith(back + "?") and got.setdefault("url", r.url))
         query = urllib.parse.urlencode({"response_type": "code", "client_id": client, "redirect_uri": back, "state": "s",
                                         "code_challenge": challenge, "code_challenge_method": "S256", "resource": resource})
         await p.goto(f"{public}/authorize?{query}")
         await p.wait_for_timeout(600)
         if shot:
-            await p.screenshot(path=IMG / shot)
+            await marked(p, shot, (1, p.locator(".pick").first), (2, p.locator(".pick").nth(1)), height=1180)
+        for label in choose:
+            await p.click(label)
         await p.click("button[value=allow]")
         await p.wait_for_timeout(1000)
         code = urllib.parse.parse_qs(urllib.parse.urlsplit(got["url"]).query)["code"][0]
         post(public, "/token", {"grant_type": "authorization_code", "code": code, "client_id": client, "redirect_uri": back,
                                 "code_verifier": verifier, "resource": resource}, form=True)
+
+    async def manage_shots(a) -> None:
+        """Manage, as alex (an admin) sees it from outside: each tab, opened on what the guide explains."""
+        sub = lambda title: a.locator(".mgcard[open] section.mgsub").filter(has=a.locator("h5", has_text=title)).first  # noqa: E731
+
+        async def tab(name: str) -> None:
+            await a.get_by_role("tab", name=name).click()
+            await a.wait_for_timeout(300)
+            for opened in await a.locator(".mgcard[open] > summary").all():  # one card open at a time
+                await opened.click()
+
+        async def card(name: str) -> None:
+            await a.locator(".mgcard > summary").filter(has=a.locator("b", has_text=name)).first.click()
+            await a.wait_for_timeout(500)
+
+        await tab("Hives")
+        await card("trip")
+        await marked(a, "manage-hives.png", (1, a.locator(".mgsays .btn")), (2, sub("What it is for")), (3, sub("Who has access")),
+                     (4, sub("Assistants")))
+        await tab("People")
+        await card("sam")
+        await marked(a, "manage-people.png", (1, a.locator(".mgsays .btn")), (2, sub("Hives")), (3, sub("Toolboxes")),
+                     (4, a.locator(".mgcard[open] .dcheck").first), height=1340)
+        await tab("Groups")
+        await card("family")
+        await marked(a, "manage-groups.png", (1, sub("Members")), (2, sub("Hives")), (3, sub("Toolboxes")))
+        await tab("Toolboxes")
+        await card("files")
+        await marked(a, "manage-toolbox.png", (1, sub("How it runs")), (2, sub("Its tools")), (3, sub("Who can use it")), height=1100)
+        who = sub("Who can use it")
+        await who.locator("details summary").filter(has=a.locator("b", has_text="family")).first.click()
+        await a.wait_for_timeout(400)
+        await marked(a, "manage-toolbox-grant.png", (1, who.locator(".tkhead").first), (2, who.locator("details[open] .tkrow").last), height=1250)
+        await tab("People")
+        await card("alex")
+        assistant = sub("Assistants").locator("details.mguse").first
+        await assistant.locator("summary").click()
+        await a.wait_for_timeout(400)
+        await marked(a, "manage-assistant.png", (1, assistant.locator(".tklist").first), (2, assistant.locator(".tklist").nth(1)), height=1180)
+        await assistant.locator("summary").click()
+        await tab("Hives")
 
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=chromium or None)
@@ -176,27 +262,23 @@ async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> 
         await a.screenshot(path=IMG / "outside-save-passkey.png")
         await a.click("#go")
         await a.wait_for_timeout(2500)
-        await connect(a, "trip", "Claude Code", "http://localhost:33418/callback", shot="outside-allow.png")
+        await connect(a, "*", "Claude Code", "http://localhost:33418/callback", shot="outside-allow.png",
+                      choose=['label:has(input[name="hive:research"][value="read"])'])
         await connect(a, "research", "Claude", "https://claude.ai/api/mcp/auth_callback")
-        await connect(sam, "trip", "ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect")
+        await connect(sam, "*", "ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect")
         await a.goto(public + "/h/trip/")
         await a.wait_for_timeout(2500)
         await a.screenshot(path=IMG / "outside-hive-page.png")
-        await a.click("#path")
+        await a.click("#mcpbtn")
         await a.wait_for_timeout(1000)
         await a.screenshot(path=IMG / "outside-your-agents.png")
         await a.keyboard.press("Escape")
-        await a.mouse.click(700, 500)
         await a.click("#managebtn")
         await a.wait_for_timeout(1000)
         await a.locator(".mgcard summary").first.click()
         await a.wait_for_timeout(500)
         await a.screenshot(path=IMG / "outside-manage.png")
         await a.get_by_role("tab", name="People").click()
-        await a.locator(".mgcard summary").first.click()
-        await a.wait_for_timeout(300)
-        await a.screenshot(path=IMG / "outside-manage-person.png")
-        await a.locator(".mgcard summary").first.click()
         await a.get_by_role("button", name="Invite…").click()
         await a.wait_for_timeout(400)
         await a.keyboard.type("kim", delay=20)
@@ -204,6 +286,7 @@ async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> 
         await a.wait_for_timeout(800)
         await a.screenshot(path=IMG / "outside-invite.png")
         await a.locator("dialog").get_by_role("button", name="Close").click()
+        await manage_shots(a)
         await a.get_by_role("tab", name="Security").click()
         await a.get_by_role("button", name="Reset…").click()
         await a.wait_for_timeout(500)
@@ -211,9 +294,21 @@ async def shots(public: str, start, env: dict[str, str], chromium: str = "") -> 
         here = await page(browser)
         await here.goto(local)
         await here.wait_for_timeout(2500)
-        await here.click("#path")
+        await here.click("#mcpbtn")
         await here.wait_for_timeout(800)
         await here.screenshot(path=IMG / "outside-local-addresses.png")
+        await here.keyboard.press("Escape")
+        await here.click("#managebtn")
+        await here.wait_for_timeout(1000)
+        await here.get_by_role("tab", name="Toolboxes").click()
+        await here.get_by_role("button", name="Add a toolbox…").click()
+        await here.wait_for_timeout(400)
+        box = here.locator("dialog[open]")
+        await box.locator("input").first.fill("calendar")
+        await box.locator("textarea, input").nth(1).fill("npx -y @example/calendar-mcp")
+        await box.locator("label:has(input[value=isolated])").click()
+        await marked(here, "manage-add-toolbox.png", (1, box.locator("textarea, input").nth(1)), (2, box.locator(".druns")))
+        await here.keyboard.press("Escape")
         local = start(github(Path(env["HOME"]).parent))  # with a GitHub App from here on
         await here.goto(local)
         await here.wait_for_timeout(2500)
@@ -270,7 +365,7 @@ def main() -> None:
             for running in servers:
                 running.terminate()
                 running.wait(10)
-    print("\n".join(f"page error: {e}" for e in errors) or f"12 pictures in {IMG}")
+    print("\n".join(f"page error: {e}" for e in errors) or f"18 pictures in {IMG}")
     sys.exit(1 if errors else 0)
 
 

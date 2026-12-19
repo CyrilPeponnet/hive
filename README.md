@@ -129,6 +129,7 @@ Claude Desktop, Cursor, claude.ai, ChatGPT: see [Connect your assistants](docs/A
 | Connect Claude Desktop, Cursor, claude.ai or ChatGPT | [Connect your assistants](docs/AGENTS.md) |
 | Run it in Docker | [Hive in Docker](docs/DOCKER.md) |
 | Use my hives from claude.ai or ChatGPT, and share them | [Put Hive online, safely](docs/OUTSIDE.md) |
+| Decide who reaches which hive and which tools, and what each assistant may do | [Manage: who can use what](docs/MANAGE.md) |
 | Keep my hives on GitHub | [Sync with GitHub](docs/GITHUB.md) |
 | See every command | [Cheat sheet](docs/CHEATSHEET.md) |
 
@@ -258,7 +259,7 @@ What you write decides what it is:
 | The browser | `hive serve`: the same pages, linked, with each topic's History, Focus and the Map, live as assistants commit; To review asks if each still applies, or updates it; ⌘K goes to a note, a topic or another hive |
 | Sharing | `hive sync`: clones of a hive merge item by item, with nothing to resolve by hand; in the browser, Sync now or every few minutes, and a git remote added there; with GitHub through your SSH key or a GitHub App ([guide](docs/GITHUB.md)) |
 | Other hives | Base a note on an item in someone else's hive by its URL, or `mika:tokyo/x` once listed in `hive hives`; told when it changes over there; the browser switches between your hives |
-| From outside | `hive serve --public URL`: assistants anywhere sign in with OAuth, people with a passkey; each hive shared to read or write, from *Manage* in the page ([guide](docs/OUTSIDE.md)) |
+| From outside | `hive serve --public URL`: assistants anywhere sign in with OAuth, people with a passkey; one address, `URL/mcp`, for every hive each may reach, shared to read or write, and toolboxes (MCP servers on your machine) tool by tool, from *Manage* in the page ([guide](docs/OUTSIDE.md)) |
 | Docker | `ghcr.io/cyrilpeponnet/hive`, with a `hive` command that runs in it, assistants included ([guide](docs/DOCKER.md)) |
 | Plain files | OKF markdown, one file per item; edit them in any editor, and the next write commits your edits |
 
@@ -278,7 +279,8 @@ change before 1.0.
 | [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | A security fix across two repositories, with coding agents: research, the build, an incident, the next session |
 | [docs/AGENTS.md](docs/AGENTS.md) | Connect your assistants: on this machine in one command, or from anywhere with a passkey |
 | [docs/DOCKER.md](docs/DOCKER.md) | Hive in Docker: the `hive` command, your assistants, your data, online |
-| [docs/OUTSIDE.md](docs/OUTSIDE.md) | Put Hive online, safely: assistants anywhere, people by passkey, *Manage*, behind a proxy |
+| [docs/OUTSIDE.md](docs/OUTSIDE.md) | Put Hive online, safely: assistants anywhere, people by passkey, behind a proxy |
+| [docs/MANAGE.md](docs/MANAGE.md) | Manage: people, groups, hives, toolboxes and assistants, with the same from a terminal |
 | [docs/GITHUB.md](docs/GITHUB.md) | Sync with GitHub as a GitHub App: no SSH key or personal token on a server |
 | [docs/CHEATSHEET.md](docs/CHEATSHEET.md) | Every command on one page |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Everything in detail: commands, tools, files, settings |
@@ -290,7 +292,7 @@ uv pip install -e ".[dev,mcp]"
 pytest
 ruff check .
 python3 docs/build_guide.py --check   # every guide's output regenerated from its example, then checked
-uv run --with playwright python docs/outside_shots.py   # the pictures of docs/OUTSIDE.md and docs/GITHUB.md, from made-up hives
+uv run --with playwright python docs/outside_shots.py   # the pictures of docs/OUTSIDE.md, docs/MANAGE.md and docs/GITHUB.md, from made-up hives
 docker build -t hive .                # the image: Dockerfile, docker/
 ```
 

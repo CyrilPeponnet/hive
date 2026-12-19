@@ -7,22 +7,26 @@ without `--public`, no store is made and no extra is needed.
 
 Connecting agents and chatbots that run elsewhere (claude.ai, ChatGPT, Claude Code on another
 machine) to your hives, through the MCP authorization flow (OAuth 2.1), without a client id, a
-secret or a third party. People sign in with a passkey; their agents get tokens for one hive.
+secret or a third party. People sign in with a passkey; their agents get tokens for the one address
+(`/mcp`: every hive they reach, and their toolboxes) or for one hive (`/h/NAME/mcp`).
 
 ```
 hive access invite cyril --admin          # prints a link: open it, save a passkey
 hive serve --install --public https://hive.example.com   # the page here, and 127.0.0.1:8801 for the proxy
-# behind a proxy that handles TLS (Traefik), every hive at https://hive.example.com/h/NAME/mcp
+# behind a proxy that handles TLS (Traefik), assistants at https://hive.example.com/mcp
 # (hive mcp --public URL serves the part from outside alone)
 ```
 
 ## The flow
 
-1. The agent calls `/h/trip/mcp` with no token: 401, pointing to the resource's metadata.
+1. The agent calls `/mcp` with no token: 401, pointing to the resource's metadata.
 2. It reads the metadata and Hive's authorization server metadata, then registers itself at
    `/register` (dynamic client registration). Its return address must be on the allowed list.
 3. It opens `/authorize` in the person's browser: sign in with the passkey, then
-   "*claude.ai* (returns to claude.ai) wants to read and write *trip*: Allow / Deny".
+   "*claude.ai* (returns to claude.ai) wants your hives and tools": each hive No access, Can read or Can read and write,
+   each toolbox's tools; Allow / Deny. What it is not given is kept on the agent (`only`, JSON per hive and
+   toolbox); a key absent means as its person, so a hive shared later is reached at the next call. *Can read* is
+   kept as `read` even where the person only reads, so a write grant later does not reach the agent.
 4. A one-time code goes back to the agent; it trades it at `/token` (PKCE) for an access token
    (1 h) and a refresh token (replaced at each use; an agent unused for 30 days connects again).
 5. Each call carries the access token, checked on every call against the person and their grants.
@@ -38,7 +42,11 @@ Allow page and the store behind them.
   for that person: not listed, and its address answers as a hive that is not there.
 - Tools check the grant live: read tools need read, the others write. A change of grant applies
   at the next call; no scope is kept in tokens.
-- An agent writes to the hive of its address only, and reads the others its person can read.
+- At `/mcp` an agent reaches every hive its person may, as far as it was allowed, and names the hive of each
+  call (`hive=`; asked only when more than one fits). At `/h/NAME/mcp` it writes to that hive only and reads
+  the others its person can read.
+- **Toolboxes**: stdio MCP servers on the server, offered at `/mcp` as `BOX_TOOL`; each tool on per person or
+  group (`tools/BOX/TOOL`), an assistant limited below its person.
 - Hives are made on the server: by the `hive` command, or by an admin on Manage, by name only, in the one
   folder the server was started with (`--hives-folder`); no agent tool makes one.
 
@@ -100,8 +108,8 @@ agent reaches it (one at a time, under a lock) and runs until the hive leaves th
 from another folder (it is stopped, and made again from there, at the next call), or the server
 stops. No folder of the server is shown.
 
-Signed in, `/` opens the hive the person opened last; their own agents are in the page's menu of
-hives (`/api/agents`, with Disconnect). Sign in, saving a passkey and Allow stay pages of their own.
+Signed in, `/` opens the hive the person opened last; their own agents are in *Connect an assistant*,
+the button at the bottom left (`/api/agents`, with Disconnect). Sign in, saving a passkey and Allow stay pages of their own.
 
 ## The store
 
@@ -148,6 +156,8 @@ is for and the person's counter; removing a person or rotating the key invalidat
 6. The page itself behind the same sign-in, read-only on a read grant.
 7. Manage, a view of the page: `hive access` in the browser for admins (and here, with the token),
    and a new hive by name (`--hives-folder`).
+8. One address, `/mcp`: no default hive (`hive=`, or a name's prefix, implied when one fits), each answer
+   "In NAME:", what each hive is for in its `index.md`; toolboxes there as `BOX_TOOL`, their own address gone.
 
 ## Left out on purpose
 

@@ -77,6 +77,7 @@ hive keep 13af --snapshot "that run's results"     # it was true then: never fla
 ```bash
 hive init                  # ~/.hive, or $HIVE_HOME, or --hive PATH
 hive use api/              # this folder's work goes to api/ (.hive.yaml); hive use --remove
+hive about Trips: where, when, bookings. Not work.   # what it is for: assistants read it to pick a hive
 hive hives add mika ~/hive-mika             # your hives by name: --hive mika, mika:tokyo/x
 hive hives switch mika                      # work in mika from now on
 hive sync                  # with its git remote: merge, check, push; --busy, --setup, --check
@@ -86,8 +87,8 @@ hive mcp                   # the server assistants connect to; --http for a URL
 hive mcp --call hive_list topic=trip/       # one tool call, from a shell
 hive access invite you --admin --url https://hive.example.com   # then: hive serve --install --public URL
 hive access grant trip --group eng --write  # who reaches which hive from outside; or Manage (the cog); docs/OUTSIDE.md
-hive tools add scratch --each person -- python3 examples/toolbox/scratch.py   # a local MCP server at URL/tools/scratch/mcp
-hive access grant tools/scratch alex        # read only: its tools that read; --write: every one; …/TOOL: one more
+hive tools add files --isolated -- npx -y @modelcontextprotocol/server-filesystem .      # one per person; --shared: one for everyone
+hive access grant tools/files alex          # read only: its tools that read; --write: every one; …/TOOL: one more
 eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, items, mika:…
 ```
 

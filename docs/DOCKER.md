@@ -148,6 +148,9 @@ volumes:
 The rest, inviting people, sharing hives, the proxy and safety, is in [OUTSIDE.md](OUTSIDE.md). To sync your
 hives with GitHub from the container, see [GITHUB.md](GITHUB.md#in-a-container).
 
+[Toolboxes](OUTSIDE.md#toolboxes) run inside the container. The image has Python and git, but no Node or uv, so a
+server started with `npx` or `uvx` needs an image built on this one that adds them.
+
 Without a proxy, for a quick try:
 
 ```bash

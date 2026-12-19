@@ -85,7 +85,7 @@ A repository can hold just the hive, or the hive in one of its folders.
 When the App reaches the repository, the hive's own git config (not yours) names Hive as the only
 credential helper for github.com: `git config --get-all credential.https://github.com.helper`. git asks it
 at each fetch and push, and Hive asks GitHub for a token for that repository, with *Contents: write* and
-nothing else. Every other remote, SSH addresses and other hosts, uses what this machine has, as before.
+nothing else. Every other remote, SSH addresses and other hosts, uses what this machine has.
 
 ## Safety
 
