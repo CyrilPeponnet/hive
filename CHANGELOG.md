@@ -27,6 +27,8 @@
 - **Tags as on GitHub.** *+ Tag* (or **T**) lists the hive's tags to tick, the note's own first, filtered as you
   type; a word no tag has makes one, and *Pinned* is there too. It is saved as one change when it closes, with
   *Undo*.
+- **A new version of the page, said.** A tab left open while the page's own files changed (an update, a
+  restart on new code) says *A new version of this page is ready*, with *Reload*.
 - `hive defer ITEM "why" [--until 1w]` and the tool `hive_defer`: a note to review left for later from the command
   line, by an assistant, or in a batch.
 - **The demo ends on what changed for your assistant**, before and after, and tells how the knowledge got there: an
@@ -39,6 +41,7 @@
   440 px.
 - The right panel: more room; tags on their own line in their colours, a click lists them; one to-do chip; a
   note's history without its own title on each row.
+- A tag keeps its colour: it comes from its name, so a new tag no longer repaints the others.
 - The website: *Your AI remembers. But is it still true?*, the experiment with Hive's own result, when Hive is worth
   it, and a door for developers to their own guide.
 

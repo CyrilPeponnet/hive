@@ -205,8 +205,8 @@ only), so an address you bookmarked still opens after a restart.
 `~/Library/Logs/hive.log`), a systemd user unit on Linux (`journalctl --user -u hive`), started at
 login and again whenever it stops, on port 8800 (or `--port`) and 127.0.0.1 only. It serves the
 hive given at install (`--hive`, `$HIVE_HOME`, else `~/.hive`) and every listed hive under
-`/h/NAME/`. Once Hive's code changed under it, the page offers *Restart*. `--uninstall` takes it
-away.
+`/h/NAME/`. Once Hive's code changed under it, the page offers *Restart*; a tab opened before the page's own
+files changed offers *Reload* (*A new version of this page is ready*). `--uninstall` takes it away.
 
 `--demo`, with `--public URL` and `--hives-folder DIR`, serves Hive to try, with no account, on that address alone: see
 [A demo, for anyone](DOCKER.md#a-demo-for-anyone).

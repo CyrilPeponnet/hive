@@ -80,6 +80,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.12 | ⏰ folded into *Later* | S | ☑ |
 | 5.13 | *Details* on the top line; the ⋯ menu never cut | S | ☑ |
 | 5.14 | *+ Tag* as GitHub's labels | S | ☑ |
+| 5.15 | A tab says when the page changed | S | ☑ |
+| 5.16 | A tag keeps its colour | S | ☑ |
 
 ## Not now
 
@@ -340,3 +342,17 @@ own ticked and first, then the most used; typing filters it, a word no tag has o
 the last row. Arrows and Enter pick, a click ticks; Esc, a click beside or *+ Tag* again close it and save what
 changed as one change, with *Undo*; nothing changed, nothing is written. T opens it too, the middle included.
 8/10: a tag's colour comes from its place among the tags, so a new tag can shift the colours of others.
+
+### 5.15 A tab says when the page changed — rating 8/10
+
+The server sends the page's files from disk, so after an update or an edit a tab left open ran the old page: the
+fixes seemed not to work until it was reloaded. The page now knows the version of its files it loaded; when the
+server tells it of another (on reconnecting, or when the tab comes back to the front), it says *A new version of
+this page is ready*, with *Reload*. A server running older code still says so first, with *Restart*. Tested on
+the server's side; 8/10: a tab that stays in front and connected learns of it only on its next reconnect.
+
+### 5.16 A tag keeps its colour — rating 9/10
+
+A tag's colour came from its place in the sorted list of tags, so a new tag shifted the colours of those after
+it. It now comes from the tag's name, so a tag has the same colour on every page and in every hive, and *New
+tag* shows the colour it will keep. 9/10: two tags can share a colour, as before, with twelve to go round.
