@@ -438,6 +438,12 @@ def ask(root: Path, question: str, more: bool = False) -> dict[str, Any]:
         return recall.recall(root, question, iter_nodes(root), *((24_000, 30) if more else (5_000, 8)))[1]
 
 
+def first_read(root: Path) -> dict[str, Any]:
+    """What a new assistant reads first (hive_context, as `hive context` prints it), and its rough size in tokens."""
+    text = context.context(root)
+    return {"text": text, "tokens": round(len(text) / 4)}
+
+
 def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> dict[str, Any]:
     """One action from the page, through the verb its command calls, as `person`: what came of it, the item,
     and the change it made (its commit), for Undo to take back."""

@@ -430,10 +430,43 @@ function assistantsPanel() {
       }}}))));
   };
   if (DATA.signed) getJSON('/api/agents').then(draw, () => null);
-  const box = el('dialog', {class: 'mdlg mcpdlg', 'aria-label': 'Connect an assistant', on: {keydown: ev => ev.stopPropagation(), close: () => box.remove()}},
-    agentsCard('Connect an assistant'), reach, mine, el('div', {class: 'arow'}, el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
+  dialogOf('Connect an assistant', agentsCard('Connect an assistant'), reach, mine, DATA.live ? firstRead() : null);
+}
+function dialogOf(label, ...parts) {
+  const box = el('dialog', {class: 'mdlg mcpdlg', 'aria-label': label, on: {keydown: ev => ev.stopPropagation(), close: () => box.remove()}},
+    ...parts, el('div', {class: 'arow'}, el('button', {class: 'btn', type: 'button', text: 'Close', on: {click: () => box.close()}})));
   document.body.append(box);
   box.showModal();
+}
+// Line by line, from one text to the other: ' ' kept, '-' gone, '+' new (a longest common subsequence)
+function lineDiff(a, b) {
+  const x = a.split('\n'), y = b.split('\n'), L = x.map(() => new Array(y.length + 1).fill(0)).concat([new Array(y.length + 1).fill(0)]);
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { out.push(' ' + x[i]); i++; j++; }
+    else if (i < x.length && (j === y.length || L[i + 1][j] >= L[i][j + 1])) out.push('-' + x[i++]);
+    else out.push('+' + y[j++]);
+  }
+  return out.join('\n');
+}
+// What a new assistant reads first, word for word as hive_context gives it, with its size: shown when asked;
+// `before`, what it read before this review: what changed for it, first
+function firstRead(open = false, before = '') {
+  const sec = el('div', {class: 'mcpsec'}, el('div', {class: 'mcphead', text: 'What your assistant reads first'}),
+    el('div', {class: 'muted', text: 'The same text a new assistant gets when it starts: what to review and what changed, what is pinned, each topic and what is next.'}));
+  const load = async () => {
+    sec.querySelector('.frshow')?.remove();
+    let got;
+    try { got = await getJSON(BASE + '/api/context'); } catch (e) { return sec.append(el('div', {class: 'muted', text: 'Could not load it: ' + e.message})); }
+    if (before && before !== got.text) sec.append(diffBlock(lineDiff(before, got.text), {title: 'What changed for your assistant with this review'}));
+    sec.append(el('pre', {class: 'firstread mono', text: got.text}),
+      el('div', {class: 'frfoot'}, el('span', {class: 'muted', text: 'About ' + got.tokens.toLocaleString() + ' tokens'}), copyButton(got.text)));
+  };
+  if (open) load();
+  else sec.append(el('div', {class: 'frshow'}, el('button', {class: 'btn sm', type: 'button', text: 'Show it', on: {click: load}})));
+  return sec;
 }
 $('theme').before(el('button', {class: 'btn ghost icon', id: 'mcpbtn', type: 'button', title: 'Connect an assistant (MCP)', 'aria-label': 'Connect an assistant',
   on: {click: assistantsPanel}}, ic('bot')));
@@ -2446,13 +2479,18 @@ function demoGuide(w) {
   const button = (text, click, cls) => el('button', {class: cls, type: 'button', text, on: {click}});
   const asked = !store.get(tourOff(), false) && !store.get(toured(), false);  // one tour starts by itself per demo, not one per example
   if (!done && asked) setTimeout(tourStart, 300);
+  const before = 'hive-read-before-' + DATA.hive;  // what a new assistant read before the review, for the end: before and after
+  if (!done && !store.get(before, '')) getJSON(BASE + '/api/context').then(got => store.set(before, got.text), () => null);
+  const knows = () => dialogOf('What your assistant reads first', firstRead(true, store.get(before, '') || readBefore));
   return el('section', {class: 'guide' + (done ? ' done' : ''), 'aria-labelledby': 'guideh'},
     el('div', {class: 'gtext'},
       el('h2', {id: 'guideh'}, el('span', {class: 'gmark', 'aria-hidden': 'true'}, ic(done ? 'check' : 'alert')), done ? say.done : say.title),
-      el('p', {text: done ? 'That is Hive: something changes, it shows what rests on it, and you settle each one. Your assistants see the same hive: '
-        + 'connect one and ask ' + say.ask : say.says}),
+      el('p', {text: done ? 'That is Hive: something changes, it shows what rests on it, and you settle each one. A new assistant now starts '
+        + 'from what you checked, not from the old plan. See what it reads, or connect one and ask ' + say.ask : say.says}),
       el('div', {class: 'grow'},
-        done ? button('Connect an assistant', demoConnect, 'btn primary') : button(say.go, reviewEach, 'btn primary'),
+        ...(done ? [button('See what your assistant now knows', knows, 'btn primary'), button('Connect an assistant', demoConnect, 'btn'),
+          el('a', {class: 'btn', href: 'https://gethive.peponnet.fr/#install', target: '_blank', rel: 'noopener', text: 'Install Hive'})]
+          : [button(say.go, reviewEach, 'btn primary')]),
         !done && !tour.on && !asked ? button('Show me around', () => { store.set(tourOff(), false); tourStart(); }, 'btn') : null,
         other ? button(say.other, () => { location.href = hiveHref(DATA.demo.examples[other]); }, 'btn') : null,
         button(done ? 'Close' : 'Explore on your own', () => { store.set(guideOff(), true); drawDash(); }, 'btn ghost'))));
@@ -2534,7 +2572,7 @@ function tourSteps(at) {
     }
   } else if (at === 'done' && document.querySelector('.guide.done')) {
     steps.push({element: '.guide.done', popover: {title: 'Now with your assistant', description: 'ChatGPT, Claude or Codex read this same hive. '
-      + 'Connect one, and ask it what changed.', showButtons: ['next'], doneBtnText: 'Done'}});
+      + 'See what a new one now reads first, or connect one and ask it what changed.', showButtons: ['next'], doneBtnText: 'Done'}});
   }
   return steps;
 }
@@ -2810,13 +2848,17 @@ cmd.go.addEventListener('click', () => sendAdd());
 const REASON = [['Something it relies on changed', n => n.changed], ['Getting old', n => n.old]];
 const oneByOne = new Set();
 const run = new Set();  // every step of this review run: one done leaves the list, the count keeps it (2 of 2, not 1 of 1)
+let readBefore = '';  // what a new assistant read when this review run started
 function steps() {
   return entries().flatMap(e => e.cause && oneByOne.has(e.key)
     ? e.cause.items.filter(id => byId.has(id)).map(id => ({node: byId.get(id), key: id, of: e.cause})) : [e]);
 }
 function reviewAt(i) {
-  if (shown.kind !== 'review') run.clear();
   const list = steps();
+  if (shown.kind !== 'review') {
+    run.clear(); readBefore = '';
+    if (list.length && DATA.live) getJSON(BASE + '/api/context').then(got => { readBefore = got.text; }, () => null);
+  }
   const from = shown.kind === 'review' ? shown.from : undefined;
   if (!listing && from !== 'home') { listing = 'review'; showMain(); }
   if (!list.length) { inspect({kind: 'review', key: null, id: null, i: 0, from}); return; }
@@ -2836,8 +2878,12 @@ const keyHints = keys => keys.map(([k, d]) => el('span', {}, ...k.split(' ').map
 function reviewPage() {
   const list = steps();
   if (!list.length || shown.key === null) {
-    return [head(null, 'Review', [chip('good', 'Nothing to review')]), el('div', {class: 'ibody'}, empty('Nothing waiting for review', UP_TO_DATE),
-      el('div', {class: 'arow center'}, el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: goHome}})))];
+    const reviewed = run.size && DATA.live;  // just gone through: what the next assistant starts from now
+    return [head(null, 'Review', [chip('good', 'Nothing to review')]), el('div', {class: 'ibody'},
+      reviewed ? empty('All reviewed', 'Your next assistant starts from what you just checked.') : empty('Nothing waiting for review', UP_TO_DATE),
+      el('div', {class: 'arow center'}, reviewed ? el('button', {class: 'btn sm', type: 'button', text: 'See what it reads first',
+        on: {click: () => dialogOf('What your assistant reads first', firstRead(true, readBefore))}}) : null,
+        el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: goHome}})))];
   }
   let i = list.findIndex(s => s.key === shown.key);
   if (i < 0) { i = Math.min(shown.i || 0, list.length - 1); shown.key = list[i].key; shown.id = list[i].node ? list[i].node.id : null; }

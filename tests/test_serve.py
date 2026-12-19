@@ -22,6 +22,7 @@ from hive.core import git, hives, okf  # noqa: E402
 from hive.core.store import HiveError, about, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
+from hive.views import context  # noqa: E402
 from hive.web import page, server, sharing  # noqa: E402
 
 PORT = 8765
@@ -827,6 +828,16 @@ def test_a_question_is_answered_from_the_notes_and_a_disagreement_can_be_linked(
     assert all(h["beside"][0]["rel"] == "contradicts" and h["beside"][0]["address"] for h in said["hits"])
     assert json.loads(_request(app, "/api/ask", query="q=zeppelin", **auth)[2])["hits"] == []
     assert _request(app, "/api/ask", query="q=", **auth)[0] == 404 and _request(app, "/api/ask", query="q=rail")[0] == 401
+
+
+def test_the_page_shows_what_a_new_assistant_reads_first_word_for_word(app: Any, root: Path) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    verbs.add(root, "The rail pass is worth it for two weeks", topic="trip/", sources=["smartex"], name="yes")
+    status, _, body = _request(app, "/api/context", **auth)
+    said = json.loads(body)
+    assert status == 200 and said["text"] == context.context(root) and "trip/" in said["text"]
+    assert said["tokens"] == round(len(said["text"]) / 4)
+    assert _request(app, "/api/context")[0] == 401
 
 
 def test_a_title_is_changed_from_the_page_and_an_edit_says_when_it_was_left(app: Any, root: Path) -> None:

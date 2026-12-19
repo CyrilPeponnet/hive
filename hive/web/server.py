@@ -369,6 +369,9 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
     def ask(request: Request) -> Response:
         return answer(lambda: web.ask(pick(request), request.query_params.get("q", ""), request.query_params.get("more") == "1"))
 
+    def first(request: Request) -> Response:
+        return answer(lambda: web.first_read(pick(request)))
+
     def preview(request: Request) -> Response:
         return answer(lambda: web.preview(pick(request), request.query_params.get("q", ""), request.query_params.get("in", "")))
 
@@ -493,7 +496,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
         return Response((STATIC / name).read_bytes(), media_type=OWN.get(name, "text/css" if name.endswith(".css") else "text/javascript"))
 
     hived = [("/", page, ["GET"]), ("/api/graph", graph, ["GET"]), ("/api/view", view, ["GET"]),
-             ("/api/history", history, ["GET"]), ("/api/change", change, ["GET"]), ("/api/item", one, ["GET"]), ("/api/ask", ask, ["GET"]), ("/api/preview", preview, ["GET"]),
+             ("/api/history", history, ["GET"]), ("/api/change", change, ["GET"]), ("/api/item", one, ["GET"]), ("/api/ask", ask, ["GET"]), ("/api/context", first, ["GET"]), ("/api/preview", preview, ["GET"]),
              ("/api/act/{action}", do, ["POST"]), ("/api/events", events, ["GET"])]
     routes = [Route(prefix + path, endpoint, methods=methods) for prefix in ("", "/h/{hive}")[root is None:]
               for path, endpoint, methods in hived]
