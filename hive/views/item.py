@@ -85,6 +85,7 @@ def item_data(root: Path, ref: str) -> dict[str, object]:
             "topic": topics.topic_of(node.address) + "/", "content": node.content.strip(), "version": version(node),
             "tags": items.tags(node), "created": str(node.metadata.get("created") or ""), "by": str(node.metadata.get("by") or ""),
             "result": str(node.metadata.get("result") or ""), "to_review": why_text(names, state, node.address) if flag else "",
+            "waiting": state.waiting(node.address),
             "based_on": [{"id": ids.get(a, a), "title": names.title(a), "state": states.get(a, "")} for a in items.based_on(node)],
             "sources": [*({"id": ids.get(a, a), "title": names.title(a), "state": states.get(a, "")} for a in items.source_links(node)),
                         *({"said": said} for said in items.said_sources(node))],
@@ -108,6 +109,8 @@ def _item_text(root: Path, ref: str, diff: bool, related_too: bool, versioned: b
     out = [line(node, names, state, with_rests=False, whole=True), _header(node) + (f" · version {version(node)}" if versioned else "")]
     if flag:
         out.append(f"{'⏱' if flag == OLD else '!'} {why_text(names, state, node.address)}")
+    if waiting := state.waiting(node.address):
+        out.append(f"! {waiting[0].upper()}{waiting[1:]}")
     snapshot = node.metadata.get(items.SNAPSHOT) if items.is_snapshot(node) else None
     as_it_was = f" · as it was, {day(str(snapshot.get('at', '')))}" if isinstance(snapshot, dict) else ""
     if isinstance(snapshot, dict):

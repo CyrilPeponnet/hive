@@ -123,6 +123,11 @@ class Review:
             return AFTER
         return OLD if address in self.old else ""
 
+    def waiting(self, address: str) -> str:
+        """Why it is left for later, and until when; '' when it is not: not settled either way."""
+        said = self.deferred.get(address)
+        return f"not settled, left for later until {said['until'][:10]}: {said['why']}" if said else ""
+
 
 def review(root: Path, nodes: list[Node] | None = None, among: set[str] | None = None) -> Review:
     """What is to review in the hive; `among`: right for these items alone, and much less to check."""

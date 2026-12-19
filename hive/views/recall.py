@@ -124,6 +124,8 @@ class Found:
         rows = [line(node, names, state, with_rests=False) + f" · {topics.topic_of(node.address)}/"]
         if state.flagged(node.address):
             rows.append(f"      to review, do not build on it yet: {short(why_text(names, state, node.address), 160)}")
+        elif waiting := state.waiting(node.address):
+            rows.append(f"      {short(waiting, 180)}: do not build on it yet")
         if level == 0:
             return rows
         rows += [f"   {row}" for row in excerpt(node, self.words, LEVELS[level]).splitlines() if row.strip()]
@@ -148,7 +150,7 @@ def brief(node: Node, names: Names, state: Review) -> dict[str, object]:
     flag = state.flagged(node.address)
     return {"id": names.ids.get(node.address, ""), "address": node.address, "title": node.title, "kind": items.kind(node),
             "topic": topics.topic_of(node.address) + "/", "tags": items.tags(node),
-            "to_review": why_text(names, state, node.address) if flag else ""}
+            "to_review": why_text(names, state, node.address) if flag else "", "waiting": state.waiting(node.address)}
 
 
 def _size(rows: list[str]) -> int:

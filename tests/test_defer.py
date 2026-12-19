@@ -10,6 +10,7 @@ from hive.mcp import server
 from hive.model import items, verbs
 from hive.tracking.review import CHANGED, review
 from hive.views import context
+from hive.views.item import item_data, item_text
 from hive.web import page
 
 
@@ -94,3 +95,12 @@ def test_an_update_and_what_it_leaves_to_do_are_one_change_undone_together(hive:
     assert todo.address.startswith("trip/") and not review(hive).flagged(plan)
     page.act(hive, "undo", {"change": made["change"]})
     assert {n.address for n in iter_nodes(hive)} == before and review(hive).flagged(plan) == CHANGED
+
+
+def test_a_note_left_for_later_reads_as_not_settled_wherever_it_is_found(hive: Path) -> None:
+    _, plan = _changed(hive)
+    verbs.defer(hive, plan, "asking the ferry company first")
+    assert "! Not settled, left for later until " in item_text(hive, plan)
+    assert item_data(hive, plan)["waiting"].endswith(": asking the ferry company first")
+    found = context.context(hive, about="9:20 boat")
+    assert "asking the ferry company first: do not build on it yet" in found
