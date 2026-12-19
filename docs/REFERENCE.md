@@ -236,8 +236,8 @@ notes at the bottom instead, or in the middle over the page (its header moves it
 closes it); the page keeps the choice in this browser. Drag the panel's edge to size it: it keeps that
 share of the window as the window changes, and a double-click on the edge goes back to the default. Under
 a note's title, what kind of note it is (*Decision*, *To-do*…), who added it and when, and its ID (a click
-copies it); on the same line, when it asks again if a reminder is set, and *not watched* once Hive stopped
-watching what it is based on. *History* opens with a click. The ⋯ menu opens under its button, or over it
+copies it); on the same line, each in its colour and explained on hover, who checked it last, when it asks
+again if a reminder is set, and *not watched* once Hive stopped watching what it is based on. *History* opens with a click. The ⋯ menu opens under its button, or over it
 when there is more room there, and is never cut by the panel. On a phone, a note is a sheet from the bottom: drag its top up for the full
 height.
 

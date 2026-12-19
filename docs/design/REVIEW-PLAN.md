@@ -324,7 +324,8 @@ Checked in the browser: each way, *Never* with a why refused, Esc closes it. 9/1
 
 *Details* held the ID and the topic, and at times the reminder and *not watched*. The topic is already in the
 path above the title, so it went; the ID sits beside the date and copies with a click; the reminder (*asks
-again Mar 19*) and *not watched since…* sit on the same line, each explained on hover, so *Details* is gone.
+again Mar 19*) and *not watched since…* sit on the same line, so *Details* is gone. Small grey icons were hard
+to see: with *checked it*, each is in its colour (green, blue, amber), explained at once on hover or a tap.
 The ⋯ menu was cut by the panel in a small window, worst in the middle: it is now fixed to the window, opens
 over its button when there is more room there, scrolls when taller than the window, and closes on a scroll.
 Checked in the three places and on a phone. 9/10: a menu taller than the window still has to scroll.

@@ -19,7 +19,7 @@
   to the full height.
 - **A lighter note.** What kind of note it is (*Decision*, *To-do*…) is a word under its title, no longer a chip
   that looked like a tag; its ID is beside the date (a click copies it), with when it asks again and *not
-  watched* on the same line, so *Details* is gone; *+ Tag* sits on the line of its chips; *History* is folded
+  watched* on the same line, each in its colour and explained on hover, so *Details* is gone; *+ Tag* sits on the line of its chips; *History* is folded
   until opened.
 - **Buttons say what they do, with no “…”.** *Done*, *Later*, *Delete* and the others lost the trailing “…”, which
   read like cut text; a note's actions have an icon each, in its panel, in *To review* and in the ⋯ menu.
