@@ -70,6 +70,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.3 | *Follow-up*: a to-do linked to the change | M | ☐ |
 | 5.4 | *Defer*, with a reason | M | ☐ |
 | 5.5 | The notes of one change, reviewed together | — | ☑ already there |
+| 5.6 | The right panel: tags, room, history | S | ☑ |
 
 ## Not now
 
@@ -222,3 +223,11 @@ without a new mode; a focus mode (B) stays possible later.
 The review already makes one step of a change several notes rest on: the change with its diff, its notes listed,
 *All N still apply* at once or *Go through them one by one* (the mockups show it). Nothing to build; the outside
 review saw the one-by-one view of the tour.
+
+### 5.6 The right panel — rating 7/10
+
+Tags now sit on their own line, each in its colour from the sidebar, and a click lists the notes that have it; they
+no longer look like the kind and state chips. A to-do no longer says "To-do" and "To do". The panel has more room
+(padding 20 px, sections 24 px apart, rows 32 px, a calmer history), its default width is 440 px instead of 400 (a
+width the person dragged is kept), and a note's history no longer repeats the note's own title on each row. 7/10:
+it reads clearly better, but long lists in a topic still cut titles beside their state; a two-line row would fix it.
