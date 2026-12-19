@@ -2444,7 +2444,8 @@ function demoGuide(w) {
   const say = GUIDE[DATA.demo.example], done = !w.review.length;
   const other = Object.keys(DATA.demo.examples || {}).find(e => e !== DATA.demo.example && GUIDE[e]);
   const button = (text, click, cls) => el('button', {class: cls, type: 'button', text, on: {click}});
-  if (!done && !store.get(tourOff(), false)) setTimeout(tourStart, 300);
+  const asked = !store.get(tourOff(), false) && !store.get(toured(), false);  // one tour starts by itself per demo, not one per example
+  if (!done && asked) setTimeout(tourStart, 300);
   return el('section', {class: 'guide' + (done ? ' done' : ''), 'aria-labelledby': 'guideh'},
     el('div', {class: 'gtext'},
       el('h2', {id: 'guideh'}, el('span', {class: 'gmark', 'aria-hidden': 'true'}, ic(done ? 'check' : 'alert')), done ? say.done : say.title),
@@ -2452,7 +2453,7 @@ function demoGuide(w) {
         + 'connect one and ask ' + say.ask : say.says}),
       el('div', {class: 'grow'},
         done ? button('Connect an assistant', demoConnect, 'btn primary') : button(say.go, reviewEach, 'btn primary'),
-        !done && !tour.on && store.get(tourOff(), false) ? button('Show me around', () => { store.set(tourOff(), false); tourStart(); }, 'btn') : null,
+        !done && !tour.on && !asked ? button('Show me around', () => { store.set(tourOff(), false); tourStart(); }, 'btn') : null,
         other ? button(say.other, () => { location.href = hiveHref(DATA.demo.examples[other]); }, 'btn') : null,
         button(done ? 'Close' : 'Explore on your own', () => { store.set(guideOff(), true); drawDash(); }, 'btn ghost'))));
 }
@@ -2471,12 +2472,13 @@ const TOUR = {
 };
 const tour = {on: false, at: '', run: null, welcomed: false, diff: false, timer: 0};
 const tourOff = () => 'hive-tour-off-' + DATA.demo.example;
+const toured = () => 'hive-toured-' + Object.values(DATA.demo.examples || {}).sort().join(',');  // this demo's examples: a new demo tours again
 const loaded = src => new Promise((ok, no) => document.head.append(src.endsWith('.css')
   ? el('link', {rel: 'stylesheet', href: src, on: {load: ok, error: no}}) : el('script', {src, on: {load: ok, error: no}})));
 let tourLib = null;
 async function tourStart() {
   if (tour.on || !guided() || !TOUR[DATA.demo.example]) return;
-  tour.on = true;
+  tour.on = true; store.set(toured(), true);
   try { await (tourLib ||= Promise.all([loaded('/static/driver.css'), loaded('/static/driver.js')])); } catch (e) { tour.on = false; return; }
   tour.timer = setInterval(tourFollow, 400);
   tourFollow();
@@ -2807,11 +2809,13 @@ cmd.go.addEventListener('click', () => sendAdd());
 // getting old. Y keeps it, U updates it, J/K move, Esc goes back to the list.
 const REASON = [['Something it relies on changed', n => n.changed], ['Getting old', n => n.old]];
 const oneByOne = new Set();
+const run = new Set();  // every step of this review run: one done leaves the list, the count keeps it (2 of 2, not 1 of 1)
 function steps() {
   return entries().flatMap(e => e.cause && oneByOne.has(e.key)
     ? e.cause.items.filter(id => byId.has(id)).map(id => ({node: byId.get(id), key: id, of: e.cause})) : [e]);
 }
 function reviewAt(i) {
+  if (shown.kind !== 'review') run.clear();
   const list = steps();
   const from = shown.kind === 'review' ? shown.from : undefined;
   if (!listing && from !== 'home') { listing = 'review'; showMain(); }
@@ -2838,6 +2842,8 @@ function reviewPage() {
   let i = list.findIndex(s => s.key === shown.key);
   if (i < 0) { i = Math.min(shown.i || 0, list.length - 1); shown.key = list[i].key; shown.id = list[i].node ? list[i].node.id : null; }
   shown.i = i;
+  list.forEach(s => run.add(s.key)); oneByOne.forEach(id => run.delete(id));  // a change gone through one by one: its notes count, not it
+  const done = [...run].filter(k => !list.some(s => s.key === k)).length;
   const at = list[i], n = at.node, why = n ? (REASON.find(([, f]) => f(n)) || [''])[0] : 'Something it relies on changed';
   const step = d => el('button', {class: 'btn ghost icon sm', type: 'button', title: d < 0 ? 'Previous (K)' : 'Next (J)', 'aria-label': d < 0 ? 'Previous' : 'Next',
     disabled: d < 0 ? i === 0 : i === list.length - 1, on: {click: () => reviewAt(i + d)}}, ic(d < 0 ? 'up' : 'down'));
@@ -2845,7 +2851,7 @@ function reviewPage() {
     el('span', {class: 'qtitle'}, ic('check'), 'Review'), why ? chip('warn', why) : null, el('span', {class: 'spacer'}),
     el('button', {class: 'btn ghost sm', type: 'button', title: 'Nothing is written: it stays to review',
       on: {click: () => i < list.length - 1 ? reviewAt(i + 1) : leaveReview()}}, 'Leave for now'),
-    el('span', {class: 'qpos', text: (i + 1) + ' of ' + list.length}), step(-1), step(1),
+    el('span', {class: 'qpos', text: (done + i + 1) + ' of ' + run.size}), step(-1), step(1),
     el('button', {class: 'btn ghost icon sm', type: 'button', title: 'Stop reviewing (Esc)', 'aria-label': 'Stop reviewing', on: {click: leaveReview}}, ic('x')));
   const hint = el('div', {class: 'qhint'}, keyHints([['Y', n ? 'still applies' : 'all still apply'], ['U', n ? 'update' : 'go through them'],
     ['J K', 'next, previous'], ['Esc', shown.from === 'home' ? 'back to Home' : 'back to the list']]));
