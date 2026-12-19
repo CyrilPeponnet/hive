@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **What your assistant reads first.** *Connect an assistant* shows, word for word, the text a new assistant gets
+  when it starts, with its size and *Copy*. After a review, *See what it reads first* shows it with what the review
+  changed in it.
+- **Later, with a reason.** A note to review can be left for a day, a week or a month, saying why (*Later…*). It
+  leaves the review until then and comes back; keeping or editing it ends the wait. Assistants see it as not
+  settled, with why.
+- **Still to do.** *Update note* takes a to-do the change leaves (rebook the movers…), saved as a to-do based on
+  the note.
+- **The demo ends on what changed for your assistant**, before and after, and tells how the knowledge got there: an
+  assistant's research, with a lead it ruled out.
+
+### Changed
+- The panel widens while reviewing, so the change, the note and its text fit side by side; its default width is
+  440 px.
+- The right panel: more room; tags on their own line in their colours, a click lists them; one to-do chip; a
+  note's history without its own title on each row.
+- The website: *Your AI remembers. But is it still true?*, the experiment with Hive's own result, when Hive is worth
+  it, and a door for developers to their own guide.
+
 ## 0.17.1 — 2026-12-18
 
 ### Added

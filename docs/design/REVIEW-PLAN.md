@@ -67,8 +67,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 |---|---|---|---|
 | 5.1 | Mockups of the three layouts | M | ☑ |
 | 5.2 | The chosen layout: C, built as recommended | S | ☑ (open to change) |
-| 5.3 | *Follow-up*: a to-do linked to the change | M | ☐ |
-| 5.4 | *Defer*, with a reason | M | ☐ |
+| 5.3 | *Follow-up*: a to-do linked to the change | M | ☑ |
+| 5.4 | *Defer*, with a reason | M | ☑ |
 | 5.5 | The notes of one change, reviewed together | — | ☑ already there |
 | 5.6 | The right panel: tags, room, history | S | ☑ |
 
@@ -231,3 +231,34 @@ no longer look like the kind and state chips. A to-do no longer says "To-do" and
 (padding 20 px, sections 24 px apart, rows 32 px, a calmer history), its default width is 440 px instead of 400 (a
 width the person dragged is kept), and a note's history no longer repeats the note's own title on each row. 7/10:
 it reads clearly better, but long lists in a topic still cut titles beside their state; a two-line row would fix it.
+
+### 5.3 Still to do — rating 7/10
+
+*Update note* has a *Still to do* line: what the change leaves undone (in the demo, "Tell the movers the new address
+for the 21st"). Saved, the note is updated and a to-do based on it is added in its topic; the toast says "and a
+to-do". It uses the actions that exist, so nothing new on the server. 7/10: the to-do is based on the updated note
+rather than on the change itself, and *Undo* in the toast takes back the update, not the to-do.
+
+| Where | Proposed |
+|---|---|
+| *Update note*, new field | Still to do (optional): a to-do, based on this note |
+| Its example | For instance: rebook the movers for the new date |
+
+### 5.4 Later, with a reason — rating 8/10
+
+Beside *Still applies* and *Update note*, *Later…* asks why it waits and for how long (a day, a week, a month).
+The note leaves the review until then, says *Later: Dec 26* with the reason and who left it, and comes back by
+itself; keeping or editing it ends the wait, and *Undo* takes it back. A new verb (`defer`) records it on the note;
+the review leaves it out until the date; what an assistant reads first lists it under *Left for later*, "to
+review, not settled", with why. Four tests. 8/10: complete on the page and for assistants reading; there is no
+`hive defer` command or MCP tool yet for an assistant to defer one itself.
+
+| Where | Proposed |
+|---|---|
+| Button | Later… |
+| Panel title | Leave it for later |
+| Field | Why it waits |
+| Choice | Back to review in: A day · A week · A month |
+| Under it | It leaves the review until then. Your assistants see it as not settled, with why. |
+| On the note | Later: Dec 26 · section *Left for later*: the reason, "Back to review on Dec 26, left by you." |
+| For assistants | Left for later · N: to review, not settled |
