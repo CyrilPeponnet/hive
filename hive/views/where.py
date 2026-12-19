@@ -174,8 +174,8 @@ def first_change(diffs: list[str]) -> tuple[str, str]:
 
 
 def _plain(text: str) -> str:
-    """A line of markdown as words: its emphasis and code marks off."""
-    return re.sub(r"\*\*|__|`", "", text)
+    """A line of markdown as words: its heading, emphasis and code marks off."""
+    return re.sub(r"\*\*|__|`", "", re.sub(r"^#+\s+", "", text))
 
 
 def said(name: str, dep: deps.Dependency) -> str:

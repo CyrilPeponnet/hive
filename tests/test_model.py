@@ -167,6 +167,16 @@ def test_a_changed_reason_flags_what_rests_on_it(hive: Path) -> None:
     assert [d.state for d in deps.check(hive, load(hive, plan.address))] == [deps.CHANGED]
 
 
+def test_a_new_title_flags_what_rests_on_it_and_shows_in_the_change(hive: Path) -> None:
+    fact = verbs.add(hive, "The launch is on May 10", topic="launch/", sources=["plan"]).node
+    plan = verbs.add(hive, "Send invitations on May 3", topic="launch/", based_on=[fact.address]).node
+    verbs.edit(hive, fact.address, description="when we launch")  # not what it says
+    assert [d.state for d in deps.check(hive, load(hive, plan.address))] == [deps.SAME]
+    verbs.edit(hive, fact.address, title="The launch is on May 17")
+    [dep] = deps.check(hive, load(hive, plan.address))
+    assert dep.state == deps.CHANGED and "+# The launch is on May 17" in dep.diff
+
+
 def test_a_note_as_source_is_tracked(hive: Path) -> None:
     mika = verbs.add(hive, "Last bus 23:30", topic="tokyo/").node
     finding = verbs.add(hive, "We can take the bus", topic="trip/", sources=[mika.address]).node

@@ -2,7 +2,7 @@
 
 A `based-on` or `source` link carries `seen`, the version of its target it was last
 reviewed against, and who reviewed it, when, and why. The dependent is **to
-review** when the target's body has changed since that version.
+review** when the target's title or body has changed since that version.
 
 What this can say, and what it cannot: "same" means the target is still
 the version someone reviewed. It does not mean the dependent is still true —
@@ -14,10 +14,10 @@ is to review too, against the replacement: the knowledge it rested on is no
 longer the current one. Keeping it moves the dependency onto the
 replacement.
 
-Only the body is compared, never the frontmatter. Keeping a dependency
-rewrites the dependent's own frontmatter (its pins), and if that counted as a
-change, keeping B after C changed would put everything based on B to review
-without B's knowledge having moved at all.
+Only the title and the body are compared, never the rest of the frontmatter.
+Keeping a dependency rewrites the dependent's own frontmatter (its pins), and if
+that counted as a change, keeping B after C changed would put everything based
+on B to review without B's knowledge having moved at all.
 """
 
 import difflib
@@ -89,12 +89,15 @@ class Dependency:
         return self.said if self.said and state == self.state else LABEL.get(state, state)
 
 
-def _said(node: Node) -> str:
-    return node.content.strip()
+def said(node: Node) -> str:
+    """What a note says, as compared and shown when it changes: its text, after its title when the text does not
+    start with it (a note of one line is its title)."""
+    text = node.content.strip()
+    return text if text.startswith(node.title.removesuffix("…")) else f"# {node.title}\n\n{text}"
 
 
-def _body(text: str) -> str:
-    return _said(Node.from_text("x", text))
+def _body(text: str, address: str) -> str:
+    return said(Node.from_text(address, text))
 
 
 def _diff(target: str, old: str, new: str, was: str, now: str) -> str:
@@ -124,7 +127,7 @@ def _check_external(dependent: str, link: Link) -> Dependency:
         return Dependency(dependent, link.to, link.seen, UNREACHABLE, diff=str(error))
     if then is None:
         return Dependency(dependent, link.to, link.seen, CHANGED, diff="(the version it was checked against is gone)")
-    old, new = _body(then), _body(now)
+    old, new = _body(then, link.to), _body(now, link.to)
     if old == new:
         return Dependency(dependent, link.to, link.seen, SAME)
     label = where.label()
@@ -148,8 +151,8 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
     if link.to in replaced:
         # Show what the replacement says against what was reviewed
         now = load(root, replaced[link.to])
-        old = _body(then) if then is not None else ""
-        new = now.content.strip() if now is not None else ""
+        old = _body(then, link.seen_path or link.to) if then is not None else ""
+        new = said(now) if now is not None else ""
         diff = "\n".join(difflib.unified_diff(
             old.splitlines(), new.splitlines(), lineterm="",
             fromfile=f"{link.to} @ {link.seen}", tofile=f"{replaced[link.to]} @ now",
@@ -159,7 +162,7 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
         # The pin points at a commit or a path that is not there (rewritten
         # history). Not knowing is not the same as agreeing.
         return Dependency(dependent, link.to, link.seen, CHANGED, diff="(the version it was checked against is gone)")
-    old, new = _body(then), _said(target)
+    old, new = _body(then, link.seen_path or link.to), said(target)
     if old == new or textlinks.without_paths(old) == textlinks.without_paths(new):
         # The same words: a link's path changes when what it points to moves, and that says nothing new
         return Dependency(dependent, link.to, link.seen, SAME)

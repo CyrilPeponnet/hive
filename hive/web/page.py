@@ -40,7 +40,7 @@ from hive.core.store import (
     replacements,
 )
 from hive.model import items, links, topics, verbs, words
-from hive.tracking import evidence, remote
+from hive.tracking import deps, evidence, remote
 from hive.tracking.review import Review, review
 from hive.views import context, home, recall, where
 from hive.views import page as topic_page
@@ -164,7 +164,7 @@ def change(root: Path, commit: str) -> dict[str, Any]:
             break
         then = git.show(commit + "^", before, root) if status != "A" else ""
         text = git.show(commit, after, root) if status != "D" else ""
-        diff = difflib.unified_diff(_body(then or ""), _body(text or ""), lineterm="", n=1)
+        diff = difflib.unified_diff(_body(then or "", before.removesuffix(".md")), _body(text or "", after.removesuffix(".md")), lineterm="", n=1)
         notes.append({"id": now.get(after, after).removesuffix(".md"), "did": {"A": "added", "D": "deleted", "R": "moved"}.get(status, "updated"),
                       "diff": "\n".join(diff)})
     total = sum(t[2].endswith(".md") for t in git.touched(commit, root))
@@ -358,11 +358,9 @@ def version_of(root: Path, address: str) -> str:
     return evidence.blob_id(path.read_bytes()) if path.is_file() else ""
 
 
-def _body(text: str) -> list[str]:
-    if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
-        text = text[end + 5:] if end >= 0 else text
-    return text.strip().splitlines()
+def _body(text: str, address: str) -> list[str]:
+    """A version of a note as its changes are shown: its title, then its text."""
+    return deps.said(Node.from_text(address, text)).splitlines() if text else []
 
 
 def _ref(ref: str) -> str:
@@ -386,7 +384,7 @@ def _unchanged_since(root: Path, ref: str, version: str) -> None:
     held = git._run("log", "--format=", "--raw", "--no-abbrev", "--", path, cwd=root, check=False).stdout.split()
     then = git._run("cat-file", "blob", version, cwd=root, check=False).stdout if VERSION.fullmatch(version) and version in held else ""
     now = node_path(root, node.address).read_text(encoding="utf-8")
-    diff = "\n".join(difflib.unified_diff(_body(then), _body(now), "as you opened it", "now", lineterm="")) if then else ""
+    diff = "\n".join(difflib.unified_diff(_body(then, node.address), _body(now, node.address), "as you opened it", "now", lineterm="")) if then else ""
     raise ChangedError(node.title, diff)
 
 
