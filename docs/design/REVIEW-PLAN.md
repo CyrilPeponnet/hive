@@ -78,6 +78,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.10 | Your pass on 5.9: narrow windows, the middle moved, a lighter note | S | ☑ |
 | 5.11 | Buttons without “…”, with icons | S | ☑ |
 | 5.12 | ⏰ folded into *Later* | S | ☑ |
+| 5.13 | *Details* on the top line; the ⋯ menu never cut | S | ☑ |
 
 ## Not now
 
@@ -318,3 +319,12 @@ again first (a week to a year, never, or as long as you type) and *Why it waits*
 moves the reminder, as ⏰ did; with one it is left for later (`hive defer`) and assistants see it as not settled.
 The custom length now counts as you type it, so the date shown is the one saved, and its *Set* button is gone.
 Checked in the browser: each way, *Never* with a why refused, Esc closes it. 9/10: the CLI keeps both verbs.
+
+### 5.13 *Details* on the top line; the ⋯ menu never cut — rating 9/10
+
+*Details* held the ID and the topic, and at times the reminder and *not watched*. The topic is already in the
+path above the title, so it went; the ID sits beside the date and copies with a click; the reminder (*asks
+again Mar 19*) and *not watched since…* sit on the same line, each explained on hover, so *Details* is gone.
+The ⋯ menu was cut by the panel in a small window, worst in the middle: it is now fixed to the window, opens
+over its button when there is more room there, scrolls when taller than the window, and closes on a scroll.
+Checked in the three places and on a phone. 9/10: a menu taller than the window still has to scroll.

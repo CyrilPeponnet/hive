@@ -18,7 +18,9 @@
   browser. A double-click on the panel's edge goes back to its default size. On a phone, a note's sheet drags up
   to the full height.
 - **A lighter note.** What kind of note it is (*Decision*, *To-do*…) is a word under its title, no longer a chip
-  that looked like a tag; *+ Tag* sits on the line of its chips; *Details* and *History* are folded until opened.
+  that looked like a tag; its ID is beside the date (a click copies it), with when it asks again and *not
+  watched* on the same line, so *Details* is gone; *+ Tag* sits on the line of its chips; *History* is folded
+  until opened.
 - **Buttons say what they do, with no “…”.** *Done*, *Later*, *Delete* and the others lost the trailing “…”, which
   read like cut text; a note's actions have an icon each, in its panel, in *To review* and in the ⋯ menu.
   *Remind me in…* is *Remind me*; its custom length counts as you type it, with no *Set*.
@@ -36,6 +38,10 @@
   note's history without its own title on each row.
 - The website: *Your AI remembers. But is it still true?*, the experiment with Hive's own result, when Hive is worth
   it, and a door for developers to their own guide.
+
+### Fixed
+- A note's ⋯ menu is no longer cut by its panel in a small window: it opens under its button, or over it when
+  there is more room there, and scrolls when the window is shorter than the menu.
 
 ## 0.17.1 — 2026-12-18
 
