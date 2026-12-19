@@ -11,9 +11,21 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | Decision | For | State |
 |---|---|---|
 | Where the agent view lives (A: *Connect an assistant*; B: at the end of a review) | 2.x, 3.1 | proposed A + B |
-| Hero wording | 4.1 | to propose |
-| Main audience | 4.5 | note to write |
+| Hero wording | 4.1 | proposed, see below |
+| Main audience | 4.5 | options proposed, see below |
 | Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | mockups to make |
+
+## Proposals out for a decision
+
+- **4.1 hero**, A: *Your AI remembers. But is it still true?* B: *Your AI remembers. Hive tells you when it's no longer
+  true.* C (for developers): *Stop your agents building on outdated decisions.*
+- **4.2 research**: title *Remembering the wrong thing can be worse than forgetting*; add the run through Hive's own
+  output (note with what changed 50/50; the short brief 36/50 right, none stale) beside the controlled 40/40.
+- **4.3** *When is Hive worth it?*: worth it with several assistants or people, work that lasts, decisions resting on
+  facts that change, files you own; not for one chat, a to-do list, throwaway work, or no one recording anything.
+- **4.4**: four comparison lines softened from "nothing / no" to "rarely / on its own".
+- **4.5 audience**: O1 one message, two doors (codebase, everything else); O2 developers first on the homepage;
+  O3 a general homepage and a developer page of its own. Recommended: O1 + O3.
 
 ## Phase 1: quick fixes
 
@@ -42,11 +54,11 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 
 | # | Task | Size | State |
 |---|---|---|---|
-| 4.1 | Hero: *Your AI remembers. But is it still true?* | S | ☐ |
+| 4.1 | Hero: *Your AI remembers. But is it still true?* | S | ⏸ |
 | 4.2 | The research beside the hero, the real result with the controlled one | S | ☐ |
 | 4.3 | *When is Hive worth it?* | S | ☐ |
 | 4.4 | Softer comparisons | S | ☐ |
-| 4.5 | Audience: a note with options | S | ☐ |
+| 4.5 | Audience: a note with options | S | ⏸ |
 
 ## Phase 5: review
 
