@@ -869,13 +869,16 @@ function byline(n) {
     done && !decided ? closed + dayOf(n.when) : ''].filter(Boolean).join(' · ');
   const check = checks[0], ref = n.ref ? el('button', {class: 'iref', type: 'button', text: n.ref, title: 'Its ID, to name it to an assistant or in a hive command: click to copy',
     on: {click: async ev => { if (await copied(n.ref, ev.currentTarget)) toast('Copied ' + n.ref); }}}) : null;
-  // when it asks again (once it does, the line under says so), and that it is no longer watched
-  const asks = n.remind_at && n.remind && n.remind !== 'ever' && !n.old
-    ? el('span', {class: 'bmark', title: 'Reminder set for ' + span(n.remind)}, ic('clock'), 'asks again ' + dayOf(n.remind_at)) : null;
-  const still = n.snapshot ? el('span', {class: 'bmark', title: 'True on that day: Hive no longer watches what it is based on'}, ic('unwatch'),
-    'not watched' + (n.snapshot === 'unknown' ? '' : ' since ' + dayOf(n.snapshot))) : null;
+  // who checked it last, when it asks again (once it does, the line under says so), that it is no longer watched:
+  // each in its colour, with what it means on hover
+  const mark = (kind, icon, text, more) => el('span', {class: 'bmark ' + kind, 'data-tip': more}, ic(icon), text);
   return el('div', {class: 'byline'}, el('span', {}, kind, said ? ' · ' + said : '', ref ? ' · ' : '', ref),
-    check ? el('span', {class: 'bmark checked', title: check.evidence || ''}, ic('check'), check.by + ' checked it · ' + dayOf(check.reviewed)) : null, asks, still);
+    check ? mark('checked', 'check', check.by + ' checked it · ' + dayOf(check.reviewed),
+      'Checked that it still holds' + (check.evidence ? ': ' + check.evidence : '')) : null,
+    n.remind_at && n.remind && n.remind !== 'ever' && !n.old ? mark('asks', 'clock', 'asks again ' + dayOf(n.remind_at),
+      'Reminder set for ' + span(n.remind) + ': on that day it asks you if it is still true') : null,
+    n.snapshot ? mark('still', 'unwatch', 'not watched' + (n.snapshot === 'unknown' ? '' : ' since ' + dayOf(n.snapshot)),
+      'True on that day: Hive no longer watches what it is based on, so it is never flagged again') : null);
 }
 function rowsOf(list, trail = () => [], acts = () => []) {
   return list.length ? el('div', {class: 'rows'}, list.map(n => { const row = irow(n, ...trail(n)); row.append(...acts(n).filter(Boolean)); return row; })) : null;
@@ -3886,6 +3889,18 @@ function tip(n, ev) {
   tipEl.style.top = Math.min(innerHeight - h - 8, ev.clientY + 14) + 'px';
 }
 function hideTip() { tipEl.style.display = 'none'; }
+// What says more on hover (`data-tip`), at once and under it; a tap shows it on a phone, the next one hides it
+document.addEventListener('mouseover', ev => {
+  const t = ev.target instanceof Element && ev.target.closest('[data-tip]');
+  if (!t) return;
+  tipEl.replaceChildren(el('div', {text: t.dataset.tip}));
+  tipEl.style.display = 'block';
+  const r = t.getBoundingClientRect(), h = tipEl.offsetHeight;
+  tipEl.style.left = bound(8, innerWidth - tipEl.offsetWidth - 8, r.left) + 'px';
+  tipEl.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+  t.addEventListener('mouseleave', hideTip, {once: true});
+});
+addEventListener('pointerdown', hideTip, true);
 const LOOKS = [['topic', 'A topic'], ['note', 'Note or finding'], ['decision', 'Decision'], ['todo', 'To do'], ['done', 'Done'],
   ['dead', 'Ruled out'], ['unread', 'To read'], ['external', 'In another hive'], ['file', 'Cited file']];
 function renderLegend() {

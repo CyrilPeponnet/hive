@@ -914,8 +914,8 @@ ol.tl li.many summary::-webkit-details-marker{display:none}ol.tl li.many summary
 .byline{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 0 26px;font-size:12.5px;color:var(--muted)}
 .byline .ikind{color:var(--ink-2);font-weight:500}  /* what kind of note: a word, not a chip like a tag */
 .byline .iref{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);background:none;border:0;padding:0;cursor:copy}.byline .iref:hover{color:var(--ink)}
-.byline .bmark{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2)}.byline .bmark .ic svg{width:13px;height:13px}
-.byline .checked .ic svg{stroke:var(--good)}
+.byline .bmark{display:inline-flex;align-items:center;gap:4px;color:var(--c);cursor:default}.byline .bmark .ic svg{width:13px;height:13px;stroke:var(--c);stroke-width:2.4}
+.byline .checked{--c:var(--good)}.byline .asks{--c:var(--link)}.byline .still{--c:var(--warning)}
 .isec>h4:has(.means){flex-wrap:wrap;row-gap:1px}
 .isec>h4 .means{flex-basis:100%;font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
 .drow .wasnow{display:block;font-size:12.5px;color:var(--ink-2);margin:1px 0}.drow .wasnow s{color:var(--muted)}.drow .wasnow b{font-weight:600;color:var(--ink)}
