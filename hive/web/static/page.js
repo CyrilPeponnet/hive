@@ -1892,7 +1892,13 @@ function menuButton(entries, face = '') {
       el('span', {class: 'ml'}, e.icon ? ic(e.icon) : null, e.label, e.key ? el('span', {class: 'kbd', 'aria-hidden': 'true', text: e.key}) : null),
       e.hint ? el('span', {class: 'mh', text: e.hint}) : null)]));
   const btn = el('button', {class: face ? 'btn sm' : 'btn sm icon', type: 'button', title: face ? null : 'More', 'aria-label': face || 'More actions', 'aria-haspopup': 'true',
-    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide')); list.classList.toggle('hide'); place(list, btn); }}},
+    on: {click: ev => {
+      ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== list && m.classList.add('hide'));
+      // open, it sits on the page itself, so no pane it was in can cut it; one left from before goes
+      document.querySelectorAll('body>.menu.acts').forEach(m => m !== list && m.remove());
+      if (list.parentElement !== document.body) document.body.append(list);
+      list.classList.toggle('hide'); place(list, btn);
+    }}},
     face ? [face, ic('down')] : ic('dots'));
   wrap.append(btn, list);
   return wrap;
