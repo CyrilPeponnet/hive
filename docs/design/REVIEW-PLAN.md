@@ -76,6 +76,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.8 | Waiting for a to-do ([WAITING.md](WAITING.md)) | M | ✕ parked |
 | 5.9 | Where notes open: right, bottom or middle | M | ☑ |
 | 5.10 | Your pass on 5.9: narrow windows, the middle moved, a lighter note | S | ☑ |
+| 5.11 | Buttons without “…”, with icons | S | ☑ |
 
 ## Not now
 
@@ -300,3 +301,11 @@ switcher is always drawn, hidden only on a phone. The middle is centred both way
 never so far that its top leaves the window. A note's kind is a word under its title instead of a chip like
 a tag; *+ Tag* sits on the line of its chips; *Details* and *History* are folded, and stay open once opened.
 Checked in the browser from 1440 down to a phone. 8/10: a dragged width from before is dropped, once.
+
+### 5.11 Buttons without “…”, with icons — rating 8/10
+
+A button that opened a form first ended with “…”, which read like cut text. Mocked up three ways (today, without,
+without and with icons); the last was chosen. Every button and menu item lost it, kept only where it means in
+progress or a hint (*Saving…*, *Search…*); *Remind me in…* became *Remind me*. A note's actions have an icon
+each, in its panel, in *To review* and in the ⋯ menu, with four new ones in the page's style: tag, folder, bin,
+and a calendar for *Later*. 8/10: ⏰ (remind me) and *Later* still sit side by side in Getting old, to decide.

@@ -23,9 +23,9 @@ list their tools again within a few seconds.
 
 ![Manage, Hives: trip open. 1, New hive. 2, What it is for. 3, Who has access: the family group can read and write, alex is an admin. 4, the assistants that reach it](img/manage-hives.png)
 
-1. **New hive…** asks a name and what the hive is for, makes it, and serves it at once. New hives go in
+1. **New hive** asks a name and what the hive is for, makes it, and serves it at once. New hives go in
    `~/hives` on the server (`--hives-folder DIR` for another folder): from outside, no one ever types a folder
-   of the server. On this machine, the button is *Add a hive…* when there is no such folder: a name and its
+   of the server. On this machine, the button is *Add a hive* when there is no such folder: a name and its
    folder, made a hive if it is not one yet.
 2. **What it is for.** One or two sentences: what goes in this hive, and what does not. Assistants read it to
    pick the right hive, so say it plainly: *Our trip to Japan in April: where, when, the bookings. Not work.*
@@ -40,15 +40,15 @@ their name (`human:sam`).
 
 ![Manage, People: sam open. 1, Invite. 2, the hives sam reaches, on their own or through the family group. 3, the toolboxes. 4, Admin](img/manage-people.png)
 
-1. **Invite…** asks a name, and whether they are an admin, then shows a link that works once, for 15 minutes.
+1. **Invite** asks a name, and whether they are an admin, then shows a link that works once, for 15 minutes.
    Copy it and send it. This browser tab keeps *Copy link* on their row until it expires; the server keeps no
    link.
 2. **Hives** they reach: shared with them (change it here), or through a group (*through family*).
 3. **Toolboxes** they may use, and how much of each.
 4. **Admin: can manage everything.** An admin reaches every hive and uses every tool.
 
-A person also shows their **passkeys** (*Add a passkey…* for another device, *Rename*, *Remove* for a lost one)
-and their **assistants**. *Remove NAME…* removes them, their passkeys, what was shared with them and their
+A person also shows their **passkeys** (*Add a passkey* for another device, *Rename*, *Remove* for a lost one)
+and their **assistants**. *Remove NAME* removes them, their passkeys, what was shared with them and their
 assistants.
 
 ![Invite: the link to send, with Copy; behind it, kim is in the list, invited](img/outside-invite.png)
@@ -65,7 +65,7 @@ resetting all tokens. On this machine they ask a plain yes.
 2. **Hives** shared with the group, each *Can read* or *Can read and write*.
 3. **Toolboxes** the group may use.
 
-*New group…* makes one. Share a hive with the group from the hive, in the *Hives* tab.
+*New group* makes one. Share a hive with the group from the hive, in the *Hives* tab.
 
 ## Toolboxes
 
@@ -77,7 +77,7 @@ each named after its toolbox: `files_write_file` for `write_file` in `files`.
 ### Add one
 
 Only someone at this machine can add a toolbox: from outside, no one can choose a command for the server to run.
-In *Manage* on this machine, *Toolboxes* → *Add a toolbox…*:
+In *Manage* on this machine, *Toolboxes* → *Add a toolbox*:
 
 ![Add a toolbox: a name, 1, the command that starts it, 2, how it runs: Shared or Isolated](img/manage-add-toolbox.png)
 
@@ -90,7 +90,7 @@ In *Manage* on this machine, *Toolboxes* → *Add a toolbox…*:
      sees it.
 
 Hive starts it once to list its tools. If it does not start, the card says why: the last line the server wrote.
-*Edit…* changes the command or how it runs; *Remove NAME…* removes it, and who could use it no longer can.
+*Edit* changes the command or how it runs; *Remove NAME* removes it, and who could use it no longer can.
 
 ### Who can use which tool
 

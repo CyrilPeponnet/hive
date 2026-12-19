@@ -6,7 +6,7 @@
 - **What your assistant reads first.** *Connect an assistant* shows, word for word, the text a new assistant gets
   when it starts, with its size and *Copy*. After a review, *See what it reads first* shows it with what the review
   changed in it.
-- **Later, with a reason.** A note to review can be left for a day, a week or a month, saying why (*Later…*). It
+- **Later, with a reason.** A note to review can be left for a day, a week or a month, saying why (*Later*). It
   leaves the review until then and comes back; keeping or editing it ends the wait. Assistants see it as not
   settled, with why.
 - **Still to do.** *Update note* takes a to-do the change leaves (rebook the movers…), saved as a to-do based on
@@ -18,6 +18,9 @@
   to the full height.
 - **A lighter note.** What kind of note it is (*Decision*, *To-do*…) is a word under its title, no longer a chip
   that looked like a tag; *+ Tag* sits on the line of its chips; *Details* and *History* are folded until opened.
+- **Buttons say what they do, with no “…”.** *Done*, *Later*, *Delete* and the others lost the trailing “…”, which
+  read like cut text; a note's actions have an icon each, in its panel, in *To review* and in the ⋯ menu.
+  *Remind me in…* is *Remind me*.
 - `hive defer ITEM "why" [--until 1w]` and the tool `hive_defer`: a note to review left for later from the command
   line, by an assistant, or in a batch.
 - **The demo ends on what changed for your assistant**, before and after, and tells how the knowledge got there: an

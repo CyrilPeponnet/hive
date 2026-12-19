@@ -134,7 +134,7 @@ hive mcp --call hive_keep item=permit note="moved the permit to the 21st on the 
 
 </details>
 
-Not sure yet? **Leave for now** skips a note and changes nothing; it stays to review. Waiting on someone? **Later…**
+Not sure yet? **Leave for now** skips a note and changes nothing; it stays to review. Waiting on someone? **Later**
 sets it aside for a day, a week or a month, with why; it comes back then.
 
 ---

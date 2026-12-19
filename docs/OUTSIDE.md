@@ -75,7 +75,7 @@ The same process now listens in two places:
 | `http://localhost:8801` | everyone from outside: people and assistants | a passkey |
 
 The outside address never accepts the token. It also never serves what acts on the server itself (the list
-of hives, restarting the server), except for an admin: *New hive…* and *Clone* in *Manage*, and a hive's *Sync*
+of hives, restarting the server), except for an admin: *New hive* and *Clone* in *Manage*, and a hive's *Sync*
 at the bottom of its side panel.
 
 Open the invite link. *Save a passkey* asks your device to make one (Touch ID, Face ID, a PIN, or your
@@ -103,7 +103,7 @@ with `--public`, and from outside for admins only.
 
 ![Manage, Hives: trip open, with what it is for, who has access (the family group can read and write, alex is an admin) and the assistants that reach it](img/outside-manage.png)
 
-- **People** → *Invite…*: a name, and a link that works once, for 15 minutes. Send it to them.
+- **People** → *Invite*: a name, and a link that works once, for 15 minutes. Send it to them.
 - **Hives** → open a hive → *Who has access*: a person or a group, *Can read* or *Can read and write*.
 - **Groups** share a hive with several people at once; **Toolboxes** give tools on this machine to people's
   assistants.
@@ -133,7 +133,7 @@ hive access invite you --admin --url https://hive.example.com
 hive serve --install --public https://hive.example.com
 ```
 
-Hives an admin makes from the page (*New hive…*) go in `~/hives`; `--hives-folder DIR` puts them elsewhere. From
+Hives an admin makes from the page (*New hive*) go in `~/hives`; `--hives-folder DIR` puts them elsewhere. From
 outside, no one ever types a folder of the server: only a name, in that one folder.
 
 With **Caddy**:
@@ -216,7 +216,7 @@ no one a way in.
   is there, or because the extension answers first. To use Keychain instead, turn the extension's passkey
   option off, ask for a new invite, and save the passkey again.
 - **Several devices, a lost device.** One person can have several passkeys. An admin opens the person in
-  *Manage*, *Add a passkey…*, names the device, and opens the link on it (or `hive access invite NAME
+  *Manage*, *Add a passkey*, names the device, and opens the link on it (or `hive access invite NAME
   --device iPhone`). A device lost: in *Manage*, open the person and *Remove* that passkey (or `hive access forget NAME`, then `hive access forget NAME N`). They are signed out
   everywhere and sign in again with the passkeys they still have; their assistants stay connected. To remove
   someone's access entirely, remove the person.
@@ -233,7 +233,7 @@ no one a way in.
   half of their passkeys, groups, grants and assistants. Hive refuses to run if others can read them. Back
   up `access/` with your hives. Losing it means inviting people again. Nothing in a hive is lost.
 - **Reset all tokens.** If you think a token or the key leaked, use *Manage* → *Security* →
-  *Reset…* (type "reset"), or `hive access rotate`. Hive makes a new key: every assistant must
+  *Reset* (type "reset"), or `hive access rotate`. Hive makes a new key: every assistant must
   connect again, everyone is signed out, and invites not yet used stop working. People, their passkeys and
   grants stay, so everyone just signs in again.
 
@@ -267,4 +267,4 @@ no one a way in.
 | The browser does not offer the passkey | The passkey was saved on another address (localhost or the real one), or in another password manager. See [Passkeys](#passkeys). |
 | Adding a connector fails: "does not send people back to HOST" | The app returns to an address Hive does not know: `hive access allow-redirect HOST`. |
 | *Manage* is missing | On this machine, the server must run with `--public`. From outside, only admins see it. |
-| *New hive…* is missing | Only an admin sees it, from outside. On this machine, Manage has *Add a hive…* (a name and its folder). |
+| *New hive* is missing | Only an admin sees it, from outside. On this machine, Manage has *Add a hive* (a name and its folder). |

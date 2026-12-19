@@ -188,10 +188,10 @@ least 200 characters.
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
 source changed, or that is getting old, if it still applies: *Still applies* keeps it (`hive keep`), *Update note* edits it
-(which keeps it; *Still to do* adds a to-do based on it, in the same change), *Later…* leaves it until a date, saying why
+(which keeps it; *Still to do* adds a to-do based on it, in the same change), *Later* leaves it until a date, saying why
 (`hive defer`), *Leave for now* moves on and writes nothing; for a change several notes are based on, *Go through them one
 by one* or *All N still apply*; *Stop watching* (beside them) makes
-it a snapshot (`--snapshot`), *Remind me in…* sets `--remind`. Each action's note has *Undo*
+it a snapshot (`--snapshot`), *Remind me* sets `--remind`. Each action's note has *Undo*
 (`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K (Search) finds a
 note or a topic as you type, and with `/` first to another of your hives; its last row asks your notes what you typed, and quotes what they say. A adds. Listens on
 127.0.0.1, on any free port, with a token in the address; `--host` opens it to your network
@@ -219,7 +219,7 @@ machine only; `--public-host` is the outside listener's (`0.0.0.0` in a containe
 without `--public` stops serving from outside. The page here then has, at the bottom left, the assistant
 button (*Connect an assistant*: the address for assistants and what it reaches), and the cog opens
 [*Manage*](#manage): who reaches which hive from outside. `--hives-folder DIR`: where hives made from
-the page go (*New hive…* on *Manage*; `~/hives` when not given); kept in the service too.
+the page go (*New hive* on *Manage*; `~/hives` when not given); kept in the service too.
 
 With a remote, *Sync* at the bottom of the side panel runs `hive sync` now, or every 1 minute to 2 hours while it
 serves (the menu next to it, or `hive sync --every`), with or without a page open; how often is this clone's choice, kept in its
@@ -296,7 +296,7 @@ when and the note. The page calls it *Stop watching*, beside ✓ and ✗.
 To review, but not now: it waits for something (an answer, a date). It leaves the review until `--until` (a day, a
 week, a month: `1d`, `1w`, `1m`; default `1w`), and comes back then. The reason is required, and the note, `hive read` and
 what an assistant reads first (*Left for later*) say it is not settled, with the date and who left it. Keeping or editing it ends the wait
-sooner. The commit says `defer:`. The page calls it *Later…*.
+sooner. The commit says `defer:`. The page calls it *Later*.
 
 ### Set up
 
@@ -505,27 +505,27 @@ from the list and restarting the server are not served there, admins included.
 *Manage*, the cog at the bottom left of the page, is `hive access` in the browser: from outside for admins
 only, and on this machine (with `--public`) for whoever has the page's token.
 It has four tabs, five with toolboxes. Under the tabs, a line says what the tab holds, with its button to add one
-(*New hive…*, *Invite…*, *New group…*, *Add a toolbox…*).
+(*New hive*, *Invite*, *New group*, *Add a toolbox*).
 
 - *Hives*: each with who it is shared with, or "Only admins". Open one for *What it is for* (`hive about`;
-  *New hive…* asks it too) and *Who has access*: pick a person or group and *Share*; each row is *Can read* or
+  *New hive* asks it too) and *Who has access*: pick a person or group and *Share*; each row is *Can read* or
   *Can read and write*, with **×** to remove access. Below, the assistants that reach it: open one to limit it,
   **×** to disconnect it. An assistant at `URL/mcp` opens on each hive its person reaches (*No access*, *Can read*,
   or *Can read and write* where its person may) and each toolbox (its tools); one at `URL/h/NAME/mcp` on *Read only*.
-- *People*: *Invite…* (their name; whether they are an admin) shows the link once, with *Copy*: send it, it works
+- *People*: *Invite* (their name; whether they are an admin) shows the link once, with *Copy*: send it, it works
   once, for 15 minutes; this browser tab keeps it, so the person has *Copy link* until it expires. Open a person
   for their passkeys (remove one for a lost device, not their only one: they are signed out everywhere, their
   assistants stay connected), their assistants (opened, the same; **×** disconnects), and the hives they reach, on their own or
-  through a group; *Admin: can manage everything*; *Remove NAME…*.
-- *Groups*: *New group…*; open one to change its members and what it may do in each hive.
+  through a group; *Admin: can manage everything*; *Remove NAME*.
+- *Groups*: *New group*; open one to change its members and what it may do in each hive.
 - *Toolboxes* (when there is one): each toolbox, how it runs, its tools with what each does and who may use it; open
-  one to switch its tools on per person, group or assistant; *Add a toolbox…*, *Edit…*, *Remove NAME…*.
+  one to switch its tools on per person, group or assistant; *Add a toolbox*, *Edit*, *Remove NAME*.
 - *Security*: *Reset all tokens* (type "reset"): every assistant is disconnected and everyone signed out; invites
   not used yet stop working; people, passkeys and grants stay.
 
-*New hive…* asks only a
+*New hive* asks only a
 name: the hive is made (as `hive init` does) in `~/hives` (or `--hives-folder DIR`), listed, and
-served at once. On this machine, *Add a hive…* takes a name, its folder and what it is for, as the menu of hives does. Removing a hive from the list stays on the
+served at once. On this machine, *Add a hive* takes a name, its folder and what it is for, as the menu of hives does. Removing a hive from the list stays on the
 server. *On GitHub*, with a GitHub App (`hive github`): the hives on GitHub that are not here
 yet (the App's repositories with something in them that no listed hive syncs with), each with *Clone*: a
 name, and the hive is cloned in that folder, listed and served at once.
