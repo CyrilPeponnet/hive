@@ -13,7 +13,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | Where the agent view lives (A: *Connect an assistant*; B: at the end of a review) | 2.x, 3.1 | A + B, agreed |
 | Hero wording | 4.1 | A, agreed (C for the developer page) |
 | Main audience | 4.5 | O1 + O3, agreed |
-| Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | mockups made; C recommended |
+| Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | C built on "Do what's best"; a one-line revert if not |
 | Words of 2.2–3.2 | 2.2–3.2 | "Do what's best": kept as proposed, open to change |
 
 ## Proposals out for a decision
@@ -66,7 +66,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | # | Task | Size | State |
 |---|---|---|---|
 | 5.1 | Mockups of the three layouts | M | ☑ |
-| 5.2 | The chosen layout | L | ⏸ |
+| 5.2 | The chosen layout: C, built as recommended | S | ☑ (open to change) |
 | 5.3 | *Follow-up*: a to-do linked to the change | M | ☐ |
 | 5.4 | *Defer*, with a reason | M | ☐ |
 | 5.5 | The notes of one change, reviewed together | M | ☐ |
@@ -208,3 +208,11 @@ What they show:
 Recommended: **C**, the panel widening to about 680 px while reviewing and back after (a width the person set by
 dragging is kept). It is the smallest change, keeps the list in sight, and fixes the clipped bar. B can come later
 as a key, if long reviews ask for it.
+
+### 5.2 The wider panel while reviewing — rating 8/10
+
+While a review is open the panel widens to 680 px (at most half the window) and goes back after; a width the
+person dragged wider is kept, and below 1200 px wide nothing changes. The review bar shows its count and arrows
+again, and the change, the note and its text box sit side by side, as in mockup C. It is two CSS rules and one
+line of script, so it was built on "Do what's best" and is easy to take back. 8/10: it fixes what was cramped
+without a new mode; a focus mode (B) stays possible later.
