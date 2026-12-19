@@ -4405,7 +4405,7 @@ function follow() {
   const soon = ids => { ids.forEach(id => waiting.add(id)); clearTimeout(timer); timer = setTimeout(pull, 250); };
   source.addEventListener('open', () => say('on', 'Live'));
   source.addEventListener('error', () => { say('wait', 'Reconnecting'); if (DATA.demo) demoAlive(); });
-  source.addEventListener('hello', ev => { say('on', 'Live'); checkCode(); const d = JSON.parse(ev.data); if (d.head && d.head !== head) soon([]); });
+  source.addEventListener('hello', ev => { say('on', 'Live'); checkCode(); const d = JSON.parse(ev.data); newPage(d.page); if (d.head && d.head !== head) soon([]); });
   source.addEventListener('commit', ev => soon(JSON.parse(ev.data).touched || []));
   source.addEventListener('reset', () => soon([]));
   source.addEventListener('sync', ev => showSync(JSON.parse(ev.data)));
@@ -4517,19 +4517,27 @@ if (DATA.live && (!DATA.public || DATA.manage) && !DATA.demo) {  // from outside
 }
 
 // A server runs the code it started with: once Hive's code changed, the page says so, and the
-// service can be restarted from here (it stops; launchd or systemd starts it on the new code)
-let codeNotice = null;
+// service can be restarted from here (it stops; launchd or systemd starts it on the new code).
+// A tab runs the page it loaded: once the page's own files changed, it offers to reload.
+let codeNotice = '';  // the one shown: 'server' or 'page'
+function notice(kind, text, button) {
+  codeNotice = kind;
+  const box = $('notice');
+  box.replaceChildren(ic(kind === 'page' ? 'reload' : 'alert'), el('span', {text}),
+    ...(button ? [el('button', {class: 'btn sm', type: 'button', text: button[0], on: {click: button[1]}})] : []));
+  box.classList.remove('hide');
+  document.documentElement.style.setProperty('--notice-h', box.offsetHeight + 'px');
+}
+function newPage(page) {
+  if (page && DATA.page && page !== DATA.page && !codeNotice) notice('page', 'A new version of this page is ready.', ['Reload', () => location.reload()]);
+}
 async function checkCode() {
-  if (!DATA.live || DATA.public || codeNotice) return;
+  if (!DATA.live || DATA.public || codeNotice === 'server') return;
   let said;
   try { said = await getJSON('/api/server'); } catch { return; }
-  if (!said.outdated) return;
-  codeNotice = $('notice');
-  codeNotice.replaceChildren(ic('alert'), el('span', {text: said.service ? 'This hive serve runs older code than the Hive now installed.'
-    : 'This hive serve runs older code than the Hive now installed: restart hive serve to use it.'}),
-    ...(said.service ? [el('button', {class: 'btn sm', type: 'button', text: 'Restart', on: {click: restartServer}})] : []));
-  codeNotice.classList.remove('hide');
-  document.documentElement.style.setProperty('--notice-h', codeNotice.offsetHeight + 'px');
+  if (!said.outdated) { newPage(said.page); return; }
+  notice('server', said.service ? 'This hive serve runs older code than the Hive now installed.'
+    : 'This hive serve runs older code than the Hive now installed: restart hive serve to use it.', said.service ? ['Restart', restartServer] : null);
 }
 async function restartServer() {
   const res = await fetch('/api/server/restart', {method: 'POST', credentials: 'same-origin'}).catch(() => null);

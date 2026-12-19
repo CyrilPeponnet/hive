@@ -18,7 +18,7 @@ pytest.importorskip("starlette")
 pytest.importorskip("uvicorn")
 
 from hive.cli.main import batch_commands  # noqa: E402
-from hive.core import git, hives, okf  # noqa: E402
+from hive.core import code, git, hives, okf  # noqa: E402
 from hive.core.store import HiveError, about, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
@@ -186,6 +186,19 @@ def test_the_event_stream_starts_with_where_the_hive_is(app: Any, root: Path) ->
     assert status == 200 and headers["content-type"].startswith("text/event-stream")
     assert body.startswith(b"event: hello\ndata: ") and subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip().encode() in body
+
+
+def test_a_tab_learns_its_page_changed_from_the_stream(app: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    auth = {"authorization": f"Bearer {TOKEN}"}
+    page = code.page_stamp()
+    assert f'"page": "{page}"' in _request(app, "/", **auth)[2].decode()  # the page it loaded
+    assert json.loads(_request(app, "/api/events", until=b"\n\n", **auth)[2].split(b"data: ", 1)[1])["page"] == page
+    (tmp_path / "web" / "static").mkdir(parents=True)
+    (tmp_path / "web" / "page.html").write_text("<html>")
+    monkeypatch.setattr(code, "HERE", tmp_path)
+    before = code.page_stamp()
+    (tmp_path / "web" / "static" / "page.js").write_text("let a = 1;")
+    assert code.page_stamp() != before  # a file of the page changed: a tab opened before offers to reload
 
 
 def test_serve_is_not_something_a_batch_can_do() -> None:
@@ -633,7 +646,7 @@ def test_your_hives_are_added_made_and_forgotten_from_the_page_and_no_folder_goe
 def test_the_page_is_told_when_the_server_runs_older_code_and_only_the_service_restarts(root: Path) -> None:
     auth = {"authorization": f"Bearer {TOKEN}", "origin": f"http://127.0.0.1:{PORT}"}
     plain = server.application(root, TOKEN, PORT)
-    assert json.loads(_request(plain, "/api/server", **auth)[2]) == {"outdated": False, "service": False}
+    assert json.loads(_request(plain, "/api/server", **auth)[2]) == {"outdated": False, "service": False, "page": code.page_stamp()}
     assert _request(plain, "/api/server/restart", method="POST", **auth)[0] == 400
     run_as_service = server.application(root, TOKEN, PORT, restart=lambda: None)
     assert json.loads(_request(run_as_service, "/api/server", **auth)[2])["service"] is True

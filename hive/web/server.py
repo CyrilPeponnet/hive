@@ -337,7 +337,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
                 said["demo"] = request.scope["hive.demo"]
         elif manage is not None:
             said["manage"] = True
-        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "base": f"/h/{name}" if name else "", **said},
+        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "page": code.page_stamp(), "base": f"/h/{name}" if name else "", **said},
                                        visit=True, person=person(request)))
 
     def view(request: Request) -> Response:
@@ -428,7 +428,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
 
         async def stream() -> AsyncIterator[bytes]:
             try:
-                yield event_bytes({"type": "hello", "head": hub.feed.head})
+                yield event_bytes({"type": "hello", "head": hub.feed.head, "page": code.page_stamp()})
                 while True:
                     try:
                         event = await asyncio.wait_for(queue.get(), PING)
@@ -481,7 +481,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
         return await manage.answer(request, "", False)
 
     def about(_: Request) -> Response:  # which code it runs, and whether the page can restart it
-        return JSONResponse({"outdated": code.changed(), "service": restart is not None})
+        return JSONResponse({"outdated": code.changed(), "service": restart is not None, "page": code.page_stamp()})
 
     async def restarting(_: Request) -> Response:
         if restart is None:
