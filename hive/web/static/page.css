@@ -75,26 +75,27 @@ input.field:focus,textarea.field:focus,select.field:focus{outline:none;border-co
 textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 
 /* the frame */
-:root{--iw:var(--insp-w,clamp(440px,40vw,680px))}  /* the panel on the right: 40% of the window, unless dragged */
+:root{--iw:clamp(300px,calc(var(--insp-pct,40) * 1vw),calc(100vw - 520px));--ih:calc(var(--insp-hpct,46) * 1vh)}  /* a share of the window, as dragged */
 .app{display:grid;grid-template-rows:48px auto minmax(0,1fr);grid-template-columns:var(--side-w) minmax(0,1fr) var(--iw);height:100vh;height:100dvh;--side-w:232px}
 .app.insp-off{grid-template-columns:var(--side-w) minmax(0,1fr) 0}
 @media (min-width:761px){.app.folded{--side-w:52px}}
-@media (min-width:1200px){.app.reviewing:not(.insp-off,.dock-bottom,.dock-float){grid-template-columns:var(--side-w) minmax(0,1fr) max(var(--iw),min(680px,48vw))}
-  .app.reviewing:not(.insp-off,.dock-bottom,.dock-float)~.toasts{right:calc(max(var(--iw),min(680px,48vw)) + 16px)}}
+@media (min-width:1200px){.app.reviewing:not(.insp-off,.dock-bottom,.dock-float){grid-template-columns:var(--side-w) minmax(0,1fr) max(var(--iw),48vw)}
+  .app.reviewing:not(.insp-off,.dock-bottom,.dock-float)~.toasts{right:calc(max(var(--iw),48vw) + 16px)}}
 /* at the bottom: under the page, as tall as dragged; in the middle: over the page, the rest dimmed behind it */
 @media (min-width:761px){
   .app.dock-bottom,.app.dock-float{grid-template-columns:var(--side-w) minmax(0,1fr) 0}
-  .app.dock-bottom{grid-template-rows:48px auto minmax(0,1fr) var(--insp-h,46vh)}
+  .app.dock-bottom{grid-template-rows:48px auto minmax(0,1fr) var(--ih)}
   .app.dock-bottom:is(.insp-off,.insp-idle,.first){grid-template-rows:48px auto minmax(0,1fr) 0}
   .app.dock-bottom>.side{grid-row:3/5}
   .app.dock-bottom>.insp{grid-column:2/4;grid-row:4;border-left:0;border-top:1px solid var(--border)}
   .app.dock-bottom .grip{position:sticky;top:0;left:auto;bottom:auto;width:auto;height:6px;margin-bottom:-6px;cursor:row-resize}
-  .app.dock-bottom .ihead{position:relative;top:auto;padding:12px 20px 10px}.app.dock-bottom .ihead .chips{margin-top:8px}.app.dock-bottom .chips .tagrow{flex-basis:auto}
+  .app.dock-bottom .ihead{position:relative;top:auto;padding:12px 20px 10px}.app.dock-bottom .ihead .chips{margin-top:8px}
   .app.dock-bottom:not(.reviewing) .insp .ibody{padding-top:14px;column-width:380px;column-gap:40px;column-rule:1px solid var(--hairline)}
   .app.dock-bottom:not(.reviewing) .insp .ibody>*{break-inside:avoid}.app.dock-bottom:not(.reviewing) .insp .ibody>:first-child{margin-top:0}
-  .app.dock-bottom:not(.insp-off,.insp-idle)~.toasts{right:16px;bottom:calc(var(--insp-h,46vh) + 16px)}
-  .app.dock-float>.insp{position:fixed;z-index:40;left:0;right:0;top:7vh;margin:0 auto;width:min(820px,calc(100vw - 48px));max-height:86vh;
-    border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+  .app.dock-bottom:not(.insp-off,.insp-idle)~.toasts{right:16px;bottom:calc(var(--ih) + 16px)}
+  .app.dock-float>.insp{position:fixed;z-index:40;inset:0;margin:auto;width:min(820px,calc(100vw - 48px));height:-webkit-fit-content;height:fit-content;max-height:86vh;
+    translate:var(--fx,0) var(--fy,0);border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+  .app.dock-float .ihead,.app.dock-float .qbar{cursor:move}  /* its header moves it */
   .app.dock-float:not(.insp-off,.insp-idle)::after{content:"";position:fixed;inset:0;z-index:39;background:rgba(20,20,28,.32)}
   .app.dock-float:is(.insp-off,.insp-idle)>.insp,.app.dock-bottom:is(.insp-off,.insp-idle)>.insp{display:none}
   .app.dock-float .grip{display:none}
@@ -336,7 +337,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .ihead h2 .mark{margin-top:4px;width:15px;height:15px}
 .ihead .why{margin:6px 28px 0 23px;color:var(--ink-2);font-size:12.5px}
 .ihead .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.chips .tagrow{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+.chips .tagrow{display:contents}  /* tags and + Tag flow on with the other chips */
 .ihead .x{position:absolute;right:12px;top:12px}
 .ihead .full{position:absolute;right:42px;top:12px}
 .ihead:has(.full) h2{margin-right:60px}
@@ -346,8 +347,8 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .dockpick button{width:24px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:none;color:var(--muted);padding:0;cursor:pointer}
 .dockpick button:hover{color:var(--ink)}.dockpick button.on{background:var(--wash-2);color:var(--ink)}
 .dockpick .ic,.dockpick .ic svg{width:15px;height:15px}.dockpick .ic svg{stroke-width:1.6}
-.ihead:has(.dockpick) .itop{padding-right:118px}
-.ihead:has(.dockpick) .itop:empty+h2{margin-right:150px}
+@media (min-width:761px){.ihead:has(.dockpick) .itop{padding-right:118px}.ihead:has(.dockpick) .itop:empty+h2{margin-right:150px}}
+@media (max-width:760px){.dockpick{display:none}}  /* on a phone, a note is a sheet */
 .reader{position:fixed;inset:0;z-index:60;overflow:auto;background:var(--panel);outline:0}
 .rpage{max-width:760px;margin:0 auto;padding:20px 28px 64px}
 .rtop{display:flex;align-items:center;gap:12px;margin-bottom:18px}
@@ -355,6 +356,7 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .rpage h1{display:flex;gap:10px;align-items:flex-start;margin:0 0 8px;font-size:24px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}
 .rpage h1 .mark{margin-top:8px;width:16px;height:16px}
 .rpage>.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}
+.rpage>.byline{margin:0 0 12px 26px}
 .rpage .prose.md{font-size:15.5px;line-height:1.65}
 .rpage .isec{margin-top:24px}
 .rpage.writing{max-width:1320px}
@@ -366,8 +368,15 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .noteeditor.side textarea,.noteeditor.side .mdview{min-height:55vh;max-height:none}
 .ibody{padding:4px 20px 32px}
 .isec{margin-top:24px}
-.isec>h4{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.isec>h4,.isec>summary>h4{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .isec>h4 .n{font-weight:500;letter-spacing:0}
+/* folded: Details and History, opened with a click on their name */
+.isec.fold>summary{display:flex;align-items:center;gap:7px;cursor:pointer;list-style:none;width:max-content}
+.isec.fold>summary::-webkit-details-marker{display:none}
+.isec.fold>summary::before{content:"";width:5px;height:5px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
+.isec.fold[open]>summary::before{transform:rotate(45deg) translate(-1px,-1px)}
+.isec.fold>summary>h4{margin:0}.isec.fold[open]>summary{margin-bottom:8px}
+.isec.fold>summary:hover>h4,.isec.fold>summary:hover::before{color:var(--ink);border-color:var(--ink)}
 .prose{font-size:13.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .prose.dim{color:var(--ink-2)}
 .prose.md{white-space:normal}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
@@ -904,6 +913,7 @@ ol.tl li.many summary::-webkit-details-marker{display:none}ol.tl li.many summary
 @media (max-width:760px){.mgcard>summary,.mgbody{padding-left:12px;padding-right:12px}.mgsub>.mgrow{flex-wrap:wrap;padding:8px 0}.mgsub .mgname{flex:1 1 calc(100% - 60px)}.mgsub>.mgrow>:nth-child(n+3){margin-left:42px}.mgsub>.mgrow>.mgpair,.mgsub>.mgrow>.mgcut{margin-left:32px}.mgsub>.mgrow{row-gap:2px}.mgfacts{gap:8px}.mgtabs button{padding:0 8px}.mgtabs .ic{display:none}.mgsay{margin-left:0}}
 /* the note page: who wrote it, what a section means */
 .byline{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 0 26px;font-size:12.5px;color:var(--muted)}
+.byline .ikind{color:var(--ink-2);font-weight:500}  /* what kind of note: a word, not a chip like a tag */
 .byline .checked{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2)}
 .byline .checked .ic svg{width:13px;height:13px;stroke:var(--good)}
 .isec>h4:has(.means){flex-wrap:wrap;row-gap:1px}

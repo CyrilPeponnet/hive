@@ -835,6 +835,14 @@ function section(title, ...kids) {
   if (!body.length) return null;
   return el('div', {class: 'isec'}, el('h4', {text: title}), ...body);
 }
+// Details and History start folded, so a note reads light at first; one opened stays open in this browser
+function folded(title, ...kids) {
+  const body = kids.flat().filter(Boolean), key = 'hive-open-' + title.toLowerCase();
+  if (!body.length) return null;
+  const box = el('details', {class: 'isec fold', on: {toggle: () => store.set(key, box.open)}}, el('summary', {}, el('h4', {text: title})), ...body);
+  box.open = store.get(key, false);
+  return box;
+}
 // A section that says what it means, for a reader new to the words
 function explained(title, meaning, ...kids) {
   const box = section(title, ...kids);
@@ -844,17 +852,20 @@ function explained(title, meaning, ...kids) {
 const isWeb = s => /^https?:\/\//.test(s || '');
 const NOT_WATCHED = 'Hive keeps the address. It does not watch the page: it asks again when the note gets old.';
 // Who wrote it and when, and the last time someone checked it still applies: a record, not proof
+// Under the title: what kind of note it is, then who added it and when
 function byline(n) {
-  if (!n || n.external || isTopic(n) || n.kind === 'home') return null;
+  if (!n || n.kind === 'home') return null;
+  const done = n.done && n.when && n.when !== n.written, decided = n.kind === 'decided' && done;
+  const kind = el('span', {class: 'ikind', text: (KIND_LABEL[n.kind] || n.kind) + (decided ? ' ' + dayOf(n.when) : ''), title: KIND_TIP[n.kind] || ''});
+  if (n.external || isTopic(n)) return el('div', {class: 'byline'}, kind);
   const checks = depEdges.filter(e => e.s === n.id && e.reviewed && e.by && e.reviewed > (n.written || '') && (e.evidence || e.reviewed.slice(0, 16) !== (n.written || '').slice(0, 16)))
     .sort((a, b) => b.reviewed.localeCompare(a.reviewed));
-  const closed = n.ruled_out ? 'ruled out ' : n.kind === 'decided' ? 'decided ' : n.unread === false && n.url ? 'read ' : 'done ';
+  const closed = n.ruled_out ? 'ruled out ' : n.unread === false && n.url ? 'read ' : 'done ';
   const said = [n.written ? 'Added' + (n.by ? ' by ' + byWho(n.by) : '') + ' · ' + dayOf(n.written) : n.by ? 'By ' + byWho(n.by) : '',
-    n.done && n.when && n.when !== n.written ? closed + dayOf(n.when) : ''].filter(Boolean).join(' · ');
+    done && !decided ? closed + dayOf(n.when) : ''].filter(Boolean).join(' · ');
   const check = checks[0];
-  return said || check ? el('div', {class: 'byline'}, said ? el('span', {text: said}) : null,
-    check ? el('span', {class: 'checked', title: check.evidence || ''}, ic('check'),
-      check.by + ' checked it · ' + dayOf(check.reviewed)) : null) : null;
+  return el('div', {class: 'byline'}, el('span', {}, kind, said ? ' · ' + said : ''),
+    check ? el('span', {class: 'checked', title: check.evidence || ''}, ic('check'), check.by + ' checked it · ' + dayOf(check.reviewed)) : null);
 }
 function rowsOf(list, trail = () => [], acts = () => []) {
   return list.length ? el('div', {class: 'rows'}, list.map(n => { const row = irow(n, ...trail(n)); row.append(...acts(n).filter(Boolean)); return row; })) : null;
@@ -880,11 +891,11 @@ function head(n, title, chips, extra) {
   return el('div', {class: 'ihead'}, el('div', {class: 'itop'}, back, n ? where(n) : null),
     el('h2', {}, n ? markOf(n) : null, el('span', {text: title})), byline(n), n && whyOf(n) ? el('div', {class: 'why', text: whyOf(n)}) : null,
     chips && chips.length ? el('div', {class: 'chips'}, chips) : null, extra || null,
-    phone.matches ? null : dockPick(),
+    dockPick(),
     readable(n) ? el('button', {class: 'btn ghost icon full', type: 'button', title: 'Full page (F)', 'aria-label': 'Full page', on: {click: () => readIt(n.id)}}, ic('full')) : null,
     el('button', {class: 'btn ghost icon x', type: 'button', title: 'Close', 'aria-label': 'Close the inspector', on: {click: closeInspector}}, ic('x')));
 }
-function historyBlock(key, url, own = '') {
+function historyBlock(key, url, own = '', fold = true) {
   const box = el('div', {class: 'hist'});
   const again = r => DATA.live && r.change && !phone.matches;  // a change of the hive, replayed on the Map
   const fill = rows => box.replaceChildren(...rows.map(r => el('div', again(r) ? {class: 'replayable', role: 'button', tabindex: '0',
@@ -893,7 +904,7 @@ function historyBlock(key, url, own = '') {
     el('span', {}, r.did ? r.did + (r.text && r.text !== own ? ' · ' + r.text : '') : r.what, r.by ? el('span', {class: 'by', text: ' · ' + r.by}) : null))));
   if (histories.has(key)) fill(histories.get(key));
   if (DATA.live) getJSON(url).then(rows => { histories.set(key, rows); if (box.isConnected) fill(rows); }).catch(() => {});
-  return section('History', box);
+  return (fold ? folded : section)('History', box);
 }
 function renderInspector() {
   const keep = insp.scrollTop;
@@ -919,7 +930,7 @@ function homePage() {
   const recent = DATA.nodes.filter(n => !isTopic(n) && !n.external && n.when).sort((a, b) => b.when.localeCompare(a.when)).slice(0, 6);
   return [head(null, 'Your hive', [chip('kind', plural(items().length, 'note')), chip('kind', plural(topicNodes.length, 'topic'))]), el('div', {class: 'ibody'},
     section('Latest', rowsOf(recent)),
-    historyBlock('', BASE + '/api/history?limit=12'))];
+    historyBlock('', BASE + '/api/history?limit=12', '', false))];
 }
 // A topic reads as a page: what needs a look, then what is known, decided and next, then what is behind
 const TOPIC_PARTS = [['Pinned', ['Pinned']], ['What we know', ['Findings', 'Notes']], ['What we decided', ['Decisions']],
@@ -927,7 +938,7 @@ const TOPIC_PARTS = [['Pinned', ['Pinned']], ['What we know', ['Findings', 'Note
 function topicPage(n) {
   const mine = items().filter(x => x.topic === n.path);
   const subs = topicNodes.filter(p => p.topic === n.path);
-  const chips = [chip('kind', 'Topic'), ...stateChips(n, true)];
+  const chips = stateChips(n, true);
   const inHere = a => { const x = nodeOf(a); return x && within(topicOf(x), n.path); };
   const review = DATA.where ? DATA.where.review.filter(e => [e.address, ...e.affects].some(inHere)) : [];
   return [head(n, n.path + '/', chips, actionBar(n)), panelFor(n), el('div', {class: 'ibody'},
@@ -970,8 +981,8 @@ function readIt(id) {
   reader.replaceChildren(el('article', {class: 'rpage'},
     el('div', {class: 'rtop'}, el('button', {class: 'btn sm', type: 'button', on: {click: closeReader}}, ic('back'), 'Back (Esc)'), where(n),
       canAct(n) ? el('button', {class: 'btn sm redit', type: 'button', title: 'Edit the text (e)', text: 'Edit', on: {click: () => writeIt(id)}}) : null),
-    el('h1', {}, markOf(n), el('span', {text: n.title})),
-    el('div', {class: 'chips'}, chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), tagRow(n)),
+    el('h1', {}, markOf(n), el('span', {text: n.title})), byline(n),
+    el('div', {class: 'chips'}, ...stateChips(n, false), tagRow(n)),
     el('div', {class: 'rbody'}, body ? md(body, n.id, readIt) : null),
     n.result ? section(n.ruled_out ? 'Why it was ruled out' : 'What came of it', md(n.result, n.id, readIt)) : null,
     section('Based on', rows(depEdges.filter(e => e.s === id && e.rel === 'based-on'), e => e.t)),
@@ -1021,7 +1032,7 @@ function itemPage(n) {
   })) : null;
   const linked = new Set(out('source').map(e => (byId.get(e.t) || {}).title));
   const said = (n.sources || []).filter(s => !linked.has(s));
-  const chips = [chip('kind', KIND_LABEL[n.kind] || n.kind, KIND_TIP[n.kind]), ...stateChips(n, false), tagRow(n)].filter(Boolean);
+  const chips = [...stateChips(n, false), tagRow(n)].filter(Boolean);
   const url = /^https?:\/\//.test(n.url) ? n.url : '';
   const body = textOf(n);
   const updating = act.id === n.id && act.panel === 'update';
@@ -1047,7 +1058,7 @@ function itemPage(n) {
     section('Replaces', (n.replaces || []).map(t => el('div', {class: 'irow static'}, el('span', {class: 't', text: t})))),
     n.unknown_source ? section('Source unknown', el('div', {class: 'prose dim', text: 'Nothing says where it came from (' + n.unknown_source + '), so Hive cannot tell you when that changes.'}),
       canAct(n) ? el('div', {class: 'actbar'}, doIt('Add a source…', () => openPanel(n, 'source'))) : null) : null,
-    section('Details', el('dl', {class: 'props'}, ...[
+    folded('Details', el('dl', {class: 'props'}, ...[
       ['ID', n.ref], ['Topic', n.topic ? n.topic + '/' : ''], 
       ['Remind', n.remind ? 'Set for ' + span(n.remind) + (n.remind_at ? (n.old ? ', asking since ' : ', asks again on ') + dayOf(n.remind_at) : '') : ''],
       ['Watched', n.snapshot ? 'No: Hive stopped watching what it is based on' + (n.snapshot === 'unknown' ? '' : ', ' + dayOf(n.snapshot)) : ''],
@@ -1629,21 +1640,23 @@ $('insptoggle').addEventListener('click', () => {
   app.classList.toggle('insp-off', off); store.set('hive-insp-off', off);
 });
 if (store.get('hive-insp-off', false)) app.classList.add('insp-off');
-// Its size, once dragged, is kept: a width on the right, a height at the bottom; a double-click goes back to the default
-const inspSizes = {w: '--insp-w', h: '--insp-h'}, rootStyle = document.documentElement.style;
-for (const k in inspSizes) { const v = store.get('hive-insp-' + k, null); if (v) rootStyle.setProperty(inspSizes[k], v + 'px'); }
+// Its size, once dragged, is kept as a share of the window, so it follows the window: a width on the right, a
+// height at the bottom; a double-click goes back to the default
+const shares = {w: '--insp-pct', h: '--insp-hpct'}, rootStyle = document.documentElement.style;
+for (const k in shares) { const v = store.get('hive-insp-share-' + k, null); if (v) rootStyle.setProperty(shares[k], v); }
+const bound = (lo, hi, v) => Math.max(lo, Math.min(hi, v));
 const grip = $('grip'), gripSide = () => (dock === 'bottom' ? 'h' : 'w');
 grip.addEventListener('pointerdown', ev => {
   const k = gripSide(), box = insp.getBoundingClientRect(), x = ev.clientX, y = ev.clientY;
-  const size = e => Math.round(k === 'h' ? Math.max(160, Math.min(innerHeight - 160, box.height + y - e.clientY))
-    : Math.max(300, Math.min(innerWidth * 0.6, box.width + x - e.clientX)));
+  const share = e => Math.round(10 * (k === 'h' ? bound(20, 80, 100 * (box.height + y - e.clientY) / innerHeight)
+    : bound(20, 70, 100 * (box.width + x - e.clientX) / innerWidth))) / 10;
   let moved = false;
   grip.setPointerCapture(ev.pointerId); grip.classList.add('on');
-  const move = e => { moved = true; rootStyle.setProperty(inspSizes[k], size(e) + 'px'); };
-  const up = e => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); if (moved) store.set('hive-insp-' + k, size(e)); };
+  const move = e => { moved = true; rootStyle.setProperty(shares[k], share(e)); };
+  const up = e => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); if (moved) store.set('hive-insp-share-' + k, share(e)); };
   grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up, {once: true});
 });
-grip.addEventListener('dblclick', () => { const k = gripSide(); rootStyle.removeProperty(inspSizes[k]); store.set('hive-insp-' + k, null); });
+grip.addEventListener('dblclick', () => { const k = gripSide(); rootStyle.removeProperty(shares[k]); store.set('hive-insp-share-' + k, null); });
 // In the middle, a note is over the page: the rest waits behind it, and a click beside it or Esc closes it
 let floated = false, focusedBefore = null;
 function floatCheck() {
@@ -1656,6 +1669,22 @@ function floatCheck() {
 }
 new MutationObserver(floatCheck).observe(app, {attributes: true, attributeFilter: ['class']});
 app.addEventListener('click', ev => { if (ev.target === app && floated) closeInspector(); });
+// Its header moves it, never so far that its top leaves the window; where it was put stays while the page is open
+let shift = [0, 0];
+function moveFloat(x, y) {
+  const r = insp.getBoundingClientRect(), left = r.left - shift[0], top = r.top - shift[1];  // where it is when not moved
+  shift = [bound(120 - left - r.width, innerWidth - 120 - left, x), bound(-top, innerHeight - 48 - top, y)];
+  insp.style.setProperty('--fx', shift[0] + 'px'); insp.style.setProperty('--fy', shift[1] + 'px');
+}
+insp.addEventListener('pointerdown', ev => {
+  if (!floated || ev.button !== 0 || !ev.target.closest('.ihead,.qbar') || ev.target.closest('button,a,input,textarea,select,label,[contenteditable]')) return;
+  ev.preventDefault();
+  const [x, y] = shift, from = [ev.clientX, ev.clientY];
+  const move = e => moveFloat(x + e.clientX - from[0], y + e.clientY - from[1]);
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', () => removeEventListener('pointermove', move), {once: true});
+});
+addEventListener('resize', () => { if (floated) moveFloat(...shift); });
 // On a phone: the inspector is a sheet from the bottom, the topics a drawer from the left
 const phone = matchMedia('(max-width: 760px)');
 phone.addEventListener('change', floatCheck);
