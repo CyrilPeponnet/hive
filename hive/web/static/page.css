@@ -489,15 +489,14 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 /* Still true? the question in bold, its answers under it, a note to say what you checked */
 .ask{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:12px}.ask>b{font-weight:600}.ask .actbar{margin:0;flex-wrap:wrap}
 /* a button in a colour (--c): its text and edge in it, washed on hover */
-.rec,.yn.later,.yn.yes,.yn.no,.ans.yes,.mgred{color:var(--c);border-color:color-mix(in srgb,var(--c) 40%,var(--border))}
-.rec:hover,.yn.later:hover,.yn.yes:hover,.yn.no:hover,.ans.yes:hover,.mgred:hover{background:color-mix(in srgb,var(--c) 10%,transparent)}
-.rec,.yn.later{--c:var(--warning)}.yn.yes,.ans.yes{--c:var(--good)}.yn.no,.mgred{--c:var(--del)}
-.menu.remindpop{width:300px;padding:12px;left:auto;right:0}
+.rec,.yn.yes,.yn.no,.ans.yes,.mgred{color:var(--c);border-color:color-mix(in srgb,var(--c) 40%,var(--border))}
+.rec:hover,.yn.yes:hover,.yn.no:hover,.ans.yes:hover,.mgred:hover{background:color-mix(in srgb,var(--c) 10%,transparent)}
+.rec{--c:var(--warning)}.yn.yes,.ans.yes{--c:var(--good)}.yn.no,.mgred{--c:var(--del)}
 .remind{display:grid;gap:10px}.rchips{display:flex;flex-wrap:wrap;gap:6px}
 .menu .rchip,.rchip{display:inline-flex;width:auto;border:1px solid var(--border);border-radius:999px;background:var(--surface);padding:3px 10px;font-size:12px;color:var(--ink-2);cursor:pointer}
 .menu .rchip:hover,.rchip:hover{border-color:var(--axis);color:var(--ink);background:var(--surface)}.rchip.on{border-color:var(--accent);color:var(--accent);background:var(--accent-wash)}
 .rcustom{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)}.rcustom .rnum{width:56px}.rcustom .runit{width:auto}
-.menu .rcustom .btn{display:inline-flex;width:auto;border:1px solid var(--border);background:var(--surface);padding:3px 12px;border-radius:6px}.menu .rcustom .btn:hover{border-color:var(--axis)}.remind .hint{font-size:12px;color:var(--muted)}
+.remind .hint{font-size:12px;color:var(--muted)}
 .irow .yn{height:24px;width:26px;flex:none}.irow .yn:first-of-type{margin-left:4px}a.yn{display:inline-flex;align-items:center;color:var(--muted)}a.yn:hover{color:var(--ink)}
 .yn{width:30px;padding:0;justify-content:center}.yn .ic svg{stroke-width:2.6}
 .ask>.field{flex:1 1 100%;max-width:420px;padding:5px 8px;font-size:12.5px}

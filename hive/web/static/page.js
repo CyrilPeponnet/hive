@@ -539,7 +539,7 @@ $('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
 $('find').prepend(ic('search'));
 
 const LISTS = {
-  review: {title: 'To review', icon: 'alert', of: toReview, about: ['Still applies: you checked, and the note is kept as it is. Update note: change it, with what changed in view. Later: not now, saying why; it comes back on a date. Leave for now: move on; it stays waiting.', 'R goes through them one by one.']},
+  review: {title: 'To review', icon: 'alert', of: toReview, about: ['Still applies: you checked, and the note is kept as it is. Update note: change it, with what changed in view. Later: not now; it comes back on a date you pick. Leave for now: move on; it stays waiting.', 'R goes through them one by one.']},
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do'), about: ['To-dos still open, by topic.', '✓ marks one done. Pick one to close it with what came of it, decided or ruled out (D).'], says: 'to do', none: ['Nothing to do', 'Add one with A: write it, with @todo.']},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), about: ['Pages saved to read later.', '↗ opens the page, ✓ marks it read. Pick one to say what it said: that becomes a finding.'], says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
   cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean), about: ['Hive can only watch what a note says it came from.', 'Add a source and Hive tells you when it changes. Split a topic too big to read in one go.']},
@@ -1734,7 +1734,7 @@ const act = {id: null, panel: null, form: null};
 const canAct = n => WRITES && n && n.id !== '' && !n.external;
 // A new version replaces an item of the same kind (`add --replaces`); a to-do is edited or closed instead
 const replaceable = n => n && !isTopic(n) && !n.external && n.kind !== 'to-do' && !n.unread;
-const asksOld = n => n.old && !n.changed;  // Getting old: Remind me (⏰) is one of its answers
+const asksOld = n => n.old && !n.changed;  // Getting old: Later asks when to ask again
 const PANELS = {
   done: {label: 'Done', hint: 'close it with what came of it', group: 'Now', icon: 'check', key: 'D', when: n => n.open},
   said: {label: 'Write what it said', hint: 'close the page to read with what you found', group: 'Now', icon: 'check', key: 'D', when: n => n.unread},
@@ -1777,7 +1777,7 @@ const askAgain = k => {
   return at - Date.now() < 864e5 ? 'at ' + at.toLocaleString(undefined, {...(today ? {} : {weekday: 'short'}), hour: 'numeric', minute: '2-digit'}) : 'on ' + dayOf(at.toISOString());
 };
 // When to ask again: a quick pick, or any number of days, weeks, months or years, with the day it comes to
-function remindChooser(now, pick) {
+function remindChooser(now) {
   const said = el('div', {class: 'hint'});
   const tell = k => { said.textContent = k === 'ever' ? 'It asks only when what it is based on changes.' : 'It asks again ' + askAgain(k) + '.'; };
   const chips = REMIND.map(([k, label]) => el('button', {class: 'rchip', type: 'button', 'data-k': k, text: label, on: {click: () => choose(k)}}));
@@ -1786,21 +1786,13 @@ function remindChooser(now, pick) {
   const set = DURATION.exec(now || '');  // the custom fields say the one it has, when no chip does
   if (set && !REMIND.some(([k]) => k === now)) { num.value = set[1]; unit.value = set[2]; } else unit.value = 'w';
   const custom = () => Math.max(1, Math.min(999, parseInt(num.value, 10) || 1)) + unit.value;
-  const choose = k => { box.value = k; chips.forEach(c => c.classList.toggle('on', c.dataset.k === k)); tell(k); pick(k); };
-  for (const field of [num, unit]) field.addEventListener('input', () => tell(custom()));
-  num.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); choose(custom()); } });
-  const box = el('div', {class: 'remind', on: {click: ev => ev.stopPropagation()}}, el('div', {class: 'rchips'}, chips),
-    el('div', {class: 'rcustom'}, el('span', {text: 'In'}), num, unit, el('button', {class: 'btn sm', type: 'button', text: 'Set', on: {click: () => choose(custom())}})), said);
+  const choose = k => { box.value = k; chips.forEach(c => c.classList.toggle('on', c.dataset.k === k)); tell(k); };
+  for (const field of [num, unit]) field.addEventListener('input', () => choose(custom()));
+  const box = el('div', {class: 'remind'}, el('div', {class: 'rchips'}, chips), el('div', {class: 'rcustom'}, el('span', {text: 'In'}), num, unit), said);
   box.value = now;
   chips.forEach(c => c.classList.toggle('on', c.dataset.k === now));
   tell(now);
   return box;
-}
-function remindButton(n) {
-  const pop = el('div', {class: 'menu remindpop hide'}, remindChooser(n.remind || '', k => { pop.classList.add('hide'); remindIn(n, k); }));
-  const btn = el('button', {class: 'btn sm yn later', type: 'button', title: 'Remind me later', 'aria-label': 'Remind me later', 'aria-haspopup': 'true',
-    on: {click: ev => { ev.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== pop && m.classList.add('hide')); pop.classList.toggle('hide'); place(pop); }}}, ic('clock'));
-  return el('div', {class: 'menuwrap'}, btn, pop);
 }
 // Still applies keeps it, Update note edits it; for a change several notes rest on, going through them comes
 // first and keeping them all second; a note about a past day has a third: stop watching it, true on that day
@@ -1827,7 +1819,7 @@ const recordOf = n => {
     hint: `This note is about ${day}. If it only says what happened that day, stop watching it: the change since does not make it wrong.`};
 };
 const askItem = (n, more = [], note = false) => canAct(n) ? ask({keep: note => keepIt(n, note), update: () => openPanel(n, 'update'), note, record: recordOf(n),
-  also: [asksOld(n) ? remindButton(n) : null, el('button', {class: 'btn sm', type: 'button', title: 'Not now: say why, and it comes back to review later',
+  also: [el('button', {class: 'btn sm later', type: 'button', title: asksOld(n) ? 'Not now: pick when it asks again' : 'Not now: say why, and it comes back to review later',
     on: {click: () => openPanel(n, 'defer')}}, ic('later'), 'Later'), ...more]}) : null;
 // An answer given: everything drawn again from the hive, the next one to review in view
 async function answered(ids, text, said = {}) {
@@ -2030,7 +2022,7 @@ async function openPanel(n, key) {
   insp.scrollTop = 0;  // the panel sits under the head
   if (app.classList.contains('insp-off')) { app.classList.remove('insp-off'); store.set('hive-insp-off', false); }
   sheet(true);
-  const first = act.form.querySelector('textarea, input');
+  const first = act.form.querySelector('[data-first]') || act.form.querySelector('textarea, input');
   if (first && !matchMedia('(pointer: coarse)').matches) first.focus({preventScroll: true});
 }
 async function buildPanel(n, key) {
@@ -2124,18 +2116,26 @@ async function loadItem(n) {
   try { return await getJSON(BASE + '/api/item?id=' + encodeURIComponent(n.id)); } catch (e) { toast('Could not load it: ' + e.message, 'err'); return null; }
 }
 // Update: what changed in view, its text to edit; saved, it counts as kept
-// To review, but not now: why it waits, and when it comes back; assistants see it as not settled, with why
+// To review, but not now: why it waits, and when it comes back; assistants see it as not settled, with why.
+// Getting old, nothing changed: when to ask again first, and why only if in doubt
 const LATER = [['1d', 'A day'], ['1w', 'A week'], ['1m', 'A month']];
 function deferPanel(n) {
-  const why = el('input', {class: 'field', type: 'text', maxlength: '300', placeholder: 'For instance: waiting for the movers to answer'});
+  const why = el('input', {class: 'field', type: 'text', maxlength: '300', placeholder: 'For instance: waiting for the movers to answer', 'data-first': ''});
+  const old = asksOld(n), holds = old ? remindField(n, n.remind && n.remind !== 'ever' ? n.remind : '1m') : null;
   let until = '1w';
   const chips = LATER.map(([k, text]) => el('button', {class: 'rchip' + (k === until ? ' on' : ''), type: 'button', 'data-k': k, text,
     on: {click: () => { until = k; chips.forEach(c => c.classList.toggle('on', c.dataset.k === k)); }}}));
-  return panel('Leave it for later', [labelled('Why it waits', why), grouped('Back to review in', el('div', {class: 'rchips'}, chips)),
-    el('div', {class: 'hint', text: 'It leaves the review until then. Your assistants see it as not settled, with why.'})], async f => {
-    if (!why.value.trim()) return f.say('Say why it waits, so whoever sees it next knows.');
+  const fields = old ? [grouped('Ask again in', holds), labelled('Why it waits (optional)', why),
+    el('div', {class: 'hint', text: 'Say why only if it is in doubt: your assistants then see it as not settled until then.'})]
+    : [labelled('Why it waits', why), grouped('Back to review in', el('div', {class: 'rchips'}, chips)),
+      el('div', {class: 'hint', text: 'It leaves the review until then. Your assistants see it as not settled, with why.'})];
+  return panel('Leave it for later', fields, async f => {
+    const said = why.value.trim(), when = old ? holds.read() : until;
+    if (old && !said) return remindIn(n, when, f);
+    if (!said) return f.say('Say why it waits, so whoever sees it next knows.');
+    if (when === 'ever') return f.say('Pick when it comes back, or leave why empty: Never does not come back.');
     f.busy(true);
-    const done = await post('defer', {item: n.id, why: why.value.trim(), until});
+    const done = await post('defer', {item: n.id, why: said, until: when});
     f.busy(false);
     if (!done.ok) return failed(f, done, {item: n.id});
     answered([n.id], 'Left “' + cut(n.title, 60) + '” for later', done.said);
@@ -2161,8 +2161,8 @@ async function updatePanel(n) {
   }, 'Save', null, replaceable(n) ? doIt('Write a new version instead', () => openPanel(n, 'replace')) : null);
 }
 // When to ask again if it is still true (`--remind`, from today)
-function remindField(n) {
-  const box = remindChooser(n.remind || 'ever', () => {});
+function remindField(n, now = n.remind || 'ever') {
+  const box = remindChooser(now);
   box.read = () => box.value;
   return box;
 }
