@@ -458,21 +458,21 @@ function lineDiff(a, b) {
   }
   return out.join('\n');
 }
-// What a new assistant reads first, word for word as hive_context gives it, with its size: shown when asked;
-// `before`, what it read before this review: what changed for it, first
-function firstRead(open = false, before = '') {
+// What a new assistant reads first, word for word as hive_context gives it: its size and Copy, the text itself folded;
+// `before`, what it read before this review: what changed for it, shown first
+function firstRead(before = '') {
   const sec = el('div', {class: 'mcpsec'}, el('div', {class: 'mcphead', text: 'What your assistant reads first'}),
     el('div', {class: 'muted', text: 'The same text a new assistant gets when it starts: what to review and what changed, what is pinned, each topic and what is next.'}));
-  const load = async () => {
-    sec.querySelector('.frshow')?.remove();
-    let got;
-    try { got = await getJSON(BASE + '/api/context'); } catch (e) { return sec.append(el('div', {class: 'muted', text: 'Could not load it: ' + e.message})); }
+  getJSON(BASE + '/api/context').then(got => {
     if (before && before !== got.text) sec.append(diffBlock(lineDiff(before, got.text), {title: 'What changed for your assistant with this review'}));
-    sec.append(el('pre', {class: 'firstread mono', text: got.text}),
-      el('div', {class: 'frfoot'}, el('span', {class: 'muted', text: 'About ' + got.tokens.toLocaleString() + ' tokens'}), copyButton(got.text)));
-  };
-  if (open) load();
-  else sec.append(el('div', {class: 'frshow'}, el('button', {class: 'btn sm', type: 'button', text: 'Show it', on: {click: load}})));
+    const text = el('pre', {class: 'firstread mono hide', text: got.text});
+    const show = el('button', {class: 'btn sm', type: 'button', 'aria-expanded': 'false', text: 'Show the text', on: {click: () => {
+      const hidden = text.classList.toggle('hide');
+      show.textContent = hidden ? 'Show the text' : 'Hide the text'; show.setAttribute('aria-expanded', String(!hidden));
+    }}});
+    sec.append(el('div', {class: 'frfoot'}, el('span', {class: 'muted', text: 'About ' + got.tokens.toLocaleString() + ' tokens'}),
+      el('span', {class: 'spacer'}), show, copyButton(got.text)), text);
+  }, e => sec.append(el('div', {class: 'muted', text: 'Could not load it: ' + e.message})));
   return sec;
 }
 $('theme').before(el('button', {class: 'btn ghost icon', id: 'mcpbtn', type: 'button', title: 'Connect an assistant (MCP)', 'aria-label': 'Connect an assistant',
@@ -2519,7 +2519,7 @@ function demoGuide(w) {
   const before = 'hive-read-before-' + DATA.hive;  // what a new assistant read before the review, for the end: before and after
   if (!done && !store.get(before, '')) getJSON(BASE + '/api/context').then(got => store.set(before, got.text), () => null);
   const ruled = [...byId.values()].find(n => n.ruled_out);  // how the knowledge got there: an assistant's lead, ruled out
-  const knows = () => dialogOf('What your assistant reads first', firstRead(true, store.get(before, '') || readBefore));
+  const knows = () => dialogOf('What your assistant reads first', firstRead(store.get(before, '') || readBefore));
   return el('section', {class: 'guide' + (done ? ' done' : ''), 'aria-labelledby': 'guideh'},
     el('div', {class: 'gtext'},
       el('h2', {id: 'guideh'}, el('span', {class: 'gmark', 'aria-hidden': 'true'}, ic(done ? 'check' : 'alert')), done ? say.done : say.title),
@@ -2922,7 +2922,7 @@ function reviewPage() {
     return [head(null, 'Review', [chip('good', 'Nothing to review')]), el('div', {class: 'ibody'},
       reviewed ? empty('All reviewed', 'Your next assistant starts from what you just checked.') : empty('Nothing waiting for review', UP_TO_DATE),
       el('div', {class: 'arow center'}, reviewed ? el('button', {class: 'btn sm', type: 'button', text: 'See what it reads first',
-        on: {click: () => dialogOf('What your assistant reads first', firstRead(true, readBefore))}}) : null,
+        on: {click: () => dialogOf('What your assistant reads first', firstRead(readBefore))}}) : null,
         el('button', {class: 'btn sm', type: 'button', text: 'Back to the hive', on: {click: goHome}})))];
   }
   let i = list.findIndex(s => s.key === shown.key);
