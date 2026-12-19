@@ -10,6 +10,7 @@ in the one folder given at start-up (--hives-folder), by name only, and served a
 
 import functools
 import inspect
+import json
 import logging
 import shlex
 import shutil
@@ -24,9 +25,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from hive.access import providers, tokens, toolbox
-from hive.access.store import LEVELS, check_device
+from hive.access.store import HUB, LEVELS, check_device
 from hive.core import git, github, hives
-from hive.core.store import HiveError, init_hive
+from hive.core.store import HiveError, about, describe, init_hive
 
 if TYPE_CHECKING:
     from hive.access.public import Public
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 FRESH = 5 * tokens.MINUTE  # a passkey used this recently: no need to confirm it is them
 WORDS = "reset"
 NOT_FOUND = PlainTextResponse("Not Found", 404)
-SLOW = {"new-hive", "github", "clone"}  # git or GitHub: off the event loop
+SLOW = {"new-hive", "github", "clone", "about"}  # git or GitHub: off the event loop
 
 
 class ConfirmError(Exception):
@@ -65,9 +66,9 @@ class Manage:
         self.making = threading.Lock()  # one new hive at a time: the list of hives is one file
         self.actions: dict[str, Callable[[str, bool, dict[str, Any]], dict[str, Any]]] = {
             "invite": self.invite, "remove": self.remove, "admin": self.admin, "group": self.group, "grant": self.grant,
-            "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive,
+            "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive, "about": self.about,
             "forget": self.forget, "rename": self.rename, "github": self.github, "clone": self.clone,
-            "limit": self.limit, "mark": self.mark, "new-tools": self.new_tools, "edit-tools": functools.partial(self.new_tools, edit=True), "remove-tools": self.remove_tools, "tools-of": self.tools_of,
+            "limit": self.limit, "new-tools": self.new_tools, "edit-tools": functools.partial(self.new_tools, edit=True), "remove-tools": self.remove_tools, "tools-of": self.tools_of,
             "tools-for": self.tools_for}
 
     def state(self, me: str) -> dict[str, Any]:
@@ -106,18 +107,24 @@ class Manage:
         return {
             "me": me, "providers": icons, "newHive": self.public.hives_folder is not None, "github": github.ready(),
             "hivesAt": _home(self.public.hives_folder) if self.public.hives_folder is not None and not me else "",
-            "hives": [{"name": name, "agents": sum(a.hive == name for a in agents),
+            "hives": [{"name": name, "about": about(path), "agents": sum(name in self.reaches(a) for a in agents),
                        "grants": [{"who": w, "group": g, "level": level} for w, g, level in grants.get(name, [])]}
-                      for name in self.public.served],
+                      for name, path in self.public.served.items()],
             "people": people,
             "groups": [{"name": name, "members": members, "grants": given(name, True), "tools": uses(name, True)}
                        for name, members in self.access.groups().items()],
             "addTools": not me and self.public.demo is None,  # a toolbox runs a command here: added on this machine only
-            "tools": [{"name": b.name, "each": b.each, "tools": b.tools, "command": "" if me else shlex.join(b.command),
-                       "agents": sum(a.hive == toolbox.target(b.name) for a in agents),
+            "tools": [{"name": b.name, "run": b.run, "tools": b.tools, "command": "" if me else shlex.join(b.command),
                        "grants": [has(b.name, w, g) for w, g in holders[b.name]]} for b in boxes.values()],
-            "agents": [{"id": a.id, "name": a.name, "person": a.person, "hive": a.hive, "used": a.used, "only": a.only, "said": a.said} for a in agents],
+            "agents": [{"id": a.id, "name": a.name, "person": a.person, "hive": a.hive, "used": a.used, "only": a.only, "said": a.said,
+                        "limits": a.limits, "reaches": self.reaches(a)} for a in agents],
         }
+
+    def reaches(self, agent: Any) -> list[str]:
+        """The hives an agent reaches: its own, or at the one address each its person does that it is not kept out of."""
+        if agent.hive != HUB:
+            return [agent.hive]
+        return [h for h, level in self.access.visible(agent.person, list(self.public.served)).items() if agent.level(level, h)]
 
     async def answer(self, request: Request, me: str, fresh: bool) -> Response:
         """POST /api/access/ACTION, JSON: one change. From outside (`me` signed in), `fresh` says a passkey was just
@@ -249,7 +256,7 @@ class Manage:
             command = shlex.split(str(body.get("command") or ""))
         except ValueError as error:
             raise HiveError(f"the command: {error}") from None
-        toolbox.add(name, command, "person" if body.get("each") == "person" else "shared")
+        toolbox.add(name, command, str(body.get("run") or ""))
         return {"done": name}
 
     def remove_tools(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
@@ -257,7 +264,7 @@ class Manage:
         if name not in toolbox.listed():
             raise HiveError(f"no toolbox named {name}")
         if not sure:
-            raise ConfirmError(f"Remove the toolbox {name}? Its address stops answering, and who could use it no longer can.")
+            raise ConfirmError(f"Remove the toolbox {name}? Its tools are gone for every assistant, and who could use it no longer can.")
         toolbox.remove(name)
         self.access.revoke_all(toolbox.target(name))
         return {"done": f"Removed {name}"}
@@ -277,23 +284,32 @@ class Manage:
             raise HiveError(f"{name} did not answer: {error or type(error).__name__}") from None
 
     def limit(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
-        """What an agent may do, never more than its person: read only, and on a toolbox some of its tools (`tools`)."""
-        agent, reads_only, picked = self.access.agent(str(body.get("agent") or "")), body.get("level") == "read", body.get("tools")
+        """What an agent may do, never more than its person. On one hive: read only (`level`: read) or as them. At the
+        one address, one thing at a time: a hive (`hive`, `level`: write, read or off), or a toolbox (`box`, `readOnly`,
+        `tools`: those switched on; none: off)."""
+        agent = self.access.agent(str(body.get("agent") or ""))
         if agent is None:
             raise HiveError("no such agent: it was disconnected already")
-        box = toolbox.listed().get(toolbox.name_of(agent.hive))
-        if box is not None:
-            offered = toolbox.usable(box, self.access.tools(agent.person, agent.hive))
-            only = toolbox.limit(box, offered, reads_only, [str(t) for t in picked] if isinstance(picked, list) else None)
+        if agent.hive != HUB:
+            self.access.limit(agent.id, "read" if body.get("level") == "read" else "")
+            return {"done": agent.name}
+        held = agent.limits
+        if body.get("box"):
+            box = toolbox.listed().get(str(body["box"]))
+            if box is None:
+                raise HiveError(f"no toolbox named {body['box']}")
+            offered = toolbox.usable(box, self.access.tools(agent.person, toolbox.target(box.name)))
+            picked = [str(t) for t in body.get("tools") or []]
+            held["tools"][box.name] = toolbox.limit(box, offered, body.get("readOnly") is True, picked) if set(picked) & offered else "off"
         else:
-            only = "read" if reads_only else ""
-        self.access.limit(agent.id, only)
+            hive, level = str(body.get("hive") or ""), str(body.get("level") or "")
+            theirs = self.access.level(agent.person, hive)
+            if theirs is None or level not in ("write", "read", "off"):
+                raise HiveError(f"{agent.person} reaches no hive named {hive}" if theirs is None else "write, read or off")
+            held["hives"][hive] = "" if level == "write" else level  # read stays read, should its person write later
+        held = {kind: {k: v for k, v in said.items() if v} for kind, said in held.items()}
+        self.access.limit(agent.id, json.dumps({k: v for k, v in held.items() if v}) if any(held.values()) else "")
         return {"done": agent.name}
-
-    def mark(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
-        """A toolbox's tool: reads, or changes (things)."""
-        toolbox.mark(_name(body), str(body.get("tool") or ""), str(body.get("kind") or ""))
-        return {"done": str(body.get("tool"))}
 
     def disconnect(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         if not self.access.disconnect_agent(str(body.get("agent") or "")):
@@ -347,6 +363,15 @@ class Manage:
                 raise HiveError(f"{'/'.join(repo)} could not be cloned: the server's log may say why") from None
         return {"done": name}
 
+    def about(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
+        """What a hive is for, as assistants that reach several read it: in its index.md, committed."""
+        name = _name(body)
+        root = self.public.served.get(name)
+        if root is None:
+            raise HiveError(f"no hive named {name}")
+        describe(root, str(body.get("about") or ""), f"human:{me}" if me else "")
+        return {"done": name}
+
     def new_hive(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         """A hive made in --hives-folder, by its name alone, listed and served at once; no path is taken or told."""
         folder = self.public.hives_folder
@@ -361,6 +386,8 @@ class Manage:
                 raise HiveError(f"a folder named {name} is there already: pick another name")
             try:
                 init_hive(where)
+                if str(body.get("about") or "").strip():
+                    describe(where, str(body["about"]), f"human:{me}" if me else "")
                 hives.add(name, str(where))
             except (HiveError, git.GitError, OSError) as error:
                 logging.getLogger("hive").warning("a new hive %s could not be made: %s", name, error)

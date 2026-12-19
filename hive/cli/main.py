@@ -19,10 +19,12 @@ from rich.text import Text
 
 from hive import __version__
 from hive.access import providers, toolbox
-from hive.access.store import Access
+from hive.access.store import HUB, Access
 from hive.core import hives, okf
 from hive.core.store import (
     HiveError,
+    about,
+    describe,
     handles,
     hive_root,
     init_hive,
@@ -58,14 +60,15 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("Set up", [
         ("init", "create the hive"),
+        ("about", "what the hive is for, for assistants that reach several"),
         ("use", "this folder's work goes to a topic (.hive.yaml)"),
         ("hives", "your hives by name: hives add NAME PATH, hives switch NAME, --hive NAME, NAME:address"),
         ("sync", "share it through its git remote: merge what others pushed, check, push (--setup, --check)"),
         ("github", "sync with GitHub as a GitHub App, no SSH key or token: setup, repos, share OWNER/REPO, clone OWNER/REPO"),
         ("batch", "several commands from stdin, as one commit"),
         ("mcp", "the server assistants connect to"),
-        ("access", "who may reach which hive from outside (hive mcp --public): people, groups, grants, agents"),
-        ("tools", "MCP servers on this machine offered from outside, each at its own address: tools add NAME -- COMMAND…"),
+        ("access", "who may reach which hive and toolbox from outside (hive serve --public): people, groups, grants, assistants"),
+        ("tools", "MCP servers on this machine, their tools offered from outside at URL/mcp: tools add NAME --shared|--isolated -- COMMAND…"),
         ("reindex", "rebuild the cache index from the files"),
         ("completion", "print shell completion setup"),
     ]),
@@ -90,8 +93,8 @@ EXAMPLES = {
                "hive access forget cyril", "hive access rename cyril 1 'work laptop'", "hive access group eng alex sam",
                "hive access grant trip --group eng --write", "hive access grant research alex",
                "hive access revoke trip --group eng", "hive access disconnect alex claude.ai", "hive access remove alex"],
-    "tools": ["hive tools add scratch --each person -- python3 examples/toolbox/scratch.py", "hive access grant tools/scratch alex --write", "hive access grant tools/scratch/read_file sam",
-              "hive tools add clock -- uvx mcp-server-time", "hive tools mark clock convert_time changes", "hive tools", "hive tools remove clock"],
+    "tools": ["hive tools add files --isolated -- npx -y @modelcontextprotocol/server-filesystem .", "hive access grant tools/files alex --write", "hive access grant tools/files/list_directory sam",
+              "hive tools add clock --shared -- uvx mcp-server-time", "hive tools", "hive tools remove clock"],
     "github": ["hive github setup --app-id 123456 --key ~/Downloads/my-hive.private-key.pem", "hive github repos",
                "hive github share you/trip-notes", "hive github clone you/trip-notes ~/notes/trip --name trip"],
     "hives": ["hive hives add research ~/Dev/hive-research/notebook", "hive hives switch research", "hive --hive research list",
@@ -346,11 +349,11 @@ ACCESS_USAGE = ("hive access [invite NAME [--admin] [--device D] [--url URL] | r
 def toolboxes_said(public: str) -> None:
     boxes = toolbox.listed()
     if boxes:
-        ok(f"Toolboxes: {', '.join(boxes)}, each at {public}/tools/NAME/mcp, for those granted tools/NAME")
+        ok(f"Toolboxes: {', '.join(boxes)}, their tools at {public}/mcp too, for those granted tools/NAME")
 
 
-TOOLS_USAGE = ("hive tools, hive tools add NAME [--each person] -- COMMAND [ARGS…] (a stdio MCP server; again to change it), "
-               "hive tools mark NAME TOOL reads|changes, or hive tools remove NAME")
+TOOLS_USAGE = ("hive tools, hive tools add NAME --shared|--isolated -- COMMAND [ARGS…] (a stdio MCP server; again to change it), "
+               "or hive tools remove NAME")
 
 
 def cmd_tools(args: argparse.Namespace, root: Path) -> int:
@@ -358,36 +361,30 @@ def cmd_tools(args: argparse.Namespace, root: Path) -> int:
     if verb == "add" and "--" in rest:  # its own options, before the command: the command's are its own
         at = rest.index("--")
         mine, started = rest[:at], rest[at + 1:]
-        each = "shared"
-        if "--each" in mine:
-            at = mine.index("--each")
-            each = mine[at + 1] if at + 1 < len(mine) else ""
-            del mine[at:at + 2]
+        said = [run for run in toolbox.RUN if f"--{run}" in mine]
+        mine = [m for m in mine if m not in ("--shared", "--isolated")]
         if len(mine) != 1:
             raise HiveError(TOOLS_USAGE)
-        box = toolbox.add(mine[0], started, each)
-        ok(f"Toolbox {box.name}: {' '.join(box.command)}, " + ("one per person, each in a folder of their own" if box.each == "person" else "one for everyone"))
+        box = toolbox.add(mine[0], started, said[0] if len(said) == 1 else "")
+        ok(f"Toolbox {box.name}: {' '.join(box.command)}, " + ("isolated: one per person, in their own folder" if box.run == "isolated" else "shared: one for everyone"))
         try:
             box = toolbox.learn(box.name, asyncio.run(toolbox.probe(box, Access().folder / "toolboxes")))
             print("\n".join(f"  {tool}  {kind}" for tool, kind in box.tools.items()) or "  It lists no tool.")
         except Exception as error:  # listed all the same: its tools are learnt when it first starts
             hint(f"It did not start: {error}. Its tools are learnt when it does.")
-        hint(f"At URL/tools/{box.name}/mcp, for those you grant it: hive access grant tools/{box.name} NAME [--write]")
-    elif verb == "mark" and len(rest) == 3:
-        toolbox.mark(*rest)
-        ok(f"{rest[1]} of {rest[0]}: {rest[2]}")
+        hint(f"Its tools are at URL/mcp ({box.name}_TOOL) for those you grant it: hive access grant tools/{box.name} NAME [--write]")
     elif verb == "remove" and len(rest) == 1:
         toolbox.remove(rest[0])
         Access().revoke_all(toolbox.target(rest[0]))
-        ok(f"Removed the toolbox {rest[0]}: its address no longer answers, and who could use it no longer can")
+        ok(f"Removed the toolbox {rest[0]}: its tools are gone from URL/mcp, and who could use it no longer can")
     elif verb != "list" or rest:
         raise HiveError(TOOLS_USAGE)
     else:
         boxes = toolbox.listed()
         width = max(map(len, boxes), default=0)
-        print("\n".join(f"{b.name:<{width}}  {' '.join(b.command)}  ({'per person' if b.each == 'person' else 'shared'}; "
+        print("\n".join(f"{b.name:<{width}}  {' '.join(b.command)}  ({b.run}; "
                         + ", ".join(f"{sum(k == kind for k in b.tools.values())} {kind}" for kind in toolbox.KINDS) + ")"
-                        for b in boxes.values()) or f"No toolboxes in {toolbox.file()}: hive tools add NAME -- COMMAND")
+                        for b in boxes.values()) or f"No toolboxes in {toolbox.file()}: hive tools add NAME --shared|--isolated -- COMMAND")
     return 0
 
 
@@ -470,7 +467,7 @@ def access_listed(access: Access) -> str:
         return "No one yet: hive access invite NAME --admin --url https://hive.example.com"
     lines = ["People"]
     for p in people:
-        mine = [f"{a.name} ({a.hive}{', ' + a.said if a.said else ''})" for a in agents if a.person == p.name]
+        mine = [f"{a.name} ({'URL/mcp' if a.hive == HUB else a.hive}{', ' + a.said if a.said else ''})" for a in agents if a.person == p.name]
         keys = f"{len(p.passkeys)} passkey{'s' * (len(p.passkeys) != 1)}" if p.passkeys else "no passkey yet"
         lines.append(f"  {p.name}{' · admin' if p.admin else ''} · {keys}" + (f" · assistants: {', '.join(mine)}" if mine else ""))
     if groups := access.groups():
@@ -483,8 +480,19 @@ def access_listed(access: Access) -> str:
 
 def cmd_init(args: argparse.Namespace, root: Path) -> int:
     init_hive(root, in_repo=args.in_repo)
+    if args.about:
+        describe(root, args.about, args.trigger)
     ok(f"Created a hive at {root}")
     hint('Next: hive add "what you know, or need to do" my-project/, or hive serve to start in the browser')
+    return 0
+
+
+def cmd_about(args: argparse.Namespace, root: Path) -> int:
+    if args.text:
+        describe(root, " ".join(args.text), args.trigger)
+        ok(f"{hives.name_of(root) or root.name}: {about(root)}")
+    else:
+        print(about(root) or "Nothing said yet: hive about \"what goes in it, and what does not\"")
     return 0
 
 
@@ -610,11 +618,11 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
         return 0
     port = service.PORT if args.port is None and (args.install or args.service) else args.port or 0
     public, public_port = args.public.rstrip("/"), args.public_port or service.PUBLIC_PORT
-    folder = Path(args.hives_folder).expanduser().absolute() if args.hives_folder else None
-    for flag, given in (("--public-port", args.public_port), ("--hives-folder", folder),
+    for flag, given in (("--public-port", args.public_port), ("--hives-folder", args.hives_folder),
                         ("--public-host", args.public_host != "127.0.0.1")):
         if given and not public:
             raise HiveError(f"{flag} goes with --public URL")
+    folder = hives_folder(args)
     if args.install and args.public_host != "127.0.0.1":
         raise HiveError("--public-host is for a container; the service listens on 127.0.0.1, for a proxy on this machine")
     if args.install:
@@ -625,7 +633,8 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
         ok(f"Installed: hive serve runs at login and whenever it stops, at "
            f"{service.install(root, port, public=public, public_port=public_port, hives_folder=folder)}")
         if public:
-            ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from 127.0.0.1:{public_port} behind your proxy")
+            ok(f"From outside: every listed hive at {public}/mcp, from 127.0.0.1:{public_port} behind your proxy")
+            ok(f"Hives an admin makes from the page go in {_tilde(folder)}")
             toolboxes_said(public)
         hint("hive open opens it; hive serve --uninstall takes it away" + ("" if public else "; --public URL serves it from outside too"))
         return 0
@@ -635,7 +644,8 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
         if args.host != "127.0.0.1":
             warn(f"Open to your network on {args.host}: the traffic is not encrypted.")
         if public:
-            ok(f"From outside: every listed hive at {public}/h/NAME/mcp, from {args.public_host}:{public_port} behind your proxy")
+            ok(f"From outside: every listed hive at {public}/mcp, from {args.public_host}:{public_port} behind your proxy")
+            ok(f"Hives an admin makes from the page go in {_tilde(folder)}")
             toolboxes_said(public)
         if not args.no_open:
             webbrowser.open(address)
@@ -645,6 +655,22 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
         server.serve(root, port, topic, on_ready=ready, host=args.host, as_service=args.service,
                      public=public, public_port=public_port, hives_folder=folder, public_host=args.public_host)
     return 0
+
+
+def hives_folder(args: argparse.Namespace) -> Path | None:
+    """Where hives an admin makes from the page go: --hives-folder, or ~/hives when served from outside. One folder
+    chosen here, never a path from a browser."""
+    if not args.public:
+        return None
+    return Path(args.hives_folder or "~/hives").expanduser().absolute()
+
+
+def _tilde(folder: Path | None) -> str:
+    """A folder as people read it: under ~ when in the home folder."""
+    if folder is None:
+        return ""
+    home = Path.home().resolve()
+    return "~/" + folder.resolve().relative_to(home).as_posix() if folder.resolve().is_relative_to(home) else str(folder)
 
 
 def cmd_open(args: argparse.Namespace, root: Path) -> int:
@@ -683,13 +709,13 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
             raise HiveError(f"hive mcp --public needs the extra: pip install 'hive[public]' ({error.name} is missing)") from None
 
         def listening(port: int) -> None:
-            ok(f"Serving every listed hive at {args.public.rstrip('/')}/h/NAME/mcp, from 127.0.0.1:{port} behind your proxy")
+            ok(f"Serving every listed hive at {args.public.rstrip('/')}/mcp, from 127.0.0.1:{port} behind your proxy")
+            ok(f"Hives an admin makes from the page go in {_tilde(hives_folder(args))}")
             toolboxes_said(args.public.rstrip('/'))
             hint("hive access shows who may reach which hive")
 
         with contextlib.suppress(KeyboardInterrupt):
-            public.serve(args.public, args.port or service.PUBLIC_PORT, args.host, listening,
-                         Path(args.hives_folder).expanduser() if args.hives_folder else None)
+            public.serve(args.public, args.port or service.PUBLIC_PORT, args.host, listening, hives_folder(args))
         return 0
     if args.http:
         def ready(url: str, token: str) -> None:
@@ -810,7 +836,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
     "keep": cmd_keep, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
     "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "tools": cmd_tools, "github": cmd_github, "batch": cmd_batch, "reindex": cmd_reindex,
-    "completion": cmd_completion, "init": cmd_init,
+    "completion": cmd_completion, "init": cmd_init, "about": cmd_about,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep"}
 NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "tools", "github", "merge-driver"}
@@ -943,16 +969,16 @@ def build_parser() -> argparse.ArgumentParser:
                                   ).completer = complete_hives  # type: ignore[attr-defined]
 
     p = command("access")
-    p.add_argument("what", nargs="*", metavar="invite NAME | remove NAME | group NAME MEMBER… | grant HIVE NAME | revoke HIVE NAME | "
+    p.add_argument("what", nargs="*", metavar="invite NAME | remove NAME | group NAME MEMBER… | grant HIVE|tools/BOX[/TOOL] NAME | revoke HIVE NAME | "
                    "disconnect NAME [AGENT] | forget NAME [N] | rename NAME N DEVICE | allow-redirect HOST | rotate")
     p.add_argument("--admin", action="store_true", help="with invite: sees and writes every hive")
     p.add_argument("--device", default="", help="with invite: the device the passkey is for (iPhone, work laptop)")
     p.add_argument("--url", default="", help="with invite: where hive mcp --public serves (remembered)")
     p.add_argument("--group", default="", help="with grant and revoke: a group instead of a person")
-    p.add_argument("--write", action="store_true", help="with grant: read and write (default: read)")
+    p.add_argument("--write", action="store_true", help="with grant: read and write (default: read); for a toolbox, every tool (default: those that read)")
     p.add_argument("--remove", action="store_true", help="with allow-redirect: no longer allowed")
 
-    command("tools").add_argument("what", nargs=argparse.REMAINDER, metavar="add NAME [--each person] -- COMMAND… | mark NAME TOOL reads|changes | remove NAME")
+    command("tools").add_argument("what", nargs=argparse.REMAINDER, metavar="add NAME --shared|--isolated -- COMMAND… | remove NAME")
 
     p = command("github")
     p.add_argument("what", nargs="*", metavar="setup | repos | share OWNER/REPO | clone OWNER/REPO [PATH]")
@@ -960,8 +986,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--key", default="", help="with setup: the App's private key file (.pem)")
     p.add_argument("--name", default="", help="with clone: the name it is listed under (default: the repository's)")
 
-    p = command("init")
+    p = writes(command("init"))
     p.add_argument("--in-repo", action="store_true", help="a folder of the repository it is in")
+    p.add_argument("--about", default="", help="what it is for: what goes in it, and what does not (assistants read it)")
+    p = writes(command("about"))
+    p.add_argument("text", nargs="*", metavar="TEXT", help="what the hive is for; none: what it says now")
     p = command("serve")
     p.add_argument("topic", nargs="?", default="", help="open on this topic")
     p.add_argument("--port", type=int, help="default: any free port; 8800 with --install")
@@ -971,7 +1000,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="also serve every listed hive from outside at URL, as hive mcp --public does; "
                         "with --install, until installed again without it")
     p.add_argument("--public-port", type=int, default=0, help="with --public, where the proxy reaches it (default: 8801)")
-    p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go")
+    p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go (default ~/hives)")
     p.add_argument("--public-host", default="127.0.0.1",
                    help="with --public, the address it listens on for the proxy (0.0.0.0 in a container)")
     p.add_argument("--demo", action="store_true",
@@ -997,9 +1026,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--call", metavar="TOOL", help="call one tool and print its answer (hive mcp --call hive_list)")
     p.add_argument("--http", action="store_true", help="serve over HTTP instead of stdio")
     p.add_argument("--public", metavar="URL", default="",
-                   help="every listed hive at URL/h/NAME/mcp, signed in by passkey (hive access), behind a proxy for TLS")
+                   help="every listed hive at URL/mcp, signed in by passkey (hive access), behind a proxy for TLS")
     p.add_argument("--port", type=int, default=0, help="with --http (default: any free port) or --public (default: 8801)")
-    p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go")
+    p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go (default ~/hives)")
     p.add_argument("--host", default="127.0.0.1", help="with --http or --public")
     p.add_argument("params", nargs="*", metavar="NAME=VALUE", help="the tool's parameters; a name twice is a list")
     command("reindex")

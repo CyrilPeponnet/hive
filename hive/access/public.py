@@ -1,5 +1,6 @@
-"""hive serve --public (or hive mcp --public alone): every listed hive at URL/h/NAME/mcp, for agents a person
-allowed, signed in by passkey.
+"""hive serve --public (or hive mcp --public alone): every listed hive, and the toolboxes' tools, at one address,
+URL/mcp, for agents a person allowed, each as far as its person may and as they limited it, signed in by passkey.
+One hive alone stays at URL/h/NAME/mcp, as before.
 
 Served behind a proxy that holds the certificate (Traefik): it answers only at the public host. The
 library serves OAuth's routes; Hive serves the pages (invite, sign in, Allow) and checks each
@@ -14,6 +15,7 @@ import asyncio
 import contextlib
 import html
 import json
+import logging
 import re
 import secrets
 import time
@@ -35,16 +37,22 @@ from hive.access.demo import CALLS, HIVES, ROOM, BusyError, Demo
 from hive.access.manage import FRESH, NOT_FOUND, Manage
 from hive.access.oauth import Provider
 from hive.access.passkeys import Passkeys
-from hive.access.store import Access, Person
+from hive.access.store import HUB, Access, Person
 from hive.core import hives
-from hive.core.store import HiveError, is_hive, require_hive, within
-from hive.mcp.server import Who, http_app, http_server
+from hive.core.store import HiveError, about, is_hive, require_hive, within
+from hive.mcp.server import Changes, Who, http_app, http_server, hub_app
 from hive.web import server as web
 from hive.web.server import with_headers
 
 SESSION_TTL = 12 * tokens.HOUR
 DEMO_TTL = 30 * tokens.DAY  # nothing to sign in with again: as long as the demo may last
 BODY_MOST = 1024 * 1024  # a request's body from outside, at most
+HIVE_LEVELS = (("off", "No access"), ("read", "Can read"), ("write", "Can read and write"))  # what an assistant gets of a hive
+LEVEL_ICONS = {  # as on the page: a no-entry circle, the eye of a tool that reads, the pen of one that changes things
+    "off": '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+    "read": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    "write": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'}
+WATCH = 3.0  # seconds between looks at what decides assistants' tools
 STATIC = Path(__file__).with_name("static")
 HEADERS = [(b"content-security-policy", b"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"),
            (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"), (b"cache-control", b"no-store")]
@@ -88,8 +96,10 @@ class Public:
                 raise HiveError(f"--hives-folder {self.hives_folder} is not a folder")
             self.hives_folder.mkdir(parents=True, exist_ok=True)
         self.tools_of: dict[str, tuple[Path, Any, asyncio.Event]] = {}  # each hive's tools: where, the app, what stops it
-        self.boxes: dict[str, tuple[toolbox.Box, toolbox.Bridge, Any, asyncio.Event]] = {}  # each toolbox's: as listed, its bridge, the app
+        self.boxes: dict[str, tuple[toolbox.Box, toolbox.Bridge]] = {}  # each toolbox's: as listed, its bridge to its server
         self.opening = asyncio.Lock()
+        self.hub: tuple[Any, asyncio.Event] | None = None  # the one address's tools, made when first reached
+        self.changes = Changes()  # tells the assistants there when what decides their tools changes
         self.running: set[asyncio.Task[None]] = set()
         self.manage = Manage(self)
         if demo and self.hives_folder is None:
@@ -97,8 +107,8 @@ class Public:
         self.demo = Demo(self, self.hives_folder) if demo and self.hives_folder else None
 
     def reachable(self) -> set[str]:
-        """What a token may be for: each hive served, and each toolbox as tools/NAME (none in a demo)."""
-        return set(self.served) | (set() if self.demo is not None else {toolbox.target(name) for name in toolbox.listed()})
+        """What a token may be for: every hive at the one address (HUB), or one hive served (URL/h/NAME/mcp)."""
+        return {HUB, *self.served}
 
     def usable(self, person: str) -> list[str]:
         """The toolboxes `person` may use some tool of, for the menu of their hives."""
@@ -130,12 +140,17 @@ class Public:
         if found is None or agent is None or found[0]["h"] != hive or hive not in self.reachable():
             return None
         name = found[1].name
-        level = agent.level(self.access.level(name, hive))  # never more than its person
         if self.demo is not None:
             self.demo.saw(name)
-        box = toolbox.listed().get(toolbox.name_of(hive)) if toolbox.name_of(hive) else None
-        tools = toolbox.narrowed(box, toolbox.usable(box, self.access.tools(name, hive)), agent.only) if box else None
-        return Who(name, level, frozenset(self.access.visible(name, list(self.served))), ROOM if self.demo else None, tools) if level else None
+        room = ROOM if self.demo else None
+        if hive == HUB:  # every hive and toolbox its person reaches, each as the agent is limited there
+            levels = {h: held for h, level in self.access.visible(name, list(self.served)).items() if (held := agent.level(level, h))}
+            boxes = {} if self.demo is not None else {
+                b.name: tools for b in toolbox.listed().values()
+                if (tools := toolbox.narrowed(b, toolbox.usable(b, self.access.tools(name, toolbox.target(b.name))), agent.tools_only(b.name)))}
+            return Who(name, "", frozenset(levels), room, None, levels, boxes)
+        level = agent.level(self.access.level(name, hive))  # never more than its person
+        return Who(name, level, frozenset(self.access.visible(name, list(self.served))), room) if level else None
 
     def same_origin(self, request: Request) -> bool:
         return request.headers.get("origin") == self.url and request.headers.get("sec-fetch-site", "same-origin") == "same-origin"
@@ -175,54 +190,70 @@ class Public:
             if root is None:
                 return None
             if made is None:
-                app, stop = http_app(root), asyncio.Event()
-                started: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-                task = asyncio.create_task(self._run(app, started, stop))
-                self.running.add(task)
-                task.add_done_callback(self.running.discard)
-                await started
-                made = self.tools_of[hive] = (root, app, stop)
+                app = http_app(root)
+                made = self.tools_of[hive] = (root, app, await self._start(app))
         return made[1]
 
-    async def toolbox_guard(self, scope: Any, receive: Any, send: Any) -> None:
-        """URL/tools/NAME/…: the toolbox's tools for an agent allowed there; anything else answers alike."""
-        name = scope["path_params"]["name"]
+    async def hub_guard(self, scope: Any, receive: Any, send: Any) -> None:
+        """URL/mcp: every hive and toolbox the agent's person reaches, as the agent is limited; anyone else answers alike."""
         given = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
-        who = self.who(given[7:].strip(), toolbox.target(name)) if given.lower().startswith("bearer ") else None
-        app = await self.toolbox_app(name) if who is not None else None
-        if app is None:
-            await self.unauthorized(toolbox.target(name))(scope, receive, send)
+        who = self.who(given[7:].strip(), HUB) if given.lower().startswith("bearer ") else None
+        if who is None:
+            await self.unauthorized(HUB)(scope, receive, send)
             return
-        await app({**scope, "hive.who": who}, receive, send)
+        async with self.opening:
+            if self.hub is None:
+                app = hub_app(_Boxes(self), self.changes)
+                self.hub = (app, await self._start(app))
+        await self.hub[0]({**scope, "hive.who": who}, receive, send)
 
-    async def toolbox_tools(self, name: str, person: str = "") -> tuple[toolbox.Box, list[toolbox.Tool]]:
-        """A listed toolbox, its new tools learnt, and every tool its server lists: it is started if it is not running."""
-        if await self.toolbox_app(name) is None:
-            raise HiveError(f"no toolbox named {name}")
-        found = await self.boxes[name][1].names(person)
-        return toolbox.learn(name, found), found
+    def deciding(self) -> str:
+        """What decides an assistant's tools at the one address, whoever changed it, here or in a terminal: grants,
+        groups, assistants' limits, toolboxes and their tools, the hives served."""
+        agents = {a.id: a.only for a in self.access.agents() if a.hive == HUB and a.only}
+        boxes = {b.name: b.tools for b in toolbox.listed().values()}
+        admins = sorted(p.name for p in self.access.people() if p.admin)
+        return json.dumps([self.access.grants(), self.access.groups(), admins, agents, boxes, sorted(self.served)], sort_keys=True, default=str)
 
-    async def toolbox_app(self, name: str) -> Any:
-        """A toolbox's app, made the first time an agent reaches it; made again when it is listed otherwise."""
+    async def watch(self) -> None:
+        """The assistants at the one address told when their tools change, within WATCH seconds."""
+        seen = ""
+        while True:
+            with contextlib.suppress(Exception):  # a file half written: the next look
+                now = self.deciding()
+                if seen and now != seen and self.hub is not None:
+                    await self.changes.tell()
+                seen = now
+            await asyncio.sleep(WATCH)
+
+    async def bridge(self, name: str) -> toolbox.Bridge:
+        """A toolbox's bridge to its server, made when first needed; made again when it is started otherwise."""
         async with self.opening:
             box, made = toolbox.listed().get(name), self.boxes.get(name)
-            if made is not None and (box is None or made[0].runs() != box.runs()):  # its tools marked otherwise: it goes on
+            if made is not None and (box is None or made[0].runs() != box.runs()):  # its tools learnt anew: it goes on
                 made[1].close()
-                made[3].set()
                 del self.boxes[name]
                 made = None
             if box is None or self.demo is not None:
-                return None
+                raise HiveError(f"no toolbox named {name}")
             if made is None:
-                bridge = toolbox.Bridge(box, self.access.folder / "toolboxes")
-                app, stop = bridge.app(), asyncio.Event()
-                started: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-                task = asyncio.create_task(self._run(app, started, stop))
-                self.running.add(task)
-                task.add_done_callback(self.running.discard)
-                await started
-                made = self.boxes[name] = (box, bridge, app, stop)
-        return made[2]
+                made = self.boxes[name] = (box, toolbox.Bridge(box, self.access.folder / "toolboxes"))
+        return made[1]
+
+    async def toolbox_tools(self, name: str, person: str = "") -> tuple[toolbox.Box, list[toolbox.Tool]]:
+        """A listed toolbox, its new tools learnt, and every tool its server lists: it is started if it is not running."""
+        found = await (await self.bridge(name)).names(person)
+        return toolbox.learn(name, found), found
+
+    async def _start(self, app: Any) -> asyncio.Event:
+        """An app's lifespan started, until what is returned is set."""
+        stop = asyncio.Event()
+        started: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(self._run(app, started, stop))
+        self.running.add(task)
+        task.add_done_callback(self.running.discard)
+        await started
+        return stop
 
     async def _run(self, app: Any, started: "asyncio.Future[None]", stop: asyncio.Event) -> None:
         """One hive's tools, from when an agent first reaches it until it moves, leaves the list, or the server stops."""
@@ -236,15 +267,13 @@ class Public:
             raise
 
     def unauthorized(self, hive: str) -> Response:
-        metadata = build_resource_metadata_url(AnyHttpUrl(self.provider.resource(hive if toolbox.name_of(hive) else quote(hive, safe=""))))
+        metadata = build_resource_metadata_url(AnyHttpUrl(self.provider.resource(hive if hive == HUB else quote(hive, safe=""))))
         return JSONResponse({"error": "invalid_token", "error_description": "sign in to reach this hive"}, 401, headers={
             "www-authenticate": f'Bearer error="invalid_token", resource_metadata="{metadata}"'})
 
     async def resource(self, request: Request) -> Response:
-        hive = request.path_params["name"]
-        if request.url.path.startswith("/.well-known/oauth-protected-resource/tools/"):
-            hive = toolbox.target(hive)
-        named = f"Hive toolbox: {toolbox.name_of(hive)}" if toolbox.name_of(hive) else f"Hive: {hive}"
+        hive = request.path_params.get("name", HUB)
+        named = "Hive" if hive == HUB else f"Hive: {hive}"
         return JSONResponse({"resource": self.provider.resource(hive), "authorization_servers": [self.url + "/"],
                              "bearer_methods_supported": ["header"], "resource_name": named},
                             headers={"access-control-allow-origin": "*"})
@@ -394,56 +423,90 @@ class Public:
             return page("Expired", "<p>This request expired: connect the assistant again.</p>" + BACK, 400, person)
         if person is None:
             return RedirectResponse("/signin?next=" + quote(f"/allow?p={pending}", safe=""), 303)
+        if asked["h"] == HUB:
+            return await self.allow_hub(request, form, asked, person, pending)
         level = self.access.level(person.name, asked["h"]) if asked["h"] in self.reachable() else None
-        named = toolbox.name_of(asked["h"])
-        box, offered = await self.offered(person.name, asked["h"]) if named and level else (None, frozenset[str]())
-        said = ""
         if request.method == "POST":
             if not self.same_origin(request) or form.get("check") != _check(request.cookies.get(self.cookie, "")):
                 return page("Refused", "<p>This answer did not come from this page.</p>" + BACK, 403, person)
             if form.get("answer") != "allow" or level is None:
                 return RedirectResponse(self.provider.deny(asked), 303)
-            reads_only = form.get("level") == "read"
-            try:
-                only = toolbox.limit(box, offered, reads_only, form.getlist("tool")) if box and offered else \
-                    "read" if reads_only and level == "write" and not named else ""
-                return RedirectResponse(self.provider.allow(asked, person.name, only), 303)
-            except HiveError as error:
-                said = str(error)[:1].upper() + str(error)[1:] + ", or Deny."
+            only = "read" if form.get("level") == "read" and level == "write" else ""
+            return RedirectResponse(self.provider.allow(asked, person.name, only), 303)
+        name, back, form_html = await self._asking(request, asked, pending)
+        if level is None:
+            return page("Nothing to allow", f"<p>No hive named <b>{_e(asked['h'])}</b> for you.</p>"
+                        f'{form_html}<p class="actions"><button class="btn" name="answer" value="deny">Go back</button></p></form>'
+                        + BACK, person=person)
+        pick = _pick("", [("checkbox", "level", "read", "Read only", False)]) if level == "write" else ""
+        facts = (("Assistant", name), ("Hive", asked["h"]), *((("It can", "read"),) if level != "write" else ()), ("Returns to", back))
+        return _allow_page(facts, form_html, pick, "", back, person)
+
+    async def _asking(self, request: Request, asked: dict[str, Any], pending: str) -> tuple[str, str, str]:
+        """The assistant asking by its name, where it returns, and the start of the form that answers it."""
         client = await self.provider.get_client(asked["c"])
         name = _short((client.client_name if client else "") or "An assistant")
         back = _ascii_host(urlsplit(asked["r"]).hostname or "")
-        form_html = (f'<form method="post" action="/allow"><input type="hidden" name="p" value="{_e(pending)}">'
-                     f'<input type="hidden" name="check" value="{_e(_check(request.cookies.get(self.cookie, "")))}">')
-        if level is None:
-            return page("Nothing to allow", f"<p>No {'toolbox' if named else 'hive'} named <b>{_e(named or asked['h'])}</b> for you.</p>"
+        return name, back, (f'<form method="post" action="/allow"><input type="hidden" name="p" value="{_e(pending)}">'
+                            f'<input type="hidden" name="check" value="{_e(_check(request.cookies.get(self.cookie, "")))}">')
+
+    async def allow_hub(self, request: Request, form: Any, asked: dict[str, Any], person: Person, pending: str) -> Response:
+        """Allow at the one address: each hive its person reaches, None, Can read or (where they may) Can read and
+        write; each toolbox's tools. What it is not given, it does not reach."""
+        reach = self.access.visible(person.name, list(self.served))
+        boxes = [] if self.demo is not None else [(b, toolbox.usable(b, self.access.tools(person.name, toolbox.target(b.name))))
+                                                   for b in toolbox.listed().values()]
+        boxes = [(b, offered) for b, offered in boxes if offered]
+        said = ""
+        if request.method == "POST":
+            if not self.same_origin(request) or form.get("check") != _check(request.cookies.get(self.cookie, "")):
+                return page("Refused", "<p>This answer did not come from this page.</p>" + BACK, 403, person)
+            if form.get("answer") != "allow" or not (reach or boxes):
+                return RedirectResponse(self.provider.deny(asked), 303)
+            reads = set(form.getlist("read"))
+            chosen = {h: str(form.get(f"hive:{h}") or "off") for h in reach}  # off, read, or as far as its person (write)
+            hives_held = {h: chosen[h] for h in reach if chosen[h] in ("off", "read")}  # read stays read, should its person write later
+            tools_held = {}
+            for box, offered in boxes:
+                picked = [t.partition("/")[2] for t in form.getlist("tool") if t.startswith(box.name + "/")]
+                try:
+                    if not set(picked) & offered:
+                        tools_held[box.name] = "off"
+                    elif limit := toolbox.limit(box, offered, toolbox.target(box.name) in reads, picked):
+                        tools_held[box.name] = limit
+                except HiveError:  # read only, and only tools that change things picked
+                    said = f"{box.name}: pick a tool that reads, or untick Read only."
+            if not said and all(v == "off" for v in chosen.values()) and all(tools_held.get(box.name) == "off" for box, _ in boxes):
+                said = "Give it a hive or a tool, or Deny."
+            if not said:
+                only = json.dumps({"hives": hives_held, "tools": tools_held}) if hives_held or tools_held else ""
+                return RedirectResponse(self.provider.allow(asked, person.name, only), 303)
+        name, back, form_html = await self._asking(request, asked, pending)
+        if not (reach or boxes):
+            return page("Nothing to allow", "<p>No hive is shared with you yet: ask an admin.</p>"
                         f'{form_html}<p class="actions"><button class="btn" name="answer" value="deny">Go back</button></p></form>'
                         + BACK, person=person)
-        kinds = {t: box.tools[t] for t in sorted(offered)} if box else {}
-        both = not named and level == "write" or {"reads", "changes"} <= set(kinds.values())  # Read only leaves something
-        pick = _pick("", [("checkbox", "level", "read", "Read only", bool(said and form.get("level") == "read"))]) if both else ""
-        if kinds:  # the tools themselves: every one, or fewer
-            ticked = set(form.getlist("tool")) if said else set(kinds)
-            pick += _pick("Its tools", [("checkbox", "tool", t, f'<code>{_e(t)}</code><span class="kind {k}">{"reads" if k == "reads" else "changes things"}</span>',
-                                         t in ticked) for t, k in kinds.items()])
-        does = "" if both or kinds else "read" if not named else "use no tool yet: an admin chooses them"
-        facts = (("Assistant", name), ("Toolbox" if named else "Hive", named or asked["h"]), *((("It can", does),) if does else ()), ("Returns to", back))
-        return page("Allow this assistant?",
-                    '<dl class="facts">'
-                    + "".join(f"<div><dt>{label}</dt><dd>{_e(value)}</dd></div>" for label, value in facts) + '</dl>'
-                    f'{form_html}{pick}'
-                    + (f'<p class="said" role="alert">{_e(said)}</p>' if said else "")
-                    + f'<p class="where">It returns to <b>{_e(back)}</b>: allow it only if you started this there.</p>'
-                    '<p class="actions"><button class="btn primary" name="answer" value="allow">Allow</button>'
-                    '<button class="btn" name="answer" value="deny">Deny</button></p></form>', person=person)
-
-    async def offered(self, person: str, target: str) -> tuple[toolbox.Box | None, frozenset[str]]:
-        """A toolbox and the tools of it `person` may use, to pick from; its tools learnt when it starts."""
-        name = toolbox.name_of(target)
-        with contextlib.suppress(Exception):  # it did not start: the tools known so far (Manage says why)
-            await self.toolbox_tools(name, person)
-        box = toolbox.listed().get(name)
-        return (box, toolbox.usable(box, self.access.tools(person, target))) if box else (None, frozenset())
+        on = (lambda key, value: value in form.getlist(key)) if said else (lambda key, value: key != "read")
+        now = (lambda h, level: str(form.get(f"hive:{h}") or "off")) if said else (lambda h, level: level)
+        rows = "".join(f'<div class="row"><span class="nm"><b>{_e(h)}</b>'
+                       f'{f"<span class=about>{_e(about(path))}</span>" if (path := hives.path_of(h)) and about(path) else ""}</span>'
+                       f'<span class="levels" role="radiogroup" aria-label="{_e(h)}">'
+                       + "".join(f'<label><input type="radio" name="hive:{_e(h)}" value="{v}"{" checked" if now(h, level) == v else ""}>'
+                                 f'<svg class="lv-{v}" viewBox="0 0 24 24" aria-hidden="true">{LEVEL_ICONS[v]}</svg>{label}</label>'
+                                 for v, label in HIVE_LEVELS if v != "write" or level == "write")
+                       + "</span></div>" for h, level in reach.items())
+        pick = f'<fieldset class="pick hives"><legend>Hives</legend>{rows}</fieldset>' if rows else ""
+        for box, offered in boxes:
+            kinds = {t: box.tools[t] for t in sorted(offered)}
+            ro = toolbox.target(box.name)
+            pick += (f'<fieldset class="pick"><legend>Toolbox {_e(box.name)}</legend>'
+                     + (f'<label><input type="checkbox" name="read" value="{_e(ro)}"{" checked" if said and on("read", ro) else ""}> Read only</label>'
+                        if {"reads", "changes"} <= set(kinds.values()) else "")
+                     + "".join(f'<label><input type="checkbox" name="tool" value="{_e(box.name)}/{_e(t)}"{" checked" if on("tool", f"{box.name}/{t}") else ""}> '
+                               f'<code>{_e(t)}</code><span class="kind {k}">{"reads" if k == "reads" else "changes things"}</span></label>'
+                               for t, k in kinds.items()) + "</fieldset>")
+        facts = (("Assistant", name), ("It reaches", "what you give it below, never more than you"), ("Returns to", back))
+        return _allow_page(facts, form_html, pick, said, back, person)
 
     async def sign_out(self, request: Request) -> Response:
         response = RedirectResponse("/", 303)
@@ -509,21 +572,26 @@ class Public:
         @contextlib.asynccontextmanager
         async def lifespan(_: Starlette) -> AsyncIterator[None]:
             async with pages.router.lifespan_context(pages):
+                watching = asyncio.create_task(self.watch())
                 try:
                     yield
                 finally:
+                    watching.cancel()
                     for _, _, stop in self.tools_of.values():
                         stop.set()
-                    for _, bridge, _, stop in self.boxes.values():
+                    if self.hub is not None:
+                        self.hub[1].set()
+                    for _, bridge in self.boxes.values():
                         bridge.close()
-                        stop.set()
                     await asyncio.gather(*self.running, return_exceptions=True)
 
         routes = [
             *create_auth_routes(self.provider, AnyHttpUrl(self.url + "/"),  # type: ignore[arg-type]
                                 client_registration_options=ClientRegistrationOptions(enabled=True),
                                 revocation_options=RevocationOptions(enabled=True)),
+            Route("/.well-known/oauth-protected-resource/mcp", self.resource, methods=["GET", "OPTIONS"]),
             Route("/.well-known/oauth-protected-resource/h/{name}/mcp", self.resource, methods=["GET", "OPTIONS"]),
+            Route("/mcp", _Asgi(self.hub_guard)),
             Route("/", self.home), Route("/invite", self.invite), Route("/signin", self.sign_in_page),
             Route("/passkey/{step}", self.ceremony, methods=["POST"]),
             Route("/allow", self.allow, methods=["GET", "POST"]),
@@ -533,9 +601,6 @@ class Public:
             Route("/access.css", lambda _: FileResponse(STATIC / "access.css")),
             Mount("/h/{name}", app=self.guard),
         ]
-        if self.demo is None:  # a demo offers no toolbox
-            routes += [Route("/.well-known/oauth-protected-resource/tools/{name}/mcp", self.resource, methods=["GET", "OPTIONS"]),
-                       Mount("/tools/{name}", app=self.toolbox_guard)]
         if self.demo is not None:
             routes[:0] = [Route("/demo", self.start_demo, methods=["POST"]), Route("/demo/alive", self.demo_api, methods=["GET"]),
                           Route("/demo/{action}", self.demo_api, methods=["POST"])]
@@ -647,6 +712,48 @@ def _pick(legend: str, choices: list[tuple[str, str, str, str, bool]]) -> str:
     return (f'<fieldset class="pick">{f"<legend>{_e(legend)}</legend>" if legend else ""}'
             + "".join(f'<label><input type="{kind}" name="{name}" value="{_e(value)}"{" checked" if on else ""}> {label}</label>'
                       for kind, name, value, label, on in choices) + "</fieldset>")
+
+
+class _Boxes:
+    """The toolboxes' tools at the one address, NAME_TOOL each: those of each toolbox the caller may use."""
+
+    def __init__(self, public: Public) -> None:
+        self.public = public
+
+    async def listed(self, who: Who) -> list[Any]:
+        shown: list[Any] = []
+        for name, allowed in (who.boxes or {}).items():
+            try:
+                shown += await (await self.public.bridge(name)).listed(who.person, allowed)
+            except Exception as error:  # noqa: BLE001 - one that does not start: the others' still (Manage says why)
+                logging.getLogger("hive").warning("toolbox %s did not answer: %s", name, error)
+        return shown
+
+    async def run(self, who: Who, name: str, arguments: dict[str, Any] | None) -> Any:
+        box = next((b for b in sorted(who.boxes or {}, key=len, reverse=True) if name.startswith(b + "_")), None)
+        if box is None:
+            return None
+        return await (await self.public.bridge(box)).run(who.person, name[len(box) + 1:], arguments, (who.boxes or {})[box])
+
+
+class _Asgi:
+    """An ASGI callable that Starlette's Route passes the request to as it is, not as a request handler."""
+
+    def __init__(self, run: Any) -> None:
+        self.run = run
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await self.run(scope, receive, send)
+
+
+def _allow_page(facts: tuple[tuple[str, str], ...], form_html: str, pick: str, said: str, back: str, person: Person) -> Response:
+    return page("Allow this assistant?",
+                '<dl class="facts">' + "".join(f"<div><dt>{label}</dt><dd>{_e(value)}</dd></div>" for label, value in facts) + '</dl>'
+                f'{form_html}{pick}'
+                + (f'<p class="said" role="alert">{_e(said)}</p>' if said else "")
+                + f'<p class="where">It returns to <b>{_e(back)}</b>: allow it only if you started this there.</p>'
+                '<p class="actions"><button class="btn primary" name="answer" value="allow">Allow</button>'
+                '<button class="btn" name="answer" value="deny">Deny</button></p></form>', person=person)
 
 
 def _check(session: str) -> str:

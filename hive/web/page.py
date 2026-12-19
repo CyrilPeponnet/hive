@@ -28,6 +28,7 @@ from hive.core.store import (
     SOURCE,
     HiveError,
     Node,
+    describe,
     handles,
     hive_inside,
     init_hive,
@@ -512,12 +513,17 @@ def change_hives(action: str, data: dict[str, Any]) -> dict[str, Any]:
         return {"done": f"{name} is off your list; {_home_path(hives.remove(name))} is not touched"}
     if action != "add":
         raise HiveError(f"no {action!r} for your hives: add, remove")
-    path = str(data.get("path") or "").strip()
+    path, said = str(data.get("path") or "").strip(), " ".join(str(data.get("about") or "").split())
     if not path:
         raise HiveError("which folder? Its path, like ~/notes")
+    if len(said) > 300:
+        raise HiveError("say what it is for in 300 characters at most: one or two sentences")
     where = Path(path).expanduser().absolute()
     if not is_hive(where) and hive_inside(where) is None:
         if not data.get("create"):
             raise CreateError(f"{_home_path(where)} is not a hive yet")
         init_hive(where)
-    return {"done": f"{name}: {_home_path(hives.add(name, path))}"}
+    root = hives.add(name, path)
+    if said:  # what it is for, when said: kept otherwise, a hive added as it is
+        describe(root, said)
+    return {"done": f"{name}: {_home_path(root)}"}

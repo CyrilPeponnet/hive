@@ -55,11 +55,16 @@ def test_a_demo_reached_at_another_address_sends_people_to_its_own(site: dict[st
 
 
 def test_a_demo_offers_no_toolbox(site: dict[str, Any]) -> None:
-    from hive.access import toolbox
+    from hive.access import tokens, toolbox
+    from hive.access.store import HUB
 
-    toolbox.add("scratch", ["python3", "scratch.py"])  # listed on the machine, never offered to guests
-    assert Browser(site["url"])("/tools/scratch/mcp", {"jsonrpc": "2.0", "id": 1, "method": "ping"})[0] == 404
-    assert Browser(site["url"])("/.well-known/oauth-protected-resource/tools/scratch/mcp")[0] == 404
+    toolbox.add("scratch", ["python3", "scratch.py"], "shared")  # listed on the machine, never offered to guests
+    public = site["public"]
+    guest = public.demo.start()
+    agent = public.access.connect(guest.name, HUB, "x", "Claude").partition(".")[0]
+    token = tokens.sign(public.access.secret, "access", 60, p=guest.name, g=guest.gen, a=agent, h=HUB)
+    who = public.who(token, HUB)
+    assert who is not None and who.hives and who.boxes == {}  # their hives at the one address, and no toolbox
 
 
 def test_a_visitor_gets_a_hive_of_their_own_and_reaches_no_other(site: dict[str, Any]) -> None:

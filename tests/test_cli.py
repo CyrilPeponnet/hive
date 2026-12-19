@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from hive.cli.main import batch_commands, main
-from hive.core.store import HiveError, iter_nodes, load
+from hive.core.store import HiveError, about, iter_nodes, load
 from hive.model.words import read_words
 from hive.tracking import deps
 
@@ -265,3 +265,24 @@ def test_undo_takes_back_the_last_change_and_never_the_hive(hive: Path, capsys: 
     assert code == 0 and out.startswith("✓ Undid ") and "Mika says last bus" in out and not iter_nodes(hive)
     code, out = run(capsys, "undo")
     assert code == 2 and "that change made the hive" in out
+
+
+def test_a_hive_says_what_it_is_for_in_its_index_and_init_can_say_it(hive: Path, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    assert run(capsys, "about") == (0, 'Nothing said yet: hive about "what goes in it, and what does not"\n')
+    code, said = run(capsys, "about", "Trips:", "where,", "when", "and", "the", "bookings.")
+    assert code == 0 and about(hive) == "Trips: where, when and the bookings." and "description: 'Trips:" in (hive / "index.md").read_text()
+    assert run(capsys, "about", "x" * 301)[0] != 0 and about(hive) == "Trips: where, when and the bookings."
+    other = tmp_path / "other"
+    assert main(["--hive", str(other), "init", "--about", "Garden beds and seeds."]) == 0 and about(other) == "Garden beds and seeds."
+
+
+def test_hives_made_from_outside_go_in_one_folder_of_the_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import argparse
+
+    from hive.cli.main import _tilde, hives_folder
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert hives_folder(argparse.Namespace(public="", hives_folder="")) is None  # not served from outside: none
+    assert hives_folder(argparse.Namespace(public="https://h.example", hives_folder="")) == tmp_path / "hives"
+    assert hives_folder(argparse.Namespace(public="https://h.example", hives_folder=str(tmp_path / "x"))) == tmp_path / "x"
+    assert _tilde(tmp_path / "hives") == "~/hives"  # as the start says it

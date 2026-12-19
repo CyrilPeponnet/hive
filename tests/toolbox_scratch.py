@@ -1,12 +1,5 @@
-"""A toolbox to try: files in the folder it runs in, and nothing outside it.
-
-Offered one per person, each person's assistants share a folder, and no one else's:
-
-    hive tools add scratch --each person -- python3 examples/toolbox/scratch.py
-    hive access grant tools/scratch alex --write
-
-Then connect an assistant to URL/tools/scratch/mcp. It needs the mcp library (pip install mcp), as Hive does.
-"""
+"""The toolbox the tests use: files in the folder it runs in, and nothing outside it; two tools that read, one that
+writes. Offered one per person, each person's assistants share a folder, and no one else's."""
 
 import os
 from pathlib import Path

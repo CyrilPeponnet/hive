@@ -17,6 +17,7 @@ def _clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HIVE_HOME", str(tmp_path / "unset-hive-home"))
     monkeypatch.setenv("HIVE_CONFIG", str(tmp_path / "hives.yaml"))  # never the person's list of hives
     monkeypatch.setenv("HIVE_CACHE", str(tmp_path / "cache"))  # nor their cache
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # nor anything under ~ (~/hives, where hives made from outside go)
     # nor their git settings: their key would sign every commit made here
     settings = tmp_path / "gitconfig"
     settings.write_text("[user]\n\tname = t\n\temail = t@t\n[commit]\n\tgpgsign = false\n[gc]\n\tauto = 0\n")

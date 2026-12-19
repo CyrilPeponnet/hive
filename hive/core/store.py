@@ -177,8 +177,35 @@ def write_index(root: Path) -> None:
     meta = dict(meta)
     meta.setdefault("okf_version", okf.OKF_VERSION)
     meta.setdefault("title", root.resolve().name)
-    meta.setdefault("description", "A memory shared by people and their agents.")
+    meta.setdefault("description", DEFAULT_ABOUT)
     save_node(path, meta, f"# {meta['title']}\n\n{_ABOUT}\n")
+
+
+DEFAULT_ABOUT = "A memory shared by people and their agents."
+
+
+def about(root: Path) -> str:
+    """What the hive is for, as its index.md says: what an assistant reads to pick it among others; '' when it says
+    nothing of its own."""
+    try:
+        meta, _ = load_node(root / okf.INDEX)
+    except Exception:  # noqa: BLE001 - no index, or not ours
+        return ""
+    said = " ".join(str(meta.get("description") or "").split())
+    return "" if said in (DEFAULT_ABOUT, "A notebook shared by people and their agents.") else said
+
+
+def describe(root: Path, text: str, trigger: str = "") -> str:
+    """What the hive is for, said in its index.md and committed: it travels with the hive."""
+    said = " ".join(text.split())
+    if not said:
+        raise HiveError("say what the hive is for: what goes in it, and what does not")
+    if len(said) > 300:
+        raise HiveError("say it in 300 characters at most: one or two sentences")
+    path = root / okf.INDEX
+    meta, body = parse_node(path.read_text())
+    save_node(path, {**meta, "description": said}, body)
+    return commit(root, format_commit("about", said[:72], trigger=trigger))
 
 
 def valid_address(address: str) -> bool:

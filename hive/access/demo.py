@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from hive.core import hives
-from hive.core.store import HiveError, Room, init_hive
+from hive.core.store import HiveError, Room, describe, init_hive
 from hive.model import operations
 
 if TYPE_CHECKING:
@@ -28,6 +28,8 @@ PREFIX = "guest-"
 STARTS, CALLS = (20, 60.0), (240, 60.0)  # demos started by everyone, requests of one guest: so many in so many seconds
 STARTS_FROM = (10, 600.0)  # demos started from one address: nobody fills the demo alone, an office still gets in
 BY = "hive/demo"
+ABOUT = {"move": "Moving house: the date, the movers, the van, what is left to pack.",
+         "api": "A team's API work: decisions, the limits found, what to do next."}
 # Two small hives to look at, each built, then changed: a fact moves, and what is based on it is to review
 SAMPLES: dict[str, list[list[dict[str, Any]]]] = {
     "move": [[
@@ -76,6 +78,7 @@ class Demo:
         shutil.rmtree(self.samples, ignore_errors=True)
         for name, stages in SAMPLES.items():
             init_hive(self.samples / name)
+            describe(self.samples / name, ABOUT[name], BY)
             for stage in stages:  # each its own change: the second is what the first is to review for
                 operations.apply(self.samples / name, operations.structured(self.samples / name, stage, BY), "an example to try Hive with", BY)
 

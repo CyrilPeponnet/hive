@@ -6,6 +6,7 @@ in. The key that signs tokens is kept apart (tokens.key). Each person has a `gen
 new one (removed, or added again) invalidates everything they held.
 """
 
+import json
 import os
 import re
 import secrets
@@ -26,6 +27,7 @@ REFRESH_TTL = 30 * tokens.DAY  # an agent unused this long connects again
 REDIRECT_HOST = re.compile(r"(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+")
 DEFAULT_REDIRECTS = ("claude.ai", "chatgpt.com", "localhost", "127.0.0.1")
 LEVELS = ("read", "write")
+HUB = "*"  # what an agent connected at the one address (URL/mcp) reaches: every hive its person may, as it is limited
 MIGRATIONS = [
     """
     CREATE TABLE person (name TEXT PRIMARY KEY, admin INTEGER NOT NULL, gen TEXT NOT NULL, created TEXT NOT NULL);
@@ -80,17 +82,44 @@ class Agent:
     name: str
     created: str
     used: str
-    only: str = ""  # never more than its person: '' as them; read; tools:A,B (a toolbox's); both: read;tools:A,B
+    only: str = ""  # never more than its person: '' as them; read; tools:A,B (a toolbox's); both: read;tools:A,B.
+    # At the one address (HUB), JSON: {"hives": {NAME: "read" | "off"}, "tools": {BOX: as above}}; one not named: as them
+
+    @property
+    def limits(self) -> dict[str, dict[str, str]]:
+        """At the one address: each hive and toolbox it is held below its person in."""
+        if not self.only.startswith("{"):
+            return {"hives": {}, "tools": {}}
+        said = json.loads(self.only)
+        return {"hives": dict(said.get("hives") or {}), "tools": dict(said.get("tools") or {})}
 
     @property
     def said(self) -> str:
         """Its limit, in words: '' when there is none."""
-        return ", ".join("read only" if part == "read" else "only " + part.removeprefix("tools:").replace(",", ", ")
-                         for part in filter(None, self.only.split(";")))
+        if self.hive == HUB:
+            held = self.limits
+            return "; ".join([*(f"{h}: {'read only' if v == 'read' else 'none'}" for h, v in held["hives"].items()),
+                              *(f"{b}: {'none' if v == 'off' else _said(v) or 'every tool'}" for b, v in held["tools"].items())])
+        return _said(self.only)
 
-    def level(self, level: str | None) -> str | None:
-        """What it may do in its hive: its person's level, read when it is limited to reading."""
+    def level(self, level: str | None, hive: str = "") -> str | None:
+        """What it may do in a hive: its person's level, read when it is limited to reading, none when kept out."""
+        if self.hive == HUB:
+            held = self.limits["hives"].get(hive, "")
+            return None if held == "off" else "read" if level and held == "read" else level
         return "read" if level and "read" in self.only.split(";") else level
+
+    def tools_only(self, box: str) -> str:
+        """Its limit on a toolbox's tools: read, tools:A,B, both, or '' (as its person)."""
+        return self.limits["tools"].get(box, "") if self.hive == HUB else self.only
+
+
+def _said(only: str) -> str:
+    """A limit in words: read only, and the tools switched on, by name when there are one or two, else how many."""
+    def tools(part: str) -> str:
+        names = part.removeprefix("tools:").split(",")
+        return "only " + ", ".join(names) if len(names) <= 2 else f"{len(names)} tools"
+    return ", ".join("read only" if part == "read" else tools(part) for part in filter(None, only.split(";")))
 
 
 def folder() -> Path:
@@ -325,8 +354,15 @@ class Access:
             self.grant(f"{target}/{tool}", who, is_group, "write")
 
     def revoke_all(self, target: str) -> None:
-        """Every grant on `target` and on what is under it (a toolbox and each of its tools)."""
+        """Every grant on `target` and on what is under it (a toolbox and each of its tools), and what assistants at
+        the one address were limited to there: it is gone."""
         self.con.execute("DELETE FROM grant_ WHERE hive = ? OR substr(hive, 1, ?) = ?", (target, len(target) + 1, target + "/"))
+        kind, name = ("tools", target.removeprefix("tools/")) if target.startswith("tools/") else ("hives", target)
+        for agent in self.agents():
+            held = agent.limits if agent.hive == HUB else {}
+            if name in held.get(kind, {}):
+                del held[kind][name]
+                self.limit(agent.id, json.dumps({k: v for k, v in held.items() if v}) if any(held.values()) else "")
 
     def grants(self) -> dict[str, list[tuple[str, bool, str]]]:
         out: dict[str, list[tuple[str, bool, str]]] = {}

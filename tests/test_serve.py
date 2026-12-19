@@ -19,7 +19,7 @@ pytest.importorskip("uvicorn")
 
 from hive.cli.main import batch_commands  # noqa: E402
 from hive.core import git, hives, okf  # noqa: E402
-from hive.core.store import HiveError, init_hive, iter_nodes, load  # noqa: E402
+from hive.core.store import HiveError, about, init_hive, iter_nodes, load  # noqa: E402
 from hive.model import items, topics, verbs  # noqa: E402
 from hive.tracking import deps  # noqa: E402
 from hive.web import page, server, sharing  # noqa: E402
@@ -619,7 +619,9 @@ def test_your_hives_are_added_made_and_forgotten_from_the_page_and_no_folder_goe
     fresh = tmp_path / "notes"
     status, said = send("add", name="notes", path=str(fresh))
     assert status == 409 and said["again"] == "create" and not fresh.exists()
-    assert send("add", name="notes", path=str(fresh), create=True)[0] == 200 and hives.path_of("notes") == fresh
+    assert send("add", name="notes", path=str(fresh), create=True, about="Day to day   notes. Not research.")[0] == 200 and hives.path_of("notes") == fresh
+    assert about(fresh) == "Day to day notes. Not research."  # what it is for, said as it is made
+    assert send("add", name="long", path=str(fresh), about="x" * 301)[0] == 400 and hives.path_of("long") is None
     assert send("add", name="9 lives", path=str(fresh))[0] == 400  # not a name
     status, said = send("remove", name="notes")
     assert status == 200 and "not touched" in said["done"] and hives.path_of("notes") is None and (fresh / "index.md").exists()

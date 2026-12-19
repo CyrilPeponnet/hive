@@ -1,8 +1,9 @@
 """Hive as the OAuth server of its own hives, for the mcp library's routes (/authorize, /token, /register).
 
 Registering, the code's checks (PKCE, the return address) and the token answers are the library's. Hive
-adds: return addresses on the allowed list only, the hive named by the `resource` asked for, the person's
-sign-in and Allow (the pages send them there), and tokens tied to one hive and one connected agent.
+adds: return addresses on the allowed list only, what the `resource` asked for names (every hive at URL/mcp, or one
+at URL/h/NAME/mcp), the person's sign-in and Allow (the pages send them there), and tokens tied to it and to one
+connected agent.
 """
 
 import secrets
@@ -24,7 +25,7 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from hive.access import tokens
-from hive.access.store import Access, Agent
+from hive.access.store import HUB, Access, Agent
 
 ACCESS_TTL = tokens.HOUR
 CODE_TTL = 60
@@ -49,17 +50,14 @@ class Provider:
         self.codes: dict[str, Code] = {}
 
     def resource(self, hive: str) -> str:
-        """A hive's address for agents (URL/h/NAME/mcp), or a toolbox's (tools/NAME: URL/tools/NAME/mcp)."""
-        return f"{self.url}/{hive}/mcp" if hive.startswith("tools/") else f"{self.url}/h/{hive}/mcp"
+        """The one address for agents (URL/mcp), or a hive's alone (URL/h/NAME/mcp)."""
+        return f"{self.url}/mcp" if hive == HUB else f"{self.url}/h/{hive}/mcp"
 
     def hive_of(self, resource: str | None) -> str:
-        """The hive a resource names (`URL/h/NAME/mcp`), or the toolbox (`URL/tools/NAME/mcp`: tools/NAME), or ''."""
+        """What a resource names: every hive (`URL/mcp`: HUB), one (`URL/h/NAME/mcp`), or ''."""
         rest = (resource or "").rstrip("/")
-        for prefix, named in ((f"{self.url}/h/", ""), (f"{self.url}/tools/", "tools/")):
-            name, _, tail = rest.removeprefix(prefix).partition("/")
-            if rest.startswith(prefix) and tail == "mcp" and name:
-                return named + name
-        return ""
+        name, _, tail = rest.removeprefix(f"{self.url}/h/").partition("/")
+        return HUB if rest == f"{self.url}/mcp" else name if rest.startswith(f"{self.url}/h/") and tail == "mcp" and name else ""
 
     def allowed(self, uri: object) -> bool:
         """https to a host allowed (by name; `*.name`: under it); http to this machine only."""
@@ -84,7 +82,7 @@ class Provider:
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
         hive = self.hive_of(params.resource)
         if not hive:
-            raise AuthorizeError("invalid_request", f"say which hive: resource={self.resource('NAME')}")
+            raise AuthorizeError("invalid_request", f"say where: resource={self.resource(HUB)}")
         if not self.allowed(params.redirect_uri):
             raise AuthorizeError("unauthorized_client", "this return address is not allowed")
         pending = tokens.sign(self.access.secret, "pending", PENDING_TTL, c=client.client_id, h=hive,
