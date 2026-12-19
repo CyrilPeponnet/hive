@@ -1,3 +1,5 @@
+// Light or Dark as chosen on the page (page.js keeps it in hive-theme); the system's otherwise
+try { const theme = JSON.parse(localStorage.getItem('hive-theme') || '"auto"'); if (theme !== 'auto') document.documentElement.setAttribute('data-theme', theme); } catch (e) { /* storage may be refused */ }
 // Saving a passkey from an invite, or signing in with one (passkey.js does the asking)
 const said = text => { document.getElementById('said').textContent = text; };
 const invite = location.hash.slice(1);  // out of the address bar and the history at once, kept for a retry
