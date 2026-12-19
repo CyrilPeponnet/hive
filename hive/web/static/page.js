@@ -532,7 +532,7 @@ $('legendbtn').append(ic('legend'), el('span', {text: 'Legend'}));
 $('find').prepend(ic('search'));
 
 const LISTS = {
-  review: {title: 'To review', icon: 'alert', of: toReview, about: ['Still applies: you checked, and the note is kept as it is. Update note: change it, with what changed in view. Leave for now: move on; it stays waiting.', 'R goes through them one by one.']},
+  review: {title: 'To review', icon: 'alert', of: toReview, about: ['Still applies: you checked, and the note is kept as it is. Update note: change it, with what changed in view. Later…: not now, saying why; it comes back on a date. Leave for now: move on; it stays waiting.', 'R goes through them one by one.']},
   open: {title: 'To do', icon: 'circle', of: () => inGroup('To do'), about: ['To-dos still open, by topic.', '✓ marks one done. Pick one to close it with what came of it, decided or ruled out (D).'], says: 'to do', none: ['Nothing to do', 'Add one with A: write it, with @todo.']},
   read: {title: 'To read', icon: 'read', of: () => DATA.nodes.filter(n => n.unread), about: ['Pages saved to read later.', '↗ opens the page, ✓ marks it read. Pick one to say what it said: that becomes a finding.'], says: 'to read', none: ['Nothing to read', 'Add a web address with A to read it later.']},
   cleanup: {title: 'Clean up', icon: 'cleanup', of: () => cleanupRows().map(cleanupNode).filter(Boolean), about: ['Hive can only watch what a note says it came from.', 'Add a source and Hive tells you when it changes. Split a topic too big to read in one go.']},
