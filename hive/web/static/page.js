@@ -3589,7 +3589,7 @@ function colourOf(path) {
   }
   return colours.get((path || '').split('/').slice(0, 2).join('/')) || colours.get((path || '').split('/')[0]) || cssOf('--muted');
 }
-const tagColour = t => TOPIC[(tagNames.indexOf(t) + 6) % TOPIC.length];
+const tagColour = t => TOPIC[[...t].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % TOPIC.length];  // its name's: one tag more repaints none
 const tint = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
 function elementsOf() {
   const visible = DATA.nodes.filter(shownInHive), ids = new Set(visible.map(n => n.id));
