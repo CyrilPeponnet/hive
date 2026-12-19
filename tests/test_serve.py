@@ -753,7 +753,7 @@ def test_a_change_made_here_is_pushed_a_few_seconds_on_and_what_a_sync_merged_is
     _git(root, "remote", "add", "origin", str(up))
     shared.made(git.head(root))
     assert shared.changed is not None and not shared.due(now=shared.changed + 1)
-    assert shared.due(now=shared.changed + sharing.SETTLE)
+    assert shared.due(now=shared.changed + sharing.SETTLE + 0.01)  # not on SETTLE itself: a float sum may land a hair below
     assert shared.run()["last"]["state"] == "pushed" and shared.changed is None
     shared.made(git.head(root))  # HEAD as the sync left it: nothing new to push
     assert shared.changed is None
