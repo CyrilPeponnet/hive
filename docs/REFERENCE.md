@@ -188,7 +188,8 @@ least 200 characters.
 The same pages in the browser, with links, a History for each topic, and the graph: *Focus*
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
 source changed, or that is getting old, if it still applies: *Still applies* keeps it (`hive keep`), *Update note* edits it
-(which keeps it), *Leave for now* moves on and writes nothing; for a change several notes are based on, *Go through them one
+(which keeps it; *Still to do* adds a to-do based on it, in the same change), *Later…* leaves it until a date, saying why
+(`hive defer`), *Leave for now* moves on and writes nothing; for a change several notes are based on, *Go through them one
 by one* or *All N still apply*; *Stop watching* (beside them) makes
 it a snapshot (`--snapshot`), *Remind me in…* sets `--remind`. Each action's note has *Undo*
 (`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K (Search) finds a
@@ -285,8 +286,8 @@ when and the note. The page calls it *Stop watching*, beside ✓ and ✗.
 #### `hive defer ITEM WHY… [--until 1w]`
 
 To review, but not now: it waits for something (an answer, a date). It leaves the review until `--until` (a day, a
-week, a month: `1d`, `1w`, `1m`; default `1w`), and comes back then. The reason is required, and the note and what an
-assistant reads first (*Left for later*) say it, with the date and who left it. Keeping or editing it ends the wait
+week, a month: `1d`, `1w`, `1m`; default `1w`), and comes back then. The reason is required, and the note, `hive read` and
+what an assistant reads first (*Left for later*) say it is not settled, with the date and who left it. Keeping or editing it ends the wait
 sooner. The commit says `defer:`. The page calls it *Later…*.
 
 ### Set up

@@ -61,7 +61,7 @@ https://hive.example.com/mcp
 You don't have to type it: on the page, click the assistant button at the bottom left, beside the cog. *Connect
 an assistant* has the address and the commands, each with *Copy*, and what it reaches: your hives and toolboxes.
 
-![Connect an assistant: the commands and the address, each with Copy, then the hives it reaches](img/outside-local-addresses.png)
+![Connect an assistant: the commands and the address, each with Copy, the hives it reaches, then what your assistant reads first](img/outside-local-addresses.png)
 
 **Claude Code**
 
@@ -109,7 +109,7 @@ What its person may do, or less, checked on every call:
 
 ### See and disconnect your assistants
 
-From outside, *Connect an assistant* (the assistant button at the bottom left) ends with *Your assistants*, each
+From outside, *Connect an assistant* (the assistant button at the bottom left) lists *Your assistants*, each
 with *Disconnect*. An admin sees every assistant
 in *Manage*, under its person and under each hive it reaches.
 
