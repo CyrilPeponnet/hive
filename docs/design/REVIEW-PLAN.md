@@ -13,7 +13,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | Where the agent view lives (A: *Connect an assistant*; B: at the end of a review) | 2.x, 3.1 | A + B, agreed |
 | Hero wording | 4.1 | A, agreed (C for the developer page) |
 | Main audience | 4.5 | O1 + O3, agreed |
-| Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | mockups to make |
+| Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | mockups made; C recommended |
 | Words of 2.2–3.2 | 2.2–3.2 | "Do what's best": kept as proposed, open to change |
 
 ## Proposals out for a decision
@@ -65,7 +65,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 
 | # | Task | Size | State |
 |---|---|---|---|
-| 5.1 | Mockups of the three layouts | M | ☐ |
+| 5.1 | Mockups of the three layouts | M | ☑ |
 | 5.2 | The chosen layout | L | ⏸ |
 | 5.3 | *Follow-up*: a to-do linked to the change | M | ☐ |
 | 5.4 | *Defer*, with a reason | M | ☐ |
@@ -188,3 +188,23 @@ hero C, *Stop your agents building on outdated decisions*, with its old title as
 to keep up: the guide was already the best developer pitch, real outputs included. 7/10: it is a guide, not a
 landing page; if developers become the main audience, a short page of its own (problem, 30-second setup, the
 guide) would convert better.
+
+### 5.1 Three review layouts, on a real case — rating 8/10
+
+The demo's hardest note (the movers, booked for the old date) was shot in the real page at 1440×900, reading it
+and with *Update note* open: today's layout, A (the note in the main column, the list narrowed to the left), B
+(focus: the note alone, centred), C (the panel at 680 px, the list beside it). Today, at 400 px, the review bar
+cuts off its own count and arrows, and the diff and the text box are tight. 8/10: real data, real page, both
+states; the layouts were made by restyling the page, so details (sticky bar, spacing) would be refined in 5.2.
+
+What they show:
+
+| | Reads well | Costs |
+|---|---|---|
+| A, main column | Wide note; the list stays in sight | The list squeezed to 340 px wraps every title and repeats the diff |
+| B, focus | The calmest; nothing else to look at | The list and the topics are gone: a mode to enter and leave |
+| C, wider panel | Wide enough for the bar, the diff and the text box; the list still readable | Less room for the list while reviewing |
+
+Recommended: **C**, the panel widening to about 680 px while reviewing and back after (a width the person set by
+dragging is kept). It is the smallest change, keeps the list in sight, and fixes the clipped bar. B can come later
+as a key, if long reviews ask for it.
