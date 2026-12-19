@@ -1085,9 +1085,10 @@ read:
 
 ![Adding a to-do](img/guide-add.png)
 
-On a note getting old, **⏰** asks again in a week, a month, three months, or on a date you pick:
+On a note getting old, **Later** asks again in a week, a month, three months, or as long as you say; say why only
+if it is in doubt, and your assistants see it as not settled until then:
 
-![Remind me: a week, a month, three months, or a date](img/guide-remind.png)
+![Later on a note getting old: when to ask again, and why if it is in doubt](img/guide-remind.png)
 
 A note opens in the panel on the right. The three small windows at the top of that panel open notes
 **at the bottom** instead, under the page, or **in the middle**, over it: drag its header to move it,

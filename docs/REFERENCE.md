@@ -189,7 +189,7 @@ The same pages in the browser, with links, a History for each topic, and the gra
 (one item and what is around it) and the *Map* (every item). *To review* asks of each note whose
 source changed, or that is getting old, if it still applies: *Still applies* keeps it (`hive keep`), *Update note* edits it
 (which keeps it; *Still to do* adds a to-do based on it, in the same change), *Later* leaves it until a date, saying why
-(`hive defer`), *Leave for now* moves on and writes nothing; for a change several notes are based on, *Go through them one
+(`hive defer`; on a note only getting old, why is optional, and without one it asks again then: `--remind`), *Leave for now* moves on and writes nothing; for a change several notes are based on, *Go through them one
 by one* or *All N still apply*; *Stop watching* (beside them) makes
 it a snapshot (`--snapshot`), *Remind me* sets `--remind`. Each action's note has *Undo*
 (`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K (Search) finds a

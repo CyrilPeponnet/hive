@@ -186,7 +186,7 @@ needs your attention (one entry per change, with what it affects), what came of 
 here (decisions, finished to-dos and their results, leads ruled out), and where each topic stands. *To review*
 lists each note whose source changed or that is getting old, with why under it: *Still applies*
 records that you checked it, *Update note* edits it with the change in view, *Later* sets it aside until a
-date, saying why, *Leave for now* moves on and writes nothing, ⏰ asks again later. Each topic has its
+date, saying why (on a note only getting old, why is optional), *Leave for now* moves on and writes nothing. Each topic has its
 summary and its history; *Focus* shows one item with its source, what it is based on and what uses
 it; the *Map*, the whole hive, one bubble per topic. Add, close, link and delete from the page, and
 undo any of it from the note it leaves; with `hive hives`, switch between your hives from its top

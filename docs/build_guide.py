@@ -65,7 +65,7 @@ class Shot:
 NAV = ".nav button[data-key={}]"
 REVIEW, TODO, CLEANUP, PINNED, HOME = (NAV.format(k) for k in ("review", "open", "cleanup", "pinned", "home"))
 TOPIC = "#topics .row:has-text('{}') >> nth=0"
-GO_THROUGH, NO, LATER = ".lhead .btn", "#insp .ans.no >> nth=0", "#insp .yn.later >> nth=0"
+GO_THROUGH, NO, LATER = ".lhead .btn", "#insp .ans.no >> nth=0", "#insp .ask .later >> nth=0"
 TAG = "#tags .row:has-text('{}') >> nth=0"
 
 

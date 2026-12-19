@@ -77,6 +77,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.9 | Where notes open: right, bottom or middle | M | ☑ |
 | 5.10 | Your pass on 5.9: narrow windows, the middle moved, a lighter note | S | ☑ |
 | 5.11 | Buttons without “…”, with icons | S | ☑ |
+| 5.12 | ⏰ folded into *Later* | S | ☑ |
 
 ## Not now
 
@@ -308,4 +309,12 @@ A button that opened a form first ended with “…”, which read like cut text
 without and with icons); the last was chosen. Every button and menu item lost it, kept only where it means in
 progress or a hint (*Saving…*, *Search…*); *Remind me in…* became *Remind me*. A note's actions have an icon
 each, in its panel, in *To review* and in the ⋯ menu, with four new ones in the page's style: tag, folder, bin,
-and a calendar for *Later*. 8/10: ⏰ (remind me) and *Later* still sit side by side in Getting old, to decide.
+and a calendar for *Later*. 8/10: ⏰ (remind me) and *Later* still sat side by side in Getting old (5.12).
+
+### 5.12 ⏰ folded into *Later* — rating 9/10
+
+On a note getting old, ⏰ and *Later* both meant “not now”. ⏰ is gone: there, *Later* opens with when to ask
+again first (a week to a year, never, or as long as you type) and *Why it waits* optional. Without a why it only
+moves the reminder, as ⏰ did; with one it is left for later (`hive defer`) and assistants see it as not settled.
+The custom length now counts as you type it, so the date shown is the one saved, and its *Set* button is gone.
+Checked in the browser: each way, *Never* with a why refused, Esc closes it. 9/10: the CLI keeps both verbs.

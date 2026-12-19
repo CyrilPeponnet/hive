@@ -8,7 +8,8 @@
   changed in it.
 - **Later, with a reason.** A note to review can be left for a day, a week or a month, saying why (*Later*). It
   leaves the review until then and comes back; keeping or editing it ends the wait. Assistants see it as not
-  settled, with why.
+  settled, with why. On a note only getting old, *Later* asks when to ask again, from a week to a year or never,
+  and why only if it is in doubt; it takes the place of ⏰.
 - **Still to do.** *Update note* takes a to-do the change leaves (rebook the movers…), saved as a to-do based on
   the note, in the same change: *Undo* takes back both.
 - **Notes where you want them.** The panel on the right is wider: 40% of the window, and as dragged it keeps its
@@ -20,7 +21,7 @@
   that looked like a tag; *+ Tag* sits on the line of its chips; *Details* and *History* are folded until opened.
 - **Buttons say what they do, with no “…”.** *Done*, *Later*, *Delete* and the others lost the trailing “…”, which
   read like cut text; a note's actions have an icon each, in its panel, in *To review* and in the ⋯ menu.
-  *Remind me in…* is *Remind me*.
+  *Remind me in…* is *Remind me*; its custom length counts as you type it, with no *Set*.
 - `hive defer ITEM "why" [--until 1w]` and the tool `hive_defer`: a note to review left for later from the command
   line, by an assistant, or in a batch.
 - **The demo ends on what changed for your assistant**, before and after, and tells how the knowledge got there: an
