@@ -117,9 +117,9 @@ in *Manage*, under its person and under each hive it reaches.
 
 ## What it reads first
 
-*Connect an assistant* ends with *What your assistant reads first*: *Show it* gives the text a new assistant gets
-when it starts (`hive_context`, as `hive context` prints it), word for word, with its rough size in tokens and
-*Copy*. After a review, *See what it reads first* shows the same, with what the review changed in it first.
+*Connect an assistant* ends with *What your assistant reads first*: the size of the text a new assistant gets when
+it starts (`hive_context`, as `hive context` prints it), with *Copy*, and *Show the text* to read it word for word.
+After a review, *See what it reads first* shows what the review changed in it first.
 
 ## When something does not work
 

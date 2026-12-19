@@ -121,8 +121,8 @@ The last row (old conversations) stays: it holds as written. The closing line is
 ### 2.2 What your assistant reads first — rating 7/10
 
 The page now shows, word for word, the text a new assistant gets first (`hive_context`), from a new
-`/api/context`, with its size in tokens and Copy. It sits at the end of *Connect an assistant* behind *Show it*
-(A), and when a review is finished the panel says *All reviewed* with *See what it reads first* (B). A test checks
+`/api/context`, with its size in tokens and Copy. It sits at the end of *Connect an assistant*, the text folded behind *Show the text*
+(A; after feedback: shown first, the text was a large block of little value), and when a review is finished the panel says *All reviewed* with *See what it reads first* (B). A test checks
 the page gets exactly what `hive context` prints. 7/10: it is honest and simple, but the text opens with the
 instructions to the assistant, so what is in doubt or open is below the fold; a split into parts (2.3, 3.1)
 would read better for a person.
@@ -133,8 +133,7 @@ Words to approve:
 |---|---|
 | Section title in *Connect an assistant* | What your assistant reads first |
 | Under it | The same text a new assistant gets when it starts: what to review and what changed, what is pinned, each topic and what is next. |
-| Button | Show it |
-| Under the text | About N tokens · Copy |
+| Under it | About N tokens · Show the text · Copy (the text folded until asked) |
 | Review finished, title | All reviewed |
 | Review finished, line | Your next assistant starts from what you just checked. |
 | Review finished, button | See what it reads first |
