@@ -14,6 +14,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | Hero wording | 4.1 | A, agreed (C for the developer page) |
 | Main audience | 4.5 | O1 + O3, agreed |
 | Review layout (A: main column, B: focus mode, C: wider panel) | 5.2 | C built on "Do what's best"; a one-line revert if not |
+| Waiting for a to-do: pitch, demo, rules, words | 5.8 | proposed in WAITING.md |
 | Words of 2.2–3.2 | 2.2–3.2 | "Do what's best": kept as proposed, open to change |
 
 ## Proposals out for a decision
@@ -72,6 +73,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.5 | The notes of one change, reviewed together | — | ☑ already there |
 | 5.6 | The right panel: tags, room, history | S | ☑ |
 | 5.7 | The gaps left by 5.3, 5.4 and 5.6 | S | ☑ |
+| 5.8 | Waiting for a to-do: a note comes back with its answer ([WAITING.md](WAITING.md)) | M | ⏸ |
 
 ## Not now
 
@@ -274,3 +276,6 @@ why, until)` leave a note for later as the page does, also in a batch, and the a
 *Update note* with *Still to do* is now one change on the server, so *Undo* takes back the update and the to-do
 together. Titles in a topic's lists wrap to two lines instead of being cut. Two tests, and checked in the browser.
 8/10: the fourth, testing the new headline on readers, cannot be done in code.
+
+Found while thinking through 5.8: a note left for later read as settled in `hive_read` and in answers about it, since
+both looked only at what is to review. Both now say "not settled, left for later until …: why". A test.
