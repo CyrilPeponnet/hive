@@ -27,7 +27,9 @@ def _header(node: Node) -> str:
     where = topics.topic_of(node.address)
     by = str(node.metadata.get("by") or "")
     who = (f" · New from {okf.shown(by)}" if items.is_new(node) else f" by {okf.shown(by)}") if by else ""
-    return f"{kind} in {where}/ · {age(str(node.metadata.get('created') or ''))}{who}"
+    made = str(node.metadata.get("created") or "")
+    when = f"{age(made)} ({made[:16].replace('T', ' ')} UTC)" if made[:16] else ""
+    return f"{kind} in {where}/ · {when}{who} · file {node.address}.md"
 
 
 def _remote_text(root: Path, url: str, nodes: list[Node]) -> str:
