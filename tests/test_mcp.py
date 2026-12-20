@@ -195,3 +195,16 @@ def test_an_experiment_closes_into_a_finding_that_keeps_what_was_expected(tool) 
     review = tool("hive_review")
     assert "Temperature 0.4" in review and "faster at the same work" not in review  # the open one, not the result
     assert "say what was found" in tool("hive_done", item="Temperature 0.4", source="our runs")
+
+
+def test_what_every_note_of_a_topic_says_of_some_words_none_left_out(tool) -> None:
+    for name, expected, seconds in (("Temperature 0", "faster, same work", "| warm | 41 |"), ("Temperature 1", "slower", "| warm | 57 |")):
+        tool("hive_add", text=f"{name}\n\nRun on both cards.\n\nExpected, written before the run:\n\n{expected}\n\n"
+                              f"| task | seconds |\n|---|---|\n{seconds}\n| cold | 90 |", topic="runs/", source="our runs")
+    tool("hive_add", text="The cards share one fan", topic="runs/", source="the room")
+    said = tool("hive_read", item="runs/", about='"Expected, written before the run:"')
+    assert said.startswith('About "Expected, written before the run:" in runs/: 2 of 3 notes say it')
+    assert "faster, same work" in said and "slower" in said and "Run on both cards" not in said  # the label and its value
+    rows = tool("hive_read", item="Temperature 0", about="warm")
+    assert "| task | seconds |" in rows and "| warm | 41 |" in rows and "cold" not in rows  # the head and the rows
+    assert "0 of 3 notes say it" in tool("hive_read", item="runs/", about="fan speed")

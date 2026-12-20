@@ -24,7 +24,7 @@ from hive.core import code, commands, hives, okf
 from hive.core.store import HiveError, Node, Room, about, handles, iter_nodes, require_hive, within
 from hive.model import folder, items, topics, verbs
 from hive.model import operations as ops
-from hive.views import context, review
+from hive.views import context, inside, review
 from hive.views import item as one
 from hive.views import page as pages
 
@@ -214,15 +214,19 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(READS)
-    def hive_read(item: list[str] | str, diff: bool = False, related: bool = False, hive: str = "") -> str:
+    def hive_read(item: list[str] | str, diff: bool = False, related: bool = False, hive: str = "", about: str = "") -> str:
         """One note in full, or several (item=["23a6", "509f"], 20 at most): what it is, where it lives, its version (for
         hive_edit), its source and what it is based on, with whether they changed (diff=true: how), what uses it,
         what contradicts it, what replaced it. related=true: notes about the same things it is
         not linked to (a search, not evidence). item="trip/" reads a topic's page;
-        item="research:x" or hive="research": an item in another of the person's hives."""
+        item="research:x" or hive="research": an item in another of the person's hives.
+        about="words": only what it says of them, every paragraph that has all the words (a "quoted phrase": as
+        written), with the one after a label; on a topic, from every note in it, and how many say it."""
 
         def read(ref: str) -> Reply:
             where = named(hive)
+            if about.strip():
+                return tried(lambda: Reply(*inside.answer(where, ref, about)))
             return tried(lambda: Reply(one.item_text(where, ref, bool(diff), bool(related), versioned=where == root),
                                          lambda: one.item_data(where, ref)))
 

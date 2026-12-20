@@ -34,7 +34,7 @@ from hive.core.store import (
 )
 from hive.model import folder, items, links, operations, topics, verbs
 from hive.model.words import read_words
-from hive.views import context, home, item, page, review
+from hive.views import context, home, inside, item, page, review
 
 COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Write", [
@@ -276,6 +276,8 @@ def _json_list(root: Path, topic: str, tags: list[str], words: list[str], since:
 
 def cmd_read(args: argparse.Namespace, root: Path) -> int:
     args.item = " ".join(args.item)
+    if args.about:
+        return show(inside.answer(root, args.item, args.about)[0])
     if args.json:
         node = links.find_item(iter_nodes(root), args.item)
         print(json.dumps({"address": node.address, **node.frontmatter(), "content": node.content}, indent=2,
@@ -969,6 +971,7 @@ def build_parser() -> argparse.ArgumentParser:
     completed(p.add_argument("item", nargs="+"))
     p.add_argument("--diff", action="store_true", help="what changed in what it is based on")
     p.add_argument("--related", action="store_true", help="notes about the same things it is not linked to")
+    p.add_argument("--about", default="", help='only what it says of these words ("a phrase" as written); on a topic, every note')
     p.add_argument("--json", action="store_true")
     p = command("context")
     completed(p.add_argument("topic", nargs="?", default=""))
