@@ -288,6 +288,20 @@ def changed(base: str, cwd: str | Path) -> list[tuple[str, str, str]]:
     return found
 
 
+def changes_by(who: str, cwd: str | Path, most: int = 10) -> list[tuple[str, str]]:
+    """The last changes one actor made here, newest first: when, and what (the commit's subject)."""
+    out = _run("log", "-n", "2000", "--format=%x1e%cI%x1f%s%x1f%(trailers:key=Trigger,valueonly,separator=%x2c)",
+               "--", ".", cwd=cwd, check=False).stdout
+    found = []
+    for record in out.split("\x1e")[1:]:
+        when, subject, by = (record.split("\x1f") + ["", "", ""])[:3]
+        if by.strip() == who:
+            found.append((when, subject))
+            if len(found) == most:
+                break
+    return found
+
+
 def changed_at(path: str | Path, cwd: str | Path) -> str:
     """When a file last changed: its newest commit's date ('' when it has none)."""
     return _run("log", "-1", "--format=%cI", "--", str(path), cwd=cwd, check=False).stdout.strip()

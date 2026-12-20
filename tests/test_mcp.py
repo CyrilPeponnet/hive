@@ -239,3 +239,15 @@ def test_a_topic_lists_its_findings_by_verdict_with_their_numbers(tool) -> None:
     assert "next batch" not in tool("hive_review")  # new numbers: not a new claim
     said = tool("hive_edit", item=warm, verdict="not confirmed")
     assert "To review now, based on it" in said and "next batch" in tool("hive_review")  # where it stands: a new claim
+
+
+def test_an_agent_with_a_name_of_its_own_finds_its_work_where_it_left_it(tool, monkeypatch: pytest.MonkeyPatch) -> None:
+    tool("hive_add", text="Temperature 1.2", topic="runs/", tags="@todo")  # someone else's
+    monkeypatch.setenv("HIVE_TRIGGER", "process:research")
+    tool("hive_add", text="Temperature 0\n\nTime 0.78–0.86", topic="runs/", tags="@todo")
+    tool("hive_add", text="The cards share one fan", topic="runs/", source="the room")
+    said = tool("hive_context")
+    mine = said[said.index("Your work (process:research)"):].split("\n\n")[0]
+    assert "○ Temperature 0 [" in mine and "Temperature 1.2" not in mine and "The cards share one fan" in mine
+    monkeypatch.delenv("HIVE_TRIGGER")
+    assert "Your work" not in tool("hive_context")  # a client's name is every session of it

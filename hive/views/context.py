@@ -3,9 +3,10 @@ an agent: what not to build on until it is reviewed and what rests on it, by id;
 own last change here; each topic with what is next. Ranked to fit a budget."""
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
-from hive.core import hives, index, okf
+from hive.core import git, hives, index, okf
 from hive.core.commands import AGENT, command
 from hive.core.frontmatter import load_node
 from hive.core.store import Node, iter_nodes
@@ -156,6 +157,21 @@ def _rows_within(parts: list[Part], room: int) -> str:
     return (out + end)[:room]
 
 
+def _yours(root: Path, current: list[Node], names: Names, me: str) -> list[str]:
+    """For an agent with a name of its own (HIVE_TRIGGER=process:research): its open to-dos, then its last changes. A
+    client's name (claude-code/2.1) is every session of it, so it has none."""
+    if not me.startswith("process:"):
+        return []
+    todos = sorted((n for n in current if items.is_open(n) and n.metadata.get("by") == me),
+                   key=lambda n: str(n.metadata.get("created") or ""), reverse=True)
+    done = git.changes_by(me, root)
+    if not (todos or done):
+        return []
+    return [f"Your work ({me})", *(f"  ○ {titled(n.title)} {names.ref(n.address)}" for n in todos[:8]),
+            *([f"  +{len(todos) - 8} more open"] if len(todos) > 8 else []),
+            *(f"  {datetime.fromisoformat(when).astimezone(UTC):%Y-%m-%d %H:%M} {short(subject, 100)}" for when, subject in done)]
+
+
 def _said(kept: list[Part], cut: list[Part]) -> str:
     topics_cut = [part.name for part in cut if part.command == TOPIC]
     said = [f"{part.name}: {part.command}" for part in reversed(cut) if part.command != TOPIC]
@@ -218,6 +234,8 @@ def _context(root: Path, topic: str, room: int, me: str, nodes: list[Node]) -> t
                  for a, said in list(state.deferred.items())[:where.SHOWN]]
         parts.append(Part(["", f"Left for later · {len(state.deferred)}: to review, not settled", *later], (1, 0),
                           "Left for later", "hive_review"))
+    if mine := _yours(root, current, names, me):  # where a named line of work left off: what it opened, what it did
+        parts.append(Part(["", *mine], None, "Your work", command("list", tags="@todo")))
     pins = sorted((n for n in current if n.pinned), key=lambda n: str(n.metadata.get("created") or ""), reverse=True)
     pins.sort(key=lambda n: not (work and topics.under(n.address, work)))
     if pins:
