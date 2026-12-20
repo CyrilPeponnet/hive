@@ -2329,7 +2329,7 @@ function openAdd(text = '', into = null) {
   if (DATA.readonly) return;
   cmd.back = document.activeElement;
   cmd.box.classList.remove('hide');
-  cmd.into = into;
+  cmd.into = into; cmd.practice = false;
   if (text || !cmd.details) { cmd.input.value = text; cmd.read = false; askAdd(); }
   cmd.msg.replaceChildren(); cmd.last = null;
   cmd.input.focus();
@@ -2425,7 +2425,8 @@ async function sendAdd(anyway = false) {
   try { await fetchGraph([said.id]); } catch (e) { /* the live feed brings it */ }
   // the view goes to the topic it went in, or stays there: the note is one click away
   const made = byId.get(said.id), into = made && topicNodes.find(t => t.path === made.topic);
-  if (into && !(wasTopic && here === into.path)) select(into.id); else renderInspector();
+  if (cmd.practice) { cmd.practice = false; goHome(); if (made) inspect({kind: 'node', id: made.id}); }  // Try it yourself: Home stays in view
+  else if (into && !(wasTopic && here === into.path)) select(into.id); else renderInspector();
   toast(savedSaid(made), 'ok', [made ? ['Open note', () => select(made.id)] : null, undoOf(said)]);
   hinted(said);
 }
@@ -2528,7 +2529,7 @@ function drawWelcome() {
       promise('people', 'Share', 'Every connected assistant and collaborator can build on previous work.'),
       promise('branch', 'Understand', 'Know not only what was decided, but why and what supports it.'),
       promise('sync', 'Stay informed', 'Know when something you previously relied on has changed.')),
-    el('button', {class: 'wtry', type: 'button', on: {click: tryExample}}, el('span', {class: 'wpi'}, ic('play')),
+    practiceOpen() ? practiceCard(TRY.title, TRY.intro) : el('button', {class: 'wtry', type: 'button', on: {click: tryExample}}, el('span', {class: 'wpi'}, ic('play')),
       el('span', {}, el('b', {text: 'Try it: one date changes, two plans to review'}), el('span', {text: 'A one-minute example, played here. Nothing is saved.'})),
       el('span', {class: 'wgo', 'aria-hidden': 'true', text: '→'})),
     agentsCard()));
@@ -2661,7 +2662,8 @@ const guideOff = () => 'hive-guide-off-' + DATA.demo.example;
 const guided = () => !!(DATA.demo && GUIDE[DATA.demo.example] && !store.get(guideOff(), false));
 function demoGuide(w) {
   if (!guided()) return null;
-  const say = GUIDE[DATA.demo.example], done = !w.review.length;
+  const say = GUIDE[DATA.demo.example], done = !w.review.length || !!practiceSaid().started;
+  if (done && practiceOpen()) return practiceCard('Now try it yourself', 'You’ve seen how Hive catches an outdated decision. Create one yourself in three steps.');
   const other = Object.keys(DATA.demo.examples || {}).find(e => e !== DATA.demo.example && GUIDE[e]);
   const button = (text, click, cls) => el('button', {class: cls, type: 'button', text, on: {click}});
   const asked = !store.get(tourOff(), false) && !store.get(toured(), false);  // one tour starts by itself per demo, not one per example
@@ -2718,6 +2720,7 @@ function tourStop(off) {
 }
 // Where the person is: on Home, in the review of the change or of one note, updating it, or done
 function tourWhere() {
+  if (practiceOpen() && (practiceSaid().started || !(DATA.where && DATA.where.review.length))) return 'practice';
   if (shown.kind === 'review') return !shown.key ? 'done' : !shown.id ? 'cause' : (document.querySelector('#inspbody .apanel') ? 'edit:' : 'ask:') + shown.id;
   return DATA.where && DATA.where.review.length ? 'home' : 'done';
 }
@@ -2765,6 +2768,98 @@ function tourSteps(at) {
       + 'See what a new one now reads first, or connect one and ask it what changed.', showButtons: ['next'], doneBtnText: 'Done'}});
   }
   return steps;
+}
+
+// ── Try it yourself ──────────────────────────────────────────────────────────
+// A fact, a decision based on it, the fact changed, and the review that brings: made with the page's own controls, in
+// a topic of its own, a hint beside each control. After the demo's review, and on a new hive's first screen; Skip leaves it.
+const TRY = {title: 'Try it yourself', intro: 'See how Hive catches an outdated decision: create one yourself in three steps.'};
+const PRACTICE = {topic: 'example', fact: 'Our product launches on May 10.', plan: 'Send invitations on May 3.', moved: 'The launch has moved to May 17.'};
+const practiceKey = () => 'hive-practice-' + (DATA.hive || DATA.name || '');
+const practiceSaid = () => store.get(practiceKey(), {});
+const practiceSet = more => store.set(practiceKey(), {...practiceSaid(), ...more});
+const practiceOpen = () => DATA.live && !DATA.readonly && !practiceSaid().over;
+const basedOnOf = n => depEdges.filter(e => e.s === n.id && e.rel === 'based-on').map(e => e.t);
+// Where it stands, read from the hive: the fact and the decision in its topic, and whether the change came to review
+function practiceNow() {
+  const said = practiceSaid(), mine = said.started ? DATA.nodes.filter(n => n.topic === PRACTICE.topic && !isTopic(n) && !n.external) : [];
+  const fact = mine.find(n => !basedOnOf(n).length), plan = fact && mine.find(n => basedOnOf(n).includes(fact.id));
+  if (plan && plan.changed && !said.flagged) practiceSet({flagged: true});
+  const step = !fact ? 1 : !plan ? 2 : plan.changed || said.flagged ? 4 : 3;
+  return {fact, plan, step};
+}
+function practiceCard(title, intro) {
+  const p = practiceNow(), end = p.step === 4;
+  const button = (text, click, cls) => el('button', {class: cls, type: 'button', text, on: {click}});
+  const steps = [['Save a fact', PRACTICE.fact, '', 'Save fact', practiceFact], ['Make a decision', PRACTICE.plan, 'This depends on the launch date.', 'Link and save', () => practicePlan(p.fact)],
+    ['Change the original fact', PRACTICE.moved, '', 'Change launch date', () => practiceMove(p.fact)]];
+  if (end && !practiceSaid().pointed) { practiceSet({pointed: true}); setTimeout(() => practicePoint(() => $('dattention'), 'Here it is.', 'The invitation plan was decided for May 10.'), 400); }
+  return el('section', {class: 'guide practice' + (end ? ' done' : ''), 'aria-labelledby': 'practiceh'},
+    el('div', {class: 'gtext'},
+      el('h2', {id: 'practiceh'}, el('span', {class: 'gmark', 'aria-hidden': 'true'}, ic(end ? 'check' : 'branch')), end ? 'You created your first dependency.' : title),
+      el('p', {text: end ? 'Whenever the launch date changes, Hive knows to ask whether the invitation plan still makes sense. Your assistant can create these relationships for you too.' : intro}),
+      end ? null : el('ol', {class: 'psteps'}, steps.map(([what, says, why, go, run], i) => {
+        const at = i + 1 < p.step ? 'pdone' : i + 1 === p.step ? 'pnow' : 'plater';
+        return el('li', {class: at}, el('span', {class: 'pn', 'aria-hidden': 'true'}, at === 'pdone' ? ic('check') : String(i + 1)),
+          el('div', {class: 'pt'}, el('b', {text: `Step ${i + 1} — ${what}`}), el('span', {class: 'pq', text: says}), why ? el('span', {class: 'muted', text: why}) : null),
+          at === 'pnow' ? button(go, run, 'btn primary sm') : null);
+      })),
+      el('div', {class: 'grow'}, ...(end ? [p.plan && p.plan.changed ? button('Review it', () => practiceReview(p), 'btn primary') : null,
+        DATA.demo ? null : button('Remove the example', practiceRemove, 'btn'), button('Close', practiceOver, 'btn ghost')]
+        : [button('Skip', practiceOver, 'btn ghost')]))));
+}
+function practiceOver() { unpoint(); practiceSet({over: true}); drawDash(); if (!$('welcome').classList.contains('hide')) drawWelcome(); }
+function practiceFact() {
+  practiceSet({started: true});
+  openAdd(PRACTICE.fact + ' ' + PRACTICE.topic + '/'); cmd.practice = true;
+  practicePoint(() => cmd.box.querySelector('.cmdbox'), 'Save it.', 'Click <b>Save note</b>.');
+}
+function practicePlan(fact) {
+  openAdd(PRACTICE.plan + ' ' + PRACTICE.topic + '/'); cmd.practice = true;
+  cmd.basedOn.add(fact.id, fact.title, fact); previewAdd();
+  practicePoint(() => cmd.box.querySelector('.cmdbox'), 'It rests on the launch date.', 'If that changes, Hive asks about this. Click <b>Save decision</b>.');
+}
+async function practiceMove(fact) {
+  inspect({kind: 'node', id: fact.id});  // beside Home, which stays in view
+  await openPanel(fact, 'edit');
+  const text = act.form && act.id === fact.id && act.form.querySelector('.noteeditor textarea');
+  if (!text) return;
+  text.value = PRACTICE.moved; text.dispatchEvent(new Event('input'));
+  const form = act.form;
+  practicePoint(() => form, 'Correct the fact.', 'Click <b>Save</b>.');
+}
+function practiceReview(p) {
+  unpoint();
+  const e = (DATA.where.review || []).find(e => e.address === p.fact.id || e.affects.includes(p.plan.id));
+  if (e) reviewFromHome(e); else select(p.plan.id);
+}
+async function practiceRemove() {
+  unpoint();
+  const {ok, said} = await post('delete', {item: PRACTICE.topic + '/', force: true});
+  if (!ok) { toast(said.error || 'It could not be removed.', 'err'); return; }
+  practiceSet({over: true});
+  try { await fetchGraph([]); } catch (e) { /* the live feed brings it */ }
+  toast('The example is removed.', 'ok', [undoOf(said)]);
+}
+// A hint beside one control, the page still usable around it: it follows the control when the page draws it again,
+// and goes once the control does
+let pointer = null;
+async function practicePoint(find, title, text) {
+  if (!find()) return;
+  try { await (tourLib ||= Promise.all([loaded('/static/driver.css'), loaded('/static/driver.js')])); } catch (e) { return; }
+  unpoint();
+  const run = window.driver.js.driver({popoverClass: 'hive-tour', stagePadding: 6, stageRadius: 10, overlayOpacity: .25, allowPageInteraction: true, smoothScroll: true, animate: false,
+    onDestroyed: (e, step, o) => { if (o.reason !== 'api' && o.reason !== 'replaced' && pointer && pointer.run === run) unpoint(); }});  // closed: not shown again
+  const show = element => { pointer.element = element; run.highlight({element, popover: {title, description: text, showButtons: ['close']}}); };
+  pointer = {run, timer: setInterval(() => {
+    const now = find();
+    if (!now || !now.isConnected || now.closest('.hide')) unpoint(); else if (now !== pointer.element) show(now);
+  }, 300)};
+  show(find());
+}
+function unpoint() {
+  const p = pointer; pointer = null;
+  if (p) { clearInterval(p.timer); p.run.destroy(); }
 }
 
 // ── home ───────────────────────────────────────────────────────────────────────
@@ -2899,6 +2994,7 @@ function drawDash() {
         pending ? null : el('span', {class: 'calm', text: 'Nothing waiting for review'})))),
     el('div', {id: 'dsync'}, dashSync()),
     demoGuide(w),
+    !DATA.demo && practiceOpen() && practiceSaid().started ? practiceCard(TRY.title, TRY.intro) : null,
     el('div', {class: 'tiles'},
       tile('To review', pending, reviewHint(w), () => showList('review'), 'alert'),
       tile('To do', w.todo, 'open to-dos', () => showList('open'), 'todo'),
