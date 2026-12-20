@@ -289,3 +289,10 @@ def test_a_measurement_as_a_source_is_said_never_watched(tool, tmp_path: Path) -
     review = tool("hive_review")
     assert ref(watched) in review and ref(said) not in review
     assert "a source" in tool("hive_add", text="Run batch 5 at 0", topic="runs/", based_on="run: batch 4")
+
+
+def test_a_page_read_and_named_as_its_source_is_a_finding_from_it(tool) -> None:
+    todo = ref(tool("hive_add", url="https://example.com/limits", topic="infra/"))
+    said = tool("hive_done", item=todo, result="The limit is 100 requests a minute", source="https://example.com/limits")
+    assert said.startswith('Finding "The limit is 100 requests a minute"') and "example.com/limits" in said
+    assert "Expected" not in tool("hive_read", item=todo)

@@ -594,13 +594,14 @@ def done(
     node = closable(nodes, ref)
     if ruled_out and not outcome.strip():
         raise HiveError("say why it is ruled out, so nobody tries it again")
+    url = str(node.metadata.get("resource") or "")
+    sources = [s for s in sources or [] if s.strip().rstrip("/") != url.rstrip("/")]  # a page read: a finding from it
     if sources:
         if ruled_out or not outcome.strip():
             raise HiveError("a lead ruled out is no finding: give one of them" if ruled_out
                             else "say what was found: the result is the finding's text")
         return _found(root, node, outcome, sources, title, based_on or [], description, verdict, trigger)
     result = Result()
-    url = str(node.metadata.get("resource") or "")
     with batch(root, node.title, trigger, outcome, kind="ruled-out" if ruled_out else "done"):
         _unmoved(root, node)
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
