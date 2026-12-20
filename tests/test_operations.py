@@ -253,3 +253,28 @@ def test_review_of_one_topic(root: Path, tool) -> None:
     only = tool("hive_review", topic="rail/")
     assert "Buy in rail" in only and "Buy in ferry" not in only
     assert [n["title"] for n in only.json()["to_review"]] == ["Buy in rail"]
+
+
+def test_a_reply_takes_its_data_as_it_is_or_made_when_asked() -> None:
+    assert server.Reply("t", {"a": 1}).json() == {"a": 1} == server.Reply("t", lambda: {"a": 1}).json()
+
+
+def test_a_parameter_from_an_older_list_of_tools_is_said_and_a_renamed_one_is_taken(root: Path) -> None:
+    rail = verbs.add(root, "The pass costs 80,000 yen", topic="trip/", sources=["smartex"]).node
+    buy = verbs.add(root, "Buy the pass", topic="trip/", based_on=[rail.address]).node
+    verbs.edit(root, rail.address, "The pass costs 90,000 yen")
+    kept = through(root, "hive_keep", item="Buy the pass", note="still cheaper than tickets").content[0].text
+    assert kept.startswith("(note= is now checked=: taken as checked=. Your list of tools is older than this server")
+    assert "still cheaper than tickets" in (root / f"{buy.address}.md").read_text()
+    said = through(root, "hive_context", budget=750).content[0].text
+    assert said.startswith("(hive_context has no budget=: left out.") and "Hive is a memory" in said
+    assert not through(root, "hive_list").content[0].text.startswith("(")  # as it is: nothing said
+
+
+def test_keeping_a_note_made_in_the_same_batch_says_why_there_is_nothing_to_keep(root: Path) -> None:
+    plan = [*PLAN, {"op": "edit", "args": {"item": "$rail", "find": "80,000", "text": "90,000"}},
+            {"op": "keep", "args": {"item": "$buy", "checked": "the price"}}]
+    plan[1] = {**plan[1], "as": "buy"}
+    with pytest.raises(store.HiveError) as said:
+        operations.apply(root, operations.structured(root, plan, "agent"), "plan", "agent", dry=True)
+    assert "operation 4 (keep): nothing to review" in str(said.value) and "new in this batch" in str(said.value)

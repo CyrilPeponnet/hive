@@ -1,5 +1,6 @@
 """What an item is, inferred from how it is written, and the states commands give it."""
 
+import re
 from datetime import UTC, datetime
 
 from hive.core import okf
@@ -68,7 +69,9 @@ def headline(node: Node) -> str:
     """Its one line beside the title (the numbers, where the title is the claim): '' when it only repeats them."""
     said, text = " ".join(node.description.split()), " ".join(node.content.split())
     plain = said.removesuffix("…")
-    return "" if not said or said == node.title or text.startswith(plain) or node.title.startswith(plain) else said
+    words, titled = re.findall(r"\w+", plain.lower()), set(re.findall(r"\w+", node.title.lower()))
+    again = len(words) and sum(w in titled for w in words) / len(words) >= 0.6  # the title in other words
+    return "" if not said or said == node.title or text.startswith(plain) or node.title.startswith(plain) or again else said
 
 
 SNAPSHOT = "x-hive-snapshot"  # {by, at, note}: true then, so what it is based on is not checked any more

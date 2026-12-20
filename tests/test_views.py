@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from hive.core.store import init_hive, iter_nodes
-from hive.model import verbs
+from hive.model import items, verbs
 from hive.views import context, home, item, page, review, where
 
 
@@ -231,8 +231,23 @@ def test_an_id_inside_a_question_finds_its_note(lab: Path) -> None:
 def test_a_larger_budget_says_more_of_what_was_asked(lab: Path) -> None:
     small, large = (context.context(lab, about="What is HarnessKG?", budget=b) for b in (700, 4000))
     assert "A memory written for one task" in small and "Not for: stale notes" in small  # when it holds, before details
-    assert "shown in part: a larger budget=" in small and "shown in part" not in large.split("Hive ")[0]
+    assert 'shown in part: hive_read(item=ID, about="What is HarnessKG?") gives what one says of it' in small
+    assert "budget" not in small and "shown in part" not in large.split("Hive ")[0]  # no parameter an agent does not have
     assert small.count("Each run was timed") < 10 < large.count("Each run was timed") == 30 and "source: https://arxiv.org" in large
+
+
+def test_an_empty_hive_asked_about_something_says_nothing_is_about_it(tmp_path: Path) -> None:
+    init_hive(tmp_path / "h")
+    said = context.context(tmp_path / "h", about="stale memory")
+    assert said.startswith('Nothing in this hive is about "stale memory"') and "Hive is a memory" not in said
+
+
+def test_a_description_that_only_says_the_title_again_is_not_shown_beside_it(trip: Path) -> None:
+    same = verbs.add(trip, "Staleness: a finding knows its source changed", topic="trip/", sources=["a"],
+                     description="Staleness: a finding knows when its evidence changed").node
+    other = verbs.add(trip, "Memory in 2026's benchmarks: small gains", topic="trip/", sources=["b"],
+                      description="A few points of tasks solved at best, and harm when misapplied").node
+    assert items.headline(same) == "" and items.headline(other) == "A few points of tasks solved at best, and harm when misapplied"
 
 
 def test_nothing_found_is_said_and_only_common_words_is_nothing(lab: Path) -> None:

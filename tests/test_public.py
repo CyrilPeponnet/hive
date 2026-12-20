@@ -34,6 +34,7 @@ from hive.access.store import Access  # noqa: E402
 from hive.cli.main import main  # noqa: E402
 from hive.core import hives  # noqa: E402
 from hive.core.store import about  # noqa: E402
+from hive.views import context  # noqa: E402
 
 
 def b64(data: bytes) -> str:
@@ -987,8 +988,14 @@ def test_one_address_reaches_every_hive_its_person_does_and_a_note_is_written_wh
     said = call(served, "*", token, "hive_context")[1]
     assert "research  can read and write  Literature notes on folding. Not plans." in said and "trip      can read" in said
     assert "In trip:" in said and "In research:" in said and "secret" not in said
+    assert said.count("Hive is a memory that you share") == 1 and len(said) <= context.BUDGET  # told once, one budget
     added = call(served, "*", token, "hive_add", text="Folds come in three kinds", topic="papers/", source="a review")[1]
     assert added.startswith("In research:\nNew topic papers/\nFinding") and "change " in added
+    found = re.search(r"\[([0-9a-f]{4,8})\]", added)
+    assert found and call(served, "*", token, "hive_read", item=found[1])[1].startswith("In research:\nFolds come")  # its id names its hive
+    assert call(served, "*", token, "hive_read", item=found[1], about="three kinds")[1].startswith("In research:\nAbout three kinds")
+    searched = call(served, "*", token, "hive_context", about="three kinds")[1]
+    assert searched.count("From the hive, best match first") == 1 and "In research:\nAbout three kinds" in searched
     assert call(served, "*", token, "hive_add", text="No", topic="plans/", hive="trip")[1] == "error: alex may read trip, not change it"
     assert call(served, "*", token, "hive_list", hive="secret")[1].startswith("error: no hive named secret for you")
     assert call(served, "*", token, "hive_read", item="research:papers/")[1].startswith("In research:")

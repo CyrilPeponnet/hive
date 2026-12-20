@@ -24,7 +24,7 @@ from hive.core import code, commands, hives, okf
 from hive.core.store import HiveError, Node, Room, about, handles, iter_nodes, require_hive, within
 from hive.model import folder, items, topics, verbs
 from hive.model import operations as ops
-from hive.views import context, inside, review
+from hive.views import context, inside, recall, review
 from hive.views import item as one
 from hive.views import page as pages
 
@@ -108,9 +108,10 @@ class Reply(str):
     data: Callable[[], dict[str, Any]]
     failed: str
 
-    def __new__(cls, text: str, data: Callable[[], dict[str, Any]] | None = None, failed: str = "") -> "Reply":
+    def __new__(cls, text: str, data: Callable[[], dict[str, Any]] | dict[str, Any] | None = None, failed: str = "") -> "Reply":
         reply = super().__new__(cls, text)
-        reply.data, reply.failed = data or (lambda: {"text": text}), failed
+        given = data if data is not None else {"text": text}
+        reply.data, reply.failed = (given if callable(given) else lambda: given), failed
         return reply
 
     def json(self) -> dict[str, Any]:
@@ -568,10 +569,43 @@ def build(root: Path) -> Any:
         raise HiveError("the MCP server needs the extra: pip install 'hive[mcp]'") from None
 
     require_hive(root)
-    server = MCPServer("hive", version=__version__, instructions=INSTRUCTIONS)
-    for name, (fn, kind) in tools(root).items():
+    found = tools(root)
+    server = MCPServer("hive", version=__version__, instructions=INSTRUCTIONS,
+                       middleware=[Stale({n: set(inspect.signature(fn).parameters) for n, (fn, _) in found.items()})])
+    for name, (fn, kind) in found.items():
         server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(fn, kind))
     return _untitled(server)
+
+
+RENAMED = {"hive_keep": {"note": "checked"}}  # a parameter's older name: taken, and said
+
+
+class Stale:
+    """A call with parameters a tool does not take, from a client that kept an older list of tools (measured: one did,
+    for days): a renamed one is taken by its new name, the others are left out, and the answer says both, with what
+    to do. Left out unsaid, an agent believes they counted."""
+
+    def __init__(self, known: dict[str, set[str]]) -> None:
+        self.known = known
+
+    async def __call__(self, ctx: Any, call_next: Any) -> Any:
+        from dataclasses import replace
+
+        params = ctx.params if ctx.method == "tools/call" and isinstance(ctx.params, dict) else {}
+        name, given = str(params.get("name", "")), params.get("arguments")
+        if name not in self.known or not isinstance(given, dict) or set(given) <= self.known[name]:
+            return await call_next(ctx)
+        renamed = {old: new for old, new in RENAMED.get(name, {}).items() if old in given and new not in given}
+        left = sorted(k for k in given if k not in self.known[name] and k not in renamed)
+        kept = {renamed.get(k, k): v for k, v in given.items() if k not in left}
+        said = "; ".join([*(f"{old}= is now {new}=: taken as {new}=" for old, new in renamed.items()),
+                          *([f"{name} has no {', '.join(k + '=' for k in left)}: left out"] if left else [])])
+        said += ". Your list of tools is older than this server: list them again (in ChatGPT, refresh the connector)"
+        done = await call_next(replace(ctx, params={**params, "arguments": kept}))
+        content = done.get("content") if isinstance(done, dict) else None
+        if content and isinstance(content[0], dict) and content[0].get("type") == "text":
+            content[0]["text"] = f"({said})\n{content[0]['text']}"
+        return done
 
 
 def _untitled(server: Any) -> Any:
@@ -766,18 +800,26 @@ def _routed(name: str, fn: Callable[..., str], kind: str) -> Callable[..., Reply
             return Reply(f"error: no hive named {hive} for you: {', '.join(who.hives) or 'none yet'}", failed="not-found")
         if hive and hive not in may:
             return Reply(f"error: {who.person} may read {hive}, not change it", failed="read-only")
-        picked = [hive] if hive else may if len(may) == 1 or (name in SPAN and may) else []
+        picked = [hive] if hive else may if len(may) == 1 or (name in SPAN and may) else _holding(args, may)
+        if isinstance(picked, Reply):
+            return picked
         if not picked:
             return Reply(f"error: which hive? hive= one of: {', '.join(may)}" if may else "error: no hive you may change",
                          failed="which-hive" if may else "read-only")
-        got = [(h, tools(require_hive(hives.path_of(h) or Path(h)))[name][0](**args)) for h in picked]
         if len(who.hives) == 1:
-            return got[0][1]
-        text = "\n\n".join(f"In {h}:\n{reply}" if not reply.failed or len(got) > 1 else reply for h, reply in got)
-        if name == "hive_context" and not hive and not args.get("about"):
-            text = overview(who) + "\n\n" + text
-        data = {"hives": {h: reply.json() for h, reply in got}} if len(got) > 1 else {**got[0][1].json(), "hive": got[0][0]}
-        return Reply(text, lambda: data, got[0][1].failed if all(reply.failed for _, reply in got) else "")
+            return tools(require_hive(hives.path_of(picked[0]) or Path(picked[0])))[name][0](**args)
+        head = []
+        if name == "hive_context":  # how, once, then each hive's part within one budget
+            head = [*([] if hive or args.get("about") else [overview(who)]),
+                    recall.HOW if args.get("about") else context.HOW.format(topic="notes")]
+        got = _each(name, picked, args, context.BUDGET - sum(len(h) + 2 for h in head) if head else 0)
+        text = "\n\n".join([*head, *(f"In {h}:\n{reply.strip()}" if not reply.failed or len(got) > 1 else reply
+                                     for h, reply in got)])
+
+        def data() -> dict[str, Any]:  # made only when asked for (hive mcp --call ... format=json)
+            return {"hives": {h: reply.json() for h, reply in got}} if len(got) > 1 else {**got[0][1].json(), "hive": got[0][0]}
+
+        return Reply(text, data, got[0][1].failed if all(reply.failed for _, reply in got) else "")
 
     signature = inspect.signature(fn)
     params = [p for p in signature.parameters.values() if p.name != "hive"]
@@ -786,6 +828,53 @@ def _routed(name: str, fn: Callable[..., str], kind: str) -> Callable[..., Reply
     run.__name__ = run.__qualname__ = name
     run.__doc__ = inspect.cleandoc(fn.__doc__ or "") + "\n    hive: " + HIVE_DOC
     return run
+
+
+_ID = re.compile(r"^\[*([0-9a-f]{4,8})\]*$")  # a note's id, as written in an answer: 3f2a, [3f2a] or [[3f2a]]
+
+
+def _holding(args: dict[str, Any], among: list[str]) -> list[str] | Reply:
+    """The one hive of `among` that holds every note the call names by its id, so an id from an answer needs no hive;
+    [] when they are not all ids. An id in several hives is said, with how to name one."""
+    given = args.get("item")
+    refs = given if isinstance(given, list) else [given] if given else []
+    ids = {m.group(1) for ref in refs if isinstance(ref, str) and (m := _ID.match(ref.strip()))}
+    if not ids or len(ids) != len(refs):
+        return []
+    found = {h: ids & set(handles(iter_nodes(hives.path_of(h) or Path(h))).values()) for h in among}
+    held = [h for h, there in found.items() if there == ids]
+    if len(held) > 1:
+        first = sorted(ids)[0]
+        return Reply(f"error: [{first}] is in {' and '.join(held)}: name the hive with it, as \"{held[0]}:{first}\"",
+                     failed="which-hive")
+    if not held and set().union(*found.values()) == ids:
+        return Reply("error: these notes are in different hives: one call for each hive", failed="which-hive")
+    if not held:
+        return Reply(f"error: no note [{'], ['.join(sorted(ids - set().union(*found.values())))}] in {', '.join(among)}",
+                     failed="not-found")
+    return held
+
+
+def _each(name: str, picked: list[str], args: dict[str, Any], room: int) -> list[tuple[str, Reply]]:
+    """Each hive's answer, as one of several; with `room`, all of them within it: an equal share each, and what a
+    hive leaves of its share goes to those cut short."""
+    def one(hive: str, share: int = 0) -> Reply:
+        told, held = commands.HUB.set(True), commands.ROOM.set(share)
+        try:
+            return tools(require_hive(hives.path_of(hive) or Path(hive)))[name][0](**args)
+        finally:
+            commands.ROOM.reset(held)
+            commands.HUB.reset(told)
+
+    if not room:
+        return [(h, one(h)) for h in picked]
+    share = room // len(picked) - len("In :\n\n") - max(map(len, picked))
+    got = [(h, one(h, share)) for h in picked]
+    spare = sum(max(share - len(reply), 0) for _, reply in got)
+    cut = [i for i, (_, reply) in enumerate(got) if len(reply) > share * 0.9]
+    for i in cut if spare > 100 else []:
+        got[i] = (got[i][0], one(got[i][0], share + spare // len(cut)))
+    return got
 
 
 class Extra(Protocol):
@@ -867,7 +956,8 @@ def hub(extra: Extra | None = None, changes: Changes | None = None) -> Any:
 
     found = tools(Path())
     server = MCPServer("hive", version=__version__, instructions=HUB_INSTRUCTIONS, subscriptions=changes.bus if changes else None,
-                       middleware=[Personal({n: k for n, (_, k) in found.items()}, extra, changes)])
+                       middleware=[Personal({n: k for n, (_, k) in found.items()}, extra, changes),
+                                   Stale({n: {*inspect.signature(fn).parameters, "hive"} for n, (fn, _) in found.items()})])
     for name, (fn, kind) in found.items():
         server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(_routed(name, fn, kind), kind))
     return _untitled(server)

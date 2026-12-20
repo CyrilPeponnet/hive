@@ -142,6 +142,7 @@ class Step:
     do: Callable[[dict[str, str]], verbs.Result]  # given what the steps before it named: {"$x": address}
     where: str  # "line 3", "operation 3"
     named: str = ""  # `as`: what later steps call the note it made, $named
+    fresh: bool = False  # it names a note an earlier step made ("$x")
 
 
 @dataclass
@@ -192,7 +193,7 @@ def structured(root: Path, operations: list[dict[str, Any]], trigger: str = "") 
         def do(made: dict[str, str], op: str = op, args: dict[str, Any] = args) -> verbs.Result:
             return run(root, op, _filled(args, made), trigger)
 
-        steps.append(Step(op, do, where, named))
+        steps.append(Step(op, do, where, named, fresh=bool(_refs({"item": args["item"]} if "item" in args else {}))))
     return steps
 
 
@@ -259,7 +260,10 @@ def _run_step(step: Step, names: dict[str, str]) -> verbs.Result:
     try:
         return step.do(names)
     except HiveError as error:
-        failed = HiveError(f"{step.where} ({step.op}): {str(error).rstrip('.')}; nothing was changed")
+        why = str(error).rstrip(".")
+        if step.op == "keep" and step.fresh and why.startswith("nothing to review"):  # measured: an agent kept one anyway
+            why += ": it is new in this batch, made on what the notes it rests on say at its end. Leave this keep out"
+        failed = HiveError(f"{step.where} ({step.op}): {why}; nothing was changed")
         failed.code = error.code
         raise failed from error
 

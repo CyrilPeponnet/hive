@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from hive.core import hives, index
-from hive.core.commands import command
+from hive.core.commands import HUB, command
 from hive.core.store import BASED_ON, Node, search
 from hive.model import items, topics
 from hive.model.keywords import folded
@@ -197,6 +197,8 @@ def fill(found: Found, room: int) -> dict[str, int]:
 
 def nothing(root: Path, about: str) -> str:
     """Said plainly: an empty answer reads as a failure, and the general overview as an answer."""
+    if HUB.get():  # beside the other hives' answers: they are searched too
+        return f'Nothing here is about "{short(about, 80)}".'
     others = hives.others(root)
     return (f'Nothing in this hive is about "{short(about, 80)}". Try other words, or hive_list for its topics'
             + (f"; other hives you can read: {', '.join(others[:8])} (hive_list hive=NAME words=…)" if others else "") + ".")
@@ -208,10 +210,10 @@ def recall(root: Path, about: str, nodes: list[Node], budget: int, most: int = H
     if not found.hits:
         return nothing(root, about)[:budget], {"about": about, "hits": [], "left_out": 0}
     names = found.names
-    head = [HOW, "", f"About {short(about, 120)}"]
+    head = [*([] if HUB.get() else [HOW, ""]), f"About {short(about, 120)}"]  # at the one address: said once, above
     pins = [n for n in items.current(nodes) if n.pinned and n not in found.hits]
     if _size(head) > budget // 3:
-        head = head[2:]
+        head = head[-1:]
     levels = fill(found, budget - _size(head) - TAIL)
     shown = [n for n in found.hits if n.address in levels]
     rows = head + [row for n in shown for row in found.block(n, levels[n.address])]
@@ -222,7 +224,8 @@ def recall(root: Path, about: str, nodes: list[Node], budget: int, most: int = H
     cut = [n for n in shown if len(excerpt(n, found.words, LEVELS[levels[n.address]])) < len(n.content.strip()) - len(n.title) - 2]
     said = [f"{left_out} more about this" if left_out else "", f"{len(cut)} shown in part" if cut else ""]
     if any(said):
-        rows += ["", f"({'; '.join(filter(None, said))}: a larger budget= shows more, now {budget} characters)"]
+        more = f"{command('read', 'ID', about=about)} gives what one says of it, {command('list', words=about)} lists them"
+        rows += ["", f"({'; '.join(filter(None, said))}: {more})"]
     if pins:
         row = "Pinned, true everywhere: " + "; ".join(f"{short(n.title, 80)} {names.ref(n.address)}" for n in pins)
         if _size([*rows, "", row]) <= budget:

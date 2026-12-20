@@ -5,6 +5,8 @@ import json
 from contextvars import ContextVar
 
 AGENT: ContextVar[bool] = ContextVar("hive_agent", default=False)  # set while a tool answers an agent
+HUB: ContextVar[bool] = ContextVar("hive_hub", default=False)  # one hive's part of an answer at the one address: told how once, above
+ROOM: ContextVar[int] = ContextVar("hive_room", default=0)  # that part's share of the room, in characters; 0: all of it
 
 _WORDS = {"add": ("text", "topic"), "context": ("topic",), "defer": ("item", "why"), "delete": ("item",),  # in order
           "done": ("item", "result"), "edit": ("item", "text"), "keep": ("item",), "link": ("item", "rel", "to"),
