@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.1 — 2026-12-20
 
 ### Added
 - **Try it yourself.** After the demo's review, and on a new hive's first screen, three steps teach what Hive is for
