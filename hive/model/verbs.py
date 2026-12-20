@@ -115,6 +115,18 @@ def _ref(nodes: list[Node], address: str) -> str:
 _CORRECTIONS = re.compile(r"(\n\nCorrected \d{4}-\d\d-\d\d: [^\n]*)+\s*\Z")
 
 
+def _verdicts(root: Path, topic: str, said: list[str], trigger: str) -> Result:
+    """The verdicts a topic takes, in the order its page lists its notes by; none: any."""
+    page = topics.page(root, topic)
+    with batch(root, f"verdicts of {topic}/", trigger, kind="edit"):
+        page = page or topics.write_page(root, topic, "", trigger)
+        page.metadata.pop(items.VERDICTS, None)
+        if said:
+            page.metadata[items.VERDICTS] = said
+        save(root, page)
+    return Result(node=topics.page(root, topic), lines=[f"Verdicts of {topic}/: {', '.join(said) or 'any'}"])
+
+
 def _corrected(node: Node, find: str, text: str, why: str) -> str:
     """Its whole new text: the passage found once replaced, and why, dated, under it when it is a correction."""
     if find:
@@ -133,6 +145,18 @@ def _corrected(node: Node, find: str, text: str, why: str) -> str:
         was = f'"{_short(find, 80)}" → "{_short(text, 80)}" ' if find else ""
         new = f"{new.rstrip()}\n\nCorrected {now()[:10]}: {was}({why})"
     return new
+
+
+def _set_verdict(nodes: list[Node], node: Node, verdict: str) -> None:
+    """Where it stands, replacing where it stood; "none" takes it off. One its topic takes, when it says which."""
+    verdict = " ".join(verdict.split())
+    if verdict == "none":
+        node.metadata.pop(items.VERDICT, None)
+        return
+    taken = topics.verdicts(nodes, topics.topic_of(node.address))
+    if taken and verdict not in taken:
+        raise HiveError(f"verdict {verdict}? {topics.topic_of(node.address)}/ takes: {', '.join(taken)}")
+    node.metadata[items.VERDICT] = verdict
 
 
 def _set_kind(node: Node, kind: str) -> None:
@@ -463,7 +487,7 @@ def add(
     root: Path, text: str = "", url: str = "", topic: str = "", tags: list[str] | None = None, *,
     sources: list[str] | None = None, based_on: list[str] | None = None, replaces: list[str] | None = None,
     remind: str = "", title: str = "", name: str = "", new: bool = False, also: bool = False,
-    default_topic: str = "", kind: str = "", trigger: str = "",
+    default_topic: str = "", kind: str = "", description: str = "", verdict: str = "", trigger: str = "",
 ) -> Result:
     own, todo, pinned = split_tags(tags or [])
     sources, based_on = list(sources or []), list(based_on or [])
@@ -501,10 +525,14 @@ def add(
         if based_on:
             attach_based_on(root, node, based_on, trigger, result, old)
         node = load(root, node.address) or node
-        if remind or kind:
+        if remind or kind or description or verdict:
             _remind(node, remind)
             if kind:
                 _set_kind(node, kind)
+            if verdict:
+                _set_verdict(iter_nodes(root), node, verdict)
+            if description:
+                node.description = _short(description, 200)
             save(root, node)
         if replaces:
             _replace(root, node, replaces, result)
@@ -557,7 +585,7 @@ def closable(nodes: list[Node], ref: str) -> Node:
 def done(
     root: Path, ref: str, outcome: str = "", *, based_on: list[str] | None = None,
     replaces: list[str] | None = None, ruled_out: bool = False, sources: list[str] | None = None, title: str = "",
-    trigger: str = "",
+    description: str = "", verdict: str = "", trigger: str = "",
 ) -> Result:
     nodes = iter_nodes(root)
     node = closable(nodes, ref)
@@ -567,12 +595,14 @@ def done(
         if ruled_out or not outcome.strip():
             raise HiveError("a lead ruled out is no finding: give one of them" if ruled_out
                             else "say what was found: the result is the finding's text")
-        return _found(root, node, outcome, sources, title, based_on or [], trigger)
+        return _found(root, node, outcome, sources, title, based_on or [], description, verdict, trigger)
     result = Result()
     url = str(node.metadata.get("resource") or "")
     with batch(root, node.title, trigger, outcome, kind="ruled-out" if ruled_out else "done"):
         _unmoved(root, node)
         node.metadata.update({"status": items.DONE, "done": now(), "done_by": who(trigger)})
+        if verdict:
+            _set_verdict(nodes, node, verdict)
         if ruled_out:
             node.labels.add(items.RULED_OUT)
         elif based_on:
@@ -601,7 +631,7 @@ def done(
 
 
 def _found(root: Path, node: Node, outcome: str, sources: list[str], title: str, based_on: list[str],
-           trigger: str) -> Result:
+           description: str, verdict: str, trigger: str) -> Result:
     """A to-do closed with what was found and where from: a finding, the result first, then what was expected,
     dated from when the to-do last changed, before any result. What it rests on (the protocol it was judged by) it
     keeps as it was then: a snapshot, so a later change there flags the to-dos still open, not it."""
@@ -617,7 +647,9 @@ def _found(root: Path, node: Node, outcome: str, sources: list[str], title: str,
         node.metadata["type"] = okf.TYPES["note"]
         node.labels.discard(items.DECIDED_STATE)
         node.title = _short(title or _first_line(outcome), 200 if title else 80)
-        node.description = _short(_first_line(outcome), 200)
+        node.description = _short(description or _first_line(outcome), 200)
+        if verdict:
+            _set_verdict(iter_nodes(root), node, verdict)
         node.content = f"{outcome.strip()}\n\n**Expected**{f', written {when}' if when else ''}, before the result:\n\n{expected}"
         save(root, node)
         attach_sources(root, node, sources, trigger, result)
@@ -668,7 +700,7 @@ _FIGURE = re.compile(r"\d+(?:[.,:/-]\d+)*")  # a number, a date, a time, a price
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
     title: str = "", description: str = "", remind: str = "", kind: str = "", find: str = "", correct: str = "",
-    trigger: str = "", as_read: str = "",
+    verdict: str = "", verdicts: list[str] | None = None, trigger: str = "", as_read: str = "",
 ) -> Result:
     """Change an item, or a topic's summary. One to review, given new words, is kept: it says what is true now.
     An appended line is not new words for the whole: the item stays to review. `find`: the one passage `text`
@@ -680,6 +712,8 @@ def edit(
         page = topics.page(root, spot.path)
         if append.strip() and not text.strip():  # a paragraph more, the rest as it is
             text = f"{page.content.strip()}\n\n{append.strip()}" if page and page.content.strip() else append
+        if verdicts is not None and not text.strip():
+            return _verdicts(root, spot.path, verdicts, trigger)
         if not text.strip():
             raise HiveError("write its summary: the text is empty")
         _as_read(page, as_read)
@@ -694,7 +728,7 @@ def edit(
     _as_read(node, as_read)
     if find or correct.strip():
         text = _corrected(node, find, text, correct.strip())
-    if not (text.strip() or sources or append.strip() or title or description or remind or kind):
+    if not (text.strip() or sources or append.strip() or title or description or remind or kind or verdict):
         raise HiveError(f"edit what? Give the new text, {', '.join(map(option, ('append', 'title', 'description', 'source')))} or {option('remind')}")
     result = Result()
     pending = bool(text.strip() or append.strip()) and _to_review(root, node)
@@ -723,6 +757,8 @@ def edit(
             node.description = _short(description or _first_line(node.content), 200)
             node.described = True
         _remind(node, remind)  # from now: what is based on it keeps its text, so nothing is to review
+        if verdict:
+            _set_verdict(nodes, node, verdict)
         save(root, node)
         if sources:
             attach_sources(root, node, sources, trigger, result)
@@ -733,7 +769,7 @@ def edit(
         if updated:
             _keep_item(root, node, UPDATED, trigger)
         result.node = load(root, node.address)
-    if text.strip() or append.strip() or title:
+    if text.strip() or append.strip() or title or verdict:
         _told(root, result.node, result)
         _bare_ids(iter_nodes(root), result.node, result)
     word = "Updated" if updated else "Edited"

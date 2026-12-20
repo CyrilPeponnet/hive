@@ -56,6 +56,21 @@ def is_decision(node: Node) -> bool:
     return node.kind == "note" and kind(node) == DECISION
 
 
+VERDICT, VERDICTS = "x-hive-verdict", "x-hive-verdicts"  # where a note stands; on a topic, the verdicts it takes, in order
+
+
+def verdict(node: Node) -> str:
+    """Where it stands, one word or a few (promising, confirmed): one at a time, and its change is a change of claim."""
+    return str(node.metadata.get(VERDICT) or "")
+
+
+def headline(node: Node) -> str:
+    """Its one line beside the title (the numbers, where the title is the claim): '' when it only repeats them."""
+    said, text = " ".join(node.description.split()), " ".join(node.content.split())
+    plain = said.removesuffix("…")
+    return "" if not said or said == node.title or text.startswith(plain) or node.title.startswith(plain) else said
+
+
 SNAPSHOT = "x-hive-snapshot"  # {by, at, note}: true then, so what it is based on is not checked any more
 REMIND, REMIND_AT = "x-hive-remind", "x-hive-remind-at"  # how long until it asks again (`3m`), and when
 DEFERRED = "x-hive-deferred"  # {why, until, by, at}: to review, but not before `until`, for `why`

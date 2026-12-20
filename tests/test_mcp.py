@@ -220,3 +220,22 @@ def test_one_passage_of_a_long_note_is_corrected_and_says_so(tool) -> None:
     assert re.search(r'Corrected \d{4}-\d\d-\d\d: "is promising" → "is not confirmed" \(two new passes gave 0.87 and 1.08\)', text)
     assert "in its text 31 times: give more of it" in tool("hive_edit", item=zero, find="| t", text="| task")
     assert "not in its text" in tool("hive_edit", item=zero, find="is promising", text="x")
+
+
+def test_a_topic_lists_its_findings_by_verdict_with_their_numbers(tool) -> None:
+    assert tool("hive_edit", item="runs/", verdicts=["confirmed", "promising", "not confirmed"]).startswith(
+        "Verdicts of runs/: confirmed, promising, not confirmed")
+    warm = ref(tool("hive_add", text="Temperature 0.4 is as fast", topic="runs/", source="our runs", verdict="promising",
+                    description="time 0.80 · 11 of 11 solved"))
+    tool("hive_add", text="Temperature 0.6 is faster at the same work", topic="runs/", source="our runs", verdict="confirmed",
+         description="time 0.81 (0.81, 0.86, 0.81) · 33 of 33 solved")
+    tool("hive_add", text="The cards share one fan", topic="runs/", source="the room")
+    rows = [r for r in tool("hive_list", topic="runs/").splitlines() if "[" in r]
+    assert "confirmed: Temperature 0.6 is faster at the same work — time 0.81 (0.81, 0.86, 0.81) · 33 of 33 solved" in rows[0]
+    assert "promising: Temperature 0.4 is as fast — time 0.80" in rows[1] and "one fan" in rows[2]
+    assert "runs/ takes: confirmed, promising, not confirmed" in tool("hive_edit", item=warm, verdict="great")
+    tool("hive_add", text="Run the next batch at 0.4", topic="runs/", based_on=warm)
+    tool("hive_edit", item=warm, description="time 0.79 · 22 of 22 solved")
+    assert "next batch" not in tool("hive_review")  # new numbers: not a new claim
+    said = tool("hive_edit", item=warm, verdict="not confirmed")
+    assert "To review now, based on it" in said and "next batch" in tool("hive_review")  # where it stands: a new claim

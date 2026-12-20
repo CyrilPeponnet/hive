@@ -44,6 +44,7 @@ from hive.core.store import (
     who,
     writer,
 )
+from hive.model import items
 from hive.tracking import evidence as evidence_files
 from hive.tracking import remote, textlinks
 
@@ -91,9 +92,11 @@ class Dependency:
 
 def said(node: Node) -> str:
     """What a note says, as compared and shown when it changes: its text, after its title when the text does not
-    start with it (a note of one line is its title)."""
+    start with it (a note of one line is its title), and where it stands, its verdict. Not its headline: the
+    numbers of the day, which a pass rewrites."""
     text = node.content.strip()
-    return text if text.startswith(node.title.removesuffix("…")) else f"# {node.title}\n\n{text}"
+    said = text if text.startswith(node.title.removesuffix("…")) else f"# {node.title}\n\n{text}"
+    return f"{said}\n\nVerdict: {stands}" if (stands := items.verdict(node)) else said
 
 
 def _body(text: str, address: str) -> str:

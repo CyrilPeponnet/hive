@@ -50,6 +50,17 @@ def is_page(node: Node) -> bool:
     return node.kind == "topic"
 
 
+def verdicts(nodes: list[Node], topic: str) -> list[str]:
+    """The verdicts a topic takes, in their order: its own, else those of the nearest topic above it that says some."""
+    pages = {n.address: n for n in nodes if is_page(n)}
+    while topic:
+        said = pages[page_address(topic)].metadata.get("x-hive-verdicts") if page_address(topic) in pages else None
+        if said:
+            return [str(v) for v in said]
+        topic = topic_of(topic)
+    return []
+
+
 def is_topic_word(word: str) -> bool:
     return word.endswith("/") and len(word.strip("/")) > 0 and " " not in word
 

@@ -32,13 +32,14 @@ def tags(value: list[str] | str | None) -> list[str]:
 
 def _add(root: Path, trigger: str, text: str = "", topic: str = "", url: str = "", tags_: Any = "", source: Any = None,
          based_on: Any = None, replaces: Any = None, remind: str = "", title: str = "", name: str = "",
-         corroborate: bool = False, new: bool = False, kind: str = "") -> verbs.Result:
+         corroborate: bool = False, new: bool = False, kind: str = "", description: str = "",
+         verdict: str = "") -> verbs.Result:
     if not topic and not corroborate:
         raise HiveError('a topic is required: topic="trip/kyoto/" (an existing topic, or a new one)')
     try:
         return verbs.add(root, text, url, topic, tags(tags_), sources=many(source), based_on=many(based_on),
                          replaces=many(replaces), remind=remind, title=title, name=name, new=bool(new),
-                         also=bool(corroborate), kind=kind, trigger=trigger)
+                         also=bool(corroborate), kind=kind, description=description, verdict=verdict, trigger=trigger)
     except verbs.RepeatError as error:
         said = HiveError(error.hint("new=true", "corroborate=true"))
         said.code = error.code
@@ -46,9 +47,16 @@ def _add(root: Path, trigger: str, text: str = "", topic: str = "", url: str = "
 
 
 def _edit(root: Path, trigger: str, item: str, text: str = "", source: Any = None, append: str = "", title: str = "",
-          remind: str = "", version: str = "", kind: str = "", find: str = "", correct: str = "") -> verbs.Result:
+          remind: str = "", version: str = "", kind: str = "", find: str = "", correct: str = "", description: str = "",
+          verdict: str = "", verdicts: Any = None) -> verbs.Result:
     return verbs.edit(root, item, text, sources=many(source), append=append, title=title, remind=remind, kind=kind,
-                      find=find, correct=correct, trigger=trigger, as_read=version)
+                      find=find, correct=correct, description=description, verdict=verdict,
+                      verdicts=None if verdicts is None else _listed(verdicts), trigger=trigger, as_read=version)
+
+
+def _listed(value: Any) -> list[str]:
+    """Words that may hold spaces: a list, or one string with commas between them."""
+    return [str(v).strip() for v in (value if isinstance(value, list) else str(value).split(",")) if str(v).strip()]
 
 
 def _link(root: Path, trigger: str, item: str, rel: str, to: Any, remove: bool = False) -> verbs.Result:
@@ -64,9 +72,10 @@ def _tag(root: Path, trigger: str, item: str, tags_: Any = "", remove: Any = "")
 
 
 def _done(root: Path, trigger: str, item: str, result: str = "", based_on: Any = None, replaces: Any = None,
-          ruled_out: bool = False, source: Any = None, title: str = "") -> verbs.Result:
+          ruled_out: bool = False, source: Any = None, title: str = "", description: str = "",
+          verdict: str = "") -> verbs.Result:
     return verbs.done(root, item, result, based_on=many(based_on), replaces=many(replaces), ruled_out=bool(ruled_out),
-                      sources=many(source), title=title, trigger=trigger)
+                      sources=many(source), title=title, description=description, verdict=verdict, trigger=trigger)
 
 
 def _delete(root: Path, trigger: str, item: str, force: bool = False) -> verbs.Result:

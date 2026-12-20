@@ -247,6 +247,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         text: str = "", topic: str = "", url: str = "", tags: str = "", source: list[str] | str | None = None,
         based_on: list[str] | str | None = None, replaces: list[str] | str | None = None, remind: str = "",
         title: str = "", name: str = "", corroborate: bool = False, new: bool = False, kind: str = "",
+        description: str = "", verdict: str = "",
     ) -> str:
         """Write one thing, in a topic (required). text: a note. url alone: a to-do to read it; url and text: a
         finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person): a finding.
@@ -255,25 +256,29 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         links. remind="3m": to review again then. title=: a short name when the text is long (else its first line, cut).
         A repeat is refused: corroborate=true adds your source to it, only if your source says the same thing;
         new=true when yours says something else. kind="finding": one with a source that rests on others too (it
-        would be a decision); kind= finding, decision or note."""
+        would be a decision); kind= finding, decision or note. description=: one line beside the title in lists
+        (the numbers, where the title is the claim). verdict=: where it stands (promising, confirmed…), one at a
+        time; its topic may say which it takes."""
         return guarded(lambda: answer(ops.run(root, "add", {
             "text": text, "topic": topic or used(), "url": url, "tags": tags, "source": source, "based_on": based_on,
             "replaces": replaces, "remind": remind, "title": title, "name": name, "corroborate": corroborate, "new": new,
-            "kind": kind},
+            "kind": kind, "description": description, "verdict": verdict},
             caller())))
 
     @tool(WRITES)
     def hive_edit(item: str, text: str = "", source: list[str] | str | None = None, append: str = "",
                   title: str = "", remind: str = "", version: str = "", kind: str = "", find: str = "",
-                  correct: str = "") -> str:
+                  correct: str = "", description: str = "", verdict: str = "", verdicts: list[str] | str | None = None) -> str:
         """Replace a note's whole text, or append= a paragraph (source= says why it changed; sources add
         up), or a topic's summary: item="trip/", text="Two weeks in Japan; flights booked" (or append=). An edit of a note
         to review keeps it. title= changes its title: one given on its own does not follow the text. remind="3m": to review again then. version= as hive_read gave it: refused if the note
         changed since, so nobody's words are lost. kind= finding, decision or note, as on hive_add.
         find="the exact passage" with text= its replacement: only that changes, refused unless it is there once.
-        correct="why": a correction, said under the text with the day ("Corrected …: "old" → "new" (why)")."""
+        correct="why": a correction, said under the text with the day ("Corrected …: "old" → "new" (why)").
+        description=, verdict= as on hive_add: a new verdict puts what rests on it to review, a new description does not.
+        On a topic, verdicts=["confirmed", "promising", …]: the ones its notes take, in the order its page lists them."""
         return write("edit", item=item, text=text, source=source, append=append, title=title, remind=remind, version=version,
-                     kind=kind, find=find, correct=correct)
+                     kind=kind, find=find, correct=correct, description=description, verdict=verdict, verdicts=verdicts)
 
     @tool(WRITES)
     def hive_link(item: str, rel: Literal["source", "based-on", "contradicts"], to: list[str] | str, remove: bool = False) -> str:
@@ -297,14 +302,15 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     @tool(WRITES)
     def hive_done(item: str, result: str = "", based_on: list[str] | str | None = None,
                   replaces: list[str] | str | None = None, ruled_out: bool = False,
-                  source: list[str] | str | None = None, title: str = "") -> str:
+                  source: list[str] | str | None = None, title: str = "", description: str = "", verdict: str = "") -> str:
         """Close a to-do with what came of it; a to-do to read a URL becomes a finding from it. source=: where the
         result came from (a run, a measurement, a page): the to-do becomes a finding, the result first and the
-        to-do's text kept below as what was expected, dated; title= names it (else the result's first line).
+        to-do's text kept below as what was expected, dated; title= names it (else the result's first line);
+        description=, verdict= as on hive_add.
         based_on=: what it was decided on (a decision). replaces=: the decision it supersedes. ruled_out=true: a
         lead that does not hold; say why in result, and it shows when someone asks about it again."""
         return write("done", item=item, result=result, based_on=based_on, replaces=replaces, ruled_out=ruled_out,
-                     source=source, title=title)
+                     source=source, title=title, description=description, verdict=verdict)
 
     @tool(DELETES)
     def hive_delete(item: str, force: bool = False) -> str:

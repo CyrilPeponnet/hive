@@ -191,7 +191,8 @@ def cmd_add(args: argparse.Namespace, root: Path) -> int:
         result = verbs.add(
             root, typed.text, typed.url, typed.topic, typed.tags, sources=args.source, based_on=args.based_on,
             replaces=args.replaces, remind=args.remind, title=args.title, name=args.name, new=args.new,
-            also=args.corroborate, default_topic=default, kind=args.kind, trigger=args.trigger,
+            also=args.corroborate, default_topic=default, kind=args.kind, description=args.description,
+            verdict=args.verdict, trigger=args.trigger,
         )
     except verbs.RepeatError as error:
         raise HiveError(error.hint("--new", "--corroborate")) from None
@@ -209,7 +210,9 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     text = sys.stdin.read() if text == "-" else text
     return said(verbs.edit(root, args.item, text, sources=args.source, append=args.append or "", title=args.title or "",
                            description=args.description or "", remind=args.remind, kind=args.kind, find=args.find or "",
-                           correct=args.correct or "", trigger=args.trigger))
+                           correct=args.correct or "", verdict=args.verdict,
+                           verdicts=None if args.verdicts is None else [v.strip() for v in args.verdicts.split(",") if v.strip()],
+                           trigger=args.trigger))
 
 
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
@@ -231,7 +234,8 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_done(args: argparse.Namespace, root: Path) -> int:
     return said(verbs.done(root, args.item, _rest(args), based_on=args.based_on, replaces=args.replaces,
-                           ruled_out=args.ruled_out, sources=args.source, title=args.title, trigger=args.trigger))
+                           ruled_out=args.ruled_out, sources=args.source, title=args.title, description=args.description,
+                           verdict=args.verdict, trigger=args.trigger))
 
 
 def cmd_delete(args: argparse.Namespace, root: Path) -> int:
@@ -937,6 +941,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--new", action="store_true", help="add it even if it looks like an existing note")
     p.add_argument("--corroborate", action="store_true", help="add your source to the existing note that says it")
     p.add_argument("--kind", default="", choices=items.KINDS, help="a finding with a source that rests on others too")
+    p.add_argument("--description", default="", help="one line beside the title in lists: the numbers, say")
+    p.add_argument("--verdict", default="", help="where it stands (promising, confirmed…): one at a time")
 
     p = named(command("edit"), "TEXT")
     several(p, "--source", "why the text changed (sources add up)")
@@ -948,6 +954,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--kind", default="", choices=items.KINDS, help="what it is, where how it is written says another")
     p.add_argument("--find", help="the one passage TEXT replaces, the rest as it is")
     p.add_argument("--correct", metavar="WHY", help="a correction: said under the text, with the day")
+    p.add_argument("--verdict", default="", help="where it stands, replacing where it stood ('none' takes it off)")
+    p.add_argument("--verdicts", help="on a topic: the verdicts its notes take, in order, with commas between")
 
     p = named(command("link"), "source|based-on|contradicts ITEM")
     p.add_argument("--remove", action="store_true")
@@ -960,6 +968,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ruled-out", dest="ruled_out", action="store_true", help="it went nowhere: say why")
     several(p, "--source", "where the result came from: the to-do becomes a finding, with what was expected")
     p.add_argument("--title", default="", help="the finding's title (else the result's first line)")
+    p.add_argument("--description", default="", help="one line beside the title in lists")
+    p.add_argument("--verdict", default="", help="where it stands (promising, confirmed…)")
     p = named(command("delete"))
     p.add_argument("--force", action="store_true", help="also what it holds, and the links to it")
     writes(command("undo")).add_argument("change", nargs="?", default="", metavar="CHANGE",

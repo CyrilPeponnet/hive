@@ -241,8 +241,11 @@ def build(
         name = group_of(node, nodes)
         if name:
             by_group.setdefault(name, []).append(node)
+    order = {v: at for at, v in enumerate(topics.verdicts(nodes, topic))} if topic else {}
     for members in by_group.values():
         members.sort(key=_stamp, reverse=True)
+        if order:  # a topic that says its verdicts lists its notes by them, in its order
+            members.sort(key=lambda n: order.get(items.verdict(n), len(order)))
     if whole and at:
         by_group, page.more = _paged(by_group, at)
     for name, members in by_group.items():

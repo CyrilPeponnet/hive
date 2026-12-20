@@ -97,7 +97,10 @@ def line(node: Node, names: Names, review: Review | None = None, with_rests: boo
     """`whole`: its title as written, however long: where the note is read, not listed."""
     flag = review.flagged(node.address) if review else ""
     sign = mark(node, flag)
-    text = f"{sign + ' ' if sign else ''}{' '.join(node.title.split()) if whole else titled(node.title)} {names.ref(node.address)}"
+    stands, numbers = items.verdict(node), items.headline(node)
+    text = (f"{sign + ' ' if sign else ''}{stands + ': ' if stands else ''}"
+            f"{' '.join(node.title.split()) if whole else titled(node.title)}"
+            f"{' — ' + titled(numbers, 60) if numbers else ''} {names.ref(node.address)}")
     if with_rests:
         text += rests(node, names)
     result = str(node.metadata.get("result") or "")
