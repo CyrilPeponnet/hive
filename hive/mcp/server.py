@@ -1,9 +1,9 @@
 """The MCP server: the same verbs, words and output as the hive command, for agents.
 
 `hive mcp` serves over stdio; the client starts it in the folder the agent works in, so a
-folder's topic (.hive.yaml) is the agent's too. Every tool answers in plain text, or as data
-(format="json"); a failure is a line starting with "error:" that says what to do instead, and an
-error to the client too (`isError`).
+folder's topic (.hive.yaml) is the agent's too. Every tool answers in plain text, as the model reads it
+(`hive mcp --call ... format=json` gives the data); a failure is a line starting with "error:" that says
+what to do instead, and an error to the client too (`isError`).
 """
 
 import contextlib
@@ -678,29 +678,27 @@ class Who:
 
 def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., Any]:
     """`fn`, run as the client calling it: what it writes is by that client's name and version, and from
-    outside, by the person it is for, within what they may do. Its answer as the client gets it: text, or data
-    with `format="json"`, an error when it is one."""
+    outside, by the person it is for, within what they may do. Its answer as the client gets it: text only, as
+    a client may show the model the data alone when there is data; an error when it is one."""
     from mcp.server.mcpserver import Context
     from mcp_types import CallToolResult, TextContent
 
-    def result(reply: Any, as_data: bool) -> CallToolResult:
-        data = reply.json() if as_data else None
-        text = json.dumps(data, ensure_ascii=False) if as_data else str(reply)
-        return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=data, is_error=bool(reply.failed))
+    def result(reply: Any) -> CallToolResult:
+        return CallToolResult(content=[TextContent(type="text", text=str(reply))], is_error=bool(reply.failed))
 
-    def run(*args: Any, ctx: Context | None = None, format: str = "text", **kwargs: Any) -> CallToolResult:  # noqa: A002
+    def run(*args: Any, ctx: Context | None = None, **kwargs: Any) -> CallToolResult:
         params = ctx.session.client_params if ctx is not None else None
         request = ctx.request_context.request if ctx is not None else None
         who = request.scope.get("hive.who") if request is not None else None
         actor = client_actor(params.client_info if params is not None else None)
         if who is not None:
             if kind != READS and who.hives is None and who.level != "write":
-                return result(Reply(f"error: {who.person} may read this hive, not change it", failed="read-only"), format == "json")
+                return result(Reply(f"error: {who.person} may read this hive, not change it", failed="read-only"))
             actor = f"{okf.actor(actor)}@{who.person}"
         token, held = _CALLER.set(actor), _WHO.set(who)
         try:
             with hives.reaching(who.reach if who is not None else None), within(who.room if who is not None else None):
-                return result(fn(*args, **kwargs), format == "json")
+                return result(fn(*args, **kwargs))
         finally:
             _CALLER.reset(token)
             _WHO.reset(held)
@@ -708,13 +706,9 @@ def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., Any]:
     from pydantic import Field
 
     told, said = described(fn)
-    said["format"] = '"json": the answer as data'
     signature = inspect.signature(fn)
-    how = Literal["text", "json"]
-    params = [*signature.parameters.values(),
-              inspect.Parameter("format", inspect.Parameter.KEYWORD_ONLY, default="text", annotation=how)]
     params = [p.replace(annotation=Annotated[p.annotation, Field(description=said[p.name])]) if p.name in said else p
-              for p in params]
+              for p in signature.parameters.values()]
     params.append(inspect.Parameter("ctx", inspect.Parameter.KEYWORD_ONLY, default=None, annotation=Context | None))
     run.__signature__ = signature.replace(parameters=params, return_annotation=CallToolResult)  # type: ignore[attr-defined]
     run.__annotations__ = {**{p.name: p.annotation for p in params}, "return": CallToolResult}

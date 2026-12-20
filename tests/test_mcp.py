@@ -310,7 +310,7 @@ def test_each_tool_says_what_it_is_for_and_each_parameter_what_it_takes(tmp_path
         for found in asyncio.run(listed.list_tools()):
             said = found.model_dump(by_alias=True)
             assert len(said["description"]) <= 450 and "Args:" not in said["description"], found.name
-            assert said["title"] == server.TITLES[found.name]
+            assert said["title"] == server.TITLES[found.name] and "format" not in said["inputSchema"]["properties"]
             unsaid = [n for n, p in said["inputSchema"]["properties"].items() if not p.get("description") or "title" in p]
             assert not unsaid, f"{found.name}: {unsaid}"
 

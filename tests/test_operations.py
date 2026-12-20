@@ -185,27 +185,26 @@ def test_an_agent_s_batch_is_operations_only(tool) -> None:
         tool("hive_batch", commands="add x y/")
 
 
-def test_a_failure_is_an_error_to_the_client_and_data_is_asked_for(root: Path) -> None:
+def test_a_failure_is_an_error_to_the_client_and_every_answer_is_text(root: Path) -> None:
     bad = through(root, "hive_read", item="no such note")
     assert bad.is_error and bad.structured_content is None and bad.content[0].text.startswith("error: ")
-    assert through(root, "hive_read", item="no such note", format="json").structured_content["error"]["code"] == "not-found"
     made = through(root, "hive_add", text="Mika knows the buses", topic="x/", source="Mika")
     assert not made.is_error and made.structured_content is None
-    read = through(root, "hive_read", item="Mika", format="json")
-    assert read.structured_content["content"] == "Mika knows the buses" == json.loads(read.content[0].text)["title"]
 
 
 @pytest.mark.parametrize("name", server.TOOLS)
-def test_every_tool_answers_as_data(root: Path, tool, name: str) -> None:
+def test_every_tool_answers_as_data_from_a_terminal(root: Path, tool, name: str) -> None:  # hive mcp --call ... format=json
     for text in ("One thing", "Another matter"):
         made = tool("hive_add", text=text, topic="x/", tags="@todo", source="sam").json()["change"]
     given = {"hive_read": {"item": "One"}, "hive_add": {"text": "New words", "topic": "x/"}, "hive_edit": {"item": "One", "append": "and"},
              "hive_link": {"item": "One", "rel": "contradicts", "to": "Another"}, "hive_move": {"item": "One", "to": "y/"},
              "hive_tag": {"item": "One", "tags": "sam"}, "hive_done": {"item": "One", "result": "yes"}, "hive_delete": {"item": "One"},
              "hive_keep": {"item": "One"}, "hive_defer": {"item": "One", "why": "waits"}, "hive_undo": {"change": made}, "hive_batch": {"operations": PLAN}}.get(name, {})
-    reply = through(root, name, format="json", **given)
-    assert isinstance(reply.structured_content, dict)
-    assert not reply.is_error or name == "hive_keep", reply.content[0].text
+    reply = server.call(root, name, {**given, "format": "json"})
+    assert isinstance(json.loads(str(reply)), dict)
+    assert not reply.failed or name == "hive_keep", str(reply)
+    if name == "hive_read":
+        assert server.call(root, "hive_read", {"item": "no such note", "format": "json"}).failed == "not-found"
 
 
 def test_a_batch_may_destroy_and_says_so(root: Path) -> None:

@@ -433,7 +433,8 @@ An assistant writes as itself (its client's name, e.g. `claude-code/2.1`), never
 writes shows "New from" it until a person keeps it. A topic is required for `hive_add` unless
 the folder's `.hive.yaml` names one, or the call corroborates an existing item. List parameters take a list, or the same name twice with
 `--call`. An error is one line starting with `error:`, saying what to do instead, and an error to the client (`isError`).
-`format="json"`, on every tool, answers as data (`structuredContent`, and the same as text); an error is then
+A tool answers in text only, as a model reads it: a client may show the model the data alone when there is
+data. From a terminal, `hive mcp --call TOOL ... format=json` gives the answer as data; an error is then
 `{"error": {"code", "message"}}`, its code one of `refused`, `not-found`, `repeat`, `needs-force`, `changed`, `busy`,
 `read-only`, `which-hive` (at the one address, the hive is not said and more than one fits), `denied`, `unexpected`. Every write ends with the id of its change, for `hive_undo`.
 

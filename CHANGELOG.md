@@ -57,7 +57,8 @@
   `operations=` only (no `commands=`, `revision=` or `key=`, which `hive batch` in a terminal keeps), and
   `hive_review` no `elsewhere=`, `hive_add` no `name=`, `hive_context` no `budget=`. `hive_tag` takes the tags,
   and `remove=true` takes them off. `kind=` is *finding* or *decision*. A parameter no longer carries the title the
-  SDK made of its name.
+  SDK made of its name. No tool takes `format=`: a tool answers in text, as some clients show the model only the
+  data when there is data, and others drop it; `hive mcp --call ... format=json` still gives data in a terminal.
 - A note given a source and what it rests on says it is a decision, and the call that makes it a finding: an agent
   took it for a finding.
 - Each tool has a title a client shows a person in its place: *Add a note*, *Close a to-do*, *Confirm a note still

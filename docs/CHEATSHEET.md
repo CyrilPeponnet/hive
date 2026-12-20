@@ -126,4 +126,5 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_batch` | several changes, one commit, all or none: `operations=` (`"as"` names one, `"$name"` uses it); `dry_run=true` first |
 
 In a note's text, `[[3f2a]]` links a note and `[[3f2a|its name|based-on]]` rests yours on it; a plain `[3f2a]` is only
-words. `format=json` on any of them: the answer as data. A list parameter takes the name twice: `source=a source=b`.
+words. With `hive mcp --call`, `format=json` gives the answer as data, and a list parameter takes the name twice:
+`source=a source=b`.

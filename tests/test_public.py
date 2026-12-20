@@ -249,7 +249,7 @@ def test_an_agent_from_outside_is_told_the_version_and_the_tools_as_they_are(ser
     assert "operations" in tools["hive_batch"]["properties"] and "commands" not in tools["hive_batch"].get("required", [])
     assert "version" in tools["hive_edit"]["properties"] and "topic" in tools["hive_review"]["properties"]
     assert "page" in tools["hive_list"]["properties"]
-    assert all("format" in t["properties"] for t in tools.values())
+    assert not any("format" in t["properties"] for t in tools.values())
 
 
 def test_a_person_saves_a_passkey_once_then_signs_in_with_it(served: dict[str, Any]) -> None:
