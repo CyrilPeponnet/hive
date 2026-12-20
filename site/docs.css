@@ -58,6 +58,8 @@ table{border-collapse:collapse;width:100%;font-size:16px;line-height:1.4}
 th,td{padding:10px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
 th{background:var(--card);font-weight:700;white-space:nowrap}
 tr:last-child td{border-bottom:0}
+.guide td code{overflow-wrap:normal} /* a column is never narrower than its longest name */
+.guide td code.word{white-space:nowrap} /* a name or an option stays on one line; a command wraps at its spaces */
 
 /* code: what you type in the dark, what it prints in the light */
 .code{position:relative;margin:0 0 22px;border-radius:12px}

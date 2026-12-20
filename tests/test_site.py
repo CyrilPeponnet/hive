@@ -45,3 +45,9 @@ def test_a_guide_keeps_its_commands_its_output_and_what_was_asked(site: Path) ->
     assert '<blockquote class="ask"><p>Look into pentest finding F-3 and propose a fix.</p>' in guide
     assert 'href="trip.html"' in guide and 'src="img/dev-map.png"' in guide  # another guide, a picture
     assert (site / "docs" / "img" / "dev-map.png").is_file()
+
+
+def test_a_name_in_a_table_stays_whole_and_a_command_wraps(site: Path) -> None:
+    page = (site / "docs" / "reference.html").read_text(encoding="utf-8")
+    assert '<td><code class="word">hive_context</code></td>' in page  # never one letter a line in a narrow column
+    assert '<td><code>invite NAME [--admin] [--device D] [--url URL]</code>' in page  # wraps at its spaces

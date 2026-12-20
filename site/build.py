@@ -180,6 +180,7 @@ class Site:
         out = md.renderer.render(tokens, md.options, {})
         out = re.sub(r"<p>(<img [^>]+>)</p>", r'<figure class="shot">\1</figure>', out)
         out = out.replace("<table>", '<div class="table"><table>').replace("</table>", "</table></div>")
+        out = re.sub(r"<td>.*?</td>", lambda cell: re.sub(r"<code>(?=[^<\s]+</code>)", '<code class="word">', cell[0]), out, flags=re.S)
         out = re.sub(r"<blockquote>\s*<p><em>([^<]+)</em></p>\s*</blockquote>", r'<blockquote class="ask"><p>\1</p></blockquote>', out)
         return out, title, " ".join(first.split()), contents
 
