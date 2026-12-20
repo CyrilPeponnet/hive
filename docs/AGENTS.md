@@ -39,6 +39,23 @@ Use the full path that `which hive` prints: desktop apps don't see your shell's 
 **Any other MCP client** (Cursor, Windsurf, VS Code, Codex…): add a *stdio* server whose command is
 `hive mcp`.
 
+**pi**: add Hive to `~/.pi/agent/mcp.json` with `"exposure": "direct"`. Without that line pi hides Hive's
+tools behind one code tool, and a model seldom looks inside:
+
+```json
+{
+  "mcpServers": {
+    "hive": {"command": "hive", "args": ["mcp"], "exposure": "direct"}
+  }
+}
+```
+
+**An assistant that does not look in the hive?** Some clients (pi among them) never pass on what Hive tells
+an assistant when it connects. One sentence in the project's `AGENTS.md` or `CLAUDE.md` does it: *"Earlier
+sessions left notes in the project's hive: look there, with the hive tools, for what bears on a change before
+you make it."* In a test of 48 runs, that sentence took the share of runs that opened the hive from half to
+all.
+
 **Hive in Docker?** Same commands. The [`hive` command for Docker](DOCKER.md#the-hive-command) runs `hive
 mcp` in the container for your assistant.
 
