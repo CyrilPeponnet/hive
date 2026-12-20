@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from hive.core import hives, index
+from hive.core.commands import command
 from hive.core.store import BASED_ON, Node, search
 from hive.model import items, topics
 from hive.model.keywords import folded
@@ -106,7 +107,7 @@ def _under(node: Node, names: Names, state: Review, limit: int) -> list[str]:
     said_too = items.said_sources(node)[:max(0, limit - len(rows))]
     rows += [f"      source: {short(said, 120)}" for said in said_too]
     more = len(links) + len(items.said_sources(node)) - len(rows)
-    return rows + ([f"      +{more} more: hive_read {names.ref(node.address)}"] if rows and more > 0 else [])
+    return rows + ([f"      +{more} more: {command('read', names.ref(node.address).strip('[]'))}"] if rows and more > 0 else [])
 
 
 class Found:

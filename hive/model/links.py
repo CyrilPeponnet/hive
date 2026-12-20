@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from hive.core import git, hives
+from hive.core.commands import command
 from hive.core.store import HiveError, Node, NotFoundError, handles
 from hive.model import items, topics
 from hive.tracking import evidence, remote
@@ -102,7 +103,7 @@ def find_item(nodes: list[Node], raw: str, replaced: bool = False) -> Node:
         topic = topics.resolve(nodes, raw).path
         page = next((n for n in nodes if n.address == topics.page_address(topic)), None)
         if page is None:
-            raise HiveError(f'{topic}/ has no summary yet: hive edit {topic}/ "its summary"')
+            raise HiveError(f"{topic}/ has no summary yet: {command('edit', f'{topic}/', 'its summary')}")
         return page
     found = match_items(nodes, raw) or (match_items(nodes, raw, replaced=True) if replaced else [])
     if len(found) == 1:

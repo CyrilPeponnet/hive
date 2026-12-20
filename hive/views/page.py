@@ -7,13 +7,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from hive.core import visits
+from hive.core.commands import command, option
 from hive.core.store import HiveError, Node, handles, iter_nodes, load, now, who
 from hive.model import items, links, topics
 from hive.model.keywords import folded
 from hive.tracking import deps, evidence
 from hive.tracking.review import OLD, Review, based_on_it, review
 from hive.views import where
-from hive.views.lines import WIDTH, Names, age, block, columns, line, short
+from hive.views.lines import WIDTH, Names, age, block, columns, line, short, titled
 from hive.views.where import target_name
 
 CAP = 10
@@ -100,7 +101,7 @@ class Page:
         head += [row for row in self.summary.splitlines() if row.strip()] + self.block
         out = [("", head)] if head else []
         out.append((TO_REVIEW, block(TO_REVIEW, self.review)))
-        more = "the same with --all" if self.filtered else f"hive list {self.topic}/ --all" if self.topic else "hive list --all"
+        more = f"the same with {option('all', on=True)}" if self.filtered else command("list", *[f"{self.topic}/"] * bool(self.topic), all=True)
         for name in GROUPS:
             rows = list(self.groups.get(name) or [])
             if self.hidden.get(name):
@@ -167,7 +168,7 @@ def _cause_rows(cause: str, roots: list[str], names: Names, state: Review, diff:
         others = sorted({where.said(target_name(names, dep.target), dep) for dep in state.what_changed(address)
                          if state.cause_of(dep) != cause})
         also = f" · also {short('; '.join(others), 60)}" if others else ""
-        rows.append(f"    {short(names.title(address))} {names.ref(address)}{also}")
+        rows.append(f"    {titled(names.title(address))} {names.ref(address)}{also}")
     return rows + ([f"    {text}" for text in str(said["diff"]).splitlines()] if diff else [])
 
 
@@ -179,7 +180,7 @@ def review_lines(selected: list[Node], names: Names, state: Review, diff: bool =
     groups = state.groups(shown)
     said: set[str] = set()
     for address in shown:
-        head = f"{short(names.title(address))} {names.ref(address)}"
+        head = f"{titled(names.title(address))} {names.ref(address)}"
         if state.flagged(address) == OLD:
             rows.append(f"⏱ {head} {why_text(names, state, address)}")
             continue

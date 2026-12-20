@@ -167,7 +167,7 @@ def test_context_ranks_what_it_keeps_and_names_what_it_cuts(trip: Path) -> None:
     assert "· trip/kyoto/" not in full  # the topic shown is not among the others
     small = context.context(trip, "kyoto/", budget=1400)
     assert "To review" in small and "Ruled out" in small and "Metric units" in small
-    assert "Cut to fit: " in small and "hive context TOPIC/" in small
+    assert "Cut to fit: " in small and "hive_context(topic=TOPIC/)" in small
     home = context.context(trip)
     assert "Topics\n" in home and home.index("To review") < home.index("Topics")
 

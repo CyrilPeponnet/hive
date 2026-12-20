@@ -1,10 +1,12 @@
+import re
 from pathlib import Path
 
 import pytest
 
-from hive.core import hives
+from hive.core import commands, hives
 from hive.core.store import init_hive, iter_nodes
 from hive.mcp import server
+from hive.views import page as pages
 
 
 @pytest.fixture
@@ -96,3 +98,50 @@ def test_from_outside_a_file_named_as_a_source_is_never_read(tmp_path: Path, mon
     with hives.reaching(frozenset({"mine"})):
         said = str(mine["hive_read"][0](item="w/watched", diff=True))
     assert file in said and "Meet at nine" not in said and "changed" not in said
+
+
+def test_a_hint_is_written_as_its_reader_runs_it() -> None:
+    assert commands.command("keep", "3f2a", snapshot=True) == "hive keep 3f2a --snapshot"
+    assert commands.command("add", url="https://…") == "hive add https://…"
+    told = commands.AGENT.set(True)
+    try:
+        assert commands.command("keep", "3f2a", snapshot=True) == 'hive_keep(item="3f2a", snapshot=true)'
+        assert commands.command("list", "x/", all=True) == 'hive_list(topic="x/", all=true)'
+        assert commands.command("delete", "PATH") == "hive_delete(item=PATH)" and commands.command("review") == "hive_review"
+    finally:
+        commands.AGENT.reset(told)
+
+
+def test_an_agent_is_told_in_tool_calls_and_reads_whole_titles(tool, tmp_path: Path) -> None:
+    long = "Q4 beats Q8 on recall by three points on the long-context set, with the same tool errors and half the memory"
+    tool("hive_add", text="The whole measurement, with its table.", title=long, topic="runs/", source="our runs")
+    assert long in tool("hive_list", topic="runs/") and long in tool("hive_context", topic="runs/")
+    assert long not in pages.build(tmp_path / "hive", "runs").text()  # a terminal's line is cut
+    assert "append=, title=, description=, source= or remind=" in tool("hive_edit", item=long[:20])
+    assert 'hive_tag(item=ITEM, tags="@tag…")' in tool("hive_tag", item=long[:20])
+
+
+def test_an_id_in_a_note_s_text_is_a_link_only_in_double_brackets(tool) -> None:
+    ferry = ref(tool("hive_add", text="Last ferry 22:10", topic="trip/", source="timetable"))
+    said = tool("hive_add", text=f"We take the 21:30 boat, as [{ferry}] says", topic="trip/")
+    assert f"[{ferry}] in the text is words, not a link: [[{ferry}]] links that note" in said
+    assert "not a link" not in tool("hive_add", text=f"Book the taxi after the boat, see [[{ferry}]]", topic="trip/")
+
+
+def test_an_edit_says_what_it_put_to_review_and_what_mentions_it(tool) -> None:
+    ferry = ref(tool("hive_add", text="Last ferry 22:10", topic="trip/", source="timetable"))
+    boat = ref(tool("hive_add", text="We take the 21:30 boat", topic="trip/", based_on=ferry))
+    taxi = ref(tool("hive_add", text=f"Book the taxi after the boat, see [[{ferry}]]", topic="trip/", source="Mika"))
+    said = tool("hive_edit", item=ferry, text="Last ferry 21:40")
+    assert f"To review now, based on it: [{boat}]. Once checked, hive_keep(item=\"{ferry}\") keeps them all" in said
+    assert f"Mentioned in [{taxi}]: not flagged" in said
+
+
+def test_a_paragraph_is_added_to_a_topic_summary(tool) -> None:
+    tool("hive_edit", item="trip/", text="Two weeks in Japan")
+    assert tool("hive_edit", item="trip/", append="Flights booked").startswith("Summary of trip/")
+    assert "Two weeks in Japan\nFlights booked" in tool("hive_list", topic="trip/")
+
+
+def ref(said: str) -> str:
+    return re.search(r"\[([0-9a-f]{4,})\]", said).group(1)

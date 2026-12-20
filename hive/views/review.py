@@ -4,12 +4,13 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from hive.core.commands import command
 from hive.core.store import iter_nodes
 from hive.model import items, topics
 from hive.tracking import evidence
 from hive.tracking.review import Review, review
 from hive.views.home import UP_TO_DATE
-from hive.views.lines import Names, short
+from hive.views.lines import Names, titled
 from hive.views.page import CAP, TO_REVIEW, entries, group_of, review_lines, target_name
 from hive.views.recall import brief
 
@@ -30,7 +31,7 @@ def quiet_lines(addresses: list[str], names: Names, state: Review, diff: bool = 
     rows = []
     for address in addresses:
         files = ", ".join(sorted({target_name(names, dep.target) for dep in state.what_changed(address)}))
-        rows.append(f"· {short(names.title(address))} {names.ref(address)}: {files} changed, "
+        rows.append(f"· {titled(names.title(address))} {names.ref(address)}: {files} changed, "
                     f"{state.elsewhere[address]}")
         if diff:
             rows += [f"    {text}" for dep in state.what_changed(address) for text in dep.diff.splitlines()]
@@ -83,10 +84,10 @@ def cleanup(root: Path, nodes: list, state: Review, budget: int = 0) -> list[Cle
 
 def cleanup_line(c: Cleanup, names: Names) -> str:
     if c.kind == "source":
-        return f"· {short(names.title(c.address))} {names.ref(c.address)} source unknown · {c.said}"
+        return f"· {titled(names.title(c.address))} {names.ref(c.address)} source unknown · {c.said}"
     if c.kind == "twice":
-        return (f"· {short(names.title(c.address))} is in {c.count} files ({c.said}): a change reaches one of them;"
-                f" keep the right one and delete the others, hive delete PATH")
+        return (f"· {titled(names.title(c.address))} is in {c.count} files ({c.said}): a change reaches one of them;"
+                f" keep the right one and delete the others, {command('delete', 'PATH')}")
     if c.kind == "overflow":
         return f"· {c.topic}/ {c.count} {c.group.lower()}: too many to read in one go, split some into a sub-topic"
     return f"· {c.count} pinned: every assistant reads them in full first, and they no longer fit; unpin the ones not true everywhere"
@@ -115,12 +116,12 @@ def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, el
     dated = [names.ref(a).strip("[]") for a in dated_ones(flaggable, state)]
     if dated:
         rows.append(f"? {len(dated)} say{'s' * (len(dated) == 1)} a date, maybe true then "
-                    f"({', '.join(dated[:6])}{', …' * (len(dated) > 6)}): hive keep {dated[0]} --snapshot "
+                    f"({', '.join(dated[:6])}{', …' * (len(dated) > 6)}): {command('keep', dated[0], snapshot=True)} "
                     "stops one flagging")
     to_clean = [c for c in cleanup(root, nodes, state, budget)
                 if not (topic and only) or topics.under(c.address or f"{c.topic}/", topic)]
     cleaning = [cleanup_line(c, names) for c in to_clean]
-    calm = (f"{len(quiet)} changed elsewhere in the file they cite, nothing they name: hive review --elsewhere"
+    calm = (f"{len(quiet)} changed elsewhere in the file they cite, nothing they name: {command('review', elsewhere=True)}"
             if quiet else "")
     if rows:
         out = [f"{TO_REVIEW} · {count}", *[f"  {row}" for row in rows], *([f"  · {calm}"] if calm else [])]

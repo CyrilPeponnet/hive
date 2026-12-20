@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from hive.core.commands import AGENT
 from hive.core.store import Node, handles, now
 from hive.model import items
 from hive.tracking import remote
@@ -32,6 +33,11 @@ def age(stamp: str, at: str = "") -> str:
 def short(text: str, limit: int = 90) -> str:
     text = " ".join(str(text).split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def titled(title: str, limit: int = 90) -> str:
+    """A title in a list: whole for an agent, which reads the title as the claim; cut to fit a terminal's line."""
+    return " ".join(title.split()) if AGENT.get() else short(title, limit)
 
 
 @dataclass
@@ -91,7 +97,7 @@ def line(node: Node, names: Names, review: Review | None = None, with_rests: boo
     """`whole`: its title as written, however long: where the note is read, not listed."""
     flag = review.flagged(node.address) if review else ""
     sign = mark(node, flag)
-    text = f"{sign + ' ' if sign else ''}{' '.join(node.title.split()) if whole else short(node.title)} {names.ref(node.address)}"
+    text = f"{sign + ' ' if sign else ''}{' '.join(node.title.split()) if whole else titled(node.title)} {names.ref(node.address)}"
     if with_rests:
         text += rests(node, names)
     result = str(node.metadata.get("result") or "")

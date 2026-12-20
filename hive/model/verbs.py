@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from hive.core import git, hives, okf
+from hive.core.commands import command, option
 from hive.core.store import (
     BASED_ON,
     CONTRADICTS,
@@ -35,16 +36,16 @@ from hive.core.store import (
 )
 from hive.model import items, links, topics
 from hive.model.topics import INBOX
-from hive.tracking import deps, evidence
+from hive.tracking import deps, evidence, textlinks
 
 _DURATION = re.compile(r"^(\d+)(min|[hdwmy])$")
 _UNITS = {"min": timedelta(minutes=1), "h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=1),
           "m": timedelta(days=30), "y": timedelta(days=365)}
-_STATE_HELP = {
-    items.DONE: "@done is set by hive done, with what came of it",
-    items.RULED_OUT: "@ruled-out is set by hive done --ruled-out, with why",
-    items.UNREAD: "a URL alone is a to-do to read it: hive add https://…",
-    items.DECIDED_STATE: "@decided is set by hive done --based-on, with what was decided",
+_STATE_HELP = {  # how each state is set, said when one is typed as a tag
+    items.DONE: lambda: f"@done is set by {command('done')}, with what came of it",
+    items.RULED_OUT: lambda: f"@ruled-out is set by {command('done', ruled_out=True)}, with why",
+    items.UNREAD: lambda: f"a URL alone is a to-do to read it: {command('add', url='https://…')}",
+    items.DECIDED_STATE: lambda: f"@decided is set by {command('done', based_on='…')}, with what was decided",
 }
 
 
@@ -111,6 +112,35 @@ def _ref(nodes: list[Node], address: str) -> str:
     return f"[{handles(nodes).get(address, address)}]"
 
 
+def _bare_ids(nodes: list[Node], node: Node, result: Result) -> None:
+    """Said when its text names a note as [3f2a], words, where [[3f2a]] links it (agents wrote hundreds so)."""
+    ids = handles(nodes)
+    named = [found for found in textlinks.bare_ids(node.content) if found in set(ids.values()) - {ids.get(node.address)}]
+    if named:
+        first, more = named[0], f" (and {len(named) - 1} more)" if len(named) > 1 else ""
+        result.hints.append(f"[{first}]{more} in the text is words, not a link: [[{first}]] links that note, "
+                            f"[[{first}|a name|based-on]] when this rests on it, so a change there flags this")
+
+
+def _told(root: Path, node: Node, result: Result) -> None:
+    """After its words changed: what is now to review because it rests on it, and what only mentions it."""
+    from hive.tracking.review import review
+
+    nodes = iter_nodes(root)
+    resting = [n.address for n in deps.dependents(root, node.address)]
+    state = review(root, nodes, among=set(resting))
+    flagged = [a for a in resting if state.flagged(a)]
+    if flagged:
+        result.hints.append(f"To review now, based on it: {', '.join(_ref(nodes, a) for a in flagged[:8])}"
+                            f"{' …' * (len(flagged) > 8)}. Once checked, {command('keep', _ref(nodes, node.address).strip('[]'))}"
+                            " keeps them all")
+    mention = [n.address for n in nodes if n.address not in resting and any(
+        link.via == textlinks.TEXT and link.to == node.address for link in n.links)]
+    if mention:
+        result.hints.append(f"Mentioned in {', '.join(_ref(nodes, a) for a in mention[:8])}{' …' * (len(mention) > 8)}: "
+                            "not flagged, see that they still hold")
+
+
 def _locked[**P, R](verb: Callable[P, R]) -> Callable[P, R]:
     """A write verb holds the hive's lock from the moment it looks a note up to its commit: two at once
     (a move and an edit of the same note) cannot act on what the other is changing."""
@@ -161,7 +191,7 @@ def split_tags(words: list[str]) -> tuple[set[str], bool, bool]:
         elif name == items.PINNED:
             pinned = True
         elif name in _STATE_HELP:
-            raise HiveError(_STATE_HELP[name])
+            raise HiveError(_STATE_HELP[name]())
         elif name:
             own.add(name)
     return own, todo, pinned
@@ -173,7 +203,7 @@ def remind_at(duration: str) -> str:
         return ""
     found = _DURATION.match(duration.strip())
     if not found:
-        raise HiveError(f"--remind {duration}: a number and min, h, d, w, m (months) or y, or ever")
+        raise HiveError(f"{option('remind')} {duration}: a number and min, h, d, w, m (months) or y, or ever")
     start = datetime.fromisoformat(now().replace("Z", "+00:00")).astimezone(UTC)
     return okf.instant((start + int(found.group(1)) * _UNITS[found.group(2)]).isoformat())
 
@@ -335,7 +365,7 @@ def _write(
     if name:
         address = f"{topic}/{topics.slug(name)}"
         if load(root, address) is not None:
-            raise HiveError(f"{address} already exists: give it another --name")
+            raise HiveError(f"{address} already exists: give it another {option('name')}")
     else:
         address = topics.free_address(root, topic, head)
     metadata = {"handle": new_handle(root, address), "created": now(), "by": who(trigger)}
@@ -344,7 +374,7 @@ def _write(
     if resource:
         metadata["resource"] = resource
     node = Node(
-        address=address, title=_short(head, 80),
+        address=address, title=_short(head, 200 if title else 80),  # a title given is said whole, as on an edit
         description=_short(title or _first_line(text), 200), content=text.strip(),
         labels=tags or set(), pinned=pinned, metadata=metadata,
     )
@@ -378,10 +408,10 @@ def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: 
     same = items.similar(nodes, text, todo=todo)
     if same is None:
         other = items.opposite(nodes, text, todo=todo)
-        raise HiveError("nothing says this yet: write it without --corroborate" + (
+        raise HiveError(f"nothing says this yet: write it without {option('corroborate')}" + (
             f' ({_ref(nodes, other.address)} "{other.title}" seems to say otherwise)' if other else ""))
     if not sources:
-        raise HiveError("corroborate with what? Give --source")
+        raise HiveError(f"corroborate with what? Give {option('source')}")
     result = Result(node=same)
     with batch(root, same.title, trigger, kind="corroborate"):
         attach_sources(root, same, sources, trigger, result)
@@ -440,6 +470,7 @@ def add(
             _replace(root, node, replaces, result)
         result.node = load(root, node.address)
     nodes = iter_nodes(root)
+    _bare_ids(nodes, result.node, result)
     shown = "To read" if items.to_read(result.node) else items.kind(result.node).replace("-", " ").capitalize()
     result.lines.append(f"{shown} \"{result.node.title}\" {_ref(nodes, result.node.address)} in {spot.path}/"
                         + result.tail())
@@ -561,9 +592,11 @@ def edit(
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
         spot = topics.resolve(nodes, ref, create=True, shortcut=False)
+        page = topics.page(root, spot.path)
+        if append.strip() and not text.strip():  # a paragraph more, the rest as it is
+            text = f"{page.content.strip()}\n\n{append.strip()}" if page and page.content.strip() else append
         if not text.strip():
             raise HiveError("write its summary: the text is empty")
-        page = topics.page(root, spot.path)
         _as_read(page, as_read)
         with batch(root, f"summary of {spot.path}/", trigger, kind="edit"):
             topics.write_page(root, spot.path, text, trigger)
@@ -575,7 +608,7 @@ def edit(
     node = links.find_item(nodes, ref, replaced=True)
     _as_read(node, as_read)
     if not (text.strip() or sources or append.strip() or title or description or remind):
-        raise HiveError("edit what? Give the new text, --append, --title, --description, --source or --remind")
+        raise HiveError(f"edit what? Give the new text, {', '.join(map(option, ('append', 'title', 'description', 'source')))} or {option('remind')}")
     result = Result()
     pending = bool(text.strip() or append.strip()) and _to_review(root, node)
     updated = pending and bool(text.strip())
@@ -609,6 +642,9 @@ def edit(
         if updated:
             _keep_item(root, node, UPDATED, trigger)
         result.node = load(root, node.address)
+    if text.strip() or append.strip() or title:
+        _told(root, result.node, result)
+        _bare_ids(iter_nodes(root), result.node, result)
     word = "Updated" if updated else "Edited"
     result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}" + " · kept" * updated
                         + result.tail())
@@ -622,7 +658,7 @@ LINKS = ("source", "based-on", CONTRADICTS)
 def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = False, trigger: str = "") -> Result:
     if rel not in LINKS:
         raise HiveError(f"link {rel}? A note has a source, is based on another, or contradicts one: "
-                        "hive link NOTE source|based-on|contradicts NOTE")
+                        + command("link", "NOTE", "source|based-on|contradicts", "NOTE"))
     nodes = iter_nodes(root)
     node = links.find_item(nodes, ref)
     result = Result()
@@ -690,7 +726,7 @@ def _picked(nodes: list[Node], ref: str) -> list[Node]:
 @_locked
 def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
     if not topics.is_topic_word(to):
-        raise HiveError(f"move it where? A topic ends with /: hive move {ref} {to}/")
+        raise HiveError(f"move it where? A topic ends with /: {command('move', ref, f'{to}/')}")
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
         return _move_topic(root, topics.resolve(nodes, ref).path, to, trigger)
@@ -701,7 +737,7 @@ def move(root: Path, ref: str, to: str, trigger: str = "") -> Result:
                kind="move"):
         for node in picked:
             if node.kind == "topic":
-                raise HiveError("move a topic by its path: hive move trip/kyoto/ trip/kansai/")
+                raise HiveError(f"move a topic by its path: {command('move', 'trip/kyoto/', 'trip/kansai/')}")
             target = topics.free_address(root, spot.path, node.address.rsplit("/", 1)[-1])
             if topics.topic_of(node.address) != spot.path:
                 topics.relocate(root, node, target)
@@ -751,7 +787,7 @@ def tag(root: Path, ref: str, add_tags: list[str] | None = None, remove: list[st
     added, _, pin = split_tags(add_tags or [])
     taken, _, unpin = split_tags(remove or [])
     if not (added or taken or pin or unpin):
-        raise HiveError("which tags? hive tag ITEM @tag… [--remove @tag…]")
+        raise HiveError(f"which tags? {command('tag', 'ITEM', '@tag…')}, or to take some off: {command('tag', 'ITEM', remove='@tag…')}")
     nodes = iter_nodes(root)
     picked = _picked(nodes, ref)
     result = Result()
@@ -956,7 +992,7 @@ def _to_undo(history: list[git.Commit], change: str, root: Path, me: str) -> int
         elif (commit.who == me and not commit.merge and not commit.subject.startswith("pin:")
               and (here is None or commit.sha in here) and not any(map(commit.sha.startswith, undone))):
             return at
-    raise HiveError("nothing of yours to undo here" + (": name a change made elsewhere (hive undo CHANGE)" * (here is not None)))
+    raise HiveError("nothing of yours to undo here" + (f": name a change made elsewhere ({command('undo', 'CHANGE')})" * (here is not None)))
 
 
 def _unmerged(root: Path, file: str, last: str, parent: str, now_there: bytes | None) -> bytes | None:

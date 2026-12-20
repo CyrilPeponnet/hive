@@ -36,6 +36,7 @@ _CODE = re.compile(r"(`+)[^`\n].*?\1")
 _LINK = re.compile(r"(?<!!)\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+[\"']([^\"'\n]*)[\"'])?\s*\)")
 _SHORT = re.compile(r"\[\[([^\]\n]+?)\]\]")
 _SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+_BARE = re.compile(r"(?<![\[\w])\[([0-9a-f]{4,8})\](?![\[(\]])")  # [3f2a]: an id written as words
 
 
 def segments(body: str) -> Iterator[tuple[bool, str]]:
@@ -46,6 +47,11 @@ def segments(body: str) -> Iterator[tuple[bool, str]]:
         yield True, fence.group(0)
         at = fence.end()
     yield from _inline(body[at:])
+
+
+def bare_ids(body: str) -> list[str]:
+    """The ids written as `[3f2a]`, words where `[[3f2a]]` would link the note: once each, outside code."""
+    return list(dict.fromkeys(found for code, text in segments(body) if not code for found in _BARE.findall(text)))
 
 
 def _inline(text: str) -> Iterator[tuple[bool, str]]:
