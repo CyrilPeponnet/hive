@@ -121,7 +121,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_delete` | delete (a commit) |
 | `hive_undo` | take back your last change, or `change=` |
 | `hive_review` | what is to review, then what to clean up |
-| `hive_keep` | still true: `item=`, `note=` what you checked; a note that changed: every note based on it; `snapshot=true`: true then |
+| `hive_keep` | still true: `item=`, `checked=` what you checked; a note that changed: every note based on it; `snapshot=true`: true then |
 | `hive_defer` | not now: `item=`, `why=` what it waits for; `until=` 1d, 1w (default), 1m |
 | `hive_batch` | several changes, one commit, all or none: `operations=` (`"as"` names one, `"$name"` uses it) or `commands=`; `dry_run=`, `revision=`, `key=` |
 

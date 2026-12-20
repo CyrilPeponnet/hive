@@ -117,7 +117,7 @@ hive_review()
 → To review · 1
     ! Parking permit for the van on moving day. [4660] source changed: Moving day: Saturday 21 March.
 
-hive_keep(item="permit", note="moved the permit to the 21st on the council's website")
+hive_keep(item="permit", checked="moved the permit to the 21st on the council's website")
 → Kept "Parking permit for the van on moving day.": moved the permit to the 21st on the council's website · as they are now: Moving day: Saturday 21 March. [8703]
   change f86bdc3
 ```
@@ -130,7 +130,8 @@ hive_keep(item="permit", note="moved the permit to the 21st on the council's web
 <!-- typealong: r-a-status r-a-confirm -->
 ```bash
 hive mcp --call hive_review
-hive mcp --call hive_keep item=permit note="moved the permit to the 21st on the council's website"
+hive mcp --call hive_keep item=permit \
+  checked="moved the permit to the 21st on the council's website"
 ```
 
 </details>

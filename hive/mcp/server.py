@@ -416,15 +416,15 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run, always=True)
 
     @tool(WRITES)
-    def hive_keep(item: str, note: str = "", snapshot: bool = False) -> str:
+    def hive_keep(item: str, checked: str = "", snapshot: bool = False) -> str:
         """After checking, mark a note to review as still true. Given a note or file that changed, it keeps every
         note resting on it at once.
 
         Args:
             item: The note to review; or a note or file (pricing.py) that changed, for every note resting on it.
-            note: What you checked: a record that you looked, not proof.
+            checked: What you checked, in a few words: a record that you looked, not proof.
             snapshot: It was true when measured (a run's results): what it rests on never flags it again."""
-        return write("keep", item=item, note=note, snapshot=snapshot)
+        return write("keep", item=item, checked=checked, snapshot=snapshot)
 
     @tool(WRITES)
     def hive_defer(item: str, why: str, until: str = "1w") -> str:

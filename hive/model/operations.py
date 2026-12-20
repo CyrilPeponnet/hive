@@ -87,8 +87,9 @@ def _delete(root: Path, trigger: str, item: str, force: bool = False) -> verbs.R
         raise said from None
 
 
-def _keep(root: Path, trigger: str, item: str, note: str = "", snapshot: bool = False) -> verbs.Result:
-    return verbs.keep(root, item, note, trigger, snapshot=bool(snapshot))
+def _keep(root: Path, trigger: str, item: str, checked: str = "", snapshot: bool = False, note: str = "") -> verbs.Result:
+    """`note`: what was checked, as the page names it."""
+    return verbs.keep(root, item, checked or note, trigger, snapshot=bool(snapshot))
 
 
 def _defer(root: Path, trigger: str, item: str, why: str = "", until: str = "") -> verbs.Result:

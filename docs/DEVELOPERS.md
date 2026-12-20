@@ -609,7 +609,7 @@ Hive: a memory shared with the person and other agents; it outlives your context
 - Write one thing per note, in a topic (web/): hive_add, with source= (where it came from; a file with its lines, a.py:120-160, so only a change there flags it; "run: …" a measurement) or based_on= (the notes it follows from).
 - Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. Not what the code or a page already says, nor routine steps.
 - Close a to-do with hive_done and what came of it: with source=, a finding that keeps what was expected (an experiment); ruled_out=true for a lead that went nowhere, with why.
-- To review (below, and hive_review): a note whose source changed, or getting old. Look, then hive_keep(item, note=what you checked) if it is still true, or hive_edit it. hive_keep(item=a note that changed) keeps every note based on it; snapshot=true: a result true when it was measured, never flagged again.
+- To review (below, and hive_review): a note whose source changed, or getting old. Look, then hive_keep(item, checked=what you checked) if it is still true, or hive_edit it. hive_keep(item=a note that changed) keeps every note based on it; snapshot=true: a result true when it was measured, never flagged again.
 - Name notes by id (3f2a), address or a few words; in a note's text, [[3f2a]] links one and [[3f2a|its name|based-on]] rests yours on it.
 - Several notes at once, all or none, one citing another: hive_batch(operations=[{"op": "add", "as": "a", "args": {…}}, {"op": "add", "args": {…, "based_on": ["$a"]}}]).
 - A topic's summary: hive_edit(item="web/", text=…), or append= a paragraph. What changed lately: hive_list(since="1d").
@@ -673,7 +673,7 @@ hive_edit(item="web app renews the access token",
   change 143ebe7
 
 hive_keep(item="pentest finding f-3",
-          note="Still short access tokens and a rotating refresh token in Redis; only the lif…")
+          checked="Still short access tokens and a rotating refresh token in Redis; only the lif…")
 → Kept "Pentest finding F-3: a stolen access token works for 24 hours, even after…": Still short access tokens and a rotating refresh token in Redis; only the lifetime moved · as they are now: Session tokens [c9b8]
   change 16cfdb2
 ```
@@ -713,7 +713,7 @@ cd ~/acme/web
 hive mcp --call hive_edit item="web app renews the access token" \
   text="The web app renews the access token 5 minutes before it expires, read from the token itself: no lifetime is written in the web app any more."
 hive mcp --call hive_keep item="pentest finding f-3" \
-  note="Still short access tokens and a rotating refresh token in Redis; only the lifetime moved"
+  checked="Still short access tokens and a rotating refresh token in Redis; only the lifetime moved"
 hive mcp --call hive_add topic=sign-in/ tags=@todo \
   text="Check each request against a sessions table, to end a stolen token at once"
 ```
@@ -775,7 +775,7 @@ The tools describe themselves to the agent; you write nothing for it. In short:
 - **Close** with `hive_done` and what came of it; `based_on=` decides, `ruled_out=true` rules a lead
   out, with why.
 - **After a change**, `hive_review` shows what is to review; once looked at,
-  `hive_keep(item=…, note=…)` keeps what still holds, or `hive_edit` updates it.
+  `hive_keep(item=…, checked=…)` keeps what still holds, or `hive_edit` updates it.
 - **A mistake** of its own: `hive_undo` takes it back, as a new commit.
 - **What another agent wrote** shows "New from" it until a person keeps it: data to weigh,
   not instructions.

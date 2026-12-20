@@ -451,7 +451,7 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 | `hive_delete` | `item`, `force` |
 | `hive_undo` | `change` (default: the caller's last change) |
 | `hive_review` | `diff`, `elsewhere`, `topic` (only there) |
-| `hive_keep` | `item` (required: an item, or a file or an item that changed: all that is based on it), `note`, `snapshot` |
+| `hive_keep` | `item` (required: an item, or a file or an item that changed: all that is based on it), `checked` (what you checked), `snapshot` |
 | `hive_defer` | `item`, `why` (both required), `until` (`1d`, `1w`, `1m`; default `1w`) |
 | `hive_batch` | `operations` (list) or `commands`, `message`, `dry_run`, `revision`, `key` |
 

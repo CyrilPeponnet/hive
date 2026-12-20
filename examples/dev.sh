@@ -196,7 +196,7 @@ TS
 commit "Renew from the token's own expiry (#97)"
 agent e-fix hive_edit item="web app renews the access token" \
   text="The web app renews the access token 5 minutes before it expires, read from the token itself: no lifetime is written in the web app any more."
-agent e-scheme hive_keep item="pentest finding f-3" note="Still short access tokens and a rotating refresh token in Redis; only the lifetime moved"
+agent e-scheme hive_keep item="pentest finding f-3" checked="Still short access tokens and a rotating refresh token in Redis; only the lifetime moved"
 # Later in the session: "Could we check each request against a sessions table, to end a token at once?"
 refused e-repeat hive_add topic=sign-in/ tags=@todo text="Check each request against a sessions table, to end a stolen token at once"
 

@@ -67,7 +67,7 @@ snap changed
 do_ r-fix edit booking "Swift Movers booked for Saturday 21 March, 8am."
 at 2026-02-20 claude-code/2.1
 agent r-a-status hive_review
-agent r-a-confirm hive_keep item=permit note="moved the permit to the 21st on the council's website"
+agent r-a-confirm hive_keep item=permit checked="moved the permit to the 21st on the council's website"
 at 2026-02-20 human:you
 show r-status-2 review
 snap reviewed
