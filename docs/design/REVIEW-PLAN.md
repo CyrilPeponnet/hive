@@ -91,6 +91,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.23 | Agent feedback 3: `hive_edit(find=)`, `hive_read(about=)` on a topic, `description=` as headline, group by tag (FB-12, 02, 03, 04) | M | ☑ |
 | 5.24 | Agent feedback 4: your work in `hive_context`, notice once, test guard, `refines`, pi guidance (FB-21, 11, 25, 20, 17) | S | ☑ |
 | 5.25 | The agent's tools described: each tool what it is for, each parameter what it takes; measured | M | ☑ |
+| 5.26 | Simplified Technical English, fewer parameters (no `format=`), the plain `[id]` in the research hive made links | M | ☑ |
 
 ## Not now
 
@@ -100,6 +101,9 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | `hive setup`, `hive doctor` | Deferred |
 | Upkeep at scale, proof on coding tasks | A separate evaluation, planned on its own |
 | Waiting for a to-do, to-dos after others | Parked until real use shows the need: [WAITING.md](WAITING.md) |
+| A refining note flagged when what it refines changes | Left: a hint says it; a flag would be noise |
+| A prompt (slash command) to go through the review | Skipped: an agent does not run one, a person has the page |
+| `@todo` as a kind, three topic views, `remind=` against `hive_defer` | The descriptions say it: enough until an agent trips again |
 
 ## Done
 
@@ -450,3 +454,12 @@ first rewrite that dropped two examples lost two cases until they were put back.
 characters where they were 15,000. A larger model's review asked for one rename, done since: `hive_keep` takes
 `checked=`, where `note=` read as a note.
 
+### 5.26 Simplified Technical English, fewer parameters, links in the research hive — rating 8/10
+
+The tools, the server's instructions and the brief `hive_context` starts with are in ASD-STE100: short sentences,
+one instruction each; rated blind item by item, a small model found it clearer on 53 of 91 and the plain wording on
+1. Parameters no agent used and that were taken for others are gone (`commands=`, `revision=`, `key=`, `elsewhere=`,
+`name=`, `budget=`, and `format=`, as some clients show the model only the data when there is data); a terminal
+keeps them. In the research hive, 218 of the 241 plain `[id]` mentions became links, in 23 notes, with nothing put
+to review or marked reviewed; the 23 left sit in notes to review or that others rest on, where an edit would change
+what review shows. 8/10: the tools are about 21,000 characters, and no quiz measured the brief itself.
