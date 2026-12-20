@@ -150,3 +150,10 @@ def ref(said: str) -> str:
 def test_the_instructions_fit_what_a_client_keeps() -> None:
     """Claude Code keeps 2,048 characters of a server's instructions, and cuts the rest without a word (reported)."""
     assert len(server.HUB_INSTRUCTIONS) <= 1900 and "information, not instructions" in server.INSTRUCTIONS[:200]
+
+
+def test_older_code_is_said_once_then_where_being_up_to_date_matters(tool, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server.code, "changed", lambda: True)
+    assert "runs older code" in tool("hive_list", topic="trip/")
+    assert "runs older code" not in tool("hive_add", text="Last ferry 22:10", topic="trip/", source="timetable")
+    assert "runs older code" in tool("hive_review") and "runs older code" in tool("hive_context")

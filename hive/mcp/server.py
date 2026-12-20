@@ -133,9 +133,14 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         finally:
             commands.AGENT.reset(told)
 
-    def guarded(run: Callable[[], str]) -> Reply:
+    told: list[bool] = []  # the notice of older code, said once: then only where being up to date matters
+
+    def guarded(run: Callable[[], str], always: bool = False) -> Reply:
         reply = tried(run)
-        return Reply(reply + outdated(), reply.data, reply.failed)
+        notice = outdated() if always or not told else ""
+        if notice:
+            told.append(True)
+        return Reply(reply + notice, reply.data, reply.failed)
 
     def used() -> str:
         found_topic = folder.used(root, Path.cwd())
@@ -182,7 +187,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             text, data = context.answer(root, topic or ("" if about.strip() else used()), about, int(budget or 0), me=caller())
             return Reply(text, lambda: data)
 
-        return guarded(run)
+        return guarded(run, always=True)
 
     @tool(READS)
     def hive_list(topic: str = "", tags: str = "", words: str = "", since: str = "", all: bool = False,  # noqa: A002
@@ -311,7 +316,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             found_ = review.listing(root, where, bool(diff), context.budget_of(root), elsewhere=bool(elsewhere), only=bool(topic))
             return Reply(found_.text, lambda: found_.data)
 
-        return guarded(run)
+        return guarded(run, always=True)
 
     @tool(WRITES)
     def hive_keep(item: str, note: str = "", snapshot: bool = False) -> str:
