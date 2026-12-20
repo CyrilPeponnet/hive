@@ -177,3 +177,21 @@ def test_a_note_read_says_its_day_and_its_file(tool) -> None:
     tool("hive_add", text="Last ferry 22:10", topic="trip/", source="timetable")
     header = tool("hive_read", item="ferry").splitlines()[1]
     assert re.search(r"just now \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\)", header) and "file trip/last-ferry-22-10.md" in header
+
+
+def test_an_experiment_closes_into_a_finding_that_keeps_what_was_expected(tool) -> None:
+    rule = ref(tool("hive_add", text="Judged on time against 44 plain runs; confirmed at or under 0.88", topic="runs/",
+                    source="the protocol"))
+    zero = ref(tool("hive_add", text="Temperature 0\n\nTime 0.78–0.86 on the two new passes", topic="runs/",
+                    tags="@todo", based_on=rule))
+    tool("hive_add", text="Temperature 0.4", topic="runs/", tags="@todo", based_on=rule)
+    said = tool("hive_done", item=zero, result="time 0.80 (0.79, 0.81), 22 of 22 solved", source="our runs, 2026-12-21",
+                title="Temperature 0 is faster at the same work")
+    assert said.startswith('Finding "Temperature 0 is faster at the same work"') and "snapshot" in said
+    text = tool("hive_read", item=zero)
+    assert re.search(r"22 of 22 solved\n\n\*\*Expected\*\*, written \d{4}-\d\d-\d\d \d\d:\d\d UTC, before the result:\n\n"
+                     r"Temperature 0\n\nTime 0.78–0.86", text) and text.splitlines()[1].startswith("Finding in runs/")
+    tool("hive_edit", item=rule, text="Judged on time against 44 plain runs; confirmed at or under 0.90")
+    review = tool("hive_review")
+    assert "Temperature 0.4" in review and "faster at the same work" not in review  # the open one, not the result
+    assert "say what was found" in tool("hive_done", item="Temperature 0.4", source="our runs")

@@ -64,9 +64,9 @@ def _tag(root: Path, trigger: str, item: str, tags_: Any = "", remove: Any = "")
 
 
 def _done(root: Path, trigger: str, item: str, result: str = "", based_on: Any = None, replaces: Any = None,
-          ruled_out: bool = False) -> verbs.Result:
+          ruled_out: bool = False, source: Any = None, title: str = "") -> verbs.Result:
     return verbs.done(root, item, result, based_on=many(based_on), replaces=many(replaces), ruled_out=bool(ruled_out),
-                      trigger=trigger)
+                      sources=many(source), title=title, trigger=trigger)
 
 
 def _delete(root: Path, trigger: str, item: str, force: bool = False) -> verbs.Result:

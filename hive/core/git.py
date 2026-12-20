@@ -288,6 +288,11 @@ def changed(base: str, cwd: str | Path) -> list[tuple[str, str, str]]:
     return found
 
 
+def changed_at(path: str | Path, cwd: str | Path) -> str:
+    """When a file last changed: its newest commit's date ('' when it has none)."""
+    return _run("log", "-1", "--format=%cI", "--", str(path), cwd=cwd, check=False).stdout.strip()
+
+
 def last_changed(base: str, cwd: str | Path) -> dict[str, str]:
     """For every file changed since `base`, when it last changed (its newest commit's date)."""
     rng = "HEAD" if base == EMPTY_TREE else f"{base}..HEAD"

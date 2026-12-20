@@ -533,12 +533,18 @@ def closable(nodes: list[Node], ref: str) -> Node:
 @_locked
 def done(
     root: Path, ref: str, outcome: str = "", *, based_on: list[str] | None = None,
-    replaces: list[str] | None = None, ruled_out: bool = False, trigger: str = "",
+    replaces: list[str] | None = None, ruled_out: bool = False, sources: list[str] | None = None, title: str = "",
+    trigger: str = "",
 ) -> Result:
     nodes = iter_nodes(root)
     node = closable(nodes, ref)
     if ruled_out and not outcome.strip():
         raise HiveError("say why it is ruled out, so nobody tries it again")
+    if sources:
+        if ruled_out or not outcome.strip():
+            raise HiveError("a lead ruled out is no finding: give one of them" if ruled_out
+                            else "say what was found: the result is the finding's text")
+        return _found(root, node, outcome, sources, title, based_on or [], trigger)
     result = Result()
     url = str(node.metadata.get("resource") or "")
     with batch(root, node.title, trigger, outcome, kind="ruled-out" if ruled_out else "done"):
@@ -568,6 +574,43 @@ def done(
     word = "Ruled out" if ruled_out else "Decided" if items.is_decision(result.node) else "Done"
     result.lines.insert(0, f"{word} \"{result.node.title}\" {_ref(iter_nodes(root), node.address)}"
                         + (f" → {_short(outcome, 80)}" if outcome.strip() else "") + result.tail())
+    return result
+
+
+def _found(root: Path, node: Node, outcome: str, sources: list[str], title: str, based_on: list[str],
+           trigger: str) -> Result:
+    """A to-do closed with what was found and where from: a finding, the result first, then what was expected,
+    dated from when the to-do last changed, before any result. What it rests on (the protocol it was judged by) it
+    keeps as it was then: a snapshot, so a later change there flags the to-dos still open, not it."""
+    result = Result()
+    stamp = git.changed_at(node_path(root, node.address).relative_to(root), root) or str(node.metadata.get("created") or "")
+    when = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if stamp else ""
+    expected = node.content.strip()
+    rests = bool(items.based_on(node) or based_on)
+    with batch(root, node.title, trigger, outcome, kind="done"):
+        _unmoved(root, node)
+        for key in ("resource", "status", "done", "done_by", "result"):
+            node.metadata.pop(key, None)
+        node.metadata["type"] = okf.TYPES["note"]
+        node.labels.discard(items.DECIDED_STATE)
+        node.title = _short(title or _first_line(outcome), 200 if title else 80)
+        node.description = _short(_first_line(outcome), 200)
+        node.content = f"{outcome.strip()}\n\n**Expected**{f', written {when}' if when else ''}, before the result:\n\n{expected}"
+        save(root, node)
+        attach_sources(root, node, sources, trigger, result)
+        if based_on:
+            attach_based_on(root, node, based_on, trigger, result)
+        if rests:
+            node = load(root, node.address) or node
+            node.metadata[items.KIND] = items.FINDING
+            node.metadata[items.SNAPSHOT] = {"by": who(trigger), "at": now(), "note": "measured: true then"}
+            save(root, node)
+        result.node = load(root, node.address)
+    result.lines.insert(0, f'Finding "{result.node.title}" {_ref(iter_nodes(root), node.address)}, with what was expected'
+                        + result.tail())
+    if rests:
+        result.hints.append("What it rests on is kept as it was then (a snapshot): a change there flags the to-dos "
+                            "still open, not this finding")
     return result
 
 

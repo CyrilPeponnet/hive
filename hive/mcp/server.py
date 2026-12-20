@@ -289,11 +289,15 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES)
     def hive_done(item: str, result: str = "", based_on: list[str] | str | None = None,
-                  replaces: list[str] | str | None = None, ruled_out: bool = False) -> str:
-        """Close a to-do with what came of it; a to-do to read a URL becomes a finding from it. based_on=: what
-        it was decided on (a decision). replaces=: the decision it supersedes. ruled_out=true: a lead that does not
-        hold; say why in result, and it shows when someone asks about it again."""
-        return write("done", item=item, result=result, based_on=based_on, replaces=replaces, ruled_out=ruled_out)
+                  replaces: list[str] | str | None = None, ruled_out: bool = False,
+                  source: list[str] | str | None = None, title: str = "") -> str:
+        """Close a to-do with what came of it; a to-do to read a URL becomes a finding from it. source=: where the
+        result came from (a run, a measurement, a page): the to-do becomes a finding, the result first and the
+        to-do's text kept below as what was expected, dated; title= names it (else the result's first line).
+        based_on=: what it was decided on (a decision). replaces=: the decision it supersedes. ruled_out=true: a
+        lead that does not hold; say why in result, and it shows when someone asks about it again."""
+        return write("done", item=item, result=result, based_on=based_on, replaces=replaces, ruled_out=ruled_out,
+                     source=source, title=title)
 
     @tool(DELETES)
     def hive_delete(item: str, force: bool = False) -> str:

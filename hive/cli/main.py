@@ -230,7 +230,7 @@ def cmd_tag(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_done(args: argparse.Namespace, root: Path) -> int:
     return said(verbs.done(root, args.item, _rest(args), based_on=args.based_on, replaces=args.replaces,
-                           ruled_out=args.ruled_out, trigger=args.trigger))
+                           ruled_out=args.ruled_out, sources=args.source, title=args.title, trigger=args.trigger))
 
 
 def cmd_delete(args: argparse.Namespace, root: Path) -> int:
@@ -953,6 +953,8 @@ def build_parser() -> argparse.ArgumentParser:
     several(p, "--based-on", "what decides it")
     several(p, "--replaces", "the decision it supersedes")
     p.add_argument("--ruled-out", dest="ruled_out", action="store_true", help="it went nowhere: say why")
+    several(p, "--source", "where the result came from: the to-do becomes a finding, with what was expected")
+    p.add_argument("--title", default="", help="the finding's title (else the result's first line)")
     p = named(command("delete"))
     p.add_argument("--force", action="store_true", help="also what it holds, and the links to it")
     writes(command("undo")).add_argument("change", nargs="?", default="", metavar="CHANGE",
