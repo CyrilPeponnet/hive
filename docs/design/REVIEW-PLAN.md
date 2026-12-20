@@ -87,9 +87,10 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.19 | *Try it yourself*: a dependency made by hand | M | ☑ |
 | 5.20 | Access words that fit a phone: *None*, *Read*, *Read & write* | S | ☑ |
 | 5.21 | Agent feedback 1: what an agent is told, it can run (FB-08, 09, 10, 18, 07, 05) | M | ☑ |
-| 5.22 | Agent feedback 2: experiments, `hive_done(source=)` keeps *Expected*; `kind=` (FB-01, 19, 06) | M | ☐ |
-| 5.23 | Agent feedback 3: `hive_edit(find=)`, `hive_read(about=)` on a topic, `description=` as headline, group by tag (FB-12, 02, 03, 04) | M | ☐ |
-| 5.24 | Agent feedback 4: your work in `hive_context`, notice once, test guard, `refines`, pi guidance (FB-21, 11, 25, 20, 17) | S | ☐ |
+| 5.22 | Agent feedback 2: experiments, `hive_done(source=)` keeps *Expected*; `kind=` (FB-01, 19, 06) | M | ☑ |
+| 5.23 | Agent feedback 3: `hive_edit(find=)`, `hive_read(about=)` on a topic, `description=` as headline, group by tag (FB-12, 02, 03, 04) | M | ☑ |
+| 5.24 | Agent feedback 4: your work in `hive_context`, notice once, test guard, `refines`, pi guidance (FB-21, 11, 25, 20, 17) | S | ☑ |
+| 5.25 | The agent's tools described: each tool what it is for, each parameter what it takes; measured | M | ☑ |
 
 ## Not now
 
@@ -411,3 +412,40 @@ agent; an edit says which notes it put to review, the one call that keeps them a
 plain `[3f2a]` in a note's text is told `[[3f2a]]` links it; a topic summary takes `append=`; the instructions say
 in six short lines what was missed. 8/10: the 236 plain mentions already written in the research hive stay words
 until someone converts them, which waits for the person's say.
+
+### 5.22 Agent feedback 2: experiments and what a note is — rating 8/10
+
+A to-do closed with `source=` becomes a finding: the result first, then the to-do's text as what was expected,
+dated from history so a reader sees it came first; `title=` names it after what was found, and a to-do to read a
+page, named as its own source, stays a plain finding from it. `kind="finding"` keeps a note with a source a
+finding when it also rests on others, where `based_on=` alone made it a decision. 8/10: a *lead*, an idea nobody
+has committed to, was asked for too and waits for the person: it is a new word on the page.
+
+### 5.23 Agent feedback 3: reading and correcting one part — rating 8/10
+
+`hive_read(about=)` gives what a note, or every note of a topic, says of some words, with how many say it;
+`hive_edit(find=, text=)` changes one passage and `correct=` says under the text, dated, what it said and why;
+`verdict=` says where a note stands, one at a time, in the order its topic's `verdicts=` gives, and
+`description=` is the line of numbers beside the title. A new verdict flags what rests on the note; new numbers do
+not. 8/10: a table's cell is changed by its text, so a number that is in the table twice needs more of the row.
+
+### 5.24 Agent feedback 4: your work, refines, measurements, pi — rating 8/10
+
+An agent the person named (`HIVE_TRIGGER=process:research`) starts `hive_context` with its open to-dos and last
+changes; `refines` links a sharper measurement to the older one, shown on both and never flagged; `source="run:
+…"` is a measurement, never a file to watch; an append that makes a note long says one thing per note; the older
+code notice is said once; a test's helper can no longer change the person's list of hives. The docs say how to
+connect pi (`"exposure": "direct"`) and the sentence that sends an assistant to the hive (48 of 48 runs opened it,
+against 23). 8/10: pi still never shows the instructions, so the sentence has to be in the project's files.
+
+### 5.25 The agent's tools described — rating 7/10
+
+Each tool's description is now what it does and when (100 to 330 characters), and each parameter has its own
+description in the schema, written under `Args:` in the tool's docstring; the instructions (1,504 characters, 1,845
+at the one address, under the 2,048 a client keeps) and the brief use the same words. Measured with 30 everyday
+cases given to small models that saw only the tools: they chose the right call about 29 times in 30 before and
+after, so the gain is in what they hesitated over (`kind=`, a page's to-do, `about=` against `words=`), and a
+first rewrite that dropped two examples lost two cases until they were put back. 7/10: the tools are 20,000
+characters where they were 15,000, and a larger model's review asked for one rename (`note=` on `hive_keep`) left
+for the person.
+
