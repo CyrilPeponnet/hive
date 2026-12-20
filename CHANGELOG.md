@@ -49,7 +49,8 @@
   parameter, where all of it was one paragraph. `kind=` takes one of its three words. Tried on 30 everyday cases by
   small models given only the tools: the right call nearly always, before and after, but fewer places where they
   hesitated, and a to-do to read a page is now closed with what it said alone.
-- **The tools are written in ASD-STE100 Simplified Technical English**: short sentences, one instruction each,
+- **The tools, the server's instructions and the brief `hive_context` starts with are written in ASD-STE100
+  Simplified Technical English**: short sentences, one instruction each,
   the default and the effect said, no word for two things. Rated blind against the plain wording, item by item (91):
   a small model found it clearer on 53 and the plain one on 1, a larger one 25 against 8.
 - An agent's tools take fewer parameters, those never used that were taken for others: `hive_batch` takes
