@@ -68,7 +68,10 @@ def _move(root: Path, trigger: str, item: str, to: str) -> verbs.Result:
 
 
 def _tag(root: Path, trigger: str, item: str, tags_: Any = "", remove: Any = "") -> verbs.Result:
-    return verbs.tag(root, item, tags(tags_), tags(remove), trigger)
+    """`remove`: true takes the tags given off; as text (a terminal's, an older batch's), the tags it names."""
+    if remove is True:
+        return verbs.tag(root, item, [], tags(tags_), trigger)
+    return verbs.tag(root, item, tags(tags_), tags(remove or ""), trigger)
 
 
 def _done(root: Path, trigger: str, item: str, result: str = "", based_on: Any = None, replaces: Any = None,
@@ -116,6 +119,8 @@ def _mistyped(op: str, args: dict[str, Any]) -> str:
         if params[name].annotation is bool:
             if not isinstance(value, bool):
                 return f"{name} is true or false, not {value!r}"
+        elif isinstance(value, bool) and params[name].annotation is Any:
+            continue  # tag's remove: true, or the tags as text
         elif isinstance(value, list) and params[name].annotation is Any:
             if not all(isinstance(v, str) for v in value):
                 return f"{name} is a list of texts"

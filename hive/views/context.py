@@ -148,7 +148,8 @@ def _fit(parts: list[Part], room: int) -> str:
 
 
 def _rows_within(parts: list[Part], room: int) -> str:
-    end = f"(Cut to {room} characters: a larger budget= shows the rest)"
+    more = f"{command('list', 'TOPIC/')} and {command('review')}" if AGENT.get() else "a larger --budget"
+    end = f"(Cut to {room} characters: {more} show the rest)"
     out = ""
     for row in (row for part in parts for row in part.rows):
         if len(out) + len(row) + len(end) + 1 > room:

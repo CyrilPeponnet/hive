@@ -439,21 +439,21 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 
 | Tool | Parameters |
 |---|---|
-| `hive_context` | `topic`, `about`, `budget` |
+| `hive_context` | `topic`, `about` |
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `page` (100 notes each, with `all`), `hive` |
 | `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `about` (only what it says of these words; on a topic, every note, with how many say it), `hive` |
-| `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `name`, `corroborate`, `new`, `kind`, `description`, `verdict` |
+| `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `corroborate`, `new`, `kind` (`finding` or `decision`), `description`, `verdict` |
 | `hive_edit` | `item` (required), `text`, `source` (list), `append`, `find`, `correct`, `title`, `description`, `kind`, `verdict`, `verdicts` (a topic), `remind`, `version` (as `hive_read` gave it: refused if the note changed since); a note to review, given new `text`, is kept; an `append` alone leaves it to review |
 | `hive_link` | `item`, `rel` (`source`, `based-on`, `contradicts` or `refines`), `to` (list), `remove` |
 | `hive_move` | `item`, `to` |
-| `hive_tag` | `item`, `tags`, `remove` |
+| `hive_tag` | `item`, `tags` (required), `remove` (true: takes them off) |
 | `hive_done` | `item` (required), `result`, `based_on` (list), `replaces` (list), `ruled_out`, `source` (list), `title`, `description`, `verdict` |
 | `hive_delete` | `item`, `force` |
 | `hive_undo` | `change` (default: the caller's last change) |
-| `hive_review` | `diff`, `elsewhere`, `topic` (only there) |
+| `hive_review` | `diff`, `topic` (only there) |
 | `hive_keep` | `item` (required: an item, or a file or an item that changed: all that is based on it), `checked` (what you checked), `snapshot` |
 | `hive_defer` | `item`, `why` (both required), `until` (`1d`, `1w`, `1m`; default `1w`) |
-| `hive_batch` | `operations` (list) or `commands`, `message`, `dry_run`, `revision`, `key` |
+| `hive_batch` | `operations` (list, required), `message`, `dry_run` |
 
 `hive_batch` takes the other tools as data, so no text needs quoting: `op` is a tool's name without `hive_`, `args` its
 parameters, and `as` names what it makes for the operations after it. The answer says what each did.

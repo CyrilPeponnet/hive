@@ -245,7 +245,7 @@ do_ solar-q add "Would solar panels pay for themselves on our roof, with our tar
 at 2026-10-02 research-agent/1.0
 agent c-generation hive_add topic=solar/ source="energy saving trust: solar" \
   text="A 4 kWp system on a south-facing roof in the Midlands generates about 3,400 kWh a year."
-agent c-payback hive_add topic=solar/ title="Solar payback estimate" name=solar-payback \
+agent c-payback hive_add topic=solar/ title="Solar payback estimate" \
   based_on=tariff based_on="generates about 3,400" text="$(cat <<'MD'
 About 9 years to pay back 4 kWp for about £6,000, at our current tariff.
 
@@ -254,7 +254,7 @@ About 9 years to pay back 4 kWp for about £6,000, at our current tariff.
 - Saving £637 a year. Not counted: a battery, which would move more of it to self-use.
 MD
 )"
-agent c-ask hive_add topic=solar/ tags=@todo based_on=solar-payback \
+agent c-ask hive_add topic=solar/ tags=@todo based_on="Solar payback estimate" \
   text="Ask two MCS-certified installers for solar quotes, with and without a battery"
 
 # The supplier changes its prices. The payback was worked out from the old

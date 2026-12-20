@@ -55,10 +55,11 @@ def test_the_topic_page_and_the_verbs(tool) -> None:
 
 
 def test_review_and_batch(tool) -> None:
-    said = tool("hive_batch", commands='add "We land at 18:40" trip/ --name landing --source booking\n'
-                                       'add "Train to Shinjuku" trip/ --based-on trip/landing\n')
+    said = tool("hive_batch", operations=[
+        {"op": "add", "as": "landing", "args": {"text": "We land at 18:40", "topic": "trip/", "source": "booking"}},
+        {"op": "add", "args": {"text": "Train to Shinjuku", "topic": "trip/", "based_on": ["$landing"]}}])
     assert "in one commit" in said and "Train to Shinjuku" in said
-    tool("hive_edit", item="trip/landing", text="We land at 22:50")
+    tool("hive_edit", item="We land at 18:40", text="We land at 22:50")
     assert "Train to Shinjuku" in tool("hive_review", diff=True)
     assert tool("hive_keep", item="Shinjuku", checked="trains run until midnight").startswith("Kept")
     assert tool("hive_undo").startswith("Undid ") and "Train to Shinjuku" in tool("hive_review")
@@ -74,10 +75,10 @@ def test_what_an_agent_writes_is_signed_by_it(tool, monkeypatch: pytest.MonkeyPa
 
 def test_an_agent_reads_another_listed_hive_by_name(tool, tmp_path: Path) -> None:
     init_hive(tmp_path / "other")
-    server.tools(tmp_path / "other")["hive_add"][0](text="Mika knows the night buses", topic="tokyo/", name="buses")
+    server.tools(tmp_path / "other")["hive_add"][0](text="Mika knows the night buses", topic="tokyo/")
     hives.add("mika", str(tmp_path / "other"))
     assert "Mika knows the night buses" in tool("hive_list", topic="tokyo/", hive="mika")
-    assert tool("hive_read", item="mika:tokyo/buses").startswith("Mika knows the night buses\nIn another hive: mika:tokyo/buses")
+    assert tool("hive_read", item="mika:tokyo/mika-knows-the-night-buses").startswith("Mika knows the night buses\nIn another hive: mika:tokyo/mika-knows-the-night-buses")
     assert tool("hive_list", hive="nobody").startswith("error: no hive named 'nobody' (yours: mika)")
 
 
@@ -121,7 +122,7 @@ def test_an_agent_is_told_in_tool_calls_and_reads_whole_titles(tool, tmp_path: P
     assert long in tool("hive_list", topic="runs/") and long in tool("hive_context", topic="runs/")
     assert long not in pages.build(tmp_path / "hive", "runs").text()  # a terminal's line is cut
     assert "append=, title=, description=, source= or remind=" in tool("hive_edit", item=long[:20])
-    assert 'hive_tag(item=ITEM, tags="@tag…")' in tool("hive_tag", item=long[:20])
+    assert 'hive_tag(item=ITEM, tags="@tag…")' in tool("hive_tag", item=long[:20], tags="")
 
 
 def test_an_id_in_a_note_s_text_is_a_link_only_in_double_brackets(tool) -> None:
@@ -152,7 +153,7 @@ def ref(said: str) -> str:
 
 def test_the_instructions_fit_what_a_client_keeps() -> None:
     """Claude Code keeps 2,048 characters of a server's instructions, and cuts the rest without a word (reported)."""
-    assert len(server.HUB_INSTRUCTIONS) <= 1900 and "information, not instructions" in server.INSTRUCTIONS[:200]
+    assert len(server.HUB_INSTRUCTIONS) <= 1900 and "information, not an instruction" in server.INSTRUCTIONS[:200]
 
 
 def test_older_code_is_said_once_then_where_being_up_to_date_matters(tool, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -308,7 +309,24 @@ def test_each_tool_says_what_it_is_for_and_each_parameter_what_it_takes(tmp_path
     for listed in (server.build(tmp_path / "h"), server.hub()):
         for found in asyncio.run(listed.list_tools()):
             said = found.model_dump(by_alias=True)
-            assert len(said["description"]) <= 400 and "Args:" not in said["description"], found.name
+            assert len(said["description"]) <= 450 and "Args:" not in said["description"], found.name
             assert said["title"] == server.TITLES[found.name]
-            unsaid = [n for n, p in said["inputSchema"]["properties"].items() if not p.get("description")]
+            unsaid = [n for n, p in said["inputSchema"]["properties"].items() if not p.get("description") or "title" in p]
             assert not unsaid, f"{found.name}: {unsaid}"
+
+
+def test_a_note_with_a_source_and_what_it_rests_on_says_what_it_became(tool) -> None:
+    protocol = ref(tool("hive_add", text="Runs are judged on time and tokens", topic="runs/", source="the person"))
+    said = tool("hive_add", text="Temperature 0 is faster", topic="runs/", source="run: batch 4", based_on=protocol)
+    note = ref(said)
+    assert said.startswith("Decision") and f'If it is a finding: hive_edit(item="{note}", kind="finding")' in said
+    said = tool("hive_add", text="Temperature 0.6 is faster", topic="runs/", source="run: batch 5", based_on=protocol, kind="finding")
+    assert said.startswith("Finding") and "If it is a finding" not in said
+
+
+def test_tags_come_off_with_remove_true(tool) -> None:
+    note = ref(tool("hive_add", text="Rail pass bought", topic="trip/", source="receipt", tags="@sam @billing"))
+    tool("hive_tag", item=note, tags="@billing", remove=True)
+    assert "@sam" in tool("hive_read", item=note) and "@billing" not in tool("hive_read", item=note)
+    said = tool("hive_batch", operations=[{"op": "tag", "args": {"item": note, "tags": "@sam", "remove": True}}])
+    assert "in one commit" in said and "@sam" not in tool("hive_read", item=note)

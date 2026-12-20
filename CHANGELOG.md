@@ -49,6 +49,16 @@
   parameter, where all of it was one paragraph. `kind=` takes one of its three words. Tried on 30 everyday cases by
   small models given only the tools: the right call nearly always, before and after, but fewer places where they
   hesitated, and a to-do to read a page is now closed with what it said alone.
+- **The tools are written in ASD-STE100 Simplified Technical English**: short sentences, one instruction each,
+  the default and the effect said, no word for two things. Rated blind against the plain wording, item by item (91):
+  a small model found it clearer on 53 and the plain one on 1, a larger one 25 against 8.
+- An agent's tools take fewer parameters, those never used that were taken for others: `hive_batch` takes
+  `operations=` only (no `commands=`, `revision=` or `key=`, which `hive batch` in a terminal keeps), and
+  `hive_review` no `elsewhere=`, `hive_add` no `name=`, `hive_context` no `budget=`. `hive_tag` takes the tags,
+  and `remove=true` takes them off. `kind=` is *finding* or *decision*. A parameter no longer carries the title the
+  SDK made of its name.
+- A note given a source and what it rests on says it is a decision, and the call that makes it a finding: an agent
+  took it for a finding.
 - Each tool has a title a client shows a person in its place: *Add a note*, *Close a to-do*, *Confirm a note still
   applies*…
 - `hive_keep` takes what you checked as `checked=` (was `note=`, easily taken for a note); a batch and the page

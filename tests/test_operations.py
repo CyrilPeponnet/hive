@@ -30,6 +30,11 @@ def tool(root: Path):
     return lambda name, /, **arguments: found[name][0](**arguments)
 
 
+def named(root: Path, **arguments: object) -> verbs.Result:
+    """A note with a file name of its own, as a terminal adds it: an agent's tools name a note by its title."""
+    return operations.run(root, "add", arguments, "agent")
+
+
 def through(root: Path, name: str, /, **arguments: object):
     """The tool called as a client does, through the server."""
     async def call():
@@ -103,7 +108,7 @@ def test_a_write_names_the_change_that_undo_takes(root: Path, tool) -> None:
 
 
 def test_an_edit_of_what_someone_else_changed_is_refused(root: Path, tool) -> None:
-    tool("hive_add", text="Price is 10", topic="x/", source="sam", name="price")
+    named(root, text="Price is 10", topic="x/", source="sam", name="price")
     version = tool("hive_read", item="x/price").split("version ")[1].split()[0]
     verbs.edit(root, "x/price", "Price is 12", trigger="human:sam")
     reply = tool("hive_edit", item="x/price", text="Price is 11", version=version)
@@ -145,8 +150,8 @@ def test_one_wrong_operation_and_nothing_is_made(root: Path, tool, bad: dict, wh
 
 
 def test_a_dry_run_keeps_nothing_and_its_revision_guards_the_real_one(root: Path, tool) -> None:
-    tool("hive_add", text="Which pass?", topic="trip/", tags="@todo", name="which")
-    tool("hive_add", text="Unrelated", topic="other/", source="sam", name="else")
+    named(root, text="Which pass?", topic="trip/", tags="@todo", name="which")
+    named(root, text="Unrelated", topic="other/", source="sam", name="else")
     plan = [*PLAN, {"op": "done", "args": {"item": "trip/which", "result": "This one", "based_on": ["$rail"]}}]
     before = git.head(root)
     tried = tool("hive_batch", operations=plan, dry_run=True).json()
@@ -154,28 +159,31 @@ def test_a_dry_run_keeps_nothing_and_its_revision_guards_the_real_one(root: Path
     assert git.head(root) == before and not git.dirty(root)
     verbs.edit(root, "other/else", "Unrelated, again", trigger="human:sam")  # not a note it touches
     verbs.edit(root, "trip/which", "Which pass, by train?", trigger="human:sam")
-    refused = tool("hive_batch", operations=plan, revision=tried["revision"])
-    assert refused.failed == "changed" and "trip/which" in refused and "other/else" not in refused
+    steps = lambda: operations.structured(root, plan, "agent")  # noqa: E731 - a terminal's hive batch --revision
+    with pytest.raises(store.HiveError) as refused:
+        operations.apply(root, steps(), "plan", "agent", revision=tried["revision"])
+    assert refused.value.code == "changed" and "trip/which" in str(refused.value) and "other/else" not in str(refused.value)
     verbs.undo(root, trigger="human:sam")
-    assert not tool("hive_batch", operations=plan, revision=tried["revision"]).failed
+    assert operations.apply(root, steps(), "plan", "agent", revision=tried["revision"]).change
 
 
-def test_the_same_key_is_not_made_twice(root: Path, tool) -> None:
-    first = tool("hive_batch", operations=PLAN, key="plan-1").json()
-    again = tool("hive_batch", operations=PLAN, key="plan-1").json()
-    assert again["already_made"] and again["change"][:7] == first["change"][:7]
+def test_the_same_key_is_not_made_twice(root: Path) -> None:
+    def made(plan: list, key: str) -> operations.Receipt:  # a terminal's hive batch --key
+        return operations.apply(root, operations.structured(root, plan, "agent"), "plan", "agent", key=key)
+
+    first, again = made(PLAN, "plan-1"), made(PLAN, "plan-1")
+    assert again.again and again.change[:7] == first.change[:7]
     assert len([n for n in iter_nodes(root) if n.kind != "topic"]) == 2
-    assert tool("hive_batch", operations=PLAN[:1], key="plan").failed == "repeat"  # another key, not a part of one
+    with pytest.raises(store.HiveError) as other:
+        made(PLAN[:1], "plan")  # another key, not a part of one
+    assert other.value.code == "repeat"
 
 
-def test_commands_give_the_same_receipt(root: Path, tool) -> None:
-    said = tool("hive_batch", commands='add "The pass costs 80,000 yen" trip/ --name rail --source smartex\n'
-                                       'add "Buy it" trip/ --based-on trip/rail\ndelete trip/rail --force\n')
-    assert said.startswith("3 changes in one commit (1 created)") and "line 3 (delete): Deleted" in said
-    assert tool("hive_batch").failed and tool("hive_batch", commands="add x y/", operations=PLAN).failed
+def test_an_agent_s_batch_is_operations_only(tool) -> None:
+    assert tool("hive_batch", operations=[]).failed
+    with pytest.raises(TypeError):
+        tool("hive_batch", commands="add x y/")
 
-
-# ── what a client gets ──
 
 def test_a_failure_is_an_error_to_the_client_and_data_is_asked_for(root: Path) -> None:
     bad = through(root, "hive_read", item="no such note")
@@ -209,8 +217,8 @@ def test_a_batch_may_destroy_and_says_so(root: Path) -> None:
 
 def test_a_long_note_reads_whole_and_several_at_once(root: Path, tool) -> None:
     text = "The gateway keeps " + " and ".join(f"key {n}" for n in range(40))
-    tool("hive_add", text=text, topic="x/", source="sam", name="long")
-    tool("hive_add", text="Short", topic="x/", source="sam", name="short")
+    named(root, text=text, topic="x/", source="sam", name="long")
+    named(root, text="Short", topic="x/", source="sam", name="short")
     assert text in tool("hive_read", item="x/long")
     both = tool("hive_read", item=["x/long", "x/short", "x/none"])
     assert text in both and "Short" in both and "error: " in both and not both.failed
@@ -239,7 +247,7 @@ def test_a_long_list_comes_in_pages(root: Path, tool, monkeypatch: pytest.Monkey
 
 def test_review_of_one_topic(root: Path, tool) -> None:
     for where in ("rail", "ferry"):
-        tool("hive_add", text=f"Price in {where}", topic=f"{where}/", source="sam", name="price")
+        named(root, text=f"Price in {where}", topic=f"{where}/", source="sam", name="price")
         tool("hive_add", text=f"Buy in {where}", topic=f"{where}/", based_on=f"{where}/price")
         tool("hive_edit", item=f"{where}/price", text=f"New price in {where}")
     assert "Buy in ferry" in tool("hive_review")

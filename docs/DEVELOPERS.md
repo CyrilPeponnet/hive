@@ -235,9 +235,9 @@ each repository's topic:
 
 <!-- agent: a-decision a-done a-todo-api a-todo-web -->
 ```
-hive_add(topic="sign-in/", name="session-tokens", title="Session tokens",
-         based_on="access tokens are jwts", based_on="signing out must end it",
-         based_on="rotated on each use", based_on="redis", text="Session tokens …")
+hive_add(topic="sign-in/", title="Session tokens", based_on="access tokens are jwts",
+         based_on="signing out must end it", based_on="rotated on each use", based_on="redis",
+         text="Session tokens …")
 → Decision "Session tokens" [c9b8] in sign-in/ · based on: Access tokens are JWTs valid 24 hours. verify() checks the signature and the… [6b7f], A session needs an idle and an absolute timeout, and signing out must end it… [9073], A refresh token held by a browser must be rotated on each use: when a stolen… [99d3], The API runs one Redis, shared by every pod; it holds the cache today. [ad63]
   change 0ba2978
 
@@ -292,9 +292,9 @@ hive mcp --call hive_add topic=sign-in/ tags=@todo \
 hive mcp --call hive_done item="check every request against a sessions table" ruled_out=true \
   result="A database read on every request: the p99 budget is 20 ms and the read alone takes 6. Short tokens bound the damage without it."
 hive mcp --call hive_list words=redis
-hive mcp --call hive_add topic=sign-in/ name=session-tokens title="Session tokens" \
-  based_on="access tokens are jwts" based_on="signing out must end it" \
-  based_on="rotated on each use" based_on=redis text="Session tokens
+hive mcp --call hive_add topic=sign-in/ title="Session tokens" based_on="access tokens are jwts" \
+  based_on="signing out must end it" based_on="rotated on each use" based_on=redis \
+  text="Session tokens
 
 - Access tokens last 60 minutes.
 - A refresh token renews them: valid 30 days, rotated on each use, kept by the browser in an httpOnly cookie.
@@ -349,6 +349,7 @@ when the file changes. A note that is also based on the decision is listed with 
 hive_add(based_on="session tokens", source="config/auth.yaml",
          text="The api reads token lifetimes from config/auth.yaml: access 60 minutes, refre…")
 → Decision "The api reads token lifetimes from config/auth.yaml: access 60 minutes…" [2578] in api/ · source: config/auth.yaml · based on: Session tokens [c9b8]
+  A decision, as it is based on notes; it has a source too. If it is a finding: hive_edit(item="2578", kind="finding")
   change 4332c51
 
 hive_add(source="loadtest/refresh.txt",
@@ -373,6 +374,7 @@ It adds a timer that renews the token every 50 minutes, and says what that rests
 hive_add(based_on="session tokens", source="src/session.ts",
          text="The web app renews the access token every 50 minutes, on a timer: 10 minutes…")
 → Decision "The web app renews the access token every 50 minutes, on a timer: 10 minutes…" [75d1] in web/ · source: src/session.ts · based on: Session tokens [c9b8]
+  A decision, as it is based on notes; it has a source too. If it is a finding: hive_edit(item="75d1", kind="finding")
   change a3064f1
 
 hive_done(item="renew the access token in the web app",

@@ -120,7 +120,7 @@ agent a-tickets hive_add topic=tokyo/ tags=@todo based_on="ghibli tickets go on 
   text="Buy Ghibli Museum tickets on 10 March, when April sales open"
 agent a-blossom hive_add topic=kyoto/ source="kyoto official travel guide" \
   text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama Park and the Philosopher's Path are the classic spots."
-agent a-itinerary hive_add topic=trip/ title=Itinerary name=itinerary \
+agent a-itinerary hive_add topic=trip/ title=Itinerary \
   based_on=dates based_on="closed on tuesdays" based_on="sam prefers a ryokan" based_on="must eat" text="$(cat <<'MD'
 Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 

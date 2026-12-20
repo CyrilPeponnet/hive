@@ -545,6 +545,9 @@ def add(
     shown = "To read" if items.to_read(result.node) else items.kind(result.node).replace("-", " ").capitalize()
     result.lines.append(f"{shown} \"{result.node.title}\" {_ref(nodes, result.node.address)} in {spot.path}/"
                         + result.tail())
+    if sources and based_on and not kind and items.is_decision(result.node):  # measured: a surprise when unsaid
+        result.hints.append("A decision, as it is based on notes; it has a source too. If it is a finding: "
+                            + command("edit", _ref(nodes, result.node.address).strip("[]"), kind="finding"))
     if result.against is not None:  # both are kept, for someone to settle
         result.hints.append(f'{_ref(nodes, result.against.address)} "{result.against.title}" seems to say otherwise: if both hold, '
                             "say when each does; if not, link them (contradicts) or replace the wrong one")

@@ -368,7 +368,7 @@ def test_an_agent_writes_as_itself_for_its_person_never_as_someone(served: dict[
     served["access"].grant("trip", "alex", False, "write")
     browser, _ = save_passkey(served["url"], served["invites"]["alex"])
     token = connect(served, browser)["access_token"]
-    status, text = call(served, "trip", token, "hive_batch", commands='add "Batched" trip-notes/ --trigger operator')
+    status, text = call(served, "trip", token, "hive_batch", operations=[{"op": "add", "args": {"text": "Batched", "topic": "trip-notes/"}}])
     assert status == 200 and "1 change" in text, text
     status, text = call(served, "trip", token, "hive_add", client="", text="Nameless", topic="trip-notes/")
     assert status == 200, text
@@ -981,7 +981,7 @@ def test_one_address_reaches_every_hive_its_person_does_and_a_note_is_written_wh
     assert "Literature notes on folding" in page
     token = connect(served, alex, "*")["access_token"]
     _, hello, listed = ask(served, "*", token, "tools/list", {})
-    assert "hive_context lists them" in hello["instructions"]
+    assert "hive_context gives each hive" in hello["instructions"]
     schemas = {t["name"]: t["inputSchema"]["properties"] for t in listed["tools"]}
     assert schemas["hive_list"]["hive"]["enum"] == ["trip", "research"] and "hive" not in schemas["hive_add"]  # one to change: no choice
     said = call(served, "*", token, "hive_context")[1]

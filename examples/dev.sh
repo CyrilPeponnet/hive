@@ -95,7 +95,7 @@ agent a-lead hive_add topic=sign-in/ tags=@todo text="Check every request agains
 agent a-ruled hive_done item="check every request against a sessions table" ruled_out=true \
   result="A database read on every request: the p99 budget is 20 ms and the read alone takes 6. Short tokens bound the damage without it."
 agent a-search hive_list words=redis
-agent a-decision hive_add topic=sign-in/ name=session-tokens title="Session tokens" \
+agent a-decision hive_add topic=sign-in/ title="Session tokens" \
   based_on="access tokens are jwts" based_on="signing out must end it" based_on="rotated on each use" based_on=redis text="$(cat <<'MD'
 Session tokens
 

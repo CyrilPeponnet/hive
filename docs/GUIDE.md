@@ -414,8 +414,8 @@ hive_add(topic="kyoto/", source="kyoto official travel guide",
   Finding "In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama…" [47f4] in trip/kyoto/ · source: kyoto.travel/en
   change a35a503
 
-hive_add(topic="trip/", title="Itinerary", name="itinerary", based_on="dates",
-         based_on="closed on tuesdays", based_on="sam prefers a ryokan", based_on="must eat",
+hive_add(topic="trip/", title="Itinerary", based_on="dates", based_on="closed on tuesdays",
+         based_on="sam prefers a ryokan", based_on="must eat",
          text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka …")
 → Decision "Itinerary" [ed6c] in trip/ · based on: Dates and flights [2ea8], The Ghibli Museum is closed on Tuesdays, so Monday 5 April is the day for it. [4a27], Sam prefers a ryokan to a hotel for the Kyoto nights [22a6], Must eat: okonomiyaki in Hiroshima, one proper kaiseki dinner, a… [60e2]
   change 5946638
@@ -461,8 +461,8 @@ hive mcp --call hive_add topic=tokyo/ tags=@todo based_on="ghibli tickets go on 
   text="Buy Ghibli Museum tickets on 10 March, when April sales open"
 hive mcp --call hive_add topic=kyoto/ source="kyoto official travel guide" \
   text="In Kyoto, cherry blossom usually peaks in the first week of April: Maruyama Park and the Philosopher's Path are the classic spots."
-hive mcp --call hive_add topic=trip/ title=Itinerary name=itinerary based_on=dates \
-  based_on="closed on tuesdays" based_on="sam prefers a ryokan" based_on="must eat" \
+hive mcp --call hive_add topic=trip/ title=Itinerary based_on=dates based_on="closed on tuesdays" \
+  based_on="sam prefers a ryokan" based_on="must eat" \
   text="Itinerary (draft): Tokyo, Kyoto, Hiroshima, Osaka
 
 - **Sat 3** Land at Haneda 18:40; train to the hotel in Shinjuku.
