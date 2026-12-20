@@ -208,7 +208,8 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     text = args.content if args.content is not None else _rest(args)
     text = sys.stdin.read() if text == "-" else text
     return said(verbs.edit(root, args.item, text, sources=args.source, append=args.append or "", title=args.title or "",
-                           description=args.description or "", remind=args.remind, kind=args.kind, trigger=args.trigger))
+                           description=args.description or "", remind=args.remind, kind=args.kind, find=args.find or "",
+                           correct=args.correct or "", trigger=args.trigger))
 
 
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
@@ -945,6 +946,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--description")
     p.add_argument("--remind", default="", metavar="2h|3d|1w|3m|1y|ever", help="remind me in, from now")
     p.add_argument("--kind", default="", choices=items.KINDS, help="what it is, where how it is written says another")
+    p.add_argument("--find", help="the one passage TEXT replaces, the rest as it is")
+    p.add_argument("--correct", metavar="WHY", help="a correction: said under the text, with the day")
 
     p = named(command("link"), "source|based-on|contradicts ITEM")
     p.add_argument("--remove", action="store_true")

@@ -112,6 +112,24 @@ def _ref(nodes: list[Node], address: str) -> str:
     return f"[{handles(nodes).get(address, address)}]"
 
 
+def _corrected(node: Node, find: str, text: str, why: str) -> str:
+    """Its whole new text: the passage found once replaced, and why, dated, under it when it is a correction."""
+    if find:
+        count = node.content.count(find)
+        if count != 1:
+            raise HiveError(f'"{_short(find, 60)}" is ' + ("not in its text: give it as written" if not count else
+                            f"in its text {count} times: give more of it, so it is there once"))
+        new = node.content.replace(find, text, 1)
+    elif text.strip():
+        new = text
+    else:
+        raise HiveError(f"correct what? Give its new text, or {option('find')} the passage and its replacement")
+    if why:
+        was = f'"{_short(find, 80)}" → "{_short(text, 80)}" ' if find else ""
+        new = f"{new.rstrip()}\n\nCorrected {now()[:10]}: {was}({why})"
+    return new
+
+
 def _set_kind(node: Node, kind: str) -> None:
     """Its kind as said, where how it is written would say another: a finding that also rests on others."""
     if kind not in items.KINDS:
@@ -644,10 +662,12 @@ _FIGURE = re.compile(r"\d+(?:[.,:/-]\d+)*")  # a number, a date, a time, a price
 @_locked
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
-    title: str = "", description: str = "", remind: str = "", kind: str = "", trigger: str = "", as_read: str = "",
+    title: str = "", description: str = "", remind: str = "", kind: str = "", find: str = "", correct: str = "",
+    trigger: str = "", as_read: str = "",
 ) -> Result:
     """Change an item, or a topic's summary. One to review, given new words, is kept: it says what is true now.
-    An appended line is not new words for the whole: the item stays to review.
+    An appended line is not new words for the whole: the item stays to review. `find`: the one passage `text`
+    replaces, the rest as it is; `correct`: why, said under the text with the day, so a reader sees what changed.
     `as_read`: the `version` the caller read; refused when the note says something else by now."""
     nodes = iter_nodes(root)
     if topics.is_topic_word(ref):
@@ -667,6 +687,8 @@ def edit(
         return Result(node=topics.page(root, spot.path), lines=lines)
     node = links.find_item(nodes, ref, replaced=True)
     _as_read(node, as_read)
+    if find or correct.strip():
+        text = _corrected(node, find, text, correct.strip())
     if not (text.strip() or sources or append.strip() or title or description or remind or kind):
         raise HiveError(f"edit what? Give the new text, {', '.join(map(option, ('append', 'title', 'description', 'source')))} or {option('remind')}")
     result = Result()

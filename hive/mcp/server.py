@@ -264,13 +264,16 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
     @tool(WRITES)
     def hive_edit(item: str, text: str = "", source: list[str] | str | None = None, append: str = "",
-                  title: str = "", remind: str = "", version: str = "", kind: str = "") -> str:
+                  title: str = "", remind: str = "", version: str = "", kind: str = "", find: str = "",
+                  correct: str = "") -> str:
         """Replace a note's whole text, or append= a paragraph (source= says why it changed; sources add
         up), or a topic's summary: item="trip/", text="Two weeks in Japan; flights booked" (or append=). An edit of a note
         to review keeps it. title= changes its title: one given on its own does not follow the text. remind="3m": to review again then. version= as hive_read gave it: refused if the note
-        changed since, so nobody's words are lost. kind= finding, decision or note, as on hive_add."""
+        changed since, so nobody's words are lost. kind= finding, decision or note, as on hive_add.
+        find="the exact passage" with text= its replacement: only that changes, refused unless it is there once.
+        correct="why": a correction, said under the text with the day ("Corrected …: "old" → "new" (why)")."""
         return write("edit", item=item, text=text, source=source, append=append, title=title, remind=remind, version=version,
-                     kind=kind)
+                     kind=kind, find=find, correct=correct)
 
     @tool(WRITES)
     def hive_link(item: str, rel: Literal["source", "based-on", "contradicts"], to: list[str] | str, remove: bool = False) -> str:

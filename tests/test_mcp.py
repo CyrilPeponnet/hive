@@ -208,3 +208,15 @@ def test_what_every_note_of_a_topic_says_of_some_words_none_left_out(tool) -> No
     rows = tool("hive_read", item="Temperature 0", about="warm")
     assert "| task | seconds |" in rows and "| warm | 41 |" in rows and "cold" not in rows  # the head and the rows
     assert "0 of 3 notes say it" in tool("hive_read", item="runs/", about="fan speed")
+
+
+def test_one_passage_of_a_long_note_is_corrected_and_says_so(tool) -> None:
+    table = "| task | seconds |\n|---|---|\n" + "\n".join(f"| t{n} | {40 + n} |" for n in range(30))
+    zero = ref(tool("hive_add", text=f"Temperature 0 is promising\n\n{table}", topic="runs/", source="our runs"))
+    said = tool("hive_edit", item=zero, find="is promising", text="is not confirmed", correct="two new passes gave 0.87 and 1.08")
+    assert said.startswith("Edited")
+    text = tool("hive_read", item=zero)
+    assert "Temperature 0 is not confirmed" in text and table in text  # the rest as it was
+    assert re.search(r'Corrected \d{4}-\d\d-\d\d: "is promising" → "is not confirmed" \(two new passes gave 0.87 and 1.08\)', text)
+    assert "in its text 31 times: give more of it" in tool("hive_edit", item=zero, find="| t", text="| task")
+    assert "not in its text" in tool("hive_edit", item=zero, find="is promising", text="x")

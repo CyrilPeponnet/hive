@@ -46,9 +46,9 @@ def _add(root: Path, trigger: str, text: str = "", topic: str = "", url: str = "
 
 
 def _edit(root: Path, trigger: str, item: str, text: str = "", source: Any = None, append: str = "", title: str = "",
-          remind: str = "", version: str = "", kind: str = "") -> verbs.Result:
+          remind: str = "", version: str = "", kind: str = "", find: str = "", correct: str = "") -> verbs.Result:
     return verbs.edit(root, item, text, sources=many(source), append=append, title=title, remind=remind, kind=kind,
-                      trigger=trigger, as_read=version)
+                      find=find, correct=correct, trigger=trigger, as_read=version)
 
 
 def _link(root: Path, trigger: str, item: str, rel: str, to: Any, remove: bool = False) -> verbs.Result:
