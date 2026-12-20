@@ -251,3 +251,17 @@ def test_an_agent_with_a_name_of_its_own_finds_its_work_where_it_left_it(tool, m
     assert "○ Temperature 0 [" in mine and "Temperature 1.2" not in mine and "The cards share one fan" in mine
     monkeypatch.delenv("HIVE_TRIGGER")
     assert "Your work" not in tool("hive_context")  # a client's name is every session of it
+
+
+def test_a_sharper_measurement_refines_an_older_one_and_flags_nothing(tool) -> None:
+    old = ref(tool("hive_add", text="Temperature 0.6 is faster: time 0.81 on one pass", topic="runs/", source="our runs"))
+    tool("hive_add", text="Run the next batch at 0.6", topic="runs/", based_on=old)
+    new = ref(tool("hive_add", text="Temperature 0.6 is faster: time 0.81, 0.86, 0.81 on three passes", topic="runs/",
+                   source="our runs", new=True))
+    assert "shown on both, a change there flags nothing" in tool("hive_link", item=new, rel="refines", to=old)
+    assert "Refines" in tool("hive_read", item=new) and "Refined by" in tool("hive_read", item=old)
+    said = tool("hive_edit", item=old, text="Temperature 0.6 is faster: time 0.82 on one pass")
+    assert f"Refined by [{new}]: not flagged" in said and "three passes" not in tool("hive_review")
+    third = ref(tool("hive_add", text=f"Five passes at 0.6: 0.82 on average, [[{old}|the single pass|refines]]", topic="runs/",
+                     source="our runs", new=True))
+    assert f"[{third}]" in tool("hive_read", item=old).split("Refined by", 1)[1]

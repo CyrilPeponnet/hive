@@ -196,7 +196,10 @@ def _told(root: Path, node: Node, result: Result) -> None:
         result.hints.append(f"To review now, based on it: {', '.join(_ref(nodes, a) for a in flagged[:8])}"
                             f"{' …' * (len(flagged) > 8)}. Once checked, {command('keep', _ref(nodes, node.address).strip('[]'))}"
                             " keeps them all")
-    mention = [n.address for n in nodes if n.address not in resting and any(
+    sharper = [n.address for n in nodes if any(link.rel == REFINES and link.to == node.address for link in n.links)]
+    if sharper:
+        result.hints.append(f"Refined by {', '.join(_ref(nodes, a) for a in sharper[:8])}: not flagged, see that they still hold")
+    mention = [n.address for n in nodes if n.address not in resting and n.address not in sharper and any(
         link.via == textlinks.TEXT and link.to == node.address for link in n.links)]
     if mention:
         result.hints.append(f"Mentioned in {', '.join(_ref(nodes, a) for a in mention[:8])}{' …' * (len(mention) > 8)}: "
@@ -778,14 +781,15 @@ def edit(
     return result
 
 
-LINKS = ("source", "based-on", CONTRADICTS)
+REFINES = "refines"  # a sharper measurement of what an older note measured: shown on both, never flagged
+LINKS = ("source", "based-on", CONTRADICTS, REFINES)
 
 
 @_locked
 def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = False, trigger: str = "") -> Result:
     if rel not in LINKS:
-        raise HiveError(f"link {rel}? A note has a source, is based on another, or contradicts one: "
-                        + command("link", "NOTE", "source|based-on|contradicts", "NOTE"))
+        raise HiveError(f"link {rel}? A note has a source, is based on another, contradicts one or refines one: "
+                        + command("link", "NOTE", "|".join(LINKS), "NOTE"))
     nodes = iter_nodes(root)
     node = links.find_item(nodes, ref)
     result = Result()
@@ -795,8 +799,8 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
             _unlink(root, node, rel, targets, result)
         elif rel == "source":
             attach_sources(root, node, targets, trigger, result)
-        elif rel == CONTRADICTS:
-            _contradicts(root, node, targets, result)
+        elif rel in (CONTRADICTS, REFINES):
+            _beside(root, node, rel, targets, result)
         else:
             attach_based_on(root, node, targets, trigger, result)
         result.node = load(root, node.address)
@@ -805,24 +809,26 @@ def link(root: Path, ref: str, rel: str, targets: list[str], remove: bool = Fals
     return result
 
 
-def _contradicts(root: Path, node: Node, targets: list[str], result: Result) -> None:
-    """Two notes that cannot both hold: each is read with the other, until one is replaced or says when it holds."""
+def _beside(root: Path, node: Node, rel: str, targets: list[str], result: Result) -> None:
+    """Two notes each shown with the other: that cannot both hold (until one is replaced or says when it holds), or
+    where the newer measures more sharply what the older did, both still true for what they measured."""
     nodes = iter_nodes(root)
     fresh = load(root, node.address) or node
     for raw in links.several(targets):
         other = links.find_item(nodes, raw)
         if other.address == node.address:
-            raise HiveError("a note cannot contradict itself")
-        if not any(link.to == other.address and link.rel == CONTRADICTS for link in fresh.links):
-            fresh.links.append(Link(to=other.address, rel=CONTRADICTS))
-        result.lines.append(f"Contradicts {_quoted(other)} {_ref(nodes, other.address)}: each is now read with the other")
+            raise HiveError(f"a note cannot {'contradict' if rel == CONTRADICTS else 'refine'} itself")
+        if not any(link.to == other.address and link.rel == rel for link in fresh.links):
+            fresh.links.append(Link(to=other.address, rel=rel))
+        result.lines.append(f"{rel.capitalize()} {_quoted(other)} {_ref(nodes, other.address)}: " + (
+            "each is now read with the other" if rel == CONTRADICTS else "shown on both, a change there flags nothing"))
     save(root, fresh)
 
 
 def _unlink(root: Path, node: Node, rel: str, targets: list[str], result: Result) -> None:
     nodes = iter_nodes(root)
-    wanted = {"source": SOURCE, CONTRADICTS: CONTRADICTS}.get(rel, BASED_ON)
-    missing = {"source": "has no source", CONTRADICTS: "does not contradict"}.get(rel, "is not based on")
+    wanted = {"source": SOURCE, CONTRADICTS: CONTRADICTS, REFINES: REFINES}.get(rel, BASED_ON)
+    missing = {"source": "has no source", CONTRADICTS: "does not contradict", REFINES: "does not refine"}.get(rel, "is not based on")
     for raw in targets:
         value = links.read(nodes, raw)
         before = len(node.links)
@@ -836,7 +842,7 @@ def _unlink(root: Path, node: Node, rel: str, targets: list[str], result: Result
             _add_said(node, kept, "")
         elif len(node.links) == before:
             raise HiveError(f"{node.title} {missing} {raw}")
-        result.lines.append(f"{ {'source': 'source taken off', CONTRADICTS: 'no longer contradicts'}.get(rel, 'no longer based on')}: {value.shown()}")
+        result.lines.append(f"{ {'source': 'source taken off', CONTRADICTS: 'no longer contradicts', REFINES: 'no longer refines'}.get(rel, 'no longer based on')}: {value.shown()}")
     save(root, node)
 
 

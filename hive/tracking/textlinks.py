@@ -26,7 +26,7 @@ from urllib.parse import unquote
 
 #: The link types a text link may carry in its title (`evidence` and `supersedes` change
 #: other items, so they stay commands: `hive link`, `--replaces`)
-RELS = ("related", "part-of", "uses", "caused-by", "contradicts", "based-on")
+RELS = ("related", "part-of", "uses", "caused-by", "contradicts", "based-on", "refines")
 RELATED = "related"
 #: `Link.via` for a link that lives in the text, not in the frontmatter
 TEXT = "text"

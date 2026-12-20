@@ -281,10 +281,12 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                      kind=kind, find=find, correct=correct, description=description, verdict=verdict, verdicts=verdicts)
 
     @tool(WRITES)
-    def hive_link(item: str, rel: Literal["source", "based-on", "contradicts"], to: list[str] | str, remove: bool = False) -> str:
+    def hive_link(item: str, rel: Literal["source", "based-on", "contradicts", "refines"], to: list[str] | str,
+                  remove: bool = False) -> str:
         """Link a note afterwards. rel="source": where it came from (notes, pages, files or words). "based-on": the
         notes it follows from. "contradicts": a note that cannot hold with it; both stay, each shown beside the
-        other. remove=true takes them off."""
+        other. "refines": a sharper measurement of what an older note measured, both true for what they measured;
+        shown on both, never flagged. remove=true takes them off."""
         return write("link", item=item, rel=rel, to=to, remove=remove)
 
     @tool(WRITES)

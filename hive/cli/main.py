@@ -40,7 +40,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Write", [
         ("add", "add a note, a to-do (@todo) or a URL to read, in a topic, with its source or what it is based on"),
         ("edit", "change a note's text, or a topic's summary (edit topic/ '…'); a note to review is kept"),
-        ("link", "give a note a source or what it is based on afterwards: link NOTE source|based-on NOTE… (or contradicts, when both cannot hold)"),
+        ("link", "give a note a source or what it is based on afterwards: link NOTE source|based-on NOTE… (or contradicts, when both cannot hold; refines, a sharper measurement)"),
         ("move", "move a note or a topic: move NOTE topic/"),
         ("tag", "add @tags to a note, or --remove them; @pinned pins it"),
         ("done", "close a to-do with what came of it; --based-on decides; --ruled-out rules it out"),
@@ -217,7 +217,7 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
 
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
     if len(args.rest) < 2:
-        raise HiveError("hive link ITEM source|based-on|contradicts ITEM…")
+        raise HiveError("hive link ITEM source|based-on|contradicts|refines ITEM…")
     return said(verbs.link(root, args.item, args.rest[0], args.rest[1:], args.remove, args.trigger))
 
 
@@ -957,7 +957,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--verdict", default="", help="where it stands, replacing where it stood ('none' takes it off)")
     p.add_argument("--verdicts", help="on a topic: the verdicts its notes take, in order, with commas between")
 
-    p = named(command("link"), "source|based-on|contradicts ITEM")
+    p = named(command("link"), "source|based-on|contradicts|refines ITEM")
     p.add_argument("--remove", action="store_true")
     named(command("move"), "topic/")
     p = named(command("tag"), "@TAG")

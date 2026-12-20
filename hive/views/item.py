@@ -141,6 +141,9 @@ def _item_text(root: Path, ref: str, diff: bool, related_too: bool, versioned: b
                                                               *(f"  {t}" for t in dep.diff.splitlines() if diff)]
                            if dep.state != deps.SAME])
     out += block("Contradicts", [f"{names.named(n.address)}" for n in against(node, nodes)])
+    out += block("Refines", [names.named(link.to) for link in node.links if link.rel == "refines"])
+    out += block("Refined by", [names.named(n.address) for n in items.current(nodes)
+                                if any(link.rel == "refines" and link.to == node.address for link in n.links)])
     used = [n for n in items.current(nodes) if any(link.to == node.address and link.rel in deps.TRACKED
                                                    for link in n.links)]
     out += block("Used by", [line(n, names, state, with_rests=False) for n in used])
