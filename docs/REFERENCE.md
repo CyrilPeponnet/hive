@@ -515,10 +515,10 @@ It has four tabs, five with toolboxes. Under the tabs, a line says what the tab 
 (*New hive*, *Invite*, *New group*, *Add a toolbox*).
 
 - *Hives*: each with who it is shared with, or "Only admins". Open one for *What it is for* (`hive about`;
-  *New hive* asks it too) and *Who has access*: pick a person or group and *Share*; each row is *Can read* or
-  *Can read and write*, with **×** to remove access. Below, the assistants that reach it: open one to limit it,
-  **×** to disconnect it. An assistant at `URL/mcp` opens on each hive its person reaches (*No access*, *Can read*,
-  or *Can read and write* where its person may) and each toolbox (its tools); one at `URL/h/NAME/mcp` on *Read only*.
+  *New hive* asks it too) and *Who has access*: pick a person or group and *Share*; each row is *Read* or
+  *Read & write*, with **×** to remove access. Below, the assistants that reach it: open one to limit it,
+  **×** to disconnect it. An assistant at `URL/mcp` opens on each hive its person reaches (*None*, *Read*,
+  or *Read & write* where its person may) and each toolbox (its tools); one at `URL/h/NAME/mcp` on *Read only*.
 - *People*: *Invite* (their name; whether they are an admin) shows the link once, with *Copy*: send it, it works
   once, for 15 minutes; this browser tab keeps it, so the person has *Copy link* until it expires. Open a person
   for their passkeys (remove one for a lost device, not their only one: they are signed out everywhere, their

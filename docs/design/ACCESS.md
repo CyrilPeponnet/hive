@@ -23,9 +23,9 @@ hive serve --install --public https://hive.example.com   # the page here, and 12
 2. It reads the metadata and Hive's authorization server metadata, then registers itself at
    `/register` (dynamic client registration). Its return address must be on the allowed list.
 3. It opens `/authorize` in the person's browser: sign in with the passkey, then
-   "*claude.ai* (returns to claude.ai) wants your hives and tools": each hive No access, Can read or Can read and write,
+   "*claude.ai* (returns to claude.ai) wants your hives and tools": each hive None, Read or Read & write,
    each toolbox's tools; Allow / Deny. What it is not given is kept on the agent (`only`, JSON per hive and
-   toolbox); a key absent means as its person, so a hive shared later is reached at the next call. *Can read* is
+   toolbox); a key absent means as its person, so a hive shared later is reached at the next call. *Read* is
    kept as `read` even where the person only reads, so a write grant later does not reach the agent.
 4. A one-time code goes back to the agent; it trades it at `/token` (PKCE) for an access token
    (1 h) and a refresh token (replaced at each use; an agent unused for 30 days connects again).

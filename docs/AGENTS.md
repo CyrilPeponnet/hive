@@ -79,11 +79,11 @@ paste the address. There is no client id or secret to fill in.
 **Then, the first time, you allow it.** A page opens: sign in with your passkey, read what the assistant
 asks for, and choose *Allow*.
 
-![Allow this assistant?: the assistant's name, each hive with No access, Can read or Can read and write, and where it returns, with Allow and Deny](img/outside-allow.png)
+![Allow this assistant?: the assistant's name, each hive with None, Read or Read & write, and where it returns, with Allow and Deny](img/outside-allow.png)
 
-- What this assistant may do, never more than you: for each hive you reach, *No access*, *Can read*, or *Can read and
-  write* where you may; for each toolbox, its tools, each on or off (with *Read only* when some change things).
-  *Can read* stays so: if you may change that hive later, the assistant still only reads it until you say otherwise
+- What this assistant may do, never more than you: for each hive you reach, *None*, *Read*, or *Read & write*
+  where you may; for each toolbox, its tools, each on or off (with *Read only* when some change things).
+  *Read* stays so: if you may change that hive later, the assistant still only reads it until you say otherwise
   in *Manage*.
 - *Returns to* is where the assistant is waiting. Allow it only if you started the connection there.
 
@@ -131,4 +131,4 @@ After a review, *See what it reads first* shows what the review changed in it fi
 | Adding the connector fails: "does not send people back to HOST" | The app returns to an address Hive does not know: `hive access allow-redirect HOST` (see [Safety](OUTSIDE.md#safety)). |
 | After an update of Hive, the assistant does not see what is new, or a call is refused before it reaches Hive | Its app kept the old list of tools; signing in again may not renew it. In ChatGPT, open the connector in *Settings* and choose *Refresh*, then start a new conversation. No *Refresh*? Remove the connector and add it again. |
 | "which hive? hive= one of: …" | It reaches several hives and named none: tell it which, and say what each is for (*Manage* → *What it is for*, or `hive about`). |
-| The assistant may read but not write | Your share of that hive is read-only: ask an admin for *Can read and write*. |
+| The assistant may read but not write | Your share of that hive is read-only: ask an admin for *Read & write*. |

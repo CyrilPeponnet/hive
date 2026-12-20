@@ -104,7 +104,7 @@ with `--public`, and from outside for admins only.
 ![Manage, Hives: trip open, with what it is for, who has access (the family group can read and write, alex is an admin) and the assistants that reach it](img/outside-manage.png)
 
 - **People** → *Invite*: a name, and a link that works once, for 15 minutes. Send it to them.
-- **Hives** → open a hive → *Who has access*: a person or a group, *Can read* or *Can read and write*.
+- **Hives** → open a hive → *Who has access*: a person or a group, *Read* or *Read & write*.
 - **Groups** share a hive with several people at once; **Toolboxes** give tools on this machine to people's
   assistants.
 

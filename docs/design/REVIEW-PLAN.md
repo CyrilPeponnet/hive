@@ -85,6 +85,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.17 | *Toolboxes* from outside, with none yet | S | ☑ |
 | 5.18 | A new title puts what rests on it to review | S | ☑ |
 | 5.19 | *Try it yourself*: a dependency made by hand | M | ☑ |
+| 5.20 | Access words that fit a phone: *None*, *Read*, *Read & write* | S | ☑ |
 
 ## Not now
 
@@ -386,3 +387,12 @@ the control (driver.js, the page left usable). The steps tick from the hive itse
 review a hint points at it: *You created your first dependency*, with *Review it*. *Skip* leaves it; on a real hive
 *Remove the example* deletes its topic, with *Undo*. Checked in the browser, the demo and a new hive, each way
 through. 8/10: where you are is kept in this browser, so another browser does not show the card mid-way.
+
+### 5.20 Access words that fit a phone — rating 9/10
+
+On a phone, an assistant's choices for a hive in *Manage* (*No access*, *Can read*, *Can read and write*) ran past
+the card and wrapped into each other. The choices now take their own line under the hive's name, each word on one
+line, and the words are shorter everywhere access is chosen: *None*, *Read*, *Read & write* (an assistant's hives,
+a person's or a group's share, the *Allow* page, the docs). Checked at 390 px wide: 338 of 338 px, where it was 352;
+the desktop is as it was; the pictures of *Manage* and *Allow* retaken. 9/10: the closed assistant's row on a phone
+no longer says its limits, only once opened.

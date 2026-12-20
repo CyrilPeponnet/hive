@@ -10,7 +10,7 @@ Everything here can also be done from a terminal: see [From a terminal](#from-a-
 
 | Who | Gets |
 |---|---|
-| **A person** | Signs in with a passkey. Reaches the hives shared with them, *Can read* or *Can read and write*, and the tools given to them. |
+| **A person** | Signs in with a passkey. Reaches the hives shared with them, *Read* or *Read & write*, and the tools given to them. |
 | **A group** | A name for several people: share a hive or a toolbox with it once, and each member gets it. |
 | **An admin** | Reaches every hive, uses every tool, and manages everything here. |
 | **An assistant** | Connected by a person, at one address for everything (`https://hive.example.com/mcp`). It gets what its person has, or less: never more. |
@@ -29,7 +29,7 @@ list their tools again within a few seconds.
    folder, made a hive if it is not one yet.
 2. **What it is for.** One or two sentences: what goes in this hive, and what does not. Assistants read it to
    pick the right hive, so say it plainly: *Our trip to Japan in April: where, when, the bookings. Not work.*
-3. **Who has access.** Pick a person or a group, *Can read* or *Can read and write*, then *Share*. Each row
+3. **Who has access.** Pick a person or a group, *Read* or *Read & write*, then *Share*. Each row
    can be changed in place, or removed with **×**. *Only admins* means it is shared with no one else.
 4. **Assistants** that reach this hive. Open one to set what it gets of this hive; **×** disconnects it.
 
@@ -62,7 +62,7 @@ resetting all tokens. On this machine they ask a plain yes.
 ![Manage, Groups: family open. 1, its members. 2, the hives it reaches. 3, the toolboxes it may use](img/manage-groups.png)
 
 1. **Members.** Add or remove people.
-2. **Hives** shared with the group, each *Can read* or *Can read and write*.
+2. **Hives** shared with the group, each *Read* or *Read & write*.
 3. **Toolboxes** the group may use.
 
 *New group* makes one. Share a hive with the group from the hive, in the *Hives* tab.
@@ -125,18 +125,18 @@ than two minutes is given up.
 A person connects an assistant once, at the one address, signed in with their passkey. On the *Allow* page they
 choose what it gets:
 
-![Allow this assistant?: 1, each hive with No access, Can read or Can read and write. 2, the toolbox's tools, with Read only](img/outside-allow.png)
+![Allow this assistant?: 1, each hive with None, Read or Read & write. 2, the toolbox's tools, with Read only](img/outside-allow.png)
 
-1. **Each hive**: *No access*, *Can read*, or *Can read and write* where the person may write.
+1. **Each hive**: *None*, *Read*, or *Read & write* where the person may write.
 2. **Each toolbox**: its tools, each on or off, with *Read only*.
 
 An admin sees every assistant in *Manage*: under its person, and under each hive and toolbox it reaches. Open one
 for the same choices:
 
-![An assistant opened in Manage: 1, each hive, No access, Can read or Can read and write. 2, the toolbox's tools, each with its switch](img/manage-assistant.png)
+![An assistant opened in Manage: 1, each hive, None, Read or Read & write. 2, the toolbox's tools, each with its switch](img/manage-assistant.png)
 
-1. **Hives.** *Can read* stays so: when its person may write that hive later, the assistant still only reads it
-   until someone chooses *Can read and write* here.
+1. **Hives.** *Read* stays so: when its person may write that hive later, the assistant still only reads it
+   until someone chooses *Read & write* here.
 2. **Toolboxes.** The same switches as for a person.
 
 Opened under a hive or a toolbox, an assistant shows only that hive or toolbox. **×** disconnects it; it can

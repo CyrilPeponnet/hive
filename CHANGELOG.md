@@ -9,6 +9,10 @@
   and a hint beside each control says what to click. *Skip* leaves it; on your own hive, *Remove the example* takes
   its two notes away, with *Undo*.
 
+### Changed
+- Access is chosen in shorter words: *None*, *Read*, *Read & write* (were *No access*, *Can read*, *Can read and
+  write*), in *Manage* and on the *Allow* page. On a phone, an assistant's choices for a hive now fit the screen.
+
 ### Fixed
 - A note's new title now puts what is based on it to review, as new text does, and shows in what changed. Only
   its text counted, so a fact corrected in its title alone left the decisions resting on it as they were.
