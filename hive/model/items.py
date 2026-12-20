@@ -12,6 +12,7 @@ STATES = (DONE, RULED_OUT, UNREAD, DECIDED_STATE)
 SAME = 0.4
 
 NOTE, FINDING, DECISION, TODO_KIND, DECIDED, TOPIC = "note", "finding", "decision", "to-do", "decided", "topic"
+KIND, KINDS = "x-hive-kind", (FINDING, DECISION, NOTE)  # a kind said, where how it is written would say another
 
 
 def based_on(node: Node) -> list[str]:
@@ -52,7 +53,7 @@ def is_ruled_out(node: Node) -> bool:
 def is_decision(node: Node) -> bool:
     if is_todo(node):
         return is_done(node) and DECIDED_STATE in node.labels
-    return node.kind == "note" and bool(based_on(node))
+    return node.kind == "note" and kind(node) == DECISION
 
 
 SNAPSHOT = "x-hive-snapshot"  # {by, at, note}: true then, so what it is based on is not checked any more
@@ -78,6 +79,8 @@ def kind(node: Node) -> str:
         if is_decision(node):
             return DECIDED
         return TODO_KIND
+    if (said := node.metadata.get(KIND)) in KINDS:
+        return str(said)
     if based_on(node):
         return DECISION
     return FINDING if has_source(node) else NOTE

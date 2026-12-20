@@ -157,3 +157,17 @@ def test_older_code_is_said_once_then_where_being_up_to_date_matters(tool, monke
     assert "runs older code" in tool("hive_list", topic="trip/")
     assert "runs older code" not in tool("hive_add", text="Last ferry 22:10", topic="trip/", source="timetable")
     assert "runs older code" in tool("hive_review") and "runs older code" in tool("hive_context")
+
+
+def test_a_finding_may_rest_on_others_and_stay_a_finding(tool) -> None:
+    ferry = ref(tool("hive_add", text="Last ferry 22:10", topic="trip/", source="timetable"))
+    said = tool("hive_add", text="We waited 25 min for the 21:45, so it runs late", topic="trip/", source="our trip",
+                based_on=ferry, kind="finding")
+    assert said.startswith('Finding "We waited 25 min')
+    tool("hive_edit", item=ferry, text="Last ferry 21:40")
+    assert "We waited 25 min" in tool("hive_review")  # what it rests on still flags it
+    assert "give source=" in tool("hive_add", text="It runs late", topic="trip/", based_on=ferry, kind="finding")
+    assert "give based_on=" in tool("hive_edit", item=ferry, kind="decision")
+    assert "kind ferry? One of finding, decision, note" in tool("hive_edit", item=ferry, kind="ferry")
+    todo = ref(tool("hive_add", text="Book the ferry", topic="trip/", tags="@todo"))
+    assert "a to-do's kind comes from how it is closed: hive_done(item=ITEM)" in tool("hive_edit", item=todo, kind="note")

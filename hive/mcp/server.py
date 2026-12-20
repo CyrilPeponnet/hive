@@ -242,7 +242,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     def hive_add(
         text: str = "", topic: str = "", url: str = "", tags: str = "", source: list[str] | str | None = None,
         based_on: list[str] | str | None = None, replaces: list[str] | str | None = None, remind: str = "",
-        title: str = "", name: str = "", corroborate: bool = False, new: bool = False,
+        title: str = "", name: str = "", corroborate: bool = False, new: bool = False, kind: str = "",
     ) -> str:
         """Write one thing, in a topic (required). text: a note. url alone: a to-do to read it; url and text: a
         finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person): a finding.
@@ -250,20 +250,23 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         a decision; with tags="@todo" it stays a to-do that follows from them. replaces=: a new version of the same kind, with its own
         links. remind="3m": to review again then. title=: a short name when the text is long (else its first line, cut).
         A repeat is refused: corroborate=true adds your source to it, only if your source says the same thing;
-        new=true when yours says something else."""
+        new=true when yours says something else. kind="finding": one with a source that rests on others too (it
+        would be a decision); kind= finding, decision or note."""
         return guarded(lambda: answer(ops.run(root, "add", {
             "text": text, "topic": topic or used(), "url": url, "tags": tags, "source": source, "based_on": based_on,
-            "replaces": replaces, "remind": remind, "title": title, "name": name, "corroborate": corroborate, "new": new},
+            "replaces": replaces, "remind": remind, "title": title, "name": name, "corroborate": corroborate, "new": new,
+            "kind": kind},
             caller())))
 
     @tool(WRITES)
     def hive_edit(item: str, text: str = "", source: list[str] | str | None = None, append: str = "",
-                  title: str = "", remind: str = "", version: str = "") -> str:
+                  title: str = "", remind: str = "", version: str = "", kind: str = "") -> str:
         """Replace a note's whole text, or append= a paragraph (source= says why it changed; sources add
         up), or a topic's summary: item="trip/", text="Two weeks in Japan; flights booked" (or append=). An edit of a note
         to review keeps it. title= changes its title: one given on its own does not follow the text. remind="3m": to review again then. version= as hive_read gave it: refused if the note
-        changed since, so nobody's words are lost."""
-        return write("edit", item=item, text=text, source=source, append=append, title=title, remind=remind, version=version)
+        changed since, so nobody's words are lost. kind= finding, decision or note, as on hive_add."""
+        return write("edit", item=item, text=text, source=source, append=append, title=title, remind=remind, version=version,
+                     kind=kind)
 
     @tool(WRITES)
     def hive_link(item: str, rel: Literal["source", "based-on", "contradicts"], to: list[str] | str, remove: bool = False) -> str:

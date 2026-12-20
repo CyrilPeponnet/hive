@@ -32,13 +32,13 @@ def tags(value: list[str] | str | None) -> list[str]:
 
 def _add(root: Path, trigger: str, text: str = "", topic: str = "", url: str = "", tags_: Any = "", source: Any = None,
          based_on: Any = None, replaces: Any = None, remind: str = "", title: str = "", name: str = "",
-         corroborate: bool = False, new: bool = False) -> verbs.Result:
+         corroborate: bool = False, new: bool = False, kind: str = "") -> verbs.Result:
     if not topic and not corroborate:
         raise HiveError('a topic is required: topic="trip/kyoto/" (an existing topic, or a new one)')
     try:
         return verbs.add(root, text, url, topic, tags(tags_), sources=many(source), based_on=many(based_on),
                          replaces=many(replaces), remind=remind, title=title, name=name, new=bool(new),
-                         also=bool(corroborate), trigger=trigger)
+                         also=bool(corroborate), kind=kind, trigger=trigger)
     except verbs.RepeatError as error:
         said = HiveError(error.hint("new=true", "corroborate=true"))
         said.code = error.code
@@ -46,8 +46,8 @@ def _add(root: Path, trigger: str, text: str = "", topic: str = "", url: str = "
 
 
 def _edit(root: Path, trigger: str, item: str, text: str = "", source: Any = None, append: str = "", title: str = "",
-          remind: str = "", version: str = "") -> verbs.Result:
-    return verbs.edit(root, item, text, sources=many(source), append=append, title=title, remind=remind,
+          remind: str = "", version: str = "", kind: str = "") -> verbs.Result:
+    return verbs.edit(root, item, text, sources=many(source), append=append, title=title, remind=remind, kind=kind,
                       trigger=trigger, as_read=version)
 
 

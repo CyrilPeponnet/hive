@@ -191,7 +191,7 @@ def cmd_add(args: argparse.Namespace, root: Path) -> int:
         result = verbs.add(
             root, typed.text, typed.url, typed.topic, typed.tags, sources=args.source, based_on=args.based_on,
             replaces=args.replaces, remind=args.remind, title=args.title, name=args.name, new=args.new,
-            also=args.corroborate, default_topic=default, trigger=args.trigger,
+            also=args.corroborate, default_topic=default, kind=args.kind, trigger=args.trigger,
         )
     except verbs.RepeatError as error:
         raise HiveError(error.hint("--new", "--corroborate")) from None
@@ -208,7 +208,7 @@ def cmd_edit(args: argparse.Namespace, root: Path) -> int:
     text = args.content if args.content is not None else _rest(args)
     text = sys.stdin.read() if text == "-" else text
     return said(verbs.edit(root, args.item, text, sources=args.source, append=args.append or "", title=args.title or "",
-                           description=args.description or "", remind=args.remind, trigger=args.trigger))
+                           description=args.description or "", remind=args.remind, kind=args.kind, trigger=args.trigger))
 
 
 def cmd_link(args: argparse.Namespace, root: Path) -> int:
@@ -933,6 +933,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", default="", help="its file name in its topic")
     p.add_argument("--new", action="store_true", help="add it even if it looks like an existing note")
     p.add_argument("--corroborate", action="store_true", help="add your source to the existing note that says it")
+    p.add_argument("--kind", default="", choices=items.KINDS, help="a finding with a source that rests on others too")
 
     p = named(command("edit"), "TEXT")
     several(p, "--source", "why the text changed (sources add up)")
@@ -941,6 +942,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--title")
     p.add_argument("--description")
     p.add_argument("--remind", default="", metavar="2h|3d|1w|3m|1y|ever", help="remind me in, from now")
+    p.add_argument("--kind", default="", choices=items.KINDS, help="what it is, where how it is written says another")
 
     p = named(command("link"), "source|based-on|contradicts ITEM")
     p.add_argument("--remove", action="store_true")

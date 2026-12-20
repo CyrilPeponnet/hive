@@ -112,6 +112,21 @@ def _ref(nodes: list[Node], address: str) -> str:
     return f"[{handles(nodes).get(address, address)}]"
 
 
+def _set_kind(node: Node, kind: str) -> None:
+    """Its kind as said, where how it is written would say another: a finding that also rests on others."""
+    if kind not in items.KINDS:
+        raise HiveError(f"kind {kind}? One of {', '.join(items.KINDS)}")
+    if items.is_todo(node):
+        raise HiveError(f"a to-do's kind comes from how it is closed: {command('done', 'ITEM')}")
+    if kind == items.FINDING and not items.has_source(node):
+        raise HiveError(f"a finding says where it came from: give {option('source')}")
+    if kind == items.DECISION and not items.based_on(node):
+        raise HiveError(f"a decision says what it rests on: give {option('based_on')}")
+    node.metadata.pop(items.KIND, None)
+    if items.kind(node) != kind:
+        node.metadata[items.KIND] = kind
+
+
 def _bare_ids(nodes: list[Node], node: Node, result: Result) -> None:
     """Said when its text names a note as [3f2a], words, where [[3f2a]] links it (agents wrote hundreds so)."""
     ids = handles(nodes)
@@ -425,7 +440,7 @@ def add(
     root: Path, text: str = "", url: str = "", topic: str = "", tags: list[str] | None = None, *,
     sources: list[str] | None = None, based_on: list[str] | None = None, replaces: list[str] | None = None,
     remind: str = "", title: str = "", name: str = "", new: bool = False, also: bool = False,
-    default_topic: str = "", trigger: str = "",
+    default_topic: str = "", kind: str = "", trigger: str = "",
 ) -> Result:
     own, todo, pinned = split_tags(tags or [])
     sources, based_on = list(sources or []), list(based_on or [])
@@ -463,8 +478,10 @@ def add(
         if based_on:
             attach_based_on(root, node, based_on, trigger, result, old)
         node = load(root, node.address) or node
-        if remind:
+        if remind or kind:
             _remind(node, remind)
+            if kind:
+                _set_kind(node, kind)
             save(root, node)
         if replaces:
             _replace(root, node, replaces, result)
@@ -584,7 +601,7 @@ _FIGURE = re.compile(r"\d+(?:[.,:/-]\d+)*")  # a number, a date, a time, a price
 @_locked
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
-    title: str = "", description: str = "", remind: str = "", trigger: str = "", as_read: str = "",
+    title: str = "", description: str = "", remind: str = "", kind: str = "", trigger: str = "", as_read: str = "",
 ) -> Result:
     """Change an item, or a topic's summary. One to review, given new words, is kept: it says what is true now.
     An appended line is not new words for the whole: the item stays to review.
@@ -607,7 +624,7 @@ def edit(
         return Result(node=topics.page(root, spot.path), lines=lines)
     node = links.find_item(nodes, ref, replaced=True)
     _as_read(node, as_read)
-    if not (text.strip() or sources or append.strip() or title or description or remind):
+    if not (text.strip() or sources or append.strip() or title or description or remind or kind):
         raise HiveError(f"edit what? Give the new text, {', '.join(map(option, ('append', 'title', 'description', 'source')))} or {option('remind')}")
     result = Result()
     pending = bool(text.strip() or append.strip()) and _to_review(root, node)
@@ -639,6 +656,10 @@ def edit(
         save(root, node)
         if sources:
             attach_sources(root, node, sources, trigger, result)
+        if kind:
+            node = load(root, node.address) or node
+            _set_kind(node, kind)
+            save(root, node)
         if updated:
             _keep_item(root, node, UPDATED, trigger)
         result.node = load(root, node.address)
