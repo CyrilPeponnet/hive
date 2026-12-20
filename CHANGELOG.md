@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- **Try it yourself.** After the demo's review, and on a new hive's first screen, three steps teach what Hive is for
+  with the page's own controls: save a fact (*Our product launches on May 10.*), a decision based on it (*Send
+  invitations on May 3.*), then change the fact (*The launch has moved to May 17.*). The decision comes to review,
+  and a hint beside each control says what to click. *Skip* leaves it; on your own hive, *Remove the example* takes
+  its two notes away, with *Undo*.
+
 ### Fixed
 - A note's new title now puts what is based on it to review, as new text does, and shows in what changed. Only
   its text counted, so a fact corrected in its title alone left the decisions resting on it as they were.

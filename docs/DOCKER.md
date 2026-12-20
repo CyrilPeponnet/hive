@@ -91,7 +91,8 @@ docker rm -f hive        # then the same docker run as above
 ## A demo, for anyone
 
 `HIVE_DEMO=1` with `HIVE_PUBLIC_URL` serves Hive to try, with no account: each visitor gets a hive of their own, with
-two examples in it, a house move and a team's sign-in tokens, and can connect ChatGPT or Claude to it. Nothing is kept: a restart erases every demo, so use a
+two examples in it, a house move and a team's sign-in tokens, and can connect ChatGPT or Claude to it. After the
+example's review, *Now try it yourself* has them make one in three steps. Nothing is kept: a restart erases every demo, so use a
 container of its own, never the one with your notes.
 
 It fits [Render](https://render.com)'s free plan: New, Blueprint, this repository; `render.yaml` has the rest, and

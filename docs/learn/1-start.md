@@ -14,7 +14,8 @@ move over a few weeks, in the same hive. You can do all of it in the browser.
 ## 1. Open your hive
 
 Hive is installed once, then runs in your browser. An empty hive shows one box: *What would
-you like to save?*
+you like to save?* Below it, *Try it yourself* shows what Hive is for in three steps: a fact, a decision based on
+it, then the fact changed, and the decision comes back to review. *Skip* leaves it.
 
 ![An empty hive in the browser: one box, What would you like to save?](../img/learn-welcome.png)
 

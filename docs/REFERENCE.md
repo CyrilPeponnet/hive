@@ -193,7 +193,10 @@ source changed, or that is getting old, if it still applies: *Still applies* kee
 by one* or *All N still apply*; *Stop watching* (beside them) makes
 it a snapshot (`--snapshot`), *Remind me* sets `--remind`. Each action's note has *Undo*
 (`hive undo` of that change). It writes as you, with the same verbs, and follows changes live. ⌘K (Search) finds a
-note or a topic as you type, and with `/` first to another of your hives; its last row asks your notes what you typed, and quotes what they say. A adds. Listens on
+note or a topic as you type, and with `/` first to another of your hives; its last row asks your notes what you typed, and quotes what they say. A adds. An
+empty hive offers *Try it yourself*: a fact, a decision based on it, then the fact changed, in a topic `example/`,
+with the page's own controls, until the decision comes to review; *Skip* leaves it, *Remove the example* deletes the
+topic. Listens on
 127.0.0.1, on any free port, with a token in the address; `--host` opens it to your network
 (unencrypted). `#/p/trip!map` and `#/p/trip!history` open a tab, `#tab=review` what is to review
 and `#tab=cleanup` what to clean up.

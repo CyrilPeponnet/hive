@@ -84,6 +84,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.16 | A tag keeps its colour | S | ☑ |
 | 5.17 | *Toolboxes* from outside, with none yet | S | ☑ |
 | 5.18 | A new title puts what rests on it to review | S | ☑ |
+| 5.19 | *Try it yourself*: a dependency made by hand | M | ☑ |
 
 ## Not now
 
@@ -374,3 +375,14 @@ counts with the text, in the review's before and after, in a change's diff and i
 it" check; the rest of the frontmatter still does not, so keeping a note does not flag what rests on it. A test
 fails on the old code. 9/10: a title changed in the past is caught now too, so an update can bring a few notes
 to review at once.
+
+### 5.19 *Try it yourself*: a dependency made by hand — rating 8/10
+
+The demo showed a hive that already had its dependencies; nothing had the person make one. After the demo's
+review, and on a new hive's first screen, a card now walks through it in three steps with the page's own
+controls: *Save fact* opens Add with the fact written in, *Link and save* opens it with the decision and *Based on*
+set, *Change launch date* opens the fact's Edit with the new date; the person saves each time, with a hint beside
+the control (driver.js, the page left usable). The steps tick from the hive itself, and once the decision comes to
+review a hint points at it: *You created your first dependency*, with *Review it*. *Skip* leaves it; on a real hive
+*Remove the example* deletes its topic, with *Undo*. Checked in the browser, the demo and a new hive, each way
+through. 8/10: where you are is kept in this browser, so another browser does not show the card mid-way.

@@ -682,7 +682,9 @@ To review · 1
   ! Itinerary [ed6c] source changed: Dates and flights · Hotels after it
       --- trip/dates @ 594663869596
       +++ trip/dates @ now
-      @@ -1,3 +1,3 @@
+      @@ -1,5 +1,5 @@
+       # Dates and flights
+
       -- Out: Saturday 3 April 2027, landing at Haneda at 18:40.
       +- Out: **Sunday 4 April 2027**, landing at Haneda at **22:50** (moved by the airline).
        - Home: Saturday 17 April 2027 from Haneda at 11:20.
@@ -983,7 +985,7 @@ To review · 2
   ! Getting to the hotel on arrival [a176] source changed: hive-trip-mika: tokyo/haneda-late-arrival
       --- hive-trip-mika: tokyo/haneda-late-arrival @ d9c44d61c17f
       +++ hive-trip-mika: tokyo/haneda-late-arrival @ 5ac77acbba62
-      @@ -1,5 +1,5 @@
+      @@ -3,5 +3,5 @@
        Landing at Haneda after 22:00:
 
        - Trains (Keikyu or monorail) run until about midnight, with a change for most hotels.
