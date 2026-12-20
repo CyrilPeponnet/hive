@@ -265,3 +265,11 @@ def test_a_sharper_measurement_refines_an_older_one_and_flags_nothing(tool) -> N
     third = ref(tool("hive_add", text=f"Five passes at 0.6: 0.82 on average, [[{old}|the single pass|refines]]", topic="runs/",
                      source="our runs", new=True))
     assert f"[{third}]" in tool("hive_read", item=old).split("Refined by", 1)[1]
+
+
+def test_a_note_grown_long_by_appends_is_told_one_thing_per_note(tool) -> None:
+    note = ref(tool("hive_add", text="Batch 4 results\n\n" + "a row of numbers, " * 100, topic="runs/", source="our runs"))
+    assert "one thing per note" not in tool("hive_edit", item=note, append="b row, " * 200)
+    said = tool("hive_edit", item=note, append="c row, " * 300)
+    assert f'one thing per note. A new result reads better in a note of its own, hive_add(text=TEXT, topic="runs/", based_on="{note}")' in said
+    assert "one thing per note" not in tool("hive_edit", item=note, append="d row")

@@ -699,6 +699,9 @@ def _to_review(root: Path, node: Node) -> bool:
 _FIGURE = re.compile(r"\d+(?:[.,:/-]\d+)*")  # a number, a date, a time, a price
 
 
+LONG = 4000  # characters: past it, appends have likely made one note of several
+
+
 @_locked
 def edit(
     root: Path, ref: str, text: str = "", *, sources: list[str] | None = None, append: str = "",
@@ -751,7 +754,11 @@ def edit(
             if not title and derived:
                 node.title = _short(_first_line(text), 200 if items.is_todo(node) else 80)
         if append.strip():
+            grown = len(node.content) <= LONG
             node.content = node.content.rstrip() + "\n\n" + append.strip()
+            if grown and len(node.content) > LONG:
+                result.hints.append(f"It is long now ({len(node.content):,} characters): one thing per note. A new result "
+                                    f"reads better in a note of its own, {command('add', 'TEXT', topics.topic_of(node.address) + '/', based_on=_ref(nodes, node.address).strip('[]'))}")
         if title:
             if node.description == node.title and not (description or text.strip()):
                 node.description = _short(title, 200)
