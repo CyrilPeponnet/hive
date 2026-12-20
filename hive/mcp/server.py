@@ -250,7 +250,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         description: str = "", verdict: str = "",
     ) -> str:
         """Write one thing, in a topic (required). text: a note. url alone: a to-do to read it; url and text: a
-        finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person): a finding.
+        finding from it. tags="@todo": a to-do. source=: where it came from (a page, a file, a person; "run: …" a
+        measurement, never watched): a finding.
         based_on=: the existing notes it follows from (a list, or ids "23a6 509f"; one that matches none is refused):
         a decision; with tags="@todo" it stays a to-do that follows from them. replaces=: a new version of the same kind, with its own
         links. remind="3m": to review again then. title=: a short name when the text is long (else its first line, cut).

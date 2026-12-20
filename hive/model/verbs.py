@@ -400,7 +400,7 @@ def attach_based_on(root: Path, node: Node, raws: list[str], trigger: str, resul
     for raw in links.several(raws):
         nodes = iter_nodes(root)
         value = links.read(_without(nodes, skip), raw, node.address)
-        if value.kind in (links.PAGE, links.FILE):
+        if value.kind in (links.PAGE, links.FILE) or evidence.measured(raw):
             result.lines.append(f"{raw} is where it came from: a source")
             attach_sources(root, node, [raw], trigger, result, skip)
             continue

@@ -1,4 +1,5 @@
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -273,3 +274,18 @@ def test_a_note_grown_long_by_appends_is_told_one_thing_per_note(tool) -> None:
     said = tool("hive_edit", item=note, append="c row, " * 300)
     assert f'one thing per note. A new result reads better in a note of its own, hive_add(text=TEXT, topic="runs/", based_on="{note}")' in said
     assert "one thing per note" not in tool("hive_edit", item=note, append="d row")
+
+
+def test_a_measurement_as_a_source_is_said_never_watched(tool, tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "batch4.jsonl").write_text('{"solved": true}\n')
+    tool("hive_add", text="The plan of batch 4", topic="runs/", source="the person")
+    watched = tool("hive_add", text="Batch 4 solved 22 of 22", topic="runs/", source="batch4.jsonl")
+    said = tool("hive_add", text="Temperature 0 is faster", topic="runs/", source="run: the plan of batch 4, 22 runs in batch4.jsonl")
+    assert "run: the plan of batch 4, 22 runs in batch4.jsonl" in tool("hive_read", item=ref(said))
+    pinned = {n.title: bool(n.metadata.get("evidence_files")) or any(x.rel == "source" for x in n.links) for n in iter_nodes(tmp_path / "hive")}
+    assert pinned["Batch 4 solved 22 of 22"] and not pinned["Temperature 0 is faster"]
+    (tmp_path / "batch4.jsonl").write_text('{"solved": true}\n{"solved": false}\n')
+    review = tool("hive_review")
+    assert ref(watched) in review and ref(said) not in review
+    assert "a source" in tool("hive_add", text="Run batch 5 at 0", topic="runs/", based_on="run: batch 4")

@@ -61,6 +61,13 @@ _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
 _AT = re.compile(r"\s*@\s*([0-9a-f]{7,40})\b")
 
 
+RUN = "run:"  # a source that is a measurement (`run: batch 4, 22 runs`): said, never a file to watch nor a note
+
+
+def measured(source: str) -> bool:
+    return source.strip().lower().startswith(RUN)
+
+
 def target(path: str) -> str:
     """A pinned file (or part of one: `doc.md#heading`) as the target of a dependency."""
     return PREFIX + path
@@ -91,6 +98,8 @@ def cited(text: str) -> list[tuple[str, str, str]]:
 
     The part is `#heading`, `:14-20` or `:14`, '' for the whole file; the version '' when none is given.
     """
+    if measured(text):
+        return []
     text = _URL.sub(" ", text)
     found: dict[tuple[str, str], str] = {}
     for match in _WORD.finditer(text):

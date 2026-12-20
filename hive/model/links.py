@@ -129,6 +129,8 @@ def read(nodes: list[Node], raw: str, skip: str = "", prefer: Callable[[Node], b
         raise HiveError("an empty source, or nothing it is based on")
     if raw.startswith("@"):
         return Value(raw, GROUP, topics.slug(raw[1:]))
+    if evidence.measured(raw):
+        return Value(raw, TEXT, raw)
     if is_hive_url(raw):
         return Value(raw, HIVE, raw)
     if is_url(raw):
