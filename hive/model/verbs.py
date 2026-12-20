@@ -112,14 +112,19 @@ def _ref(nodes: list[Node], address: str) -> str:
     return f"[{handles(nodes).get(address, address)}]"
 
 
+_CORRECTIONS = re.compile(r"(\n\nCorrected \d{4}-\d\d-\d\d: [^\n]*)+\s*\Z")
+
+
 def _corrected(node: Node, find: str, text: str, why: str) -> str:
     """Its whole new text: the passage found once replaced, and why, dated, under it when it is a correction."""
     if find:
-        count = node.content.count(find)
+        record = _CORRECTIONS.search(node.content)  # what was corrected stays as it was said: never found again
+        body, said = (node.content[:record.start()], record.group()) if record else (node.content, "")
+        count = body.count(find)
         if count != 1:
             raise HiveError(f'"{_short(find, 60)}" is ' + ("not in its text: give it as written" if not count else
                             f"in its text {count} times: give more of it, so it is there once"))
-        new = node.content.replace(find, text, 1)
+        new = body.replace(find, text, 1) + said
     elif text.strip():
         new = text
     else:
