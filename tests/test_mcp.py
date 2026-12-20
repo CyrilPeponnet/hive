@@ -296,3 +296,16 @@ def test_a_page_read_and_named_as_its_source_is_a_finding_from_it(tool) -> None:
     said = tool("hive_done", item=todo, result="The limit is 100 requests a minute", source="https://example.com/limits")
     assert said.startswith('Finding "The limit is 100 requests a minute"') and "example.com/limits" in said
     assert "Expected" not in tool("hive_read", item=todo)
+
+
+def test_each_tool_says_what_it_is_for_and_each_parameter_what_it_takes(tmp_path: Path) -> None:
+    """A client shows a tool's description and its parameters' own: short, and none left unsaid."""
+    import asyncio
+
+    init_hive(tmp_path / "h")
+    for listed in (server.build(tmp_path / "h"), server.hub()):
+        for found in asyncio.run(listed.list_tools()):
+            said = found.model_dump(by_alias=True)
+            assert len(said["description"]) <= 400 and "Args:" not in said["description"], found.name
+            unsaid = [n for n, p in said["inputSchema"]["properties"].items() if not p.get("description")]
+            assert not unsaid, f"{found.name}: {unsaid}"

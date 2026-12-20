@@ -22,9 +22,9 @@ from hive.views.recall import brief, recall
 BUDGET = 16_000  # characters, not tokens
 LEAST = 200  # under this nothing useful fits: it is what a smaller budget gets
 HOW = """Hive: a memory shared with the person and other agents; it outlives your context.
-- Write one thing per note, in a topic ({topic}/): hive_add, with source= (where it came from; a file with its lines, a.py:120-160, so only a change there flags it) or based_on= (the notes it follows from).
+- Write one thing per note, in a topic ({topic}/): hive_add, with source= (where it came from; a file with its lines, a.py:120-160, so only a change there flags it; "run: …" a measurement) or based_on= (the notes it follows from).
 - Record what outlives this session: decisions and why, surprises, constraints, leads ruled out, what outside research found. Not what the code or a page already says, nor routine steps.
-- Close with hive_done and what came of it; ruled_out=true for a lead that went nowhere, with why.
+- Close a to-do with hive_done and what came of it: with source=, a finding that keeps what was expected (an experiment); ruled_out=true for a lead that went nowhere, with why.
 - To review (below, and hive_review): a note whose source changed, or getting old. Look, then hive_keep(item, note=what you checked) if it is still true, or hive_edit it. hive_keep(item=a note that changed) keeps every note based on it; snapshot=true: a result true when it was measured, never flagged again.
 - Name notes by id (3f2a), address or a few words; in a note's text, [[3f2a]] links one and [[3f2a|its name|based-on]] rests yours on it.
 - Several notes at once, all or none, one citing another: hive_batch(operations=[{{"op": "add", "as": "a", "args": {{…}}}}, {{"op": "add", "args": {{…, "based_on": ["$a"]}}}}]).

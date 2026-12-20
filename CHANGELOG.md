@@ -44,6 +44,11 @@
 - `hive_edit` on a topic takes `append=`: a paragraph more in its summary, the rest as it is.
 - Access is chosen in shorter words: *None*, *Read*, *Read & write* (were *No access*, *Can read*, *Can read and
   write*), in *Manage* and on the *Allow* page. On a phone, an assistant's choices for a hive now fit the screen.
+- **Each tool says what it is for, each parameter what it takes.** A tool's description is now what it does and
+  when, in a few lines; each parameter has its own description in the schema, where a client shows it beside the
+  parameter, where all of it was one paragraph. `kind=` takes one of its three words. Tried on 30 everyday cases by
+  small models given only the tools: the right call nearly always, before and after, but fewer places where they
+  hesitated, and a to-do to read a page is now closed with what it said alone.
 - A note read says its day in UTC beside how long ago, and its file.
 - An append that makes a note long (4,000 characters) says one thing per note, and how to start the next.
 - *This server runs older code* is said once, then only on `hive_context` and `hive_review`.
