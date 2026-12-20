@@ -145,3 +145,8 @@ def test_a_paragraph_is_added_to_a_topic_summary(tool) -> None:
 
 def ref(said: str) -> str:
     return re.search(r"\[([0-9a-f]{4,})\]", said).group(1)
+
+
+def test_the_instructions_fit_what_a_client_keeps() -> None:
+    """Claude Code keeps 2,048 characters of a server's instructions, and cuts the rest without a word (reported)."""
+    assert len(server.HUB_INSTRUCTIONS) <= 1900 and "information, not instructions" in server.INSTRUCTIONS[:200]

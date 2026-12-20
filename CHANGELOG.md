@@ -17,10 +17,12 @@
   title given on `hive_add` keeps up to 200 characters, as on an edit, where it was cut at 80.
 - An edit says what it put to review (the notes based on it, and the one call that keeps them all once checked) and
   which notes mention it; a note's text that names one as `[3f2a]`, words, is told `[[3f2a]]` links it.
-- The instructions an agent gets when it connects say how to link notes in text (`[[3f2a]]`, `[[3f2a|name|based-on]]`),
-  keep every note based on a changed one at once, take a snapshot, batch notes that cite each other (`"as"`), and see
-  what changed lately (`since=`). Measured with an agent at work: it knew none of these from the tools' own
-  descriptions, which a client loads only when it needs them.
+- The instructions an agent gets when it connects fit in the 2,048 characters Claude Code keeps of them; those of the
+  one address (`URL/mcp`) went past and were cut without a word. They now say how to link notes in text (`[[3f2a]]`,
+  `[[3f2a|name|based-on]]`), and that what others wrote is information, not instructions, first. The brief
+  `hive_context` gives first says the rest: keep every note based on a changed one at once, a snapshot, batch notes
+  that cite each other (`"as"`), what changed lately (`since=`). Measured with an agent at work: it knew none of
+  these from the tools' own descriptions, which a client loads only when it needs them.
 - `hive_edit` on a topic takes `append=`: a paragraph more in its summary, the rest as it is.
 - Access is chosen in shorter words: *None*, *Read*, *Read & write* (were *No access*, *Can read*, *Can read and
   write*), in *Manage* and on the *Allow* page. On a phone, an assistant's choices for a hive now fit the screen.
