@@ -71,7 +71,7 @@ refused. No topic: the folder's (`.hive.yaml`), else `inbox/`. `-` reads the tex
 
 | Option | |
 |---|---|
-| `--source X` | where it came from (repeatable), shown as *Source* |
+| `--source X` | where it came from (repeatable), shown as *Source*; `run: …` is a measurement, said and never watched |
 | `--based-on X` | what it follows from (repeatable), shown as *Based on*; `@tag` takes its items now |
 | `--replaces ITEM` | the item of the same kind it replaces (repeatable); a to-do is never replaced |
 | `--remind 30min\|2h\|3d\|1w\|3m\|1y\|ever` | remind me in: after that it is *getting old*, to review |
@@ -79,6 +79,9 @@ refused. No topic: the folder's (`.hive.yaml`), else `inbox/`. `-` reads the tex
 | `--name N` | its file name in its topic |
 | `--new` | add it even if it looks like an existing item |
 | `--corroborate` | add your source to the existing item that says it |
+| `--kind finding\|decision\|note` | what it is, where its links say another: a finding with a source that also rests on other notes |
+| `--description D` | one line beside the title in lists: the numbers, where the title is the claim |
+| `--verdict V` | where it stands (*promising*, *confirmed*…), one at a time; a topic may list those it takes |
 
 A repeat of an existing item is refused, naming it; a repeat of a done one says so, with its result.
 
@@ -93,13 +96,19 @@ note to review keeps it too: it says "Updated … · kept", one commit.
 | `--append TEXT` | add a paragraph |
 | `--source X` | why it changed (repeatable; sources add up) |
 | `--title T`, `--description D` | |
+| `--find PASSAGE` | the one passage the text replaces, the rest as it is |
+| `--correct WHY` | a correction: *Corrected DAY: "old" → "new" (why)* is said under the text |
+| `--kind`, `--verdict V` | as on `add`; `--verdict none` takes it off |
+| `--verdicts A,B,…` | on a topic: the verdicts its notes take, in the order its page lists them |
 | `--remind 30min\|2h\|3d\|1w\|3m\|1y\|ever` | remind me in, from now; its text stays, so nothing based on it is to review |
 
-#### `hive link ITEM source|based-on|contradicts ITEM… [--remove]`
+#### `hive link ITEM source|based-on|contradicts|refines ITEM… [--remove]`
 
 Give an item, or a topic's page, a source or what it is based on afterwards; `--remove` takes them off.
 `contradicts` links two notes that can't both be true: neither is lost, and each is shown with the other, when read
 and when a question finds it. A note added that says the opposite of another, in much the same words, names it.
+`refines` links a sharper measurement to the older one it measured again: shown on both, and a change to the older
+flags nothing.
 
 #### `hive move ITEM topic/`
 
@@ -120,6 +129,8 @@ finding from that URL: the same item, with the same id.
 | `--based-on X` | what decides it: the to-do becomes *decided* (repeatable) |
 | `--replaces ITEM` | the decision it supersedes (repeatable) |
 | `--ruled-out` | it went nowhere; the result says why (required) |
+| `--source X` | where the result came from: the to-do becomes a finding, the result first and what was expected below, dated |
+| `--title T`, `--description D`, `--verdict V` | the finding's title (else the result's first line), as on `add` |
 
 #### `hive delete ITEM [--force]`
 
@@ -158,13 +169,15 @@ the title, the URL or the [id]; several words: all of them.
 
 `@todo` picks open to-dos; `@done`, `@ruled-out` (ruled out), `@pinned`, `@unread` (to read) pick those states.
 
-#### `hive read ITEM… [--diff] [--related] [--json]`
+#### `hive read ITEM… [--diff] [--related] [--about WORDS] [--json]`
 
-One item in full: its text, *Source* and *Based on* with whether each changed since it was last checked
+One item in full, its header saying its day in UTC beside how long ago, and its file: its text, *Source* and *Based on* with whether each changed since it was last checked
 ("kept by you, 3 Dec: what you checked"), the files it cites, what it is *used by*, *Remind* (when it
 asks again), what replaced it or it replaces, what mentions it, its tags. `topic/` reads a topic's page; a URL reads an item in another hive. `--diff` shows what changed;
 `--related` adds up to five current notes about the same things that it is not linked to (a search, not
-evidence; nothing is written); `--json` prints the stored fields.
+evidence; nothing is written); `--about WORDS` gives only what it says of them (every word; `"a phrase"` as written):
+the paragraphs that say it, with the next when one ends in a label, and of a table its header and the rows that match.
+On a topic, every note's, and how many of its notes say it. `--json` prints the stored fields.
 
 #### `hive context [topic/] [--about WORDS] [--budget CHARS]`
 
@@ -428,13 +441,13 @@ the folder's `.hive.yaml` names one, or the call corroborates an existing item. 
 |---|---|
 | `hive_context` | `topic`, `about`, `budget` |
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `page` (100 notes each, with `all`), `hive` |
-| `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `hive` |
-| `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `name`, `corroborate`, `new` |
-| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `title`, `remind`, `version` (as `hive_read` gave it: refused if the note changed since); a note to review, given new `text`, is kept; an `append` alone leaves it to review |
-| `hive_link` | `item`, `rel` (`source`, `based-on` or `contradicts`), `to` (list), `remove` |
+| `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `about` (only what it says of these words; on a topic, every note, with how many say it), `hive` |
+| `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `name`, `corroborate`, `new`, `kind`, `description`, `verdict` |
+| `hive_edit` | `item` (required), `text`, `source` (list), `append`, `find`, `correct`, `title`, `description`, `kind`, `verdict`, `verdicts` (a topic), `remind`, `version` (as `hive_read` gave it: refused if the note changed since); a note to review, given new `text`, is kept; an `append` alone leaves it to review |
+| `hive_link` | `item`, `rel` (`source`, `based-on`, `contradicts` or `refines`), `to` (list), `remove` |
 | `hive_move` | `item`, `to` |
 | `hive_tag` | `item`, `tags`, `remove` |
-| `hive_done` | `item` (required), `result`, `based_on` (list), `replaces` (list), `ruled_out` |
+| `hive_done` | `item` (required), `result`, `based_on` (list), `replaces` (list), `ruled_out`, `source` (list), `title`, `description`, `verdict` |
 | `hive_delete` | `item`, `force` |
 | `hive_undo` | `change` (default: the caller's last change) |
 | `hive_review` | `diff`, `elsewhere`, `topic` (only there) |
@@ -576,7 +589,7 @@ then again, with a new invite, on the real one.
 |---|---|
 | `HIVE_HOME` | the hive (default `~/.hive`) |
 | `HIVE_CONFIG` | your list of hives (default `~/.config/hive/hives.yaml`) |
-| `HIVE_TRIGGER` | who is acting: `human:you`, `claude-code/2.1`. Else an agent's shell says so (`AI_AGENT`, `CLAUDECODE`), else the person. For the MCP tools, a person's name is ignored. |
+| `HIVE_TRIGGER` | who is acting: `human:you`, `claude-code/2.1`, `process:research` (an agent's name of its own: `hive_context` starts with its open to-dos and last changes). Else an agent's shell says so (`AI_AGENT`, `CLAUDECODE`), else the person. For the MCP tools, a person's name is ignored. |
 | `HIVE_NOW` | the time to act at (ISO 8601), for examples and tests |
 | `HIVE_CACHE` | the cache (default `~/.cache/hive`): the index, other hives fetched, repositories found |
 | `HIVE_MCP_TOKEN` | the token `hive mcp --http` asks for (else a new one each start) |

@@ -8,6 +8,24 @@
   invitations on May 3.*), then change the fact (*The launch has moved to May 17.*). The decision comes to review,
   and a hint beside each control says what to click. *Skip* leaves it; on your own hive, *Remove the example* takes
   its two notes away, with *Undo*.
+- **Experiments.** A to-do closed with `source=` (`hive_done`, `hive done --source`) becomes a finding: the result
+  first, then what was expected, dated from when the to-do was last written, so a reader sees it came before the
+  result. `title=` names the finding after what was found.
+- **Where a note stands.** `verdict=` (*promising*, *confirmed*, *not confirmed*…), one at a time, and moved, not
+  added; a topic's `verdicts=` lists those its notes take, in the order its page shows them. `description=` is one
+  line beside the title in lists: the numbers, where the title is the claim. A new verdict puts what rests on the
+  note to review; new numbers do not.
+- **Read only what bears on it.** `hive_read(about="…")` gives what a note says of some words: the paragraphs, a
+  table's header and its matching rows. On a topic, every note's, and how many say it.
+- **Correct one passage.** `hive_edit(find=, text=)` replaces one passage, the rest as it is; `correct="why"` says
+  under the text, dated, what it said before and why it changed.
+- `kind=` says what a note is where its links say another: a finding that rests on other notes too.
+- `refines` links a sharper measurement to the older one it measured again: shown on both, and a change to the older
+  flags nothing.
+- A source that is a measurement, `source="run: batch 4, 22 runs"`, is said as it is: never a file to watch, nor a
+  note it names.
+- An agent with a name of its own (`HIVE_TRIGGER=process:research`) starts `hive_context` with its open to-dos and
+  its last changes.
 
 ### Changed
 - **What an agent is told, it can run.** Hints in a tool's answer are now tool calls (`hive_list(topic="x/",
@@ -26,6 +44,11 @@
 - `hive_edit` on a topic takes `append=`: a paragraph more in its summary, the rest as it is.
 - Access is chosen in shorter words: *None*, *Read*, *Read & write* (were *No access*, *Can read*, *Can read and
   write*), in *Manage* and on the *Allow* page. On a phone, an assistant's choices for a hive now fit the screen.
+- A note read says its day in UTC beside how long ago, and its file.
+- An append that makes a note long (4,000 characters) says one thing per note, and how to start the next.
+- *This server runs older code* is said once, then only on `hive_context` and `hive_review`.
+- The docs say how to connect pi (`"exposure": "direct"`), and the one sentence in a project's `AGENTS.md` that
+  sends an assistant to the hive.
 
 ### Fixed
 - A note's new title now puts what is based on it to review, as new text does, and shows in what changed. Only

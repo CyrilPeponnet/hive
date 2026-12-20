@@ -111,13 +111,13 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 |---|---|
 | `hive_context` | call first: pins, what is to review, the topic; `about=` a question: what the notes say of it |
 | `hive_list` | a topic (`topic=`), a tag, words, since; `all=true`, then `page=` |
-| `hive_read` | one item in full, or several (a list) |
-| `hive_add` | one thing, in a topic, with `source=` or `based_on=`; `remind=` |
-| `hive_edit` | change an item's text, or a topic's summary; `append=` a paragraph; a note to review is kept; `version=`: refused if it changed since read |
-| `hive_link` | a source, what it is based on (`rel="based-on"`) or what it cannot hold with (`rel="contradicts"`) |
+| `hive_read` | one item in full, or several (a list); `about=` only what it says of some words |
+| `hive_add` | one thing, in a topic, with `source=` (`"run: …"` a measurement) or `based_on=`; `remind=`; `verdict=`, `description=` |
+| `hive_edit` | change an item's text, or a topic's summary; `append=` a paragraph; `find=` one passage, `correct=` why; a note to review is kept; `version=`: refused if it changed since read |
+| `hive_link` | a source, what it is based on (`rel="based-on"`) or what it cannot hold with (`rel="contradicts"`), a sharper measurement (`rel="refines"`) |
 | `hive_move` | an item or a topic to a topic |
 | `hive_tag` | add or remove tags |
-| `hive_done` | close with what came of it; `based_on=` decides, `ruled_out=true` rules out |
+| `hive_done` | close with what came of it; `based_on=` decides, `ruled_out=true` rules out, `source=` a finding with what was expected |
 | `hive_delete` | delete (a commit) |
 | `hive_undo` | take back your last change, or `change=` |
 | `hive_review` | what is to review, then what to clean up |
