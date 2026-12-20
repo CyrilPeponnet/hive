@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **`hive_read(about=)` at the one address** answered an error: what it found is now read. A reply's data may be given
+  as it is, so it cannot happen again.
+- **Searching an empty hive** (`hive_context(about=)`) said how to start with Hive; it now says nothing is about it.
+- **A search cut short** pointed at `budget=`, which an agent no longer has: it now names the calls that give the rest,
+  `hive_read(item=ID, about=…)` and `hive_list(words=…)`.
+
+### Changed
+- **One answer at the one address, not one per hive.** `hive_context` over several hives says how to use Hive once,
+  then each hive's part, within one budget shared between them: what a small hive leaves goes to the others. An
+  empty hive is one line. Measured on two hives, one empty: 4,900 characters where it was 7,100.
+- **A note's id finds its hive.** At the one address, `hive_read(item="eac2")` reads it in the one hive that has it,
+  as an answer showed it; an id in two hives says so, with how to name one.
+- **A client that kept an older list of tools is told so.** A parameter a tool no longer takes was left out unsaid;
+  now the answer says it, takes a renamed one by its new name (`note=` → `checked=`), and says to list the tools
+  again (in ChatGPT, refresh the connector).
+- **A description that only says the title again** is no longer shown beside it, in a list or a search.
+- **Keeping, in a batch, a note made in the same batch** says why there is nothing to keep, and to leave it out.
+
 ## 0.18.1 — 2026-12-20
 
 ### Added

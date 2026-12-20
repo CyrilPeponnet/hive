@@ -92,6 +92,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.24 | Agent feedback 4: your work in `hive_context`, notice once, test guard, `refines`, pi guidance (FB-21, 11, 25, 20, 17) | S | ☑ |
 | 5.25 | The agent's tools described: each tool what it is for, each parameter what it takes; measured | M | ☑ |
 | 5.26 | Simplified Technical English, fewer parameters (no `format=`), the plain `[id]` in the research hive made links | M | ☑ |
+| 5.27 | Logs: stderr only, never a file; core at `error` by default, MCP calls at `info` (one line each, no arguments); a level per part | M | ☐ |
+| 5.28 | Agent feedback 5 (0.18.1 from ChatGPT): `about=` at the one address, one answer for several hives, an id finds its hive, an older tool list told | M | ☑ |
 
 ## Not now
 
@@ -463,3 +465,20 @@ one instruction each; rated blind item by item, a small model found it clearer o
 keeps them. In the research hive, 218 of the 241 plain `[id]` mentions became links, in 23 notes, with nothing put
 to review or marked reviewed; the 23 left sit in notes to review or that others rest on, where an edit would change
 what review shows. 8/10: the tools are about 21,000 characters, and no quiz measured the brief itself.
+
+### 5.27 Logs — decided, not built
+
+Decided by the person on 2026-12-20: everything to stderr, no log file of Hive's own (the toolbox's `calls.log` and
+`errors.log` go too); Docker, systemd or launchd keeps it, and the compose file sets Docker's rotation. The core
+logs at `error` by default; MCP tool calls at `info`, one line each: tool, hive or toolbox, assistant@person,
+result, milliseconds, never the arguments or a note's text. Each part of the product has its own level.
+
+### 5.28 Agent feedback 5: what a ChatGPT agent found in 0.18.1 — rating 8/10
+
+`hive_read(about=)` failed at the one address: its data was given as a dict where a function was taken, and only
+the one address made it; a reply now takes either. Over several hives, `hive_context` says how to use Hive once and
+shares one budget (4,900 characters where it was 7,100 on two hives, one empty), an empty hive is one line, an id
+alone finds the one hive that has it, and a parameter from an older list of tools is said, a renamed one taken. A
+search cut short no longer points at `budget=`, and a description that is the title again is not shown. 8/10: what
+the agent saw first was ChatGPT's old list of tools, which only refreshing the connector changes; whether `budget=`
+comes back, and how large a search is by default, is the person's to decide.

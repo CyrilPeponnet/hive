@@ -116,9 +116,11 @@ What its person may do, or less, checked on every call:
 - An assistant limited on the *Allow* page, or later by an admin in *Manage* (open the assistant), keeps that limit:
   some hives, some read only, some tools of a toolbox. Disconnected and connected again, it is asked again.
 - **It names the hive it writes to.** There is no default: `hive=` on the tool, or a note named with its hive
-  (`trip:[a1b2]`). When it may change only one hive, that one. `hive_context` lists the hives it reaches with what
-  each is for and, with more than one, each answer starts with the hive it is about (*In trip:*). A hive shared with you later is there
-  at its next call.
+  (`trip:[a1b2]`), or only its id (`a1b2`) when one hive alone has it. When it may change only one hive, that one.
+  `hive_context` lists the hives it reaches with what each is for and, with more than one, says how to use Hive once,
+  then each hive's part (*In trip:*), all within one budget. A hive shared with you later is there at its next call.
+- **An assistant whose app kept an older list of tools** is told so: a renamed parameter is taken by its new name,
+  one that no longer exists is left out, and the answer says both, with how to list the tools again.
 - A toolbox's tools are named after it: `files_write_file`.
 - For one hive only, an assistant can use `https://hive.example.com/h/NAME/mcp`.
 - What it writes is signed as the assistant, for you (`claude-ai/1.0@alex`), and shows as *New from* that
