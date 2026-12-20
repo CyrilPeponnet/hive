@@ -86,6 +86,10 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.18 | A new title puts what rests on it to review | S | ☑ |
 | 5.19 | *Try it yourself*: a dependency made by hand | M | ☑ |
 | 5.20 | Access words that fit a phone: *None*, *Read*, *Read & write* | S | ☑ |
+| 5.21 | Agent feedback 1: what an agent is told, it can run (FB-08, 09, 10, 18, 07, 05) | M | ☑ |
+| 5.22 | Agent feedback 2: experiments, `hive_done(source=)` keeps *Expected*; `kind=` (FB-01, 19, 06) | M | ☐ |
+| 5.23 | Agent feedback 3: `hive_edit(find=)`, `hive_read(about=)` on a topic, `description=` as headline, group by tag (FB-12, 02, 03, 04) | M | ☐ |
+| 5.24 | Agent feedback 4: your work in `hive_context`, notice once, test guard, `refines`, pi guidance (FB-21, 11, 25, 20, 17) | S | ☐ |
 
 ## Not now
 
@@ -396,3 +400,14 @@ line, and the words are shorter everywhere access is chosen: *None*, *Read*, *Re
 a person's or a group's share, the *Allow* page, the docs). Checked at 390 px wide: 338 of 338 px, where it was 352;
 the desktop is as it was; the pictures of *Manage* and *Allow* retaken. 9/10: the closed assistant's row on a phone
 no longer says its limits, only once opened.
+
+### 5.21 Agent feedback 1: what an agent is told, it can run — rating 8/10
+
+An agent that ran two days of research through the tools sent 25 items; asked back, it had missed what already
+existed because it was said only in the tools' descriptions, which its client loads when it needs one, and it read
+hints such as "+13 more: hive list x/ --all" as shell commands. Hints in an answer to an agent are now tool calls,
+from one helper that writes a command for its reader (a terminal keeps its commands); titles are whole for an
+agent; an edit says which notes it put to review, the one call that keeps them all, and which notes mention it; a
+plain `[3f2a]` in a note's text is told `[[3f2a]]` links it; a topic summary takes `append=`; the instructions say
+in six short lines what was missed. 8/10: the 236 plain mentions already written in the research hive stay words
+until someone converts them, which waits for the person's say.

@@ -113,7 +113,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_list` | a topic (`topic=`), a tag, words, since; `all=true`, then `page=` |
 | `hive_read` | one item in full, or several (a list) |
 | `hive_add` | one thing, in a topic, with `source=` or `based_on=`; `remind=` |
-| `hive_edit` | change an item's text, or a topic's summary; a note to review is kept; `version=`: refused if it changed since read |
+| `hive_edit` | change an item's text, or a topic's summary; `append=` a paragraph; a note to review is kept; `version=`: refused if it changed since read |
 | `hive_link` | a source, what it is based on (`rel="based-on"`) or what it cannot hold with (`rel="contradicts"`) |
 | `hive_move` | an item or a topic to a topic |
 | `hive_tag` | add or remove tags |
@@ -121,8 +121,9 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_delete` | delete (a commit) |
 | `hive_undo` | take back your last change, or `change=` |
 | `hive_review` | what is to review, then what to clean up |
-| `hive_keep` | still true: `item=`, `note=` what you checked; `snapshot=true`: true then |
+| `hive_keep` | still true: `item=`, `note=` what you checked; a note that changed: every note based on it; `snapshot=true`: true then |
 | `hive_defer` | not now: `item=`, `why=` what it waits for; `until=` 1d, 1w (default), 1m |
-| `hive_batch` | several changes, one commit: `operations=` or `commands=`; `dry_run=`, `revision=`, `key=` |
+| `hive_batch` | several changes, one commit, all or none: `operations=` (`"as"` names one, `"$name"` uses it) or `commands=`; `dry_run=`, `revision=`, `key=` |
 
-`format=json` on any of them: the answer as data. A list parameter takes the name twice: `source=a source=b`.
+In a note's text, `[[3f2a]]` links a note and `[[3f2a|its name|based-on]]` rests yours on it; a plain `[3f2a]` is only
+words. `format=json` on any of them: the answer as data. A list parameter takes the name twice: `source=a source=b`.

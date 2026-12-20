@@ -63,6 +63,7 @@ hive review
 <!-- out: r-change r-status -->
 ```
 ✓ Edited "Moving day: Saturday 21 March." [8703] · source: the buyers asked for one more week
+  To review now, based on it: [d292], [4660]. Once checked, hive keep 8703 keeps them all
 
 To review · 1
   ! Moving day: Saturday 21 March. changed · 2 notes based on it

@@ -71,6 +71,7 @@ hive edit parts-count "Fact: this page has five topics." --source "counted again
 ```
 ✓ To do "Try it: start with docs/learn, four short pages." [17f5] in hive/
 ✓ Edited "Fact: this page has five topics." [6b83] · source: counted again
+  To review now, based on it: [d41f], [e3af]. Once checked, hive keep 6b83 keeps them all
 ```
 
 ```bash
