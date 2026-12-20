@@ -419,7 +419,8 @@ A to-do closed with `source=` becomes a finding: the result first, then the to-d
 dated from history so a reader sees it came first; `title=` names it after what was found, and a to-do to read a
 page, named as its own source, stays a plain finding from it. `kind="finding"` keeps a note with a source a
 finding when it also rests on others, where `based_on=` alone made it a decision. 8/10: a *lead*, an idea nobody
-has committed to, was asked for too and waits for the person: it is a new word on the page.
+has committed to, was asked for too; left out, as an open to-do or a rule-out says it. How a result stands to what
+was expected (as expected, better, worse) is a tag, so Hive stays general.
 
 ### 5.23 Agent feedback 3: reading and correcting one part — rating 8/10
 
@@ -446,6 +447,6 @@ at the one address, under the 2,048 a client keeps) and the brief use the same w
 cases given to small models that saw only the tools: they chose the right call about 29 times in 30 before and
 after, so the gain is in what they hesitated over (`kind=`, a page's to-do, `about=` against `words=`), and a
 first rewrite that dropped two examples lost two cases until they were put back. 7/10: the tools are 20,000
-characters where they were 15,000, and a larger model's review asked for one rename (`note=` on `hive_keep`) left
-for the person.
+characters where they were 15,000. A larger model's review asked for one rename, done since: `hive_keep` takes
+`checked=`, where `note=` read as a note.
 
