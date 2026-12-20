@@ -6,6 +6,7 @@
 
 import os
 import re
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -65,6 +66,8 @@ def current() -> Path | None:
 
 
 def _save(hives: dict[str, Path], now: str | None = None) -> None:
+    if "pytest" in sys.modules and not os.environ.get("HIVE_CONFIG"):  # a test's helper run outside the tests did so
+        raise HiveError("a test may not change the person's list of hives: set HIVE_CONFIG to a scratch file")
     file = config_file()
     file.parent.mkdir(parents=True, exist_ok=True)
     data: dict = {"hives": {name: _shown(path) for name, path in hives.items()}}

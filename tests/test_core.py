@@ -516,3 +516,14 @@ def test_reading_outside_any_repository_finds_nothing_even_once_git_has_stopped(
     process.wait(10)
     monkeypatch.setattr(git, "_reader", lambda cwd: (process, ""))  # asked after it stopped, as can happen
     assert git.read("HEAD", tmp_path) is None
+
+
+def test_a_test_never_changes_the_person_s_list_of_hives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A probe that imported a test's helper, run outside the tests, once rewrote the real list."""
+    from hive.core import hives
+
+    monkeypatch.delenv("HIVE_CONFIG")
+    init_hive(tmp_path / "h")
+    with pytest.raises(HiveError, match="set HIVE_CONFIG"):
+        hives.add("probe", str(tmp_path / "h"))
+    assert not (tmp_path / "home" / ".config").exists()
