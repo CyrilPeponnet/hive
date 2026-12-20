@@ -1229,7 +1229,7 @@ function inviteKept(name) {
   sessionStorage.removeItem(INVITE + name);
   return null;
 }
-const LEVEL = {read: 'Can read', write: 'Can read and write'};
+const LEVEL = {read: 'Read', write: 'Read & write'};
 // A person's mark: their first letter, in a colour of their own; a group, a hive or an assistant has its icon
 const face = name => el('span', {class: 'mgface', style: `--h:${[...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7)}`, 'aria-hidden': 'true', text: [...name][0].toUpperCase()});
 const badge = icon => el('span', {class: 'mgface mgicon i-' + icon}, ic(icon));  // tinted by what it stands for (page.css)
@@ -1296,7 +1296,7 @@ function assistantRow(a, about, scope = null) {
       el('span', {class: 'mgfixed', text: said, title: said}), ic('next'), mgX('Disconnect', () => access('disconnect', {agent: a.id})))),
     el('div', {class: 'mglimits'}, ...body));
 }
-const HUB_LEVELS = [['off', 'No access', 'ban'], ['read', 'Can read', 'eye'], ['write', 'Can read and write', 'pen']];  // what an assistant gets of a hive, never more than its person
+const HUB_LEVELS = [['off', 'None', 'ban'], ['read', 'Read', 'eye'], ['write', 'Read & write', 'pen']];  // what an assistant gets of a hive, never more than its person
 function hubLimits(a, scope = null) {
   const levels = levelsOf(a.person), held = a.limits || {hives: {}, tools: {}};
   const hives = scope?.box ? [] : mg.state.hives.filter(h => levels[h.name] && (!scope || h.name === scope.hive));

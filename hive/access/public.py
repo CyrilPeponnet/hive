@@ -47,7 +47,7 @@ from hive.web.server import with_headers
 SESSION_TTL = 12 * tokens.HOUR
 DEMO_TTL = 30 * tokens.DAY  # nothing to sign in with again: as long as the demo may last
 BODY_MOST = 1024 * 1024  # a request's body from outside, at most
-HIVE_LEVELS = (("off", "No access"), ("read", "Can read"), ("write", "Can read and write"))  # what an assistant gets of a hive
+HIVE_LEVELS = (("off", "None"), ("read", "Read"), ("write", "Read & write"))  # what an assistant gets of a hive
 LEVEL_ICONS = {  # as on the page: a no-entry circle, the eye of a tool that reads, the pen of one that changes things
     "off": '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
     "read": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -451,8 +451,8 @@ class Public:
                             f'<input type="hidden" name="check" value="{_e(_check(request.cookies.get(self.cookie, "")))}">')
 
     async def allow_hub(self, request: Request, form: Any, asked: dict[str, Any], person: Person, pending: str) -> Response:
-        """Allow at the one address: each hive its person reaches, None, Can read or (where they may) Can read and
-        write; each toolbox's tools. What it is not given, it does not reach."""
+        """Allow at the one address: each hive its person reaches, None, Read or (where they may) Read & write; each
+        toolbox's tools. What it is not given, it does not reach."""
         reach = self.access.visible(person.name, list(self.served))
         boxes = [] if self.demo is not None else [(b, toolbox.usable(b, self.access.tools(person.name, toolbox.target(b.name))))
                                                    for b in toolbox.listed().values()]

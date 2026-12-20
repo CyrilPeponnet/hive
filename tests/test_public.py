@@ -992,7 +992,7 @@ def test_one_address_reaches_every_hive_its_person_does_and_a_note_is_written_wh
     assert call(served, "*", token, "hive_add", text="No", topic="plans/", hive="trip")[1] == "error: alex may read trip, not change it"
     assert call(served, "*", token, "hive_list", hive="secret")[1].startswith("error: no hive named secret for you")
     assert call(served, "*", token, "hive_read", item="research:papers/")[1].startswith("In research:")
-    access.grant("trip", "alex", False, "write")  # alex may change trip now; the assistant given Can read stays at read
+    access.grant("trip", "alex", False, "write")  # alex may change trip now; the assistant given Read stays at read
     assert call(served, "*", token, "hive_add", text="No", topic="plans/", hive="trip")[1] == "error: alex may read trip, not change it"
     token = connect(served, alex, "*")["access_token"]  # one given both: it asks which
     assert call(served, "*", token, "hive_add", text="Book the ferry", topic="plans/")[1] == "error: which hive? hive= one of: trip, research"
@@ -1264,7 +1264,7 @@ def test_an_admin_limits_an_assistant_in_manage(served: dict[str, Any]) -> None:
     assert manage(cyril, "limit", agent=agent.id, box="scratch", tools=[])[0] == 200 and box_tools(served, token) == []  # off
     assert manage(cyril, "limit", agent=agent.id, hive="trip", level="read")[0] == 200
     assert call(served, "*", token, "hive_add", text="No", topic="x/", hive="trip")[1] == "error: cyril may read trip, not change it"
-    reader = access.connect("alex", "*", "x", "Alex's", "").partition(".")[0]  # alex reads trip: Can read is all there is
+    reader = access.connect("alex", "*", "x", "Alex's", "").partition(".")[0]  # alex reads trip: Read is all there is
     assert manage(cyril, "limit", agent=reader, hive="trip", level="read")[0] == 200
     assert access.agent(reader).limits["hives"] == {"trip": "read"}  # type: ignore[union-attr]  # kept, should alex write trip later
     assert manage(cyril, "limit", agent=agent.id, hive="secret", level="off")[0] == 200

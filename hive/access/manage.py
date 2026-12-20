@@ -213,7 +213,7 @@ class Manage:
     def grant(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         hive, (who, group), level = str(body.get("hive") or ""), _who(body.get("who")), str(body.get("level") or "")
         if level not in LEVELS:
-            raise HiveError("Read, or Read and write")
+            raise HiveError("Read, or Read & write")
         if hive not in self.public.served:
             raise HiveError(f"no hive named {hive}")
         self.access.grant(hive, who, group, level)
