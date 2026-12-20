@@ -54,6 +54,12 @@ HUB_INSTRUCTIONS = INSTRUCTIONS + """- You may reach several hives: hive_context
 TOOLS = ("hive_context", "hive_list", "hive_read", "hive_add", "hive_edit", "hive_link", "hive_move", "hive_tag",
          "hive_done", "hive_delete", "hive_undo", "hive_review", "hive_keep", "hive_defer",
          "hive_batch")
+TITLES = {  # what a client shows a person in place of the name, in a prompt or a list of tools
+    "hive_context": "Look up what the hive knows", "hive_list": "List notes", "hive_read": "Read notes",
+    "hive_add": "Add a note", "hive_edit": "Edit a note", "hive_link": "Link a note", "hive_move": "Move to a topic",
+    "hive_tag": "Tag notes", "hive_done": "Close a to-do", "hive_delete": "Delete a note or topic",
+    "hive_undo": "Undo a change", "hive_review": "List what to review", "hive_keep": "Confirm a note still applies",
+    "hive_defer": "Put off a review", "hive_batch": "Make several changes at once"}
 
 # Who is calling: the client's name and version (`claude-code/2.1.3`), set for
 # each call by the server; "agent" (written agent/unknown) when a tool is run
@@ -528,7 +534,7 @@ def build(root: Path) -> Any:
     require_hive(root)
     server = MCPServer("hive", version=__version__, instructions=INSTRUCTIONS)
     for name, (fn, kind) in tools(root).items():
-        server.tool(name=name, annotations=_hints(kind), structured_output=False)(_named(fn, kind))
+        server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(fn, kind))
     return server
 
 
@@ -824,7 +830,7 @@ def hub(extra: Extra | None = None, changes: Changes | None = None) -> Any:
     server = MCPServer("hive", version=__version__, instructions=HUB_INSTRUCTIONS, subscriptions=changes.bus if changes else None,
                        middleware=[Personal({n: k for n, (_, k) in found.items()}, extra, changes)])
     for name, (fn, kind) in found.items():
-        server.tool(name=name, annotations=_hints(kind), structured_output=False)(_named(_routed(name, fn, kind), kind))
+        server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(_routed(name, fn, kind), kind))
     return server
 
 

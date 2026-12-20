@@ -49,6 +49,8 @@
   parameter, where all of it was one paragraph. `kind=` takes one of its three words. Tried on 30 everyday cases by
   small models given only the tools: the right call nearly always, before and after, but fewer places where they
   hesitated, and a to-do to read a page is now closed with what it said alone.
+- Each tool has a title a client shows a person in its place: *Add a note*, *Close a to-do*, *Confirm a note still
+  applies*…
 - `hive_keep` takes what you checked as `checked=` (was `note=`, easily taken for a note); a batch and the page
   still take `note`.
 - A note read says its day in UTC beside how long ago, and its file.
