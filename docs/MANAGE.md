@@ -145,6 +145,16 @@ connect again, and is asked again.
 What an assistant never gets: more than its person; a hive not shared with its person; the tools that write in a
 hive it may only read. A hive shared with its person after it connected reaches it at its next call. More on connecting each app: [AGENTS.md](AGENTS.md#from-anywhere).
 
+## Logs
+
+What this server logged lately, the newest first: each tool an assistant calls, sign-ins, and what went wrong. Pick
+one part, or only warnings and errors. The page keeps up as lines come. It shows the last 2,000 lines, kept until the
+server restarts; all of them are where the server's output goes (`docker compose logs hive`).
+
+*What is logged* sets each part's level, from *Debug* to *Off*, at once and with no restart, as
+[`hive log`](REFERENCE.md#hive-log-partlevel---reset) does. *Reset* goes back to how the server started (`HIVE_LOG`).
+A demo has no Logs: its lines are every guest's.
+
 ## Security
 
 ![Reset all tokens: type reset to confirm](img/outside-reset.png)
@@ -173,6 +183,7 @@ Everything in *Manage* can be done with `hive access` and `hive tools`, on the s
 | Remove a toolbox | `hive tools remove files` |
 | Disconnect someone's assistants | `hive access disconnect sam` (or one: `hive access disconnect sam ChatGPT`) |
 | Remove someone | `hive access remove sam` |
+| See or change what is logged | `hive log` (`hive log sync=debug`, `hive log --reset`) |
 | Reset all tokens | `hive access rotate` |
 
 Every command is in [REFERENCE.md](REFERENCE.md#hive-access-invite--remove--group--grant--revoke--disconnect--forget--rename--allow-redirect--rotate).

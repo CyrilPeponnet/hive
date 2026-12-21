@@ -94,7 +94,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.26 | Simplified Technical English, fewer parameters (no `format=`), the plain `[id]` in the research hive made links | M | ☑ |
 | 5.27 | Logs: stderr only, never a file; core at `error` by default, MCP calls at `info` (one line each, no arguments); a level per part | M | ☑ |
 | 5.28 | Agent feedback 5 (0.18.1 from ChatGPT): `about=` at the one address, one answer for several hives, an id finds its hive, an older tool list told | M | ☑ |
-| 5.29 | Manage shows the last log lines, by part and level, and sets each part's level | S | ☐ |
+| 5.29 | Manage shows the last log lines, by part and level, and sets each part's level | S | ☑ |
 
 ## Not now
 
@@ -478,6 +478,16 @@ milliseconds, never the arguments or the answer. A toolbox's `calls.log` and `er
 through a pipe to `toolbox=debug`, and the last line still says why it did not start. In Docker, stderr only: the
 compose file sets no log options, as the person asked. 8/10: on macOS the service's `~/Library/Logs/hive.log` is launchd's and is never rotated (about 100
 bytes a call), and the access lines do not give the address a request came from.
+
+### 5.29 Logs in Manage — rating 8/10
+
+The words were approved as proposed, except *Server: Started, errors*: the server cannot log that it stopped (uvicorn
+ends the process with the signal it caught). A Logs tab, not in a demo: the server's last lines, the newest first, in
+the page's monospace, a warning or an error coloured; one part, or only warnings and errors. It asks every 5 seconds,
+while the tab is open and the window seen, for the lines after the last one it has, so an open tab costs almost
+nothing. *What is logged* sets each part's level as `hive log` does, the change itself a line in Access; *Reset*
+is on only when something is set. Checked in a browser, light and dark, on a server with real calls. 8/10: the lines
+are this process's only, and there is no search in them.
 
 ### 5.28 Agent feedback 5: what a ChatGPT agent found in 0.18.1 — rating 8/10
 

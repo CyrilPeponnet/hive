@@ -433,13 +433,14 @@ Each part has its own level: `debug`, `info`, `warning`, `error` or `off`.
 | `sync` | each sync round: what came in, what went out, what was refused |
 | `toolbox` | toolbox servers started, stopped or failing; at `debug`, each line they write on stderr |
 | `github` | what went wrong with the GitHub App |
-| `server` | started, stopped, and what went wrong |
+| `server` | started, and what went wrong |
 
 At the start, `$HIVE_LOG` sets them: `error,calls=info` when it is not set (`hive mcp` over stdio: `error`). A level
 alone sets every part, `PART=LEVEL` one part, and the later one wins: `HIVE_LOG=warning,access=info`. While a server
 runs, `hive log sync=debug` changes one part: it takes it within seconds, with no restart. What `hive log` sets is
 kept in `log.yaml`, beside `hives.yaml`, on top of `$HIVE_LOG`. Alone, it shows each part's level; `--reset` goes back
-to `$HIVE_LOG`. `$HIVE_LOG_FORMAT=json` writes a JSON object per line.
+to `$HIVE_LOG`. `$HIVE_LOG_FORMAT=json` writes a JSON object per line. With `--public`, *Manage* shows the last
+2,000 lines and sets the levels too ([MANAGE.md](MANAGE.md#logs)).
 
 ```text
 2026-12-20T21:04:05Z INFO calls tool=hive_add hive=trip by=claude-ai/1.0@alex result=ok ms=12

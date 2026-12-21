@@ -8,6 +8,8 @@
   sign-ins and assistants allowed, sync rounds, toolboxes, GitHub, the server. Errors and calls unless told:
   `$HIVE_LOG` at the start, `hive log PART=LEVEL` while it runs, taken within seconds with no restart.
   `$HIVE_LOG_FORMAT=json` for JSON lines.
+- **Logs in Manage.** An admin sees the server's last lines, the newest first, by part and level, as they come, and
+  sets each part's level there. Not in a demo.
 
 ### Fixed
 - **`hive_read(about=)` at the one address** answered an error: what it found is now read. A reply's data may be given
