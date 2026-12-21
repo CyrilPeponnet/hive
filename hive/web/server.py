@@ -615,10 +615,7 @@ def run(servers: list[tuple[Any, socket.socket]]) -> None:
 
     log.setup()
     log.info("server", "started", version=__version__, on=",".join("{}:{}".format(*sock.getsockname()[:2]) for _, sock in servers))
-    try:
-        asyncio.run(together())
-    finally:
-        log.info("server", "stopped")
+    asyncio.run(together())
 
 
 def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,

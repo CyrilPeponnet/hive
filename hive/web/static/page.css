@@ -921,7 +921,16 @@ ol.tl li.many summary::-webkit-details-marker{display:none}ol.tl li.many summary
 .mdlg{width:min(440px,calc(100vw - 32px));padding:22px 24px;border:1px solid var(--border);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
 .mdlg::backdrop{background:var(--backdrop)}
 .btn.danger{background:var(--del);border-color:var(--del);color:var(--panel)}.btn.danger:hover{opacity:.88}
-.mgnone{margin:8px 0;color:var(--muted);font-size:12.5px}.dsub{margin:-4px 0 12px;color:var(--muted);font-size:12.5px}
+.mgnone{margin:8px 0;color:var(--muted);font-size:12.5px}.mgnone code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+/* Manage › Logs: the server's lines as a terminal shows them, a level coloured only when it is a warning or an error */
+.mglogbar{display:flex;gap:8px;flex-wrap:wrap}.mglogbar .mglevel{width:auto;height:30px;padding-top:0;padding-bottom:0}
+.mglog{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:6px 0;max-height:min(60vh,560px);overflow:auto;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.65}
+.mglog>.mgnone{margin:4px 12px}
+.mgline{display:grid;grid-template-columns:max-content 4.5em 4.5em minmax(0,1fr);gap:12px;padding:0 12px}.mgline:hover{background:var(--wash)}
+.mgline time,.mgline .pt,.mgline .lv{color:var(--muted)}.mgline.lv-warning .lv{color:var(--warning)}.mgline.lv-error .lv{color:var(--del)}
+.mgline .tx{color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+@media (max-width:760px){.mgline{grid-template-columns:max-content max-content 1fr;gap:0 10px}.mgline .tx{grid-column:1/-1}}.dsub{margin:-4px 0 12px;color:var(--muted);font-size:12.5px}
 .mdlg h2{margin:0 0 12px;font-size:16px;font-weight:650}
 .mdlg p{margin:0 0 12px;color:var(--ink-2)}
 .mdlg .arow{display:flex;gap:8px;margin-top:16px}

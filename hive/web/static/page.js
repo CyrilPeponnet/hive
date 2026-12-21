@@ -1253,13 +1253,15 @@ const TAB_SAYS = {
   people: 'Everyone who can sign in: their passkeys, the hives they reach, and their assistants.',
   groups: 'Share a hive or a toolbox with several people at once.',
   tools: 'Tools that run on this machine for people\'s assistants: how each runs, and who can use which tool.',
+  logs: 'What this server logged lately: assistants\' calls, sign-ins, and what went wrong.',
   security: 'Disconnect every assistant and sign everyone out at once.'};
 function manageBody() {
   const s = mg.state;
   if (!s) return [];
   if (s.error) return [empty('', s.error)];
   const tabs = [['hives', 'Hives', 'hive', s.hives.length], ['people', 'People', 'people', s.people.length], ['groups', 'Groups', 'free', s.groups.length],
-    ...(s.tools.length || !DATA.demo ? [['tools', 'Toolboxes', 'tool', s.tools.length]] : []), ['security', 'Security', 'shield']];
+    ...(s.tools.length || !DATA.demo ? [['tools', 'Toolboxes', 'tool', s.tools.length]] : []), ...(DATA.demo ? [] : [['logs', 'Logs', 'term']]),
+    ['security', 'Security', 'shield']];
   const add = {hives: s.newHive ? ['New hive', newHive] : !s.me && !DATA.public ? ['Add a hive', addHiveDialog] : null, people: ['Invite', invite], groups: ['New group', () => newGroup(s.people)],
     tools: s.addTools ? ['Add a toolbox', () => toolboxDialog()] : null}[mg.tab];
   return [
@@ -1267,7 +1269,7 @@ function manageBody() {
     el('div', {class: 'mgtabs', role: 'tablist', 'aria-label': 'Manage'}, ...tabs.map(([key, label, icon, n]) =>
       el('button', {type: 'button', role: 'tab', 'aria-selected': String(mg.tab === key), on: {click: () => { mg.tab = key; drawList(); }}}, ic(icon), label, n === undefined ? null : el('span', {class: 'n', text: String(n)})))),
     el('div', {class: 'mgsays'}, el('span', {class: 'muted', text: TAB_SAYS[mg.tab]}), add ? el('button', {class: 'btn primary sm', type: 'button', on: {click: add[1]}}, ic('plus'), add[0]) : null),
-    el('div', {class: 'mgpage', role: 'tabpanel'}, ...{hives: manageHives, people: managePeople, groups: manageGroups, tools: manageTools, security: manageSecurity}[mg.tab](s).filter(Boolean))];
+    el('div', {class: 'mgpage', role: 'tabpanel'}, ...{hives: manageHives, people: managePeople, groups: manageGroups, tools: manageTools, logs: manageLogs, security: manageSecurity}[mg.tab](s).filter(Boolean))];
 }
 const mgX = (label, run) => el('button', {class: 'btn icon mgx', type: 'button', title: label, 'aria-label': label, on: {click: ev => { ev.preventDefault(); ev.stopPropagation(); run(); }}}, ic('x'));
 // What someone may do, changed where it is said, and the cross that takes it away
@@ -1512,6 +1514,58 @@ function toolboxDialog(b) {
 const manageSecurity = () => [el('div', {class: 'mgcard mgplain mgdanger'}, mgRow(badge('shield'), el('b', {text: 'Reset all tokens'}), '',
   el('button', {class: 'btn sm mgred', type: 'button', text: 'Reset', on: {click: resetTokens}})),
   el('p', {class: 'mgsay', text: 'If you think a token or a link leaked. Every assistant is disconnected and everyone is signed out; invites not used yet stop working. People, passkeys and what is shared stay.'}))];
+// ── Logs: the server's last lines, the newest first, and each part's level, as hive log sets it ──
+const LOG_PARTS = [['calls', 'Calls', 'bot', 'Each tool an assistant calls'], ['access', 'Access', 'key', 'Sign-ins, assistants allowed, changes made here'],
+  ['sync', 'Sync', 'sync', 'Each sync round'], ['toolbox', 'Toolboxes', 'tool', 'Toolbox servers starting, stopping, failing'],
+  ['github', 'GitHub', 'branch', 'Problems with the GitHub App'], ['server', 'Server', 'term', 'Started, errors']];
+const LOG_LEVELS = [['debug', 'Debug'], ['info', 'Info'], ['warning', 'Warnings'], ['error', 'Errors'], ['off', 'Off']];
+const LOG_SHOWN = [['', 'Everything'], ['warning', 'Warnings and errors'], ['error', 'Errors only']];
+const LOG_KEPT = 2000;  // as many as the server keeps
+mg.log = {part: '', level: '', lines: [], levels: null, set: '', box: null, timer: 0, asked: 0};
+const logLine = l => {
+  const at = new Date(l.time);
+  return el('div', {class: 'mgline lv-' + l.level}, el('time', {datetime: l.time, title: at.toLocaleString(), text: at.toLocaleTimeString([], {hour12: false})}),
+    el('span', {class: 'lv', text: l.level.toUpperCase()}), el('span', {class: 'pt', text: l.part}), el('span', {class: 'tx', text: l.text}));
+};
+// The lines after those shown, of the part and level picked; `fresh`: all of them again. The latest ask wins.
+async function logMore(fresh = false) {
+  const L = mg.log, asked = ++L.asked, first = !L.levels;
+  const {ok, said} = await postTo('/api/access/log', {part: L.part, level: L.level, after: fresh || !L.lines.length ? 0 : L.lines[0].n});
+  if (!ok || asked !== L.asked) return;
+  const got = said.lines.reverse();
+  L.levels = said.levels; L.set = said.set;
+  L.lines = (fresh ? got : [...got, ...L.lines]).slice(0, LOG_KEPT);
+  if (first) { if (listing === 'manage' && mg.tab === 'logs') drawList(); return; }
+  if (!L.box || !L.box.isConnected || !(fresh || got.length)) return;
+  if (fresh || !L.box.querySelector('.mgline')) L.box.replaceChildren(...(L.lines.length ? L.lines.map(logLine) : [mgNone('Nothing logged yet.')]));
+  else L.box.prepend(...got.map(logLine));
+  while (L.box.childElementCount > LOG_KEPT) L.box.lastChild.remove();
+}
+async function logLevel(body) {
+  const {ok, said} = await postTo('/api/access/log-level', body);
+  if (!ok) return toast(said.error || 'It did not work', 'err');
+  mg.log.levels = said.levels;
+  await logMore();
+  drawList();
+}
+function manageLogs() {
+  const L = mg.log;
+  if (!L.timer) L.timer = setInterval(() => { if (listing === 'manage' && mg.tab === 'logs' && !document.hidden) logMore(); }, 5000);
+  if (!L.levels) logMore(true);
+  const pick = (label, now, choices, change) => el('select', {class: 'field mglevel', 'aria-label': label, on: {change: ev => change(ev.target.value)}},
+    ...choices.map(([value, text]) => el('option', {value, text, selected: value === now ? '' : null})));
+  L.box = el('div', {class: 'mglog', role: 'log'}, ...(L.lines.length ? L.lines.map(logLine) : [mgNone('Nothing logged yet.')]));
+  const reset = el('button', {class: 'btn sm', type: 'button', text: 'Reset', title: 'Back to how the server started (HIVE_LOG)',
+    disabled: L.set ? null : '', on: {click: () => logLevel({reset: true})}});
+  return [
+    el('div', {class: 'mglogbar'}, pick('Part', L.part, [['', 'All parts'], ...LOG_PARTS.map(([key, label]) => [key, label])], v => { L.part = v; logMore(true); }),
+      pick('Level', L.level, LOG_SHOWN, v => { L.level = v; logMore(true); })),
+    L.box,
+    el('p', {class: 'mgnone'}, 'The last 2,000 lines, kept until the server restarts. All of them are where its output goes (',
+      el('code', {text: 'docker compose logs hive'}), ').'),
+    L.levels ? mgSub('What is logged', reset, ...LOG_PARTS.map(([key, label, icon, about]) => mgRow(badge(icon), el('b', {text: label}), about,
+      pick(label, L.levels[key], LOG_LEVELS, level => logLevel({part: key, level}))))) : null];
+}
 function copyLink(link) {
   const b = copyButton(link);
   b.lastChild.textContent = 'Copy link';

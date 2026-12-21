@@ -132,29 +132,34 @@ def _value(value: Any) -> str:
     return json.dumps(text, ensure_ascii=False) if not text or any(c in text for c in ' ="\n\t') else text
 
 
-def _line(record: logging.LogRecord) -> dict[str, Any]:
+def _line(record: logging.LogRecord) -> tuple[dict[str, str], dict[str, Any]]:
+    """When, how bad, which part, what it says; and its fields, the error's trace last."""
     said = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(record.created)), "level": record.levelname.lower(),
-            "part": record.name.removeprefix("hive."), "msg": record.getMessage(), **getattr(record, "fields", {})}
+            "part": record.name.removeprefix("hive."), "msg": record.getMessage()}
+    fields = dict(getattr(record, "fields", {}))
     if record.exc_info:
-        said["trace"] = logging.Formatter().formatException(record.exc_info)
-    return said
+        fields["trace"] = logging.Formatter().formatException(record.exc_info)
+    return said, fields
 
 
-def _text(said: dict[str, Any]) -> str:
+def _text(said: dict[str, str], fields: dict[str, Any]) -> str:
     """After the part: what it says, then each field as name=value."""
-    fields = " ".join(f"{k}={_value(v)}" for k, v in said.items() if k not in ("time", "level", "part", "msg", "trace"))
-    return " ".join(filter(None, [said["msg"], fields])) + (f"\n{said['trace']}" if "trace" in said else "")
+    pairs = " ".join(f"{k}={_value(v)}" for k, v in fields.items() if k != "trace")
+    return " ".join(filter(None, [said["msg"], pairs])) + (f"\n{fields['trace']}" if "trace" in fields else "")
 
 
 class _Text(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        said = _line(record)
-        return f"{said['time']} {said['level'].upper()} {said['part']} {_text(said)}"
+        said, fields = _line(record)
+        return f"{said['time']} {said['level'].upper()} {said['part']} {_text(said, fields)}"
 
 
 class _Json(logging.Formatter):
+    """A field named as one of the line's own (level, part) gets a _ after its name."""
+
     def format(self, record: logging.LogRecord) -> str:
-        return json.dumps(_line(record), ensure_ascii=False, default=str)
+        said, fields = _line(record)
+        return json.dumps({**said, **{f"{k}_" if k in said else k: v for k, v in fields.items()}}, ensure_ascii=False, default=str)
 
 
 class _Out(logging.StreamHandler):  # type: ignore[type-arg]
@@ -174,21 +179,23 @@ class _Recent(logging.Handler):
 
     def __init__(self) -> None:
         super().__init__()
-        self.lines: deque[dict[str, str]] = deque(maxlen=KEPT)
+        self.lines: deque[dict[str, Any]] = deque(maxlen=KEPT)
+        self.count = 0
 
     def emit(self, record: logging.LogRecord) -> None:
-        said = _line(record)
-        self.lines.append({"time": said["time"], "level": said["level"], "part": said["part"], "text": _text(said)})
+        said, fields = _line(record)
+        self.count += 1
+        self.lines.append({"n": self.count, "time": said["time"], "level": said["level"], "part": said["part"], "text": _text(said, fields)})
 
 
 _RECENT = _Recent()
 
 
-def recent(part: str = "", level: str = "", most: int = 200) -> list[dict[str, str]]:
-    """The last lines kept, the latest last: of one part, at `level` or above, when told."""
+def recent(part: str = "", level: str = "", most: int = KEPT, after: int = 0) -> list[dict[str, Any]]:
+    """The last lines kept, the latest last, each numbered: of one part, at `level` or above, after line `after`."""
     least = LEVELS.get(level, 0)
     found = [line for line in list(_RECENT.lines)
-             if (not part or line["part"] == part) and LEVELS.get(line["level"], 0) >= least]
+             if line["n"] > after and (not part or line["part"] == part) and LEVELS.get(line["level"], 0) >= least]
     return found[-most:]
 
 

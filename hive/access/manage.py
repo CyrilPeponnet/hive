@@ -35,8 +35,8 @@ FRESH = 5 * tokens.MINUTE  # a passkey used this recently: no need to confirm it
 WORDS = "reset"
 NOT_FOUND = PlainTextResponse("Not Found", 404)
 SLOW = {"new-hive", "github", "clone", "about"}  # git or GitHub: off the event loop
-LOOKS = {"github", "tools-of"}  # what only looks: every other change is logged (access), with these of its fields
-LOGGED = ("who", "name", "new", "hive", "box", "agent", "level", "admin", "repo", "run")
+LOOKS = {"github", "tools-of", "log"}  # what only looks: every other change is logged (access), with these of its fields
+LOGGED = ("who", "name", "new", "hive", "box", "agent", "part", "level", "admin", "repo", "run")
 
 
 class ConfirmError(Exception):
@@ -70,7 +70,7 @@ class Manage:
             "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive, "about": self.about,
             "forget": self.forget, "rename": self.rename, "github": self.github, "clone": self.clone,
             "limit": self.limit, "new-tools": self.new_tools, "edit-tools": functools.partial(self.new_tools, edit=True), "remove-tools": self.remove_tools, "tools-of": self.tools_of,
-            "tools-for": self.tools_for}
+            "tools-for": self.tools_for, "log": self.log_lines, "log-level": self.log_level}
 
     def state(self, me: str) -> dict[str, Any]:
         """Everything the view shows, `me` the admin asking ('' on this machine); no folder of the server."""
@@ -327,6 +327,26 @@ class Manage:
             raise ConfirmError("Reset all tokens?")
         self.access.rotate()
         return {"done": "Reset"}
+
+    def log_lines(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
+        """The lines logged here since line `after`, of one part and from one level when told; each part's level. Not
+        in a demo: the lines are every guest's."""
+        part, level, after = str(body.get("part") or ""), str(body.get("level") or ""), body.get("after") or 0
+        if self.public.demo is not None:
+            raise HiveError("no log here")
+        if (part and part not in log.PARTS) or (level and level not in log.LEVELS) or not isinstance(after, int):
+            raise HiveError(f"part: one of {', '.join(log.PARTS)}; level: one of {', '.join(log.LEVELS)}")
+        return {"lines": log.recent(part, level, after=after), "levels": log.in_effect(), "set": log.changed()}
+
+    def log_level(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
+        """A part's level from now on, kept as `hive log` keeps it; reset: as the server started."""
+        if self.public.demo is not None:
+            raise HiveError("no log here")
+        if body.get("reset") is True:
+            return {"done": "log", "levels": log.reset()}
+        if body.get("part") not in log.PARTS or body.get("level") not in log.LEVELS:
+            raise HiveError(f"part: one of {', '.join(log.PARTS)}; level: one of {', '.join(log.LEVELS)}")
+        return {"done": "log", "levels": log.change(f"{body['part']}={body['level']}")}
 
     def github(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         """The hives on GitHub that are not here: the GitHub App's repositories no listed hive syncs with."""

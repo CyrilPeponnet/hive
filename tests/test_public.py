@@ -1328,3 +1328,19 @@ def test_sign_ins_assistants_allowed_and_calls_at_the_one_address_are_logged(ser
     said = [f"{line['part']} {re.sub(r' ms=[0-9]+', '', line['text'])}" for line in log.recent()]
     assert said == ["access passkey saved person=alex", 'access assistant allowed person=alex hive=* client="Test agent"',
                     "calls tool=hive_list hive=trip by=test-agent/1@alex result=ok"]  # the hive it went to
+
+
+def test_an_admin_reads_the_log_and_sets_each_part_s_level_in_manage(served: dict[str, Any]) -> None:
+    log.setup(stream=io.StringIO(), watch=False)
+    cyril, _ = save_passkey(served["url"], served["invites"]["cyril"])
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    assert manage(alex, "log")[0] == 404  # an admin's only
+    status, said = manage(cyril, "log-level", part="access", level="info")
+    assert status == 200 and said["levels"]["access"] == "info" and log.changed() == "access=info"  # as hive log keeps it
+    said = manage(cyril, "log")[1]
+    assert said["set"] == "access=info" and [line["text"] for line in said["lines"]] == ["log-level by=cyril part=access level=info"]
+    last = said["lines"][-1]["n"]
+    assert manage(cyril, "log", after=last)[1]["lines"] == []  # only what is new; a look is not logged
+    assert manage(cyril, "log", part="calls")[1]["lines"] == [] and manage(cyril, "log", level="error")[1]["lines"] == []
+    assert manage(cyril, "log-level", part="callz", level="info")[0] == 400 and manage(cyril, "log-level", part="calls")[0] == 400
+    assert manage(cyril, "log-level", reset=True)[1]["levels"]["access"] == "error" and log.changed() == ""

@@ -54,8 +54,10 @@ def test_a_line_says_when_how_bad_which_part_then_name_value_pairs(monkeypatch: 
     out = io.StringIO()
     log.setup(stream=out, watch=False)
     log.info("calls", tool="hive_list", ms=3)
-    said = json.loads(out.getvalue())
-    assert {k: v for k, v in said.items() if k != "time"} == {"level": "info", "part": "calls", "msg": "", "tool": "hive_list", "ms": 3}
+    log.info("calls", "log-level", part="sync", level="debug")  # named as the line's own: kept, with a _
+    said = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert {k: v for k, v in said[0].items() if k != "time"} == {"level": "info", "part": "calls", "msg": "", "tool": "hive_list", "ms": 3}
+    assert said[1]["part"] == "calls" and said[1]["part_"] == "sync" and said[1]["level_"] == "debug"
 
 
 def test_the_last_lines_are_kept_for_the_manage_page() -> None:
