@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 — 2026-12-21
+
+### Added
+- **Review one topic at a time:** on Home, a topic's "notes to review" opens what is to review in it alone; a topic's
+  page has *Review N*; the To review list picks the whole hive or one project. The review says which topic it is in,
+  and when it is done, offers the rest. A change that notes of several topics rest on is kept for the notes of that
+  topic only (`within=` on the page's keep); the others stay to review in their own. `hive review TOPIC` does the
+  same in a terminal.
+- **Topics fold on the left:** ▸ shows the topics in a topic, ▾ hides them; ← and → do it on the row. A long list
+  starts with the levels that fit in about 30 rows, and the topic you open is shown.
 
 ### Changed
 - **Much faster on large hives.** On 19,291 notes, `hive_context` took 267 s and `hive_review` 419 s; now 1.5 s and
@@ -12,13 +21,6 @@
   Agents that start together on a hive with no index wait for one to build it, instead of each building it.
 - **The page on a large hive:** the server builds it in 0.5 s on 5,145 notes (was 9.2 s), and the Map's topic
   areas, which kept the browser busy for minutes, take seconds.
-- **Topics fold on the left:** ▸ shows the topics in a topic, ▾ hides them; ← and → do it on the row. A long list
-  starts with the levels that fit in about 30 rows, and the topic you open is shown.
-- **Review one topic at a time:** on Home, a topic's "notes to review" opens what is to review in it alone; a topic's
-  page has *Review N*; the To review list picks the whole hive or one project. The review says which topic it is in,
-  and when it is done, offers the rest. A change that notes of several topics rest on is kept for the notes of that
-  topic only (`within=` on the page's keep); the others stay to review in their own. `hive review TOPIC` does the
-  same in a terminal.
 
 ### Fixed
 - **A note to review that other notes also rest on is two steps of the review,** not one counted twice: the count
