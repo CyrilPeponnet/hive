@@ -1,6 +1,7 @@
 """hive review: what is to review, then what to clean up."""
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -62,14 +63,12 @@ def cleanup(root: Path, nodes: list, state: Review, budget: int = 0) -> list[Cle
     """What to clean up, as `hive review` lists it after what is to review."""
     current = [n for n in items.current(nodes) if n.kind != "topic"]
     out = [Cleanup("source", address=a, said=why) for a, why in state.unknown_source.items()]
-    for work in topics.all_topics(nodes):
-        groups: dict[str, int] = {}
-        for node in current:
-            if topics.inside(node.address, work):
-                name = group_of(node, nodes)
-                groups[name] = groups.get(name, 0) + 1
-        out += [Cleanup("overflow", topic=work, group=name, count=count) for name, count in groups.items()
-                if name in ("To do", "Findings", "Notes") and count > 3 * CAP]
+    groups: dict[str, Counter[str]] = {}  # each topic's notes by group, in one pass
+    for node in current:
+        groups.setdefault(topics.topic_of(node.address), Counter())[group_of(node, nodes)] += 1
+    out += [Cleanup("overflow", topic=work, group=name, count=count) for work in topics.all_topics(nodes)
+            for name, count in groups.get(work, Counter()).items()
+            if name in ("To do", "Findings", "Notes") and count > 3 * CAP]
     files: dict[str, list[str]] = {}
     for node in nodes:
         if node.metadata.get("handle"):

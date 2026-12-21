@@ -7,6 +7,7 @@ has moved since.
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cached_property
 from pathlib import Path
 
 from hive.core import okf
@@ -48,37 +49,58 @@ class Review:
     deferred: dict[str, dict[str, str]] = field(default_factory=dict)  # to review later, with why: not now
 
     def state(self, dep: deps.Dependency) -> str:
-        if dep.state == deps.SAME and dep.target in self.changed | self.after:
+        if dep.state == deps.SAME and (dep.target in self.changed or dep.target in self.after):
             return deps.AFTER
         return dep.state
 
     def attention(self) -> list[deps.Dependency]:
         return [dep for dep in self.found if dep.state in ATTENTION]
 
+    # Asked of one item at a time, of every item a page shows: what follows is worked out once, once the review is
+    # made (`review`), and kept.
+
+    @cached_property
+    def _of(self) -> dict[str, list[deps.Dependency]]:
+        found: dict[str, list[deps.Dependency]] = {}
+        for dep in self.found:
+            found.setdefault(dep.dependent, []).append(dep)
+        return found
+
+    @cached_property
+    def _roots(self) -> dict[str, set[str]]:
+        return {}
+
+    @cached_property
+    def _behind(self) -> dict[str, list[str]]:
+        found: dict[str, list[str]] = {}
+        for other in sorted(self.after):
+            for root in self.roots(other):
+                found.setdefault(root, []).append(other)
+        return found
+
     def for_item(self, address: str) -> list[deps.Dependency]:
-        return [dep for dep in self.found if dep.dependent == address]
+        return list(self._of.get(address, []))
 
     def basis(self, address: str) -> set[str]:
-        by_dependent: dict[str, list[str]] = {}
-        for dep in self.found:
-            by_dependent.setdefault(dep.dependent, []).append(dep.target)
         seen: set[str] = set()
         queue = [address]
         while queue:
-            for target in by_dependent.get(queue.pop(), []):
-                if target not in seen:
-                    seen.add(target)
-                    queue.append(target)
+            for dep in self._of.get(queue.pop(), []):
+                if dep.target not in seen:
+                    seen.add(dep.target)
+                    queue.append(dep.target)
         seen.discard(address)
         return seen
 
     def roots(self, address: str) -> set[str]:
         """What an item after one to review comes after: the items under it whose own source changed."""
-        return self.basis(address) & self.changed
+        if address not in self._roots:
+            self._roots[address] = self.basis(address) & self.changed
+        return self._roots[address]
 
     def behind(self, address: str) -> list[str]:
         """The items after this one: they clear once it is kept."""
-        return sorted(other for other in self.after if address in self.roots(other))
+        return list(self._behind.get(address, []))
 
     def causes(self, addresses: list[str]) -> list[str]:
         """The ones to review to show: an item after another folds under it, when that one is shown."""
@@ -143,8 +165,8 @@ def review(root: Path, nodes: list[Node] | None = None, among: set[str] | None =
     while grew:
         grew = False
         for dep in result.found:
-            if (dep.state == deps.SAME and dep.target in result.changed | result.after
-                    and dep.dependent not in result.changed | result.after | result.deferred.keys()):
+            if (dep.state == deps.SAME and (dep.target in result.changed or dep.target in result.after)
+                    and not any(dep.dependent in held for held in (result.changed, result.after, result.deferred))):
                 result.after.add(dep.dependent)
                 grew = True
     for dep in result.found:
