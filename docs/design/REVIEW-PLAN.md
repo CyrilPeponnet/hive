@@ -502,8 +502,13 @@ by sentence, a list by item under its lead and parent, a table by row under its 
 fences, with what qualifies it and when the note holds kept first; parts side by side are one. What to know of a
 note comes before its parts on every page, and says so with a working call when it cannot fit. Measured on a copy:
 "staleness" 9,170 → 5,922 (2 pages), "memory" 13,837 → 5,572 (3), "the" 60,292 → 4,531 (10 pages, the largest
-5,949), several notes 7,509 → 5,662 (2); with `full=true` all within 16,000. 8/10: a page holds whole excerpts, so
-one may end a third short of its budget; the excerpt rules are by kind, not by meaning.
+5,949), several notes 7,509 → 5,662 (2); with `full=true` all within 16,000. Then, from a review before approval: a
+unit too long for an excerpt kept its start and could lose the match ("alpha " × 900 + the word: lost at 1,600 and
+4,000); it is now cut around the match, with a qualifier near it where there is room, and a table row keeps its first
+cell. Context grew by every distance for every match before it was cut: 3,000 matching sentences took 41.5 s and
+415 MB; now the candidates are made as asked for and the size kept as it grows, 0.05 s and 1.5 MB, the same answer.
+Of 42 answers on the research copy, only the 3 cut that way changed. 8/10: a page holds whole excerpts, so one may
+end a third short of its budget; the excerpt rules are by kind, not by meaning.
 
 ### 5.30 Agent feedback 6: what a ChatGPT agent found in 0.18.2 — rating 8/10
 
