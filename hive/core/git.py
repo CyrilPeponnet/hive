@@ -120,13 +120,14 @@ def commit(message: str, cwd: str | Path) -> str:
     return head(cwd)
 
 
-_READERS: dict[str, tuple[subprocess.Popen[bytes], str]] = {}
+_READERS: dict[str, tuple[subprocess.Popen[bytes], str, threading.Lock]] = {}
 _READERS_MOST = 16  # repositories kept open: a server of many hives does not hold a process for each
-_READING = threading.RLock()  # one question at a time: the server answers several requests at once
+_READING = threading.RLock()  # the readers opened and closed one at a time; each answers one question at a time
 
 
-def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str]:
-    """One `git cat-file --batch` per repository for the whole process, and the hive's folder in it."""
+def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str, threading.Lock]:
+    """One `git cat-file --batch` per repository for the whole process, the hive's folder in it, and its lock: the
+    server answers several requests at once, each hive's reads beside the others'."""
     key = str(Path(cwd).resolve())
     with _READING:
         if key not in _READERS or _READERS[key][0].poll() is not None or _READERS[key][0].stdin.closed:  # type: ignore[union-attr]  # gone, or going
@@ -135,30 +136,31 @@ def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str]:
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             while len(_READERS) >= _READERS_MOST:
                 _close(next(iter(_READERS)))
-            _READERS[key] = (process, prefix)
+            _READERS[key] = (process, prefix, threading.Lock())
         return _READERS[key]
 
 
 def _close(key: str) -> None:
-    process, _ = _READERS.pop(key)
-    process.kill()
-    for pipe in (process.stdin, process.stdout):
-        with contextlib.suppress(BrokenPipeError):  # closed already when git stopped by itself
-            pipe.close()  # type: ignore[union-attr]
+    process, _, asking = _READERS.pop(key)
+    with asking:  # not in the middle of an answer
+        process.kill()
+        for pipe in (process.stdin, process.stdout):
+            with contextlib.suppress(BrokenPipeError):  # closed already when git stopped by itself
+                pipe.close()  # type: ignore[union-attr]
     process.wait()  # no zombie left
 
 
 @atexit.register
 def _close_readers() -> None:
-    for process, _ in _READERS.values():
+    for process, _, _ in _READERS.values():
         process.kill()
     _READERS.clear()
 
 
 def read(name: str, cwd: str | Path) -> bytes | None:
     """An object by any name git takes (`<rev>:<path>`, `<sha>^{commit}`), or None when there is none."""
-    with _READING:
-        process, _ = _reader(cwd)
+    process, _, asking = _reader(cwd)
+    with asking:
         assert process.stdin is not None and process.stdout is not None
         try:
             process.stdin.write(name.encode() + b"\n")

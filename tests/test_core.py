@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -512,9 +513,9 @@ def test_a_commit_git_cannot_sign_leaves_nothing_behind_and_says_why(root: Path)
 
 
 def test_reading_outside_any_repository_finds_nothing_even_once_git_has_stopped(tmp_path, monkeypatch):
-    process, _ = git._reader(tmp_path)  # not a repository: git cat-file stops at once
+    process = git._reader(tmp_path)[0]  # not a repository: git cat-file stops at once
     process.wait(10)
-    monkeypatch.setattr(git, "_reader", lambda cwd: (process, ""))  # asked after it stopped, as can happen
+    monkeypatch.setattr(git, "_reader", lambda cwd: (process, "", threading.Lock()))  # asked after it stopped, as can happen
     assert git.read("HEAD", tmp_path) is None
 
 

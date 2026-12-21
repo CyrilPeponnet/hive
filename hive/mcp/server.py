@@ -7,6 +7,7 @@ what to do instead, and an error to the client too (`isError`).
 """
 
 import contextlib
+import functools
 import inspect
 import json
 import os
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol
 
 from hive import __version__
-from hive.core import code, commands, hives, log, okf
+from hive.core import code, commands, hives, index, log, okf
 from hive.core.store import HiveError, Node, Room, about, handles, iter_nodes, require_hive, within
 from hive.model import folder, items, topics, verbs
 from hive.model import operations as ops
@@ -126,13 +127,24 @@ URGENT = 15  # notes to review an agent is shown unless it asks for all (full=tr
 Kind = Literal["finding", "decision"]  # what a note's links would not make it
 
 
+def _read_once[**P](root: Path, fn: Callable[P, str]) -> Callable[P, str]:
+    """A tool that only reads, reading the hive once: whatever it asks of it, the files are checked and its notes
+    read a single time (`index.reading`)."""
+    @functools.wraps(fn)
+    def run(*args: P.args, **kwargs: P.kwargs) -> str:
+        with index.reading(root):
+            return fn(*args, **kwargs)
+
+    return run
+
+
 def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
     """Every tool by name, with whether it only reads; `hive mcp --call` runs one from a terminal."""
     found: dict[str, tuple[Callable[..., str], str]] = {}
 
     def tool(kind: str) -> Callable[[Callable[..., str]], Callable[..., str]]:
         def register(fn: Callable[..., str]) -> Callable[..., str]:
-            found[fn.__name__] = (fn, kind)
+            found[fn.__name__] = (fn if kind != READS else _read_once(root, fn), kind)
             return fn
 
         return register
