@@ -17,7 +17,7 @@ dependencies = [
 mcp = ["mcp>=2.0"]
 # `hive serve` — the hive in a browser, live. The mcp extra brings both already.
 web = ["starlette>=0.48", "uvicorn>=0.31"]
-# `hive mcp --public` — agents from anywhere, signed in by passkey (docs/design/ACCESS.md)
+# `hive mcp --public` — agents from anywhere, signed in by passkey (docs/OUTSIDE.md)
 public = ["mcp>=2.0", "webauthn>=2.5"]
 # `hive github` — sync as a GitHub App (docs/GITHUB.md): it signs with the App's RSA key
 github = ["cryptography>=42"]

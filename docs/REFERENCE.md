@@ -503,7 +503,7 @@ read-only, `hive_delete` and `hive_batch` destructive. `hive_undo` takes back th
 Assistants and chatbots that run elsewhere (claude.ai, ChatGPT, Claude Code on another machine) reach
 your hives through MCP's sign-in (OAuth), with no client id, no secret and no outside service: a
 person signs in with a passkey and allows each assistant once. Optional: without it, nothing changes.
-Step by step, with passkeys and what to do when something fails: [OUTSIDE.md](OUTSIDE.md). The design and its reasons: [design/ACCESS.md](design/ACCESS.md).
+Step by step, with passkeys and what to do when something fails: [OUTSIDE.md](OUTSIDE.md).
 
 1. `pip install 'hive[public]'` (or `uv tool install --with webauthn …`).
 2. `hive access invite you --admin --url https://hive.example.com`

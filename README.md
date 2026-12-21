@@ -302,8 +302,7 @@ publishes the image to `ghcr.io/cyrilpeponnet/hive` for amd64 and arm64.
 
 The commands in the guides are written by hand; everything they print is generated from the
 examples in `examples/`, so the guides cannot drift from what Hive does. `--screenshots` retakes
-their pictures from the same examples. Design notes, the history of how Hive came to be as it is,
-are in [docs/design/](docs/design/).
+their pictures from the same examples.
 
 ## License
 

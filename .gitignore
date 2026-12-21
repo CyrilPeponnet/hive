@@ -18,3 +18,6 @@ htmlcov/
 
 # The website, built by site/build.py
 /_site/
+
+# Design notes, kept locally
+/docs/design/
