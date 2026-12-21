@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.4 — 2026-12-20
 
 ### Changed
 - **`hive_read` keeps to a budget when it reads parts or several notes:** up to 6,000 characters, 16,000 with
