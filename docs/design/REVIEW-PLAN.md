@@ -97,7 +97,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.29 | Manage shows the last log lines, by part and level, and sets each part's level | S | ☑ |
 | 5.30 | Agent feedback 6 (0.18.2 from ChatGPT): warnings in `about=` reads, unknown write parameters refused, budgets kept, hints that find, several reads | M | ☑ |
 | 5.31 | Agent feedback 7 (0.18.3, P1): `hive_read` within a budget, excerpts around what says it, pages that go on | M | ☑ |
-| 5.32 | Agent feedback 7 (P2): ids deduplicated before the hive is found, shorter instructions measured, batch `key=`/`revision=` back, a retrieval and behaviour benchmark | M | ☐ |
+| 5.32 | Agent feedback 7 (P2): ids deduplicated before the hive is found; a retrieval check without a model, reads against whole notes and searches | S | ☑ |
+| 5.33 | Agent feedback 7 (P2, later): batch `key=`/`revision=` once the logs show retries, an agent benchmark, shorter instructions only measured | M | ☐ |
 
 ## Not now
 
@@ -491,6 +492,20 @@ while the tab is open and the window seen, for the lines after the last one it h
 nothing. *What is logged* sets each part's level as `hive log` does, the change itself a line in Access; *Reset*
 is on only when something is set. Checked in a browser, light and dark, on a server with real calls. 8/10: the lines
 are this process's only, and there is no search in them.
+
+### 5.32 Agent feedback 7 (P2): ids once, retrieval checked — rating 7/10
+
+A note named twice in one read (`[3f2a]`, `[[3f2a]]`, `3F2A`, `research:3f2a`) was read and counted twice; ids are
+now made one form, in the order given, before the hive is found, and a bare id beside ids of one hive goes to that
+hive; the same id in two hives is still asked about. `tests/test_retrieval.py` checks, with no model, eleven cases
+where the answer is a table value, a qualifier, a condition, a correction, a contradiction, a stale source with its
+diff, a replaced note, a value in code, a list item, one note deep in a 30-note topic, and a qualifier far from the
+match. For each it counts calls and characters to find what answers it with `about=` (pages followed), with
+`full=true`, by reading the notes whole, and with a search. Reads found all of them but the far qualifier, which
+`full=true` finds; the deep case took 4 calls and 20,815 characters, against 30 calls and 28,728 read whole (2 and
+25,277 with `full=true`). A search found the facts but not the contradiction, the stale source or the replacement,
+which only a read says. 7/10: the cases are written to the rules, so the check guards them rather than proves them;
+an agent benchmark is still to do.
 
 ### 5.31 Agent feedback 7 (P1): hive_read within a budget — rating 8/10
 
