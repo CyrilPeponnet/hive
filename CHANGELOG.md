@@ -20,6 +20,12 @@
   again (in ChatGPT, refresh the connector).
 - **A description that only says the title again** is no longer shown beside it, in a list or a search.
 - **Keeping, in a batch, a note made in the same batch** says why there is nothing to keep, and to leave it out.
+- **An agent gets the most important part, and all of it when it asks.** `hive_context` answers within 8,000
+  characters, `hive_review` with the 15 most urgent notes (a changed source before one only getting old); each says
+  what it left out, and `full=true` gives all of it, up to 16,000 characters. At the one address the hives share it.
+  Measured: a search was up to 16,000 characters.
+- **Keeping what changed names the notes it kept**, so a whole set kept at once is seen, and can be undone.
+- **A hint no longer names a parameter an agent does not have:** the review's `elsewhere=` is for a terminal.
 
 ## 0.18.1 — 2026-12-20
 

@@ -109,7 +109,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 
 | Tool | Does |
 |---|---|
-| `hive_context` | call first: pins, what is to review, the topic; `about=` a question: what the notes say of it |
+| `hive_context` | call first: pins, what is to review, the topic; `about=` a question: what the notes say of it; `full=true` all of it |
 | `hive_list` | a topic (`topic=`), a tag, words, since; `all=true`, then `page=` |
 | `hive_read` | one item in full, or several (a list); `about=` only what it says of some words |
 | `hive_add` | one thing, in a topic, with `source=` (`"run: …"` a measurement) or `based_on=`; `remind=`; `verdict=`, `description=` |
@@ -120,7 +120,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 | `hive_done` | close with what came of it; `based_on=` decides, `ruled_out=true` rules out, `source=` a finding with what was expected |
 | `hive_delete` | delete (a commit) |
 | `hive_undo` | take back your last change, or `change=` |
-| `hive_review` | what is to review, then what to clean up |
+| `hive_review` | what is to review, the most urgent first, then what to clean up; `full=true` all of it |
 | `hive_keep` | still true: `item=`, `checked=` what you checked; a note that changed: every note based on it; `snapshot=true`: true then |
 | `hive_defer` | not now: `item=`, `why=` what it waits for; `until=` 1d, 1w (default), 2w, 1m |
 | `hive_batch` | several changes, one commit, all or none: `operations=` (`"as"` names one, `"$name"` uses it); `dry_run=true` first |

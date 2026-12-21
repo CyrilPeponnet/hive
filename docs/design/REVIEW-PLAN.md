@@ -479,6 +479,8 @@ result, milliseconds, never the arguments or a note's text. Each part of the pro
 the one address made it; a reply now takes either. Over several hives, `hive_context` says how to use Hive once and
 shares one budget (4,900 characters where it was 7,100 on two hives, one empty), an empty hive is one line, an id
 alone finds the one hive that has it, and a parameter from an older list of tools is said, a renamed one taken. A
-search cut short no longer points at `budget=`, and a description that is the title again is not shown. 8/10: what
-the agent saw first was ChatGPT's old list of tools, which only refreshing the connector changes; whether `budget=`
-comes back, and how large a search is by default, is the person's to decide.
+search cut short no longer points at `budget=`, and a description that is the title again is not shown. Then, as
+agreed: no `budget=`, but `full=true` on `hive_context` and `hive_review`, the most important part by default (8,000
+characters, the 15 most urgent notes to review) and all of it when asked (16,000); on the research hive a search went
+from 15,300 to 7,900 characters, the review from 5,900 to 4,500. Keeping what changed names the notes it kept. 8/10:
+what the agent saw first was ChatGPT's old list of tools, which only refreshing the connector changes.

@@ -440,7 +440,7 @@ data. From a terminal, `hive mcp --call TOOL ... format=json` gives the answer a
 
 | Tool | Parameters |
 |---|---|
-| `hive_context` | `topic`, `about` |
+| `hive_context` | `topic`, `about`, `full` (all of it, up to 16,000 characters; else the most important part, up to 8,000, and how to get the rest) |
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `page` (100 notes each, with `all`), `hive` |
 | `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `about` (only what it says of these words; on a topic, every note, with how many say it), `hive` |
 | `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `corroborate`, `new`, `kind` (`finding` or `decision`), `description`, `verdict` |
@@ -451,7 +451,7 @@ data. From a terminal, `hive mcp --call TOOL ... format=json` gives the answer a
 | `hive_done` | `item` (required), `result`, `based_on` (list), `replaces` (list), `ruled_out`, `source` (list), `title`, `description`, `verdict` |
 | `hive_delete` | `item`, `force` |
 | `hive_undo` | `change` (default: the caller's last change) |
-| `hive_review` | `diff`, `topic` (only there) |
+| `hive_review` | `diff`, `topic` (only there), `full` (all of them; else the 15 most urgent and how many more) |
 | `hive_keep` | `item` (required: an item, or a file or an item that changed: all that is based on it), `checked` (what you checked), `snapshot` |
 | `hive_defer` | `item`, `why` (both required), `until` (`1d`, `1w`, `1m`; default `1w`) |
 | `hive_batch` | `operations` (list, required), `message`, `dry_run` |
