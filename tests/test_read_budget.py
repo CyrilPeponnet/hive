@@ -150,3 +150,57 @@ def test_pages_hold_every_piece_once_within_their_room(room: int) -> None:
         total = sum(len(u.pieces) for u in made[:-1])
         assert done.text.endswith(f"page={page + 1}).)" if page < done.pages else "The last page.)")
     assert len(seen) == len(set(seen)) == total
+
+
+def _filled(kind: str, at: str) -> str:
+    """A unit far too long for any excerpt, with the word searched at its beginning, middle or end."""
+    words = ["alpha"] * 900
+    words.insert({"beginning": 0, "middle": 450, "end": 900}[at], "critical_marker")
+    if kind == "sentence":
+        return " ".join(words) + "."
+    if kind == "json":
+        return "```json\n{" + ",".join(f'"k{n}":"{w}"' for n, w in enumerate(words)) + "}\n```"
+    return "| Day | Notes |\n|---|---|\n| one | " + " ".join(words) + " |\n| two | short |"
+
+
+@pytest.mark.parametrize("full", [False, True])
+@pytest.mark.parametrize("at", ["beginning", "middle", "end"])
+@pytest.mark.parametrize("kind", ["sentence", "json", "table"])
+def test_a_unit_too_long_for_an_excerpt_is_cut_around_the_word_searched(root: Path, tool, kind: str, at: str, full: bool) -> None:
+    note = verbs.add(root, _filled(kind, at), title="Long", topic="trip/", sources=["a log"]).node
+    part = tool("hive_read", item=note.address, about="critical_marker", full=full).json()["notes"][0]["parts"][0]
+    assert "critical_marker" in part and len(part) <= (inside.EXCERPT_FULL if full else inside.EXCERPT)
+    assert part.count("…") == {"beginning": 1, "middle": 2, "end": 1}[at]  # where it is cut, said
+    if kind == "sentence":  # cut between words
+        assert set(part.replace("…", " ").replace(".", " ").split()) == {"alpha", "critical_marker"}
+    if kind == "json":  # between items, in its fences
+        assert part.startswith("```json\n") and part.endswith("\n```")
+        assert all(re.fullmatch(r'"k\d+":"(alpha|critical_marker)"', item.strip(" {}…")) for item in part[8:-4].split(",") if item.strip(" {}…"))
+    if kind == "table":  # its head, and the cell that names the row
+        assert part.startswith("| Day | Notes |\n|---|---|\n| one | ") and "short" not in part
+
+
+def test_a_word_that_qualifies_the_match_is_kept_when_there_is_room_for_both(root: Path, tool) -> None:
+    text = "alpha " * 450 + "the critical_marker holds " + "beta " * 240 + "but not on Sundays " + "gamma " * 450
+    note = verbs.add(root, text, title="Long", topic="trip/", sources=["a log"]).node
+    part = tool("hive_read", item=note.address, about="critical_marker").json()["notes"][0]["parts"][0]
+    assert "the critical_marker holds" in part and "but not on Sundays" in part and len(part) <= inside.EXCERPT
+
+
+def test_a_dense_block_costs_what_fits_not_every_match_times_every_distance(root: Path, tool) -> None:
+    import time
+    import tracemalloc
+
+    base = verbs.add(root, "The ferry fare is 300 yen.", topic="ref/", sources=["the port"]).node
+    text = "The ferry 0 leaves at seven. It does not run on Sundays. " + " ".join(f"The ferry {n} leaves at seven." for n in range(1, 5000))
+    note = verbs.add(root, text, title="Every ferry", topic="trip/", based_on=[base.address]).node
+    verbs.edit(root, base.address, "The ferry fare is 400 yen.")
+    tracemalloc.start()
+    started = time.perf_counter()
+    said = str(tool("hive_read", item=note.address, about="ferry"))
+    took, peak = time.perf_counter() - started, tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert took < 5 and peak < 50_000_000  # was 39 s and 415 MB for 3,000 matching sentences
+    assert len(said) <= inside.READ and said.index("! ") < said.index("The ferry 0 leaves at seven. It does not run on Sundays.")
+    dense = "\n".join(f"- ferry {n}" for n in range(5000))
+    assert len(inside._trim(f"Ferries:\n{dense}", "ferry", inside.EXCERPT)[0]) <= inside.EXCERPT

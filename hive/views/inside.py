@@ -7,8 +7,9 @@ says it, and the rest in pages.
 """
 
 import re
-from collections.abc import Callable
-from itertools import combinations
+from bisect import bisect
+from collections.abc import Callable, Iterator
+from itertools import combinations, islice
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
@@ -109,7 +110,7 @@ def _trim(block: str, about: str, room: int) -> tuple[str, bool]:
     if _HEADING.match(rows[0]) and len(rows) > 1:  # a heading, then its text: the heading whole
         rest, cut = _trim("\n".join(rows[1:]), about, room - len(rows[0]) - 1)
         return f"{rows[0]}\n{rest}", cut
-    match = _matcher(about)
+    match, either = _matcher(about), _any(about)
     fences = [i for i, row in enumerate(rows) if row.lstrip().startswith(_FENCE)]
     if fences or _table(rows) or sum(bool(_BULLET.match(row)) for row in rows) >= 2:
         units, join, around = rows if fences or _table(rows) else _items(rows), "\n", len(rows) if fences else 0
@@ -118,20 +119,95 @@ def _trim(block: str, about: str, room: int) -> tuple[str, bool]:
     else:
         units, join, fixed = _SENTENCE.split(" ".join(block.split())), " ", []
         around = len(units)
-    hits = [i for i, unit in enumerate(units) if match(unit)] or [i for i, unit in enumerate(units) if _any(about)(unit)]
-    order = [*fixed]
-    for i in hits:  # each with the row it is under, and what qualifies it beside it
-        order += [*([_parent(units, i)] if join == "\n" else []), i,
-                  *(j for j in (i - 1, i + 1) if 0 <= j < len(units) and QUALIFIES.search(units[j]))]
-    order += [j for d in range(1, around + 1) for i in hits for j in (i - d, i + d) if 0 <= j < len(units)]  # then nearer first
-    keep: list[int] = []
-    for i in dict.fromkeys(j for j in order if j is not None):
-        if len(_joined(units, [*keep, i], join)) > room:
-            break
-        keep.append(i)
-    if not set(keep) & set(hits):  # not one fits whole: the first, cut
-        return paged.fit(_joined(units, [*keep, *hits[:1]], join), room), True
+    hits = [i for i, unit in enumerate(units) if match(unit)] or [i for i, unit in enumerate(units) if either(unit)]
+    keep = _fill(units, join, room, _candidates(units, hits, fixed, _parents(units) if join == "\n" else [], around))
+    if hits and not set(keep) & set(hits):  # not one fits whole: the first, cut around what says it in it
+        at, keep, units = hits[0], sorted({*keep, hits[0]}), [*units]
+        whole, units[at] = units[at], ""
+        key = re.match(r"\s*\|[^|\n]{0,60}\|", whole) if _table(rows) else None  # a table's row: its first cell, which names it
+        lead = key.group() + " " if key else ""
+        units[at] = lead + _around(whole[len(lead) - 1 if key else 0:].strip(), about, room - len(_joined(units, keep, join)) - len(lead))
+        return paged.fit(_joined(units, keep, join), room), True
     return _joined(units, keep, join), True
+
+
+def _candidates(units: list[str], hits: list[int], fixed: list[int], parents: list[int | None], around: int) -> Iterator[int]:
+    """What to keep, in turn, as it is wanted: the fixed rows; each unit that says it, with the row it is under and
+    what qualifies it beside it; then the nearest others, one step further each round. Made as asked for, so a
+    dense block costs no more than what fits."""
+    yield from fixed
+    for i in hits:
+        if parents and (up := parents[i]) is not None:
+            yield up
+        yield i
+        yield from (j for j in (i - 1, i + 1) if 0 <= j < len(units) and QUALIFIES.search(units[j]))
+    for d in range(1, around + 1):
+        yield from (j for i in hits for j in (i - d, i + d) if 0 <= j < len(units))
+
+
+def _fill(units: list[str], join: str, room: int, wanted: Iterator[int]) -> list[int]:
+    """The units wanted, in turn, while they and a … for each stretch left out fit in `room` joined: the first that
+    does not ends it. Its size is kept as it grows, so each step costs as little as the units kept."""
+    kept: list[int] = []
+    seen: set[int] = set()
+    chars, gaps = 0, 1  # nothing kept yet: one stretch left out, all of it
+    for i in wanted:
+        if i in seen:
+            continue
+        seen.add(i)
+        at = bisect(kept, i)
+        before, after = kept[at - 1] if at else -1, kept[at] if at < len(kept) else len(units)
+        now = gaps - (after - before > 1) + (i - before > 1) + (after - i > 1)
+        if chars + len(units[i]) + now + len(join) * (len(kept) + now) > room:
+            break
+        kept.insert(at, i)
+        chars, gaps = chars + len(units[i]), now
+    return kept
+
+
+_EDGE = re.compile(r"[\s,;|{}\[\]()]")
+
+
+def _spans(text: str, about: str) -> list[tuple[int, int, str]]:
+    """Where in a text its words are (a phrase in quotes, as written), the first 400."""
+    said = about.strip()
+    if len(said) > 2 and said[0] == said[-1] == '"':
+        phrase = r"\s+".join(map(re.escape, said[1:-1].split()))
+        return [(m.start(), m.end(), "") for _, m in zip(range(400), re.finditer(phrase, text, re.I), strict=False)]
+    wanted = folded({word.lower() for word in re.findall(r"\w+", said)})
+    found = ((m.start(), m.end(), word) for m in re.finditer(r"\w+", text) if (word := next(iter(folded({m.group().lower()})))) in wanted)
+    return [span for _, span in zip(range(400), found, strict=False)]
+
+
+def _around(text: str, about: str, room: int) -> str:
+    """As much of a text too long for `room` as fits, around what says it: the stretch with the most of its words, and
+    a word that qualifies them nearby when there is room for it too; cut between words, with … where it is cut."""
+    if len(text) <= room:
+        return text
+    room = max(room - 4, 1)  # for a … each side
+    found = _spans(text, about)
+    if not found:
+        return paged.fit(text, room + 4)
+    start, best = 0, (0, 0, 0)
+    for end in range(len(found)):  # the stretch of matches that fits with the most different words
+        while found[end][1] - found[start][0] > room:
+            start += 1
+        best = max(best, (len({w for *_, w in found[start:end + 1]}), -found[start][0], found[end][1]))
+    a, b = -best[1], min(best[2], -best[1] + room)
+    slack = room - (b - a)
+    near = list(islice(QUALIFIES.finditer(text, max(0, a - slack), min(len(text), b + slack)), 50))
+
+    def placed(at: int) -> int:  # the nearest start to `at` of a window inside the text that holds the stretch
+        return max(min(at, a, len(text) - room), b - room, 0)
+
+    starts = [placed(a - slack // 2), *(placed(q.start() - 30 if q.start() < a else q.end() + 30 - room) for q in near)]  # with its words
+    s = max(starts, key=lambda at: (sum(at <= q.start() and q.end() <= at + room for q in near), -abs(at - starts[0])))
+    e = s + room
+    if s and not _EDGE.match(text[s - 1]) and (edge := _EDGE.search(text, s, min(a, s + 40))):
+        s = edge.end()
+    if e < len(text) and not _EDGE.match(text[e]) and (edges := list(_EDGE.finditer(text, max(b, e - 40), e))):
+        e = edges[-1].start()
+    return ("… " if s > 0 else "") + text[s:e].strip() + (" …" if e < len(text) else "")
 
 
 def _items(rows: list[str]) -> list[str]:
@@ -145,10 +221,20 @@ def _items(rows: list[str]) -> list[str]:
     return out
 
 
-def _parent(rows: list[str], at: int) -> int | None:
-    """The row a list's row is under: the nearest one above it that starts further left."""
-    depth = len(rows[at]) - len(rows[at].lstrip())
-    return next((i for i in range(at - 1, -1, -1) if rows[i].strip() and len(rows[i]) - len(rows[i].lstrip()) < depth), None)
+def _parents(rows: list[str]) -> list[int | None]:
+    """For each row of a list, the row it is under: the nearest above it that starts further left; in one pass."""
+    out: list[int | None] = []
+    under: list[tuple[int, int]] = []  # (how far in, row), further in each
+    for i, row in enumerate(rows):
+        if not row.strip():
+            out.append(None)
+            continue
+        depth = len(row) - len(row.lstrip())
+        while under and under[-1][0] >= depth:
+            under.pop()
+        out.append(under[-1][1] if under else None)
+        under.append((depth, i))
+    return out
 
 
 def excerpts(node: Node, about: str, room: int = 0) -> list[tuple[str, bool]]:
@@ -161,7 +247,9 @@ def excerpts(node: Node, about: str, room: int = 0) -> list[tuple[str, bool]]:
     if not said:
         return []
     labelled = {i + 1 for i in said if i + 1 < len(blocks) and _LABEL.match(blocks[i].splitlines()[-1].strip())}
-    heads = [max((j for j in range(i + 1) if _HEADING.match(blocks[j])), default=None) for i in range(len(blocks))]
+    heads: list[int | None] = []  # for each block, the heading it is under
+    for i, block in enumerate(blocks):
+        heads.append(i if _HEADING.match(block) else heads[-1] if heads else None)
     out: list[tuple[str, bool, int]] = []
     for i in sorted({*said, *labelled, *(i for i, block in enumerate(blocks) if KEEP.match(block))}):
         head = heads[i] if heads[i] is not None and heads[i] != i and not (out and out[-1][2] >= heads[i]) else None
