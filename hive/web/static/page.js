@@ -3823,8 +3823,17 @@ function cyStyle() {
     {selector: 'node.sel', style: {'underlay-color': c('--accent'), 'underlay-opacity': 0.22, 'underlay-padding': 9, 'underlay-shape': 'ellipse'}},
   ];
 }
-const AREA = {includeLabels: false, virtualEdges: true, nodeR0: 14, nodeR1: 40, edgeR0: 10, edgeR1: 22, morphBuffer: 8, pixelGroup: 6,
+const AREA = {includeLabels: false, nodeR0: 14, nodeR1: 40, edgeR0: 10, edgeR1: 22, morphBuffer: 8, pixelGroup: 6,
               interactive: false};
+// An area around some notes, kept off the notes near it, worked out on a grid of at most about 40,000 cells: kept off
+// every other note, joined by lines of its own when it is large, or as fine on the whole Map as on one topic, each
+// area costs as much as the whole Map
+function outline(mine, lines, look) {
+  const box = mine.boundingBox(), pad = 100;
+  const near = cy.nodes().filter(x => { const p = x.position(); return p.x > box.x1 - pad && p.x < box.x2 + pad && p.y > box.y1 - pad && p.y < box.y2 + pad; });
+  const cell = Math.max(AREA.pixelGroup, Math.ceil(Math.sqrt((box.w + 2 * pad) * (box.h + 2 * pad) / 40000)));
+  return bubbles.addPath(mine, lines, near.not(mine), {...AREA, virtualEdges: mine.length <= 40, pixelGroup: cell, ...look});
+}
 const areaOf = new Map();
 let popped = null;
 function clearAreas() { areaOf.clear(); spotArea = null; if (bubbles) for (const path of bubbles.getPaths()) bubbles.removePath(path); }
@@ -3841,13 +3850,14 @@ function drawAreas(all = false) {
   if (!bubbles) bubbles = cy.bubbleSets({throttle: 120});
   clearAreas();
   const pathOf = hub => (byId.get(hub.id()) || {}).path;  // a topic page from an older hive may have none
-  const hubs = cy.nodes('.topic').filter(pathOf).sort((a, b) => pathOf(a).length - pathOf(b).length);
+  const deepest = levelsWithin(60);  // a hive of many topics: the areas of its first levels, not hundreds
+  const hubs = cy.nodes('.topic').filter(hub => pathOf(hub) && depthOf(pathOf(hub)) <= deepest).sort((a, b) => pathOf(a).length - pathOf(b).length);
   for (const hub of hubs) {
     const at = byId.get(hub.id()).path, colour = hub.data('topic');
     const mine = (all ? cy.nodes() : cy.nodes().not('.later')).filter(x => { const n = byId.get(x.id()); return !!n && !n.external && within(isTopic(n) ? n.path : n.topic, at); });
     if (!mine.length) continue;
     const top = !at.includes('/');  // a project: a wider halo around its sub-topics, so it shows as their whole
-    const area = bubbles.addPath(mine, mine.edgesWith(mine).filter('.tree'), cy.nodes().not(mine), {...AREA,
+    const area = outline(mine, mine.edgesWith(mine).filter('.tree'), {
       ...(top ? {nodeR0: 34, nodeR1: 80, edgeR0: 24, edgeR1: 40, morphBuffer: 16} : {}),
       style: top ? {fill: tint(colour, 0.05), stroke: tint(colour, 0.7), strokeWidth: '2'}
                  : {fill: tint(colour, 0.08), stroke: tint(colour, 0.55), strokeWidth: '1', strokeDasharray: '3 3'}});
@@ -3857,7 +3867,7 @@ function drawAreas(all = false) {
   for (const t of all ? [] : outlinedTags) {  // played fast, the tags wait for it to rest
     const mine = cy.nodes().not('.later').filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
     if (mine.length && !hiddenTags.has(t))
-      bubbles.addPath(mine, cy.collection(), cy.nodes().not(mine), {...AREA, style: {fill: 'none', stroke: tagColour(t), strokeWidth: '1.6', strokeDasharray: '5 4'}});
+      outline(mine, cy.collection(), {style: {fill: 'none', stroke: tagColour(t), strokeWidth: '1.6', strokeDasharray: '5 4'}});
   }
   popArea(popped);
   feed.areaCost = performance.now() - started;
@@ -3870,8 +3880,8 @@ function spotlight(ids, colour, area = true) {
   if (spotArea) { bubbles.removePath(spotArea); spotArea = null; }
   const mine = cy.collection((ids || []).map(id => cy.getElementById(id)).filter(x => x.nonempty()));
   spot = mine.nonempty() ? mine : null;
-  if (spot && area) spotArea = bubbles.addPath(spot, cy.collection(), cy.nodes().not(spot),
-    {...AREA, style: {fill: tint(colour, 0.14), stroke: colour, strokeWidth: '2'}});
+  if (spot && area) spotArea = outline(spot, cy.collection(),
+    {style: {fill: tint(colour, 0.14), stroke: colour, strokeWidth: '2'}});
   lightHive();
 }
 const taggedWith = t => cy.nodes().filter(x => ((byId.get(x.id()) || {}).tags || []).includes(t));
