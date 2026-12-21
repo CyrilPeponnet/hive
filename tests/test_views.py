@@ -231,7 +231,7 @@ def test_an_id_inside_a_question_finds_its_note(lab: Path) -> None:
 def test_a_larger_budget_says_more_of_what_was_asked(lab: Path) -> None:
     small, large = (context.context(lab, about="What is HarnessKG?", budget=b) for b in (700, 4000))
     assert "A memory written for one task" in small and "Not for: stale notes" in small  # when it holds, before details
-    assert 'shown in part: hive_read(item=ID, about="What is HarnessKG?") gives what one says of it' in small
+    assert 'shown in part: hive_context(about="What is HarnessKG?", full=true) shows more, hive_read(item=ID' in small
     assert "budget" not in small and "shown in part" not in large.split("Hive ")[0]  # no parameter an agent does not have
     assert small.count("Each run was timed") < 10 < large.count("Each run was timed") == 30 and "source: https://arxiv.org" in large
 

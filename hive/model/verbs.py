@@ -1045,8 +1045,10 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
         with batch(root, f"what is based on {label}", trigger, evidence=note, kind="keep"):
             for dependent, target in based:
                 deps.confirm(root, dependent, target, trigger, note)
-        count = len({dependent for dependent, _ in based})
-        return Result(lines=[f"Kept {count} note{'s' * (count != 1)} based on {label}{said}"])
+        kept = list(dict.fromkeys(dependent for dependent, _ in based))  # named: a whole set kept is seen, and can be undone
+        titles = {n.address: n.title for n in nodes}
+        named = ", ".join(f"{_short(titles.get(a, a), 60)} {_ref(nodes, a)}" for a in kept[:8]) + " …" * (len(kept) > 8)
+        return Result(lines=[f"Kept {len(kept)} note{'s' * (len(kept) != 1)} based on {label} ({named}){said}"])
     node = links.find_item(nodes, ref)
     looked = list(dict.fromkeys(_display(root, links.Value(dep.target, links.ITEM, dep.target)) if load(root, dep.target)
                                 else dep.target.removeprefix(evidence.PREFIX) for dep in _changed_under(root, node)))

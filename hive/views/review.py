@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hive.core.commands import command
+from hive.core.commands import AGENT, command
 from hive.core.store import iter_nodes
 from hive.model import items, topics
 from hive.tracking import evidence
@@ -93,9 +93,31 @@ def cleanup_line(c: Cleanup, names: Names) -> str:
     return f"· {c.count} pinned: every assistant reads them in full first, and they no longer fit; unpin the ones not true everywhere"
 
 
+def _urgent(rows: list[str], most: int, room: int) -> tuple[list[str], int]:
+    """The entries most to review first, a changed source before what is only getting old: as many as `most` and
+    `room` allow, and how many are left out."""
+    groups: list[list[str]] = []
+    for row in rows:
+        if row.startswith(" ") and groups:
+            groups[-1].append(row)
+        else:
+            groups.append([row])
+    groups.sort(key=lambda group: group[0].startswith("⏱"))
+    kept: list[list[str]] = []
+    used = 0
+    for group in groups:
+        size = sum(len(row) + 3 for row in group)
+        if (most and len(kept) >= most) or (room and kept and used + size > room):
+            break
+        kept.append(group)
+        used += size
+    return [row for group in kept for row in group], len(groups) - len(kept)
+
+
 def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, elsewhere: bool = False,
-            only: bool = False) -> Listing:
-    """What is under `topic` first, or (`only`) nothing else."""
+            only: bool = False, most: int = 0, room: int = 0) -> Listing:
+    """What is under `topic` first, or (`only`) nothing else; with `most` or `room` (characters), only that many, the
+    most urgent first, and how many more."""
     nodes = iter_nodes(root)
     state = review(root, nodes)
     names = Names(nodes)
@@ -113,6 +135,10 @@ def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, el
                        {"elsewhere": [brief(n, names, state) for n in flaggable if n.address in state.elsewhere]})
     rows = review_lines(flaggable, names, state, diff)
     count = entries(rows)
+    if most or room:
+        rows, left = _urgent(rows, most, room)
+        if left:
+            rows.append(f"… {left} more: {command('review', full=True)} shows them all, or topic= one topic")
     dated = [names.ref(a).strip("[]") for a in dated_ones(flaggable, state)]
     if dated:
         rows.append(f"? {len(dated)} say{'s' * (len(dated) == 1)} a date, maybe true then "
@@ -121,8 +147,8 @@ def listing(root: Path, topic: str = "", diff: bool = False, budget: int = 0, el
     to_clean = [c for c in cleanup(root, nodes, state, budget)
                 if not (topic and only) or topics.under(c.address or f"{c.topic}/", topic)]
     cleaning = [cleanup_line(c, names) for c in to_clean]
-    calm = (f"{len(quiet)} changed elsewhere in the file they cite, nothing they name: {command('review', elsewhere=True)}"
-            if quiet else "")
+    calm = (f"{len(quiet)} changed elsewhere in the file they cite, nothing they name"
+            + ("" if AGENT.get() else f": {command('review', elsewhere=True)}") if quiet else "")
     if rows:
         out = [f"{TO_REVIEW} · {count}", *[f"  {row}" for row in rows], *([f"  · {calm}"] if calm else [])]
     else:

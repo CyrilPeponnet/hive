@@ -988,7 +988,7 @@ def test_one_address_reaches_every_hive_its_person_does_and_a_note_is_written_wh
     said = call(served, "*", token, "hive_context")[1]
     assert "research  can read and write  Literature notes on folding. Not plans." in said and "trip      can read" in said
     assert "In trip:" in said and "In research:" in said and "secret" not in said
-    assert said.count("Hive is a memory that you share") == 1 and len(said) <= context.BUDGET  # told once, one budget
+    assert said.count("Hive is a memory that you share") == 1 and len(said) <= context.BRIEF  # told once, one budget
     added = call(served, "*", token, "hive_add", text="Folds come in three kinds", topic="papers/", source="a review")[1]
     assert added.startswith("In research:\nNew topic papers/\nFinding") and "change " in added
     found = re.search(r"\[([0-9a-f]{4,8})\]", added)

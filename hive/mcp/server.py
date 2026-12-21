@@ -120,6 +120,7 @@ class Reply(str):
 
 
 READS, WRITES, DELETES = "reads", "writes", "deletes"
+URGENT = 15  # notes to review an agent is shown unless it asks for all (full=true): the most urgent
 Kind = Literal["finding", "decision"]  # what a note's links would not make it
 
 
@@ -189,7 +190,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(lambda: answer(ops.run(root, op, args, caller())))
 
     @tool(READS)
-    def hive_context(topic: str = "", about: str = "") -> str:
+    def hive_context(topic: str = "", about: str = "", full: bool = False) -> str:
         """Use this tool first, before you start a task. Without about=, it gives the brief: the pinned rules, the notes to
         review, the notes of your topic and how to write in this hive. With about=, it gives the notes of the
         whole hive that answer a question, best first.
@@ -198,10 +199,13 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             topic: The topic for the brief (trip/kyoto/). If you do not give a topic, the tool uses the topic
                 that is set for the folder where you work.
             about: A question or some words. The tool shows the notes that answer it, best first. It also shows
-                their sources, the notes that contradict them and the ideas that were ruled out."""
+                their sources, the notes that contradict them and the ideas that were ruled out.
+            full: Give all of the answer, up to 16,000 characters. Without full, the tool gives the most important
+                part, up to 8,000 characters, and tells you how to get the rest."""
 
         def run() -> Reply:
-            text, data = context.answer(root, topic or ("" if about.strip() else used()), about, me=caller())
+            budget = 0 if full else min(context.BRIEF, context.budget_of(root))
+            text, data = context.answer(root, topic or ("" if about.strip() else used()), about, budget, me=caller())
             return Reply(text, lambda: data)
 
         return guarded(run, always=True)
@@ -449,18 +453,22 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(lambda: answer(verbs.undo(root, change, caller())))
 
     @tool(READS)
-    def hive_review(diff: bool = False, topic: str = "") -> str:
+    def hive_review(diff: bool = False, topic: str = "", full: bool = False) -> str:
         """Use this tool to see the notes to review: notes with a source that changed, and old notes. For each note, use
         hive_keep if it is still true. Use hive_edit if it is not true. Use hive_defer if you cannot decide now.
 
         Args:
             topic: Show only this topic. If you do not give a topic, the tool shows all topics, with the topic
                 of the folder first.
-            diff: Also show what changed in each source: the text before and after the change."""
+            diff: Also show what changed in each source: the text before and after the change.
+            full: Show all the notes to review. Without full, the tool shows the 15 most urgent notes and tells how
+                many more there are."""
 
         def run() -> Reply:
             where = topics.resolve(iter_nodes(root), topic).path if topic else used()
-            found_ = review.listing(root, where, bool(diff), context.budget_of(root), only=bool(topic))
+            room = context.budget_of(root) if full else min(context.BRIEF, context.budget_of(root))
+            found_ = review.listing(root, where, bool(diff), context.budget_of(root), only=bool(topic),
+                                    most=0 if full else URGENT, room=room)
             return Reply(found_.text, lambda: found_.data)
 
         return guarded(run, always=True)
@@ -812,7 +820,8 @@ def _routed(name: str, fn: Callable[..., str], kind: str) -> Callable[..., Reply
         if name == "hive_context":  # how, once, then each hive's part within one budget
             head = [*([] if hive or args.get("about") else [overview(who)]),
                     recall.HOW if args.get("about") else context.HOW.format(topic="notes")]
-        got = _each(name, picked, args, context.BUDGET - sum(len(h) + 2 for h in head) if head else 0)
+        room = (context.BUDGET if args.get("full") else context.BRIEF) - sum(len(h) + 2 for h in head)
+        got = _each(name, picked, args, room if name in SPAN else 0)
         text = "\n\n".join([*head, *(f"In {h}:\n{reply.strip()}" if not reply.failed or len(got) > 1 else reply
                                      for h, reply in got)])
 

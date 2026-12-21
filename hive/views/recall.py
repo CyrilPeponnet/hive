@@ -224,7 +224,8 @@ def recall(root: Path, about: str, nodes: list[Node], budget: int, most: int = H
     cut = [n for n in shown if len(excerpt(n, found.words, LEVELS[levels[n.address]])) < len(n.content.strip()) - len(n.title) - 2]
     said = [f"{left_out} more about this" if left_out else "", f"{len(cut)} shown in part" if cut else ""]
     if any(said):
-        more = f"{command('read', 'ID', about=about)} gives what one says of it, {command('list', words=about)} lists them"
+        more = (f"{command('context', about=about, full=True)} shows more, {command('read', 'ID', about=about)} what one "
+                f"says of it")
         rows += ["", f"({'; '.join(filter(None, said))}: {more})"]
     if pins:
         row = "Pinned, true everywhere: " + "; ".join(f"{short(n.title, 80)} {names.ref(n.address)}" for n in pins)

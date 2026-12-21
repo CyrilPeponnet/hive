@@ -408,8 +408,9 @@ def test_a_change_two_notes_are_based_on_is_one_entry_kept_at_once(root: Path, s
     assert "    Free shipping starts at $50." in found.text and "    VAT is 20%." in found.text
     assert found.text.count("+FREE_SHIPPING_OVER = 75") == 1  # the change, once
 
-    assert verbs.keep(root, "pricing.py", "the minimum is 75, VAT unchanged").lines == [
-        "Kept 2 notes based on src/pricing.py: the minimum is 75, VAT unchanged"]
+    [kept] = verbs.keep(root, "pricing.py", "the minimum is 75, VAT unchanged").lines
+    assert kept.startswith("Kept 2 notes based on src/pricing.py (") and kept.endswith("]): the minimum is 75, VAT unchanged")
+    assert "Free shipping starts at $50. [" in kept and "VAT is 20%. [" in kept  # each one kept, named
     assert not review.review(root).changed
     assert _states(root, first) == _states(root, second) == {"file:src/pricing.py": deps.SAME}
     log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=root, capture_output=True, text=True).stdout

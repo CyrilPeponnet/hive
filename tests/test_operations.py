@@ -14,6 +14,7 @@ from hive.core import git, store
 from hive.core.store import BusyError, init_hive, iter_nodes, load
 from hive.mcp import server
 from hive.model import items, operations, verbs
+from hive.views import context
 
 
 @pytest.fixture
@@ -278,3 +279,31 @@ def test_keeping_a_note_made_in_the_same_batch_says_why_there_is_nothing_to_keep
     with pytest.raises(store.HiveError) as said:
         operations.apply(root, operations.structured(root, plan, "agent"), "plan", "agent", dry=True)
     assert "operation 4 (keep): nothing to review" in str(said.value) and "new in this batch" in str(said.value)
+
+
+def test_an_agent_gets_the_most_important_part_and_all_of_it_when_it_asks(root: Path, tool) -> None:
+    for n in range(30):
+        verbs.add(root, f"Ferry {n}: the harbour ferry leaves at {n % 12 + 6}:00 " + "and it crosses the bay in calm water " * 40,
+                  topic="trip/", sources=["timetable"], new=True)
+    brief, whole = (str(tool("hive_context", about="harbour ferry", full=full)) for full in (False, True))
+    assert len(brief) <= context.BRIEF < len(whole) <= context.BUDGET
+    assert 'hive_context(about="harbour ferry", full=true) shows more' in brief
+
+
+def test_the_most_urgent_notes_to_review_come_first_and_all_of_them_when_asked(root: Path, tool) -> None:
+    for n in range(server.URGENT + 3):
+        base = verbs.add(root, f"Price {n} is 10 yen", topic="trip/", sources=["shop"], new=True).node
+        verbs.add(root, f"Buy {n} at once", topic="trip/", based_on=[base.address], new=True)
+        verbs.edit(root, base.address, f"Price {n} is 12 yen")
+    some, every = str(tool("hive_review")), str(tool("hive_review", full=True))
+    assert f"To review · {server.URGENT + 3}" in some and "… 3 more: hive_review(full=true) shows them all" in some
+    assert some.count("! Buy") == server.URGENT and every.count("! Buy") == server.URGENT + 3 and "more:" not in every
+
+
+def test_keeping_what_changed_names_every_note_it_kept(root: Path, tool) -> None:
+    rail = verbs.add(root, "The pass costs 80,000 yen", topic="trip/", sources=["smartex"]).node
+    for text in ("Buy the pass", "Skip the tickets"):
+        verbs.add(root, text, topic="trip/", based_on=[rail.address])
+    verbs.edit(root, rail.address, "The pass costs 90,000 yen")
+    kept = str(tool("hive_keep", item="The pass costs", checked="still cheaper"))
+    assert kept.startswith("Kept 2 notes based on") and "Buy the pass [" in kept and "Skip the tickets [" in kept

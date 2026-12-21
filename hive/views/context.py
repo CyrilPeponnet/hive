@@ -19,7 +19,8 @@ from hive.views.lines import Names, age, short, titled
 from hive.views.page import NEVER_CUT, TO_REVIEW, build
 from hive.views.recall import brief, recall
 
-BUDGET = 16_000  # characters, not tokens
+BUDGET = 16_000  # characters, not tokens: all of it (full=true)
+BRIEF = 8_000  # what an agent gets unless it asks for all: the most important part, and how to get the rest
 LEAST = 200  # under this nothing useful fits: it is what a smaller budget gets
 HOW = """Hive is a memory that you share with the person and with other agents. Its notes stay after your context ends.
 - Use hive_add to write one subject in each note, in a topic ({topic}/). Give source= (where the information came from) or based_on= (the notes it follows from). For a file, give the lines (a.py:120-160): only a change in these lines puts the note to review. For a measurement, give source="run: …".
@@ -152,8 +153,13 @@ def _fit(parts: list[Part], room: int) -> str:
 
 
 def _rows_within(parts: list[Part], room: int) -> str:
-    more = f"{command('list', 'TOPIC/')} and {command('review')}" if AGENT.get() else "a larger --budget"
-    end = f"(Cut to {room} characters: {more} show the rest)"
+    if not AGENT.get():
+        more = "a larger --budget shows"
+    elif room < BUDGET:
+        more = f"{command('context', full=True)} shows"
+    else:
+        more = f"{command('list', 'TOPIC/')} and {command('review')} show"
+    end = f"(Cut to {room} characters: {more} the rest)"
     out = ""
     for row in (row for part in parts for row in part.rows):
         if len(out) + len(row) + len(end) + 1 > room:
