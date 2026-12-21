@@ -111,6 +111,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | A refining note flagged when what it refines changes | Left: a hint says it; a flag would be noise |
 | A prompt (slash command) to go through the review | Skipped: an agent does not run one, a person has the page |
 | `@todo` as a kind, three topic views, `remind=` against `hive_defer` | The descriptions say it: enough until an agent trips again |
+| Sign-in through an outside provider (OIDC) | A future axis, generic OIDC once: [SSO.md](SSO.md) |
+| Hive hosted for others | A future axis, one Hive per customer: [HOSTING.md](HOSTING.md) |
 
 ## Done
 

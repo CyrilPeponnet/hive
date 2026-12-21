@@ -162,4 +162,4 @@ is for and the person's counter; removing a person or rotating the key invalidat
 ## Left out on purpose
 
 Google or any outside sign-in, passwords and token passwords, groups in groups, access to part of
-a hive, grants that expire.
+a hive, grants that expire. Outside sign-in is a future axis: [SSO.md](SSO.md).
