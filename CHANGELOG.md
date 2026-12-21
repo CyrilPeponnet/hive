@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **`hive_read(about=)` warns as a full read does.** Each note it shows says first that it is to review, that a
+  source changed, what contradicts it and what replaced it, and `diff=true` shows the diff there. A note that did not
+  change says so when a diff is asked, so a diff asked for is never left out unsaid.
+- **A change given a parameter it does not take is refused,** and nothing is done: a guard an older list of tools
+  still has (`hive_batch(revision=)`) is never dropped. An old name and its new one with two values are refused; a
+  read still goes on with a notice.
+- **A search kept to its 8,000 or 16,000 characters,** its last line whole, at the one address too: a hive no longer
+  got back the room it left itself.
+
+### Changed
+- **A search says what it left out and how to get it.** How many notes match, that an answer shows at most 10, and
+  calls that do get more: `full=true` for more of each note (not offered again once asked), `hive_read(about=)` with
+  words that do find a part of the note, and `hive_list(words=)` for every note with them, in the same hive at the
+  one address.
+- **No part has all the words?** `hive_read(about=)` names the words that do find a part, or reading all of it.
+- **Several notes read at once start with what was read:** "Read 1 of 2. Missing: fff9.", then each note, and each
+  error where it was. At the one address, ids partly found are read in the one hive that has them.
+
 ## 0.18.2 — 2026-12-20
 
 ### Added

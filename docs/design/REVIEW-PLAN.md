@@ -95,6 +95,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.27 | Logs: stderr only, never a file; core at `error` by default, MCP calls at `info` (one line each, no arguments); a level per part | M | ☑ |
 | 5.28 | Agent feedback 5 (0.18.1 from ChatGPT): `about=` at the one address, one answer for several hives, an id finds its hive, an older tool list told | M | ☑ |
 | 5.29 | Manage shows the last log lines, by part and level, and sets each part's level | S | ☑ |
+| 5.30 | Agent feedback 6 (0.18.2 from ChatGPT): warnings in `about=` reads, unknown write parameters refused, budgets kept, hints that find, several reads | M | ☑ |
 
 ## Not now
 
@@ -488,6 +489,18 @@ while the tab is open and the window seen, for the lines after the last one it h
 nothing. *What is logged* sets each part's level as `hive log` does, the change itself a line in Access; *Reset*
 is on only when something is set. Checked in a browser, light and dark, on a server with real calls. 8/10: the lines
 are this process's only, and there is no search in them.
+
+### 5.30 Agent feedback 6: what a ChatGPT agent found in 0.18.2 — rating 8/10
+
+A read of the parts about some words (`about=`) showed none of what a full read warns of: it now says first that a
+note is to review, that its source changed, what contradicts and replaced it, and `diff=true` gives the diff there, or
+says nothing changed. A write given a parameter it does not take is refused before anything is done (`revision=` on
+a batch, from an older list of tools), and an old name with a new one of another value too; a read goes on with a
+notice. A search keeps to 8,000 and 16,000 characters with its last line whole (on a copy of the research hive, 8,141
+was 7,935): a hive at the one address got back the room it left itself. It says how many match, that 10 is the most
+shown, never offers `full=true` again, and names words that do find a part of the note (the rarest of the question,
+not "know"), in the same hive. A read of several notes starts with "Read 1 of 2. Missing: …". 8/10: a question with a
+word no note has, as "know" here, still finds nothing where all notes share the rest; ranking was not in scope.
 
 ### 5.28 Agent feedback 5: what a ChatGPT agent found in 0.18.1 — rating 8/10
 
