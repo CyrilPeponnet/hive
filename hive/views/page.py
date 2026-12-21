@@ -10,7 +10,7 @@ from hive.core import visits
 from hive.core.commands import command, option
 from hive.core.store import HiveError, Node, handles, iter_nodes, load, now, who
 from hive.model import items, links, topics
-from hive.model.keywords import folded
+from hive.model.keywords import fold
 from hive.tracking import deps, evidence
 from hive.tracking.review import OLD, Review, based_on_it, review
 from hive.views import where
@@ -58,9 +58,16 @@ def cutoff(nodes: list[Node], when: str) -> str:
 
 def has_words(text: str, words: list[str]) -> bool:
     """Every word is in the text as a word (`3` is not in `130`), in the singular or the plural."""
-    have = folded(set(re.findall(r"\w+", text.lower())))
-    return all(folded({w}) <= have if re.fullmatch(r"\w+", w) else re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text.lower())
-               for w in map(str.lower, words))
+    low = text.lower()
+    return all(_has(low, word.lower()) for word in words)
+
+
+def _has(low: str, word: str) -> bool:
+    if not re.fullmatch(r"\w+", word):
+        return bool(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", low))
+    one = fold(word)
+    start = one[:-1] or one  # what every form of it starts with: memor- of memory and memories
+    return start in low and any(fold(found) == one for found in re.findall(rf"(?<!\w){re.escape(start)}\w*", low))
 
 
 def picker(nodes: list[Node], tags: list[str], words: list[str], since: str) -> Callable[[Node], bool]:

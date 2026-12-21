@@ -165,7 +165,7 @@ def jaccard_similarity(set_a: set[str], set_b: set[str]) -> float:
     return intersection / union if union > 0 else 0.0
 
 
-def _fold(word: str) -> str:
+def fold(word: str) -> str:
     """A plural as its singular, roughly: bursts → burst, entries → entry, processes → process."""
     if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"
@@ -178,7 +178,7 @@ def _fold(word: str) -> str:
 
 def folded(words: set[str]) -> set[str]:
     """Words with their plurals folded, so `ferry` finds `ferries` and the other way round."""
-    return {_fold(word) for word in words}
+    return {fold(word) for word in words}
 
 
 def terms(text: str) -> set[str]:
@@ -202,7 +202,7 @@ def terms(text: str) -> set[str]:
             if any(c.isdigit() for c in word):
                 found.add(word)
             elif len(word) >= 3 and word not in STOPWORDS:
-                found.add(_fold(word))
+                found.add(fold(word))
     return found
 
 
