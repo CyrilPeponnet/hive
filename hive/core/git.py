@@ -129,7 +129,7 @@ def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str]:
     """One `git cat-file --batch` per repository for the whole process, and the hive's folder in it."""
     key = str(Path(cwd).resolve())
     with _READING:
-        if key not in _READERS or _READERS[key][0].poll() is not None:
+        if key not in _READERS or _READERS[key][0].poll() is not None or _READERS[key][0].stdin.closed:  # type: ignore[union-attr]  # gone, or going
             prefix = _run("rev-parse", "--show-prefix", cwd=cwd, check=False).stdout.strip()
             process = subprocess.Popen(["git", "cat-file", "--batch"], cwd=cwd, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

@@ -12,6 +12,8 @@
   sets each part's level there. Not in a demo.
 
 ### Fixed
+- **A file outside any repository, checked twice in a row,** could fail the check while git was still stopping: it
+  is read again.
 - **`hive_read(about=)` at the one address** answered an error: what it found is now read. A reply's data may be given
   as it is, so it cannot happen again.
 - **Searching an empty hive** (`hive_context(about=)`) said how to start with Hive; it now says nothing is about it.
