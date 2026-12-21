@@ -96,6 +96,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.28 | Agent feedback 5 (0.18.1 from ChatGPT): `about=` at the one address, one answer for several hives, an id finds its hive, an older tool list told | M | ☑ |
 | 5.29 | Manage shows the last log lines, by part and level, and sets each part's level | S | ☑ |
 | 5.30 | Agent feedback 6 (0.18.2 from ChatGPT): warnings in `about=` reads, unknown write parameters refused, budgets kept, hints that find, several reads | M | ☑ |
+| 5.31 | Agent feedback 7 (0.18.3, P1): `hive_read` within a budget, excerpts around what says it, pages that go on | M | ☑ |
+| 5.32 | Agent feedback 7 (P2): ids deduplicated before the hive is found, shorter instructions measured, batch `key=`/`revision=` back, a retrieval and behaviour benchmark | M | ☐ |
 
 ## Not now
 
@@ -489,6 +491,19 @@ while the tab is open and the window seen, for the lines after the last one it h
 nothing. *What is logged* sets each part's level as `hive log` does, the change itself a line in Access; *Reset*
 is on only when something is set. Checked in a browser, light and dark, on a server with real calls. 8/10: the lines
 are this process's only, and there is no search in them.
+
+### 5.31 Agent feedback 7 (P1): hive_read within a budget — rating 8/10
+
+`hive_read` with `about=` or several notes answered with all of it: on the research hive, a topic read about
+"memory" was 13,837 characters and about "the" 60,292. Now one budget holds all of an answer (6,000 characters,
+16,000 with `full=true`), headers, warnings and the call for the next page included, and the rest is in pages cut the
+same way each time; one note read whole is still whole. A long part is cut around what says it, by its kind: prose
+by sentence, a list by item under its lead and parent, a table by row under its head, code by line within its
+fences, with what qualifies it and when the note holds kept first; parts side by side are one. What to know of a
+note comes before its parts on every page, and says so with a working call when it cannot fit. Measured on a copy:
+"staleness" 9,170 → 5,922 (2 pages), "memory" 13,837 → 5,572 (3), "the" 60,292 → 4,531 (10 pages, the largest
+5,949), several notes 7,509 → 5,662 (2); with `full=true` all within 16,000. 8/10: a page holds whole excerpts, so
+one may end a third short of its budget; the excerpt rules are by kind, not by meaning.
 
 ### 5.30 Agent feedback 6: what a ChatGPT agent found in 0.18.2 — rating 8/10
 

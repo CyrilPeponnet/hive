@@ -470,7 +470,7 @@ data. From a terminal, `hive mcp --call TOOL ... format=json` gives the answer a
 |---|---|
 | `hive_context` | `topic`, `about`, `full` (all of it, up to 16,000 characters; else the most important part, up to 8,000, and how to get the rest) |
 | `hive_list` | `topic`, `tags`, `words`, `since`, `all`, `page` (100 notes each, with `all`), `hive` |
-| `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `about` (only what it says of these words; on a topic, every note, with how many say it), `hive` |
+| `hive_read` | `item` (required; a list reads several, 20 at most), `diff`, `related`, `about` (only what it says of these words; on a topic, every note, with how many say it), `hive`, `full`, `page`: one note without `about` is always whole; `about` and several notes give up to 6,000 characters (16,000 with `full`), a long part cut around what says it (1,600 characters, 4,000 with `full`), and the rest in pages, each ending with the call for the next; what to know of a note (to review, changed, contradicted, replaced) comes before its parts on every page |
 | `hive_add` | `text`, `topic`, `url`, `tags`, `source` (list), `based_on` (list), `replaces` (list), `remind`, `title`, `corroborate`, `new`, `kind` (`finding` or `decision`), `description`, `verdict` |
 | `hive_edit` | `item` (required), `text`, `source` (list), `append`, `find`, `correct`, `title`, `description`, `kind`, `verdict`, `verdicts` (a topic), `remind`, `version` (as `hive_read` gave it: refused if the note changed since); a note to review, given new `text`, is kept; an `append` alone leaves it to review |
 | `hive_link` | `item`, `rel` (`source`, `based-on`, `contradicts` or `refines`), `to` (list), `remove` |

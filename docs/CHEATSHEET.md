@@ -111,7 +111,7 @@ eval "$(hive completion zsh)"              # in ~/.zshrc: tab completes topics, 
 |---|---|
 | `hive_context` | call first: pins, what is to review, the topic; `about=` a question: what the notes say of it; `full=true` all of it |
 | `hive_list` | a topic (`topic=`), a tag, words, since; `all=true`, then `page=` |
-| `hive_read` | one item in full, or several (a list); `about=` only what it says of some words |
+| `hive_read` | one item in full, or several (a list); `about=` only what it says of some words; in pages when long (`page=`), more with `full=true` |
 | `hive_add` | one thing, in a topic, with `source=` (`"run: …"` a measurement) or `based_on=`; `remind=`; `verdict=`, `description=` |
 | `hive_edit` | change an item's text, or a topic's summary; `append=` a paragraph; `find=` one passage, `correct=` why; a note to review is kept; `version=`: refused if it changed since read |
 | `hive_link` | a source, what it is based on (`rel="based-on"`) or what it cannot hold with (`rel="contradicts"`), a sharper measurement (`rel="refines"`) |

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **`hive_read` keeps to a budget when it reads parts or several notes:** up to 6,000 characters, 16,000 with
+  `full=true`, headers, warnings and the call for the rest included; the rest in pages (`page=`), each ending with the
+  call for the next, its hive, words and flags kept, cut the same way each time. One note read whole stays whole.
+  On the research hive, a topic read about "the" was 60,292 characters in one answer: now 10 pages of at most 5,949.
+- **A long part is cut around what says it:** the sentences, list items, table rows or code lines that do, with
+  the heading they are under, the line a list follows, a code block's fences, what qualifies them (not, only,
+  unless, but…), and the lines that say when a note holds, its corrections and what an experiment expected; then
+  what is nearest them while there is room. Parts side by side are one excerpt, said once.
+- **What to know of a note comes before its parts on every page:** its id and version, to review, what it rests
+  on that changed (and how, on `diff=true`), what contradicts or replaced it. When that is longer than a page allows,
+  it says so, with the call that shows all of it. A read of parts says to read a note whole before replacing its text.
+- **Several notes read at once** come whole, in pages: a long one goes on on the next page, said again which it is
+  and what to know of it.
+
 ## 0.18.3 — 2026-12-20
 
 ### Fixed
