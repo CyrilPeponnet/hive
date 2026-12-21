@@ -21,6 +21,8 @@ on B to review without B's knowledge having moved at all.
 """
 
 import difflib
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -103,6 +105,25 @@ def _body(text: str, address: str) -> str:
     return said(Node.from_text(address, text))
 
 
+_THEN: dict[tuple[str, str, str], tuple[str | None, float]] = {}
+_THEN_MOST = 50_000  # versions kept in a process: a hive's dependencies, many times over
+_MISSING_FOR = 60.0  # seconds a version git has not is taken as missing: a sync can bring it
+
+
+def _said_then(root: Path, seen: str, address: str) -> str | None:
+    """What an item said at the version `seen`, or None when that commit or file is not there. A commit and a path
+    never change, so each is read from git and parsed once: every read checks every dependency of the hive."""
+    key = (str(root), seen, address)
+    said, at = _THEN.get(key, (None, -_MISSING_FOR))
+    if said is None and time.monotonic() - at >= _MISSING_FOR:
+        text = git.show(seen, f"{address}.md", cwd=root)
+        said = None if text is None else _body(text, address)
+        if len(_THEN) >= _THEN_MOST:
+            del _THEN[next(iter(_THEN))]
+        _THEN[key] = (said, time.monotonic())
+    return said
+
+
 def _diff(target: str, old: str, new: str, was: str, now: str) -> str:
     return "\n".join(
         difflib.unified_diff(
@@ -139,10 +160,11 @@ def _check_external(dependent: str, link: Link) -> Dependency:
     )
 
 
-def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]) -> Dependency:
+def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str],
+                find: Callable[[str], Node | None]) -> Dependency:
     if remote.is_external(link.to):
         return _check_external(dependent, link)
-    target = load(root, link.to)
+    target = find(link.to)
     if target is None:
         return Dependency(dependent, link.to, link.seen, DELETED)
     if not link.seen:
@@ -150,37 +172,39 @@ def _check_link(root: Path, dependent: str, link: Link, replaced: dict[str, str]
     if link.seen == PENDING:  # recorded in a batch: as it is now inside it, not reviewed once outside
         return Dependency(dependent, link.to, "", SAME if in_batch(root) else NOT_TRACKED)
     # Where the target was at the reviewed version: it may have moved since
-    then = git.show(link.seen, f"{link.seen_path or link.to}.md", cwd=root)
+    old = _said_then(root, link.seen, link.seen_path or link.to)
     if link.to in replaced:
         # Show what the replacement says against what was reviewed
-        now = load(root, replaced[link.to])
-        old = _body(then, link.seen_path or link.to) if then is not None else ""
+        now = find(replaced[link.to])
         new = said(now) if now is not None else ""
         diff = "\n".join(difflib.unified_diff(
-            old.splitlines(), new.splitlines(), lineterm="",
+            (old or "").splitlines(), new.splitlines(), lineterm="",
             fromfile=f"{link.to} @ {link.seen}", tofile=f"{replaced[link.to]} @ now",
         ))
         return Dependency(dependent, link.to, link.seen, REPLACED, diff=diff, replaced_by=replaced[link.to])
-    if then is None:
+    if old is None:
         # The pin points at a commit or a path that is not there (rewritten
         # history). Not knowing is not the same as agreeing.
         return Dependency(dependent, link.to, link.seen, CHANGED, diff="(the version it was checked against is gone)")
-    old, new = _body(then, link.seen_path or link.to), said(target)
+    new = said(target)
     if old == new or textlinks.without_paths(old) == textlinks.without_paths(new):
         # The same words: a link's path changes when what it points to moves, and that says nothing new
         return Dependency(dependent, link.to, link.seen, SAME)
     return Dependency(dependent, link.to, link.seen, CHANGED, diff=_diff(link.to, old, new, link.seen, "now"))
 
 
-def check(root: Path, node: Node, replaced: dict[str, str] | None = None) -> list[Dependency]:
-    """The state of every dependency one node declares, with who last reviewed it."""
+def check(root: Path, node: Node, replaced: dict[str, str] | None = None,
+          find: Callable[[str], Node | None] | None = None) -> list[Dependency]:
+    """The state of every dependency one node declares, with who last reviewed it. `find`: an item by its address,
+    from the nodes already read (each one read from its file otherwise)."""
     if replaced is None:
         replaced = replacements(iter_nodes(root))
+    find = find or (lambda address: load(root, address))
     found = []
     for link in node.links:
         if link.rel not in TRACKED:
             continue
-        dep = _check_link(root, node.address, link, replaced)
+        dep = _check_link(root, node.address, link, replaced, find)
         dep.reviewed, dep.by, dep.evidence = link.reviewed, link.by, link.evidence
         found.append(dep)
     # The files its evidence names: a dependency on each, pinned when it was written. One
@@ -212,8 +236,10 @@ def check_all(root: Path, among: set[str] | None = None) -> list[Dependency]:
     nodes = iter_nodes(root)
     replaced = replacements(nodes)
     wanted = None if among is None else under(nodes, among)
+    by_address = {node.address: node for node in nodes}
+    find = lambda address: by_address.get(address) or load(root, address)  # noqa: E731 - not a node: from its file
     return [dep for node in nodes if node.address not in replaced and (wanted is None or node.address in wanted)
-            for dep in check(root, node, replaced)]
+            for dep in check(root, node, replaced, find)]
 
 
 def dependents(root: Path, target: str) -> list[Node]:
