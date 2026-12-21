@@ -25,7 +25,7 @@ from hive.core import code, commands, hives, log, okf
 from hive.core.store import HiveError, Node, Room, about, handles, iter_nodes, require_hive, within
 from hive.model import folder, items, topics, verbs
 from hive.model import operations as ops
-from hive.views import context, inside, recall, review
+from hive.views import context, inside, paged, recall, review
 from hive.views import item as one
 from hive.views import page as pages
 
@@ -246,7 +246,8 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         return guarded(run)
 
     @tool(READS)
-    def hive_read(item: list[str] | str, diff: bool = False, related: bool = False, hive: str = "", about: str = "") -> str:
+    def hive_read(item: list[str] | str, diff: bool = False, related: bool = False, hive: str = "", about: str = "",
+                  full: bool = False, page: int = 0) -> str:
         """Use this tool to read notes in full. It shows the text, the topic, the sources and the notes that it is based
         on, and if they changed. It also shows the notes that are based on it, the notes that contradict it and
         its version for hive_edit. Give a topic (trip/) to read its summary. Use about= to read only the parts
@@ -264,29 +265,44 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             related: Also show the notes about the same subject that have no link to this note. These notes come
                 from a search. They are not evidence.
             hive: The name of another hive of the person, to read only. You can also write the hive in the item:
-                "research:3f2a"."""
+                "research:3f2a".
+            full: Give more: up to 16,000 characters, and longer parts. Without full, a read of parts or of several
+                notes gives up to 6,000 characters and tells how to get the rest. A read of one note without
+                about= is always whole.
+            page: The page to show, when the answer is in pages. The answer gives the call for the next page."""
 
-        def read(ref: str) -> Reply:
-            where = named(hive)
-            if about.strip():
-                return tried(lambda: Reply(*inside.answer(where, ref, about, bool(diff))))
+        scope = {"hive": hive or commands.HUB.get()} if hive or commands.HUB.get() else {}
+        room = (inside.READ_FULL if full else inside.READ) - (len(f"In {commands.HUB.get()}:\n") if commands.HUB.get() else 0)
+
+        def read(where: Path, ref: str) -> Reply:
             return tried(lambda: Reply(one.item_text(where, ref, bool(diff), bool(related), versioned=where == root),
-                                         lambda: one.item_data(where, ref)))
+                                       lambda: one.item_data(where, ref)))
+
+        def several(where: Path, refs: list[str]) -> Reply:
+            """Each note whole, in pages within one budget: a long one goes on on the next, said again which it is."""
+            got = [read(where, ref) for ref in refs]
+            missing = [ref for ref, r in zip(refs, got, strict=True) if r.failed == "not-found"]
+            other = [ref for ref, r in zip(refs, got, strict=True) if r.failed and r.failed != "not-found"]
+            head = (f"Read {len(refs) - len(missing) - len(other)} of {len(refs)}." + (f" Missing: {', '.join(missing)}." if missing else "")
+                    + (f" Not read: {', '.join(other)}, the reason below." if other else "") if missing or other else "")
+            units = [paged.Unit([], [str(r)], one.again(where, ref, bool(diff)) if len(r) > room // 2 and not r.failed else None)
+                     for ref, r in zip(refs, got, strict=True)]
+            shown = paged.paged(units, room, int(page or 0), [head] if head else [],
+                                paged.call("read", [refs], {"diff": diff, "related": related, "full": full, **scope}),
+                                parts=False, sep="\n\n---\n\n")
+            return Reply(shown.text, lambda: {"notes": [got[u].json() for u, _ in shown.shown], "page": shown.page, "pages": shown.pages,
+                                              **({"missing": missing, "not_read": other} if head else {})},
+                         "not-found" if all(r.failed for r in got) else "")
 
         def run() -> str:
             refs = ops.many(item)
             if not 1 <= len(refs) <= 20:
                 raise HiveError("read which note? Give 1 to 20")
-            if len(refs) == 1:
-                return read(refs[0])
-            got = [read(ref) for ref in refs]
-            missing = [ref for ref, r in zip(refs, got, strict=True) if r.failed == "not-found"]
-            other = [ref for ref, r in zip(refs, got, strict=True) if r.failed and r.failed != "not-found"]
-            head = (f"Read {len(refs) - len(missing) - len(other)} of {len(refs)}." + (f" Missing: {', '.join(missing)}." if missing else "")
-                    + (f" Not read: {', '.join(other)}, the reason below." if other else "") if missing or other else "")
-            return Reply(head + "\n\n" * bool(head) + "\n\n---\n\n".join(got),
-                         lambda: {"notes": [r.json() for r in got], **({"missing": missing, "not_read": other} if head else {})},
-                         "not-found" if all(r.failed for r in got) else "")
+            where = named(hive)
+            if about.strip():
+                return Reply(*inside.answer(where, refs, about, bool(diff), bool(full), int(page or 0), bounded=True,
+                                            hive=scope.get("hive", ""), versioned=where == root))
+            return read(where, refs[0]) if len(refs) == 1 else several(where, refs)
 
         return guarded(run)
 

@@ -1,6 +1,7 @@
 """Evidence files: a note pinned to the files it was written from, and what a change to them does."""
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -128,6 +129,22 @@ def test_reading_the_parts_about_some_words_warns_first_as_a_full_read_does(root
     assert f"Replaced by  {page.Names(iter_nodes(root)).named(newer.address)}" in str(read(item=shipping, about="pricing code"))
     said = str(read(item=vat, about="pricing code"))
     assert said.index("Contradicts") < said.index("sets the rate") and "VAT is 10%" in said
+
+
+def test_what_a_note_rests_on_too_long_for_a_page_is_said_to_go_on_with_a_call_that_shows_it(root: Path, shop: Path) -> None:
+    from hive.mcp import server
+    from hive.views import inside
+
+    read = server.tools(root)["hive_read"][0]
+    (shop / "src" / "pricing.py").write_text(PRICING + "".join(f"RATE_{n} = {n}\n" for n in range(400)))
+    _git(shop, "commit", "-qam", "rates")
+    shipping = _note(root, "Free shipping starts at $50.\n\nThe pricing code sets the minimum.")
+    (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75") + "".join(f"RATE_{n} = {n + 1}\n" for n in range(400)))
+    said = str(read(item=shipping, about="pricing code", diff=True))
+    assert len(said) <= inside.READ and said.index("-FREE_SHIPPING_OVER = 50") < said.index("sets the minimum")
+    then = re.search(r"\(What it rests on goes on: (hive_read\(item=\"(\w+)\", diff=true\)) shows all of it\.\)", said)
+    assert then and said.index(then[0]) < said.index("sets the minimum")
+    assert "+RATE_399 = 400" in str(read(item=then[2], diff=True))  # the call it gives does show all of it
 
 
 def test_confirming_pins_the_file_again(root: Path, shop: Path) -> None:

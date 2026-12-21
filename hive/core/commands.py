@@ -16,7 +16,7 @@ _WORDS = {"add": ("text", "topic"), "context": ("topic",), "defer": ("item", "wh
 _BARE = {"url"}  # typed as a word in a terminal, named for a tool
 
 
-def command(verb: str, *words: str, **options: str | bool) -> str:
+def command(verb: str, *words: str | list[str], **options: str | bool | int | list[str]) -> str:
     """How to run it. A word in capitals (ITEM) is a place to fill."""
     if not AGENT.get():
         flags = [value if name in _BARE else f"--{name.replace('_', '-')}" + ("" if value is True else f" {_typed(value)}")
@@ -33,11 +33,15 @@ def option(name: str, on: bool = False) -> str:
     return f"--{name.replace('_', '-')}"
 
 
-def _typed(word: str) -> str:
-    return f'"{word}"' if any(c.isspace() for c in word) else word
+def _typed(word: object) -> str:
+    if isinstance(word, list):
+        return " ".join(map(_typed, word))
+    return f'"{word}"' if any(c.isspace() for c in str(word)) else str(word)
 
 
-def _value(value: str | bool) -> str:
+def _value(value: object) -> str:
     if value is True:
         return "true"
+    if isinstance(value, int | list):  # a page, a list of notes: as JSON
+        return json.dumps(value, ensure_ascii=False)
     return str(value) if str(value).isupper() else json.dumps(str(value), ensure_ascii=False)

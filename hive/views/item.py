@@ -101,6 +101,15 @@ def signals(node: Node, nodes: list[Node], names: Names, state: Review, diff: bo
     return out + ([NO_DIFF] if diff and not (changed or files) else [])
 
 
+def again(root: Path, ref: str, diff: bool = False) -> list[str]:
+    """What is said again before the rest of a long note on another page: which note, and what to know first."""
+    with index.reading(root):
+        nodes = iter_nodes(root)
+        node, names = links.find_item(nodes, hives.expand(ref), replaced=True), Names(nodes)
+        state = review(root, nodes)
+        return [f"{line(node, names, state, with_rests=False)}, continued", *signals(node, nodes, names, state, diff)]
+
+
 def item_text(root: Path, ref: str, diff: bool = False, related_too: bool = False, versioned: bool = False) -> str:
     """`versioned`: with the version an edit can name, to be refused if the note changed meanwhile."""
     with index.reading(root):

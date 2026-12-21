@@ -1053,6 +1053,32 @@ def test_at_the_one_address_answers_keep_their_budget_their_warnings_and_their_h
     assert one("hive_list", hive="research", colour="red").startswith("(hive_list has no colour=: left out.")  # a read goes on
 
 
+def test_at_the_one_address_a_read_of_many_parts_comes_in_pages_that_keep_their_hive(served: dict[str, Any]) -> None:
+    from hive.model import verbs
+    from hive.views import inside
+
+    served["access"].grant("research", "alex", False, "write")
+    research = served["root"] / "research"
+    for n in range(25):
+        verbs.add(research, f"Ferry {n}: the harbour ferry leaves at {n % 12 + 6}:00. " + "It crosses the bay in calm water. " * 60,
+                  topic="ferries/", sources=["timetable"], new=True)
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    token = connect(served, alex, "*")["access_token"]
+    asked: dict[str, Any] | None = {"item": "ferries/", "about": "harbour ferry", "hive": "research"}
+    pages = []
+    while asked is not None and len(pages) < 30:
+        pages.append(call(served, "*", token, "hive_read", **asked)[1])
+        found = re.search(r"Next: hive_read\((.*?)\)\.[ )]", pages[-1])
+        asked = {k: json.loads(v) for k, v in re.findall(r'(\w+)=("(?:[^"\\]|\\.)*"|\w+)', found[1])} if found else None
+    assert len(pages) > 2 and all(len(said) <= inside.READ and said.startswith("In research:\nAbout harbour ferry in ferries/: 25 of 25")
+                                  for said in pages)
+    assert 'hive="research", page=2)' in pages[0] and "The last page. Long parts are cut" in pages[-1]
+    assert sum(said.count(" Ferry ") for said in pages) == 25  # each note once, here a part each
+    ids = re.findall(r"\[([0-9a-f]{4})\]", pages[0])[:3]
+    several = call(served, "*", token, "hive_read", item=[*ids, "fff9"])[1]  # several, whole, one budget, the missing first
+    assert several.startswith("In research:\nRead 3 of 4. Missing: fff9.") and len(several) <= inside.READ
+
+
 def test_assistants_at_the_one_address_are_told_when_their_tools_change(served: dict[str, Any]) -> None:
     """Whoever changes what decides them, here or in a terminal: the older protocol is told its tools change, the
     newer one hears it on subscriptions/listen."""
