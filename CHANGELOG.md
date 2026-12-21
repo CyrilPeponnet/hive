@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.2 — 2026-12-20
 
 ### Added
 - **Logs, a level per part.** `hive serve` and `hive mcp` write a line per event on stderr, never in a file of
