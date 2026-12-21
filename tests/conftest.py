@@ -1,17 +1,22 @@
 """Every test starts from a clean environment, whatever the shell it runs in."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from hive.core import log
+
 
 @pytest.fixture(autouse=True)
-def _clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # Who is writing: an agent session exports HIVE_TRIGGER (or AI_AGENT, CLAUDECODE), and the tests
     # check authorship themselves
     for name in ("HIVE_TRIGGER", "AI_AGENT", "CLAUDECODE"):
         monkeypatch.delenv(name, raising=False)
     for name in ("HIVE_GITHUB_APP_ID", "HIVE_GITHUB_APP_KEY", "HIVE_GITHUB_API"):  # never the person's GitHub App
+        monkeypatch.delenv(name, raising=False)
+    for name in ("HIVE_LOG", "HIVE_LOG_FORMAT"):  # nor their log levels
         monkeypatch.delenv(name, raising=False)
     # Where: never the person's own hive, even for a test that forgets to say (it sets HIVE_HOME itself)
     monkeypatch.setenv("HIVE_HOME", str(tmp_path / "unset-hive-home"))
@@ -22,3 +27,5 @@ def _clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     settings = tmp_path / "gitconfig"
     settings.write_text("[user]\n\tname = t\n\temail = t@t\n[commit]\n\tgpgsign = false\n[gc]\n\tauto = 0\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    yield
+    log.stop()  # a server a test ran set up Hive's log: the next test starts without

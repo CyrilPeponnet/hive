@@ -70,6 +70,7 @@ COMMANDS: list[tuple[str, list[tuple[str, str]]]] = [
         ("mcp", "the server assistants connect to"),
         ("access", "who may reach which hive and toolbox from outside (hive serve --public): people, groups, grants, assistants"),
         ("tools", "MCP servers on this machine, their tools offered from outside at URL/mcp: tools add NAME --shared|--isolated -- COMMAND…"),
+        ("log", "what hive serve and hive mcp log on stderr, by part: log PART=LEVEL while they run, --reset"),
         ("reindex", "rebuild the cache index from the files"),
         ("completion", "print shell completion setup"),
     ]),
@@ -86,6 +87,7 @@ EXAMPLES = {
     "edit": ['hive edit trip/ "Two weeks in Japan, Apr 3-17"', 'hive edit 4c1e "We land at 22:50" --source "airline email"'],
     "link": ["hive link d4e5 based-on 8a1b", "hive link 7305 source https://example.com/fares"],
     "review": ["hive review", "hive review --diff"],
+    "log": ["hive log", "hive log sync=debug", "hive log calls=off", "hive log --reset"],
     "keep": ['hive keep d4e5 "still 25k cheaper"', 'hive keep pricing.py "VAT unchanged"',
              'hive keep 13af --snapshot "the results of that run"'],
     "defer": ['hive defer d4e5 "waiting for the landlord\'s answer"', 'hive defer permit "the council reopens on the 5th" --until 2w'],
@@ -751,6 +753,22 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def cmd_log(args: argparse.Namespace, root: Path) -> int:
+    from hive.core import log
+
+    if args.reset and args.levels:
+        raise HiveError("--reset goes alone")
+    now = log.reset() if args.reset else log.change(",".join(args.levels)) if args.levels else log.in_effect()
+    width = max(map(len, now))
+    console.print("\n".join(f"{part:<{width}}  {level}" for part, level in now.items()), highlight=False)
+    if args.reset or args.levels:
+        ok("Hive servers running take it within seconds")
+    kept = log.changed()
+    hint(f"Set here: {kept}; hive log --reset goes back to $HIVE_LOG" if kept else
+         f"From $HIVE_LOG ({log.SERVED} when not set); hive log PART=LEVEL changes one: {', '.join(log.LEVELS)}")
+    return 0
+
+
 def cmd_reindex(args: argparse.Namespace, root: Path) -> int:
     from hive.core import index
 
@@ -857,11 +875,11 @@ HANDLERS: dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": cmd_add, "edit": cmd_edit, "link": cmd_link, "move": cmd_move, "tag": cmd_tag, "done": cmd_done,
     "delete": cmd_delete, "list": cmd_list, "read": cmd_read, "context": cmd_context, "review": cmd_review,
     "keep": cmd_keep, "defer": cmd_defer, "undo": cmd_undo, "sync": cmd_sync, "merge-driver": cmd_merge_driver,
-    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "tools": cmd_tools, "github": cmd_github, "batch": cmd_batch, "reindex": cmd_reindex,
+    "use": cmd_use, "hives": cmd_hives, "serve": cmd_serve, "open": cmd_open, "mcp": cmd_mcp, "access": cmd_access, "tools": cmd_tools, "github": cmd_github, "batch": cmd_batch, "log": cmd_log, "reindex": cmd_reindex,
     "completion": cmd_completion, "init": cmd_init, "about": cmd_about,
 }
 WRITES = {"add", "edit", "link", "move", "tag", "done", "delete", "keep", "defer"}
-NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "tools", "github", "merge-driver"}
+NO_HIVE = {"init", "serve", "completion", "mcp", "hives", "access", "tools", "github", "log", "merge-driver"}
 
 
 def complete(prefix: str, parsed_args: argparse.Namespace, **_: object) -> list[str]:
@@ -1070,6 +1088,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go (default ~/hives)")
     p.add_argument("--host", default="127.0.0.1", help="with --http or --public")
     p.add_argument("params", nargs="*", metavar="NAME=VALUE", help="the tool's parameters; a name twice is a list")
+    p = command("log")
+    p.add_argument("levels", nargs="*", metavar="PART=LEVEL",
+                   help="calls, access, sync, toolbox, github or server = debug, info, warning, error or off; a level alone: every part")
+    p.add_argument("--reset", action="store_true", help="back to $HIVE_LOG")
     command("reindex")
     p = command("completion")
     p.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"])

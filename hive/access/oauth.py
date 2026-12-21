@@ -6,6 +6,7 @@ at URL/h/NAME/mcp), the person's sign-in and Allow (the pages send them there), 
 connected agent.
 """
 
+import json
 import secrets
 import time
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from hive.access import tokens
 from hive.access.store import HUB, Access, Agent
+from hive.core import log
 
 ACCESS_TTL = tokens.HOUR
 CODE_TTL = 60
@@ -67,6 +69,11 @@ class Provider:
             return False
         return any(host == h or (h.startswith("*.") and host.endswith(h[1:])) for h in self.access.redirects())
 
+    def _named(self, client_id: str) -> str:
+        """A client by the name it gave, for the log."""
+        info = self.access.client(client_id)
+        return str(json.loads(info).get("client_name") or "") if info else ""
+
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         info = self.access.client(client_id)
         return OAuthClientInformationFull.model_validate_json(info) if info else None
@@ -74,6 +81,7 @@ class Provider:
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         refused = [str(uri) for uri in client_info.redirect_uris or [] if not self.allowed(uri)]
         if refused or not client_info.redirect_uris:
+            log.warning("access", "assistant not registered", client=client_info.client_name, back=",".join(host_of(u) for u in refused))
             raise RegistrationError("invalid_redirect_uri", "this hive does not send people back to "
                                     + (", ".join(host_of(u) for u in refused) or "nowhere") + ": an admin can allow it")
         assert client_info.client_id is not None
@@ -100,9 +108,11 @@ class Provider:
             code=code, scopes=request["sc"], expires_at=now + CODE_TTL, client_id=request["c"],
             code_challenge=request["x"], redirect_uri=request["r"], redirect_uri_provided_explicitly=request["e"],
             resource=self.resource(request["h"]), subject=person), person, request["h"], only)
+        log.info("access", "assistant allowed", person=person, hive=request["h"], client=self._named(request["c"]))
         return construct_redirect_uri(request["r"], code=code, state=request["s"])
 
-    def deny(self, request: dict[str, Any]) -> str:
+    def deny(self, request: dict[str, Any], person: str = "") -> str:
+        log.info("access", "assistant denied", person=person, hive=request["h"], client=self._named(request["c"]))
         return construct_redirect_uri(request["r"], error="access_denied", state=request["s"])
 
     async def load_authorization_code(self, client: OAuthClientInformationFull, authorization_code: str) -> AuthorizationCode | None:

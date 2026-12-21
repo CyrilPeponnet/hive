@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hive.core import git, github, sync
+from hive.core import git, github, hives, log, sync
 from hive.core.store import HiveError
 
 EVERY = (0, 60, 300, 600, 3600, 7200)  # Off, 1 min, 5 min, 10 min, 1 hour, 2 hours
@@ -146,6 +146,11 @@ class Sharing:
                 self.last = {"state": "refused", "got": 0, "sent": 0, "kept": [], "problems": [], "said": str(error)}
             self.last["at"] = datetime.now(UTC).isoformat(timespec="seconds")
             self.synced = git.head(self.root)
+            said = self.last
+            say = (log.error if said["state"] == "refused" else log.warning if said["problems"]
+                   else log.info if said["got"] or said["sent"] else log.debug)
+            say("sync", "round", hive=hives.name_of(self.root) or self.root.name, state=said["state"], got=said["got"],
+                sent=said["sent"], problems=len(said["problems"]) or None, why=said["said"] if said["state"] == "refused" else None)
         finally:
             self.lock.release()
         return self.state()

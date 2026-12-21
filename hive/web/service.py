@@ -133,13 +133,14 @@ def _program(root: Path, port: int, public: str = "", public_port: int = PUBLIC_
 
 
 def _environment() -> dict[str, str]:
-    """What the service needs from here: where git and what signs its commits are, and the list of hives if it is
-    not the usual one."""
+    """What the service needs from here: where git and what signs its commits are, the list of hives if it is not
+    the usual one, and the log levels when set."""
     found = [shutil.which(tool) for tool in ("git", "hive", "gpg", "gpg2")]
     folders = [str(Path(tool).parent) for tool in found if tool] + ["/usr/local/bin", "/usr/bin", "/bin"]
     keep = {"PATH": ":".join(dict.fromkeys(folders))}  # where git is, not this shell's whole PATH
     if os.environ.get("HIVE_CONFIG"):
         keep["HIVE_CONFIG"] = str(hives.config_file())
+    keep |= {name: os.environ[name] for name in ("HIVE_LOG", "HIVE_LOG_FORMAT") if os.environ.get(name)}  # what it logs
     return keep
 
 

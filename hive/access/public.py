@@ -15,7 +15,6 @@ import asyncio
 import contextlib
 import html
 import json
-import logging
 import re
 import secrets
 import time
@@ -38,7 +37,7 @@ from hive.access.manage import FRESH, NOT_FOUND, Manage
 from hive.access.oauth import Provider
 from hive.access.passkeys import Passkeys
 from hive.access.store import HUB, Access, Person
-from hive.core import hives
+from hive.core import hives, log
 from hive.core.store import HiveError, about, is_hive, require_hive, within
 from hive.mcp.server import Changes, Who, http_app, http_server, hub_app
 from hive.web import server as web
@@ -267,6 +266,7 @@ class Public:
             raise
 
     def unauthorized(self, hive: str) -> Response:
+        log.debug("access", "no valid token", hive=hive)  # an assistant's first call, before it signs in, too
         metadata = build_resource_metadata_url(AnyHttpUrl(self.provider.resource(hive if hive == HUB else quote(hive, safe=""))))
         return JSONResponse({"error": "invalid_token", "error_description": "sign in to reach this hive"}, 401, headers={
             "www-authenticate": f'Bearer error="invalid_token", resource_metadata="{metadata}"'})
@@ -392,7 +392,7 @@ class Public:
     async def ceremony(self, request: Request) -> Response:
         if not self.same_origin(request):
             return JSONResponse({"error": "from this page only"}, 403)
-        step = request.path_params["step"]
+        step, me = request.path_params["step"], None
         try:
             body = await request.json()
             if step == "save-options":
@@ -409,8 +409,10 @@ class Public:
                 person = done(str(body.get("ticket", "")), body.get("credential") or {}, request.headers.get("user-agent", ""))
                 if me is not None and person.name != me.name:
                     raise HiveError(f"this passkey is not {me.name}'s")
+                log.info("access", {"save": "passkey saved", "sign-in": "signed in", "confirm": "passkey used"}[step], person=person.name)
                 return self.session(JSONResponse({"name": person.name}), person)
         except (HiveError, ValueError, json.JSONDecodeError) as error:
+            log.warning("access", "refused", step=step, person=me.name if me else None, why=str(error))
             return JSONResponse({"error": str(error)}, 400)
         return JSONResponse({"error": "no such step"}, 404)
 
@@ -430,7 +432,7 @@ class Public:
             if not self.same_origin(request) or form.get("check") != _check(request.cookies.get(self.cookie, "")):
                 return page("Refused", "<p>This answer did not come from this page.</p>" + BACK, 403, person)
             if form.get("answer") != "allow" or level is None:
-                return RedirectResponse(self.provider.deny(asked), 303)
+                return RedirectResponse(self.provider.deny(asked, person.name), 303)
             only = "read" if form.get("level") == "read" and level == "write" else ""
             return RedirectResponse(self.provider.allow(asked, person.name, only), 303)
         name, back, form_html = await self._asking(request, asked, pending)
@@ -462,7 +464,7 @@ class Public:
             if not self.same_origin(request) or form.get("check") != _check(request.cookies.get(self.cookie, "")):
                 return page("Refused", "<p>This answer did not come from this page.</p>" + BACK, 403, person)
             if form.get("answer") != "allow" or not (reach or boxes):
-                return RedirectResponse(self.provider.deny(asked), 303)
+                return RedirectResponse(self.provider.deny(asked, person.name), 303)
             reads = set(form.getlist("read"))
             chosen = {h: str(form.get(f"hive:{h}") or "off") for h in reach}  # off, read, or as far as its person (write)
             hives_held = {h: chosen[h] for h in reach if chosen[h] in ("off", "read")}  # read stays read, should its person write later
@@ -514,6 +516,7 @@ class Public:
             found = self.access.signed(request.cookies.get(self.cookie, ""), "session")
             if found:  # over now, even where the cookie was copied
                 self.access.sign_out(str(found[0].get("s", "")), int(found[0]["exp"]))
+                log.info("access", "signed out", person=found[1].name)
             response.delete_cookie(self.cookie, path="/", secure=self.secure, httponly=True, samesite="lax")
         return response
 
@@ -726,7 +729,7 @@ class _Boxes:
             try:
                 shown += await (await self.public.bridge(name)).listed(who.person, allowed)
             except Exception as error:  # noqa: BLE001 - one that does not start: the others' still (Manage says why)
-                logging.getLogger("hive").warning("toolbox %s did not answer: %s", name, error)
+                log.error("toolbox", "did not answer", box=name, why=str(error))
         return shown
 
     async def run(self, who: Who, name: str, arguments: dict[str, Any] | None) -> Any:
@@ -762,9 +765,6 @@ def _check(session: str) -> str:
 
 def server(public: Public, hubs: web.Hubs | None = None) -> Any:
     """A uvicorn server for everything served at the public URL."""
-    import logging
-
-    logging.getLogger("mcp").setLevel(logging.WARNING)
     return http_server(public.app(hubs))
 
 

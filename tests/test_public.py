@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import html
+import io
 import json
 import re
 import secrets
@@ -32,7 +33,7 @@ from hive.access import tokens, toolbox  # noqa: E402
 from hive.access.public import Public  # noqa: E402
 from hive.access.store import Access  # noqa: E402
 from hive.cli.main import main  # noqa: E402
-from hive.core import hives  # noqa: E402
+from hive.core import hives, log  # noqa: E402
 from hive.core.store import about  # noqa: E402
 from hive.views import context  # noqa: E402
 
@@ -1069,6 +1070,7 @@ def scratch(served: dict[str, Any], run: str = "shared") -> None:
 
 def test_a_toolbox_s_tools_are_at_the_one_address_and_each_person_has_their_own(served: dict[str, Any]) -> None:
     access: Access = served["access"]
+    log.setup(stream=io.StringIO(), watch=False)
     scratch(served, "isolated")
     alex, _ = save_passkey(served["url"], served["invites"]["alex"])
     access.set_tools("tools/scratch", "alex", False, False, ALL)
@@ -1082,8 +1084,9 @@ def test_a_toolbox_s_tools_are_at_the_one_address_and_each_person_has_their_own(
     assert call(served, "*", mine, "scratch_list_files")[1] == "No files yet."  # another person, another folder
     assert "nothing outside it" in call(served, "*", mine, "scratch_read_file", name="../alex/plan.md")[1]  # not theirs
     assert (access.folder / "toolboxes" / "scratch" / "alex" / "plan.md").read_text() == "alex's plan"
-    calls = (access.folder / "toolboxes" / "scratch" / "calls.log").read_text().splitlines()
-    assert [line.split("\t")[1:] for line in calls[:2]] == [["alex", "write_file", "ok"], ["alex", "read_file", "ok"]]
+    calls = [line["text"] for line in log.recent(part="calls")]
+    assert [re.sub(r" ms=\d+", "", c) for c in calls[:2]] == ["tool=scratch_write_file by=test-agent/1@alex result=ok",
+                                                               "tool=scratch_read_file by=test-agent/1@alex result=ok"]
     access.revoke("tools/scratch", "alex", False)
     assert box_tools(served, theirs) == [] and "scratch_list_files" in call(served, "*", theirs, "scratch_list_files")[1]  # read at each call
     toolbox.remove("scratch")
@@ -1314,3 +1317,14 @@ def test_toolboxes_are_listed_by_an_admin_and_granted_like_hives(tmp_path: Path,
     assert Access().held("tools/scratch", "alex", False) == ("write", frozenset(ALL))
     assert main(["access", "grant", "tools/scratch/nope", "alex"]) == 2 and "has no tool named nope" in capsys.readouterr().err
     assert main(["tools", "remove", "scratch"]) == 0 and toolbox.listed() == {}
+
+
+def test_sign_ins_assistants_allowed_and_calls_at_the_one_address_are_logged(served: dict[str, Any]) -> None:
+    log.setup(stream=io.StringIO(), watch=False)
+    log.change("access=info")
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    token = connect(served, browser, "*")["access_token"]
+    call(served, "*", token, "hive_list")
+    said = [f"{line['part']} {re.sub(r' ms=[0-9]+', '', line['text'])}" for line in log.recent()]
+    assert said == ["access passkey saved person=alex", 'access assistant allowed person=alex hive=* client="Test agent"',
+                    "calls tool=hive_list hive=trip by=test-agent/1@alex result=ok"]  # the hive it went to

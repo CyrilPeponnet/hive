@@ -11,7 +11,6 @@ in the one folder given at start-up (--hives-folder), by name only, and served a
 import functools
 import inspect
 import json
-import logging
 import shlex
 import shutil
 import subprocess
@@ -26,7 +25,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 from hive.access import providers, tokens, toolbox
 from hive.access.store import HUB, LEVELS, check_device
-from hive.core import git, github, hives
+from hive.core import git, github, hives, log
 from hive.core.store import HiveError, about, describe, init_hive
 
 if TYPE_CHECKING:
@@ -36,6 +35,8 @@ FRESH = 5 * tokens.MINUTE  # a passkey used this recently: no need to confirm it
 WORDS = "reset"
 NOT_FOUND = PlainTextResponse("Not Found", 404)
 SLOW = {"new-hive", "github", "clone", "about"}  # git or GitHub: off the event loop
+LOOKS = {"github", "tools-of"}  # what only looks: every other change is logged (access), with these of its fields
+LOGGED = ("who", "name", "new", "hive", "box", "agent", "level", "admin", "repo", "run")
 
 
 class ConfirmError(Exception):
@@ -140,7 +141,10 @@ class Manage:
                 raise HiveError("send the change as an object")
             run = functools.partial(self.actions[action], me, fresh if me else body.get("sure") is True, body)
             said = await run_in_threadpool(run) if action in SLOW else run()  # git, GitHub: off the event loop
-            return JSONResponse(await said if inspect.isawaitable(said) else said)
+            said = await said if inspect.isawaitable(said) else said
+            if action not in LOOKS:
+                log.info("access", action, by=me or "this machine", **{k: str(body[k]) for k in LOGGED if isinstance(body.get(k), str | bool)})
+            return JSONResponse(said)
         except ConfirmError as error:
             return JSONResponse({"error": "Confirm it is you" if me else str(error), "confirm": "passkey" if me else "ask"}, 403)
         except (HiveError, ValueError) as error:
@@ -329,7 +333,7 @@ class Manage:
         try:
             return {"repos": github.to_clone(), "clone": self.public.hives_folder is not None}
         except HiveError as error:
-            logging.getLogger("hive").warning("the GitHub App's repositories could not be listed: %s", error)
+            log.error("github", "repositories not listed", why=str(error))
             if not me:
                 raise
             raise HiveError("GitHub could not be asked: the server's log may say why") from None
@@ -357,7 +361,7 @@ class Manage:
                     shutil.rmtree(folder / name, ignore_errors=True)
                     raise
             except (HiveError, git.GitError, OSError, subprocess.CalledProcessError) as error:
-                logging.getLogger("hive").warning("%s could not be cloned: %s", "/".join(repo), error)
+                log.error("github", "not cloned", repo="/".join(repo), why=str(error))
                 if not me or "holds no hive yet" in str(error):  # this machine's page may see the server's words
                     raise HiveError(str(error)) from None
                 raise HiveError(f"{'/'.join(repo)} could not be cloned: the server's log may say why") from None
@@ -390,6 +394,6 @@ class Manage:
                     describe(where, str(body["about"]), f"human:{me}" if me else "")
                 hives.add(name, str(where))
             except (HiveError, git.GitError, OSError) as error:
-                logging.getLogger("hive").warning("a new hive %s could not be made: %s", name, error)
+                log.error("server", "hive not made", hive=name, why=str(error))
                 raise HiveError(f"{name} could not be made: the server's log may say why") from None
         return {"done": name}

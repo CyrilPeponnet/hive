@@ -1,6 +1,8 @@
 """`hive mcp --http`: the same tools over HTTP, for a harness that connects by address, behind a token."""
 
+import io
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -13,6 +15,7 @@ import pytest
 pytest.importorskip("mcp")
 pytest.importorskip("uvicorn")
 
+from hive.core import log  # noqa: E402
 from hive.core.store import init_hive, iter_nodes  # noqa: E402
 from hive.mcp import server as mcp_server
 from hive.model import verbs
@@ -91,3 +94,19 @@ def test_a_harness_connects_by_address_with_the_token(root: Path, mcp_url: str) 
     assert noted["result"]["content"][0]["text"].startswith('Finding "Refill every second."')
     written = next(n for n in iter_nodes(root) if n.title == "Refill every second.")
     assert written.metadata["by"] == "test-harness/1.0"   # signed by the harness that wrote it, as over stdio
+
+
+def test_each_call_is_logged_by_whom_and_how_it_ended_never_what_it_said(root: Path, mcp_url: str) -> None:
+    out = io.StringIO()
+    log.setup(stream=out, watch=False)
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test-harness", "version": "1.0"}}}
+    session = _post(mcp_url, hello)[1].get("mcp-session-id", "")
+    _post(mcp_url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+    for at, (name, arguments) in enumerate([("hive_add", {"text": "Refill every second.", "topic": "limits/", "source": ["the design"]}),
+                                            ("hive_read", {"item": "nothing-like-this"})]):
+        _post(mcp_url, {"jsonrpc": "2.0", "id": 2 + at, "method": "tools/call", "params": {"name": name, "arguments": arguments}}, session)
+    lines = out.getvalue().splitlines()
+    assert re.fullmatch(r"\S+Z INFO calls tool=hive_add hive=hive by=test-harness/1.0 result=ok ms=\d+", lines[0])
+    assert " tool=hive_read hive=hive by=test-harness/1.0 result=not-found ms=" in lines[1] and len(lines) == 2
+    assert "Refill" not in out.getvalue() and "nothing-like-this" not in out.getvalue()

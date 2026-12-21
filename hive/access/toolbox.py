@@ -4,15 +4,17 @@ as a hive.
 
 An admin lists them in toolboxes.yaml, beside hives.yaml (`hive tools add`); a demo has none. Each is started the
 first time it is called, in a folder of its own: one process for everyone (shared), or one per person (isolated)
-with HIVE_PERSON set, so what one person's assistants do there never reaches another's. Every call is written
-down: when, by whom, which tool.
+with HIVE_PERSON set, so what one person's assistants do there never reaches another's. Each call is logged (calls),
+and what its server says on stderr (toolbox, at debug).
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
 import re
-import time
+import threading
+from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -20,7 +22,7 @@ from typing import Any
 import anyio
 import yaml
 
-from hive.core import hives
+from hive.core import hives, log
 from hive.core.store import HiveError
 
 PREFIX = "tools/"  # a toolbox's name in grants and tokens: tools/NAME, never a hive's (a hive's name has no /)
@@ -178,23 +180,40 @@ async def probe(box: Box, folder: Path) -> list[Tool]:
         await asyncio.gather(*bridge.tasks, return_exceptions=True)
 
 
-def _why(error: BaseException, said: Path, start: int) -> str:
-    """Why a server did not start: the last line it wrote on stderr this time, and the error under the task group's."""
-    try:
-        with said.open("rb") as log:
-            log.seek(start)
-            last = [line.strip() for line in log.read().decode(errors="replace").splitlines() if line.strip()]
-    except OSError:
-        last = []
+def _why(error: BaseException, last: deque[str]) -> str:
+    """Why a server did not start: the last line it wrote on stderr, and the error under the task group's."""
     while isinstance(error, BaseExceptionGroup) and error.exceptions:
         error = error.exceptions[0]
     reason = "it did not answer in time" if isinstance(error, TimeoutError) else str(error) or type(error).__name__
     return f"{reason}; it said: {last[-1][:300]}" if last else reason
 
 
+class _Stderr:
+    """What a server writes on stderr: each line logged (toolbox, at debug), the last ones kept for why it stopped."""
+
+    def __init__(self, box: str, person: str) -> None:
+        self.box, self.person, self.last = box, person, deque[str](maxlen=20)
+        readable, writable = os.pipe()
+        self.end = os.fdopen(writable, "w")  # the server's stderr
+        self.reader = threading.Thread(target=self._read, args=(readable,), name=f"hive-toolbox-{box}", daemon=True)
+        self.reader.start()
+
+    def _read(self, readable: int) -> None:
+        with os.fdopen(readable, "rb") as said:
+            for raw in said:
+                if line := raw.decode(errors="replace").strip():
+                    self.last.append(line)
+                    log.debug("toolbox", line, box=self.box, person=self.person)
+
+    def close(self) -> None:
+        """Ours closed: once the server's is too, all it said is read (a moment at most)."""
+        self.end.close()
+        self.reader.join(1)
+
+
 class Bridge:
     """A toolbox's server, as Hive talks to it: started when first needed, started again when it stopped. `folder`:
-    where its folders (shared, or one per person) and the record of calls go."""
+    where its folders go (shared, or one per person)."""
 
     def __init__(self, box: Box, folder: Path) -> None:
         self.box, self.folder = box, folder / box.name
@@ -236,21 +255,25 @@ class Bridge:
         cwd.mkdir(mode=0o700, parents=True, exist_ok=True)
         env = {"HIVE_PERSON": key} if key else None
         server = StdioServerParameters(command=self.box.command[0], args=list(self.box.command[1:]), env=env, cwd=cwd)
-        session, said = None, self.folder / "errors.log"  # what it says on stderr, kept; this start's last line told
-        start = said.stat().st_size if said.exists() else 0
+        session, said = None, _Stderr(self.box.name, key)
         try:
-            with said.open("a") as errlog:
-                async with stdio_client(server, errlog=errlog) as (read, write), ClientSession(read, write) as session:
-                    with anyio.fail_after(START_TIMEOUT):
-                        await session.initialize()
-                    ready.set_result(session)
-                    await stop.wait()
+            async with stdio_client(server, errlog=said.end) as (read, write), ClientSession(read, write) as session:
+                with anyio.fail_after(START_TIMEOUT):
+                    await session.initialize()
+                ready.set_result(session)
+                log.info("toolbox", "started", box=self.box.name, person=key)
+                await stop.wait()
         except BaseException as error:
+            await asyncio.to_thread(said.close)
             if not ready.done():
-                ready.set_exception(HiveError(f"{self.box.name} did not start: {_why(error, said, start)}"))
+                why = _why(error, said.last)
+                log.error("toolbox", "did not start", box=self.box.name, person=key, why=why)
+                ready.set_exception(HiveError(f"{self.box.name} did not start: {why}"))
             elif not isinstance(error, asyncio.CancelledError):
+                log.error("toolbox", "stopped", box=self.box.name, person=key, why=_why(error, said.last))
                 raise
         finally:
+            said.end.close()
             if session is not None and self.running.get(key, (None,))[0] is session:
                 del self.running[key]
 
@@ -268,11 +291,6 @@ class Bridge:
             stop.set()
         self.running.clear()
 
-    def record(self, person: str, tool: str, failed: bool) -> None:
-        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with (self.folder / "calls.log").open("a") as log:
-            log.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')}\t{person}\t{tool}\t{'failed' if failed else 'ok'}\n")
-
     async def listed(self, person: str, allowed: frozenset[str]) -> list[Any]:
         """The tools its server lists that `person` may use, each named NAME_TOOL, as they are said at the one address."""
         import mcp_types as types
@@ -287,8 +305,8 @@ class Bridge:
                 return shown
 
     async def run(self, person: str, tool: str, arguments: dict[str, Any] | None, allowed: frozenset[str]) -> Any:
-        """A call passed on to its server as the agent made it, for `person`; recorded. Slow: given up, the others'
-        calls go on; its server stopped: started again at the next call."""
+        """A call passed on to its server as the agent made it, for `person`. Slow: given up, the others' calls go on;
+        its server stopped: started again at the next call."""
         import mcp_types as types
         from mcp.shared.exceptions import MCPError
         from mcp_types.jsonrpc import CONNECTION_CLOSED, REQUEST_TIMEOUT
@@ -297,18 +315,16 @@ class Bridge:
             return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=True)
 
         if tool not in allowed:
-            self.record(person, tool, True)
             return failed(f"no tool named {self.box.name}_{tool}")
         session = None
         try:
             session = await self.session(person)
             answer = await session.call_tool(tool, arguments, read_timeout_seconds=CALL_TIMEOUT)
         except Exception as error:
-            self.record(person, tool, True)
+            log.error("toolbox", "call failed", box=self.box.name, person=person, tool=tool, why=str(error) or type(error).__name__)
             if isinstance(error, MCPError) and error.error.code == REQUEST_TIMEOUT:
                 return failed(f"{self.box.name}_{tool} took longer than {CALL_TIMEOUT:.0f} seconds: given up")
             if not isinstance(error, MCPError) or error.error.code == CONNECTION_CLOSED:
                 self.stop(person, session)
             return failed(f"toolbox {self.box.name}: {error or type(error).__name__}")
-        self.record(person, tool, bool(getattr(answer, "is_error", False)))
         return answer

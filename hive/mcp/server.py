@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import time
 import weakref
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -20,7 +21,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol
 
 from hive import __version__
-from hive.core import code, commands, hives, okf
+from hive.core import code, commands, hives, log, okf
 from hive.core.store import HiveError, Node, Room, about, handles, iter_nodes, require_hive, within
 from hive.model import folder, items, topics, verbs
 from hive.model import operations as ops
@@ -73,6 +74,7 @@ TITLES = {  # what a client shows a person in place of the name, in a prompt or 
 # own commands (`export HIVE_TRIGGER=you`) passes it on to the agents it starts.
 _CALLER: ContextVar[str] = ContextVar("hive_caller", default="agent")
 _WHO: ContextVar["Who | None"] = ContextVar("hive_who", default=None)  # from outside: who the call is for
+_WHERE: ContextVar[str] = ContextVar("hive_where", default="")  # the hives a call went to, for the log
 
 
 def outdated() -> str:
@@ -577,11 +579,11 @@ def build(root: Path) -> Any:
         raise HiveError("the MCP server needs the extra: pip install 'hive[mcp]'") from None
 
     require_hive(root)
-    found = tools(root)
+    found, label = tools(root), hives.name_of(root) or root.name
     server = MCPServer("hive", version=__version__, instructions=INSTRUCTIONS,
                        middleware=[Stale({n: set(inspect.signature(fn).parameters) for n, (fn, _) in found.items()})])
     for name, (fn, kind) in found.items():
-        server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(fn, kind))
+        server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(fn, kind, label))
     return _untitled(server)
 
 
@@ -633,7 +635,8 @@ def _hints(kind: str) -> Any:
 
 
 def serve(root: Path) -> None:
-    """Serve the hive at `root` over stdio: what a harness on this machine starts."""
+    """Serve the hive at `root` over stdio: what a harness on this machine starts; errors alone logged, unless told."""
+    log.setup(log.QUIET)
     build(root).run()
 
 
@@ -692,6 +695,7 @@ def serve_http(root: Path, port: int = 0, host: str = "127.0.0.1",
     """
     from hive.web import server as web
 
+    log.setup()
     sock = web.listen(port, host)
     token = os.environ.get("HIVE_MCP_TOKEN", "").strip() or secrets.token_urlsafe(24)
     running = http_server(TokenGuard(http_app(root), token))
@@ -718,10 +722,26 @@ class Who:
     boxes: dict[str, frozenset[str]] | None = None  # there too: each toolbox, and the tools of it it may use
 
 
-def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., Any]:
+def _by(params: Any, who: Who | None) -> str:
+    """Who calls: the client by its name and version, and from outside, the person it is for."""
+    actor = client_actor(params.client_info if params is not None else None)
+    return f"{okf.actor(actor)}@{who.person}" if who is not None else actor
+
+
+def _said(tool: str, hive: str, by: str, started: float, result: str) -> None:
+    """A tool called, as the log says it: never what it was given or answered. No result: it broke."""
+    ms = round((time.monotonic() - started) * 1000)
+    if result:
+        log.info("calls", tool=tool, hive=hive, by=by, result=result, ms=ms)
+    else:
+        log.error("calls", tool=tool, hive=hive, by=by, result="broke", ms=ms, trace=True)
+
+
+def _named(fn: Callable[..., str], kind: str = READS, hive: str = "") -> Callable[..., Any]:
     """`fn`, run as the client calling it: what it writes is by that client's name and version, and from
     outside, by the person it is for, within what they may do. Its answer as the client gets it: text only, as
-    a client may show the model the data alone when there is data; an error when it is one."""
+    a client may show the model the data alone when there is data; an error when it is one. Each call is logged,
+    in `hive` (at the one address, the hives it went to)."""
     from mcp.server.mcpserver import Context
     from mcp_types import CallToolResult, TextContent
 
@@ -729,21 +749,23 @@ def _named(fn: Callable[..., str], kind: str = READS) -> Callable[..., Any]:
         return CallToolResult(content=[TextContent(type="text", text=str(reply))], is_error=bool(reply.failed))
 
     def run(*args: Any, ctx: Context | None = None, **kwargs: Any) -> CallToolResult:
-        params = ctx.session.client_params if ctx is not None else None
         request = ctx.request_context.request if ctx is not None else None
         who = request.scope.get("hive.who") if request is not None else None
-        actor = client_actor(params.client_info if params is not None else None)
-        if who is not None:
-            if kind != READS and who.hives is None and who.level != "write":
-                return result(Reply(f"error: {who.person} may read this hive, not change it", failed="read-only"))
-            actor = f"{okf.actor(actor)}@{who.person}"
-        token, held = _CALLER.set(actor), _WHO.set(who)
+        actor = _by(ctx.session.client_params if ctx is not None else None, who)
+        token, held, where, started = _CALLER.set(actor), _WHO.set(who), _WHERE.set(hive), time.monotonic()
+        reply: Any = None
         try:
-            with hives.reaching(who.reach if who is not None else None), within(who.room if who is not None else None):
-                return result(fn(*args, **kwargs))
+            if who is not None and kind != READS and who.hives is None and who.level != "write":
+                reply = Reply(f"error: {who.person} may read this hive, not change it", failed="read-only")
+            else:
+                with hives.reaching(who.reach if who is not None else None), within(who.room if who is not None else None):
+                    reply = fn(*args, **kwargs)
+            return result(reply)
         finally:
+            _said(fn.__name__, _WHERE.get(), actor, started, reply.failed or "ok" if reply is not None else "")
             _CALLER.reset(token)
             _WHO.reset(held)
+            _WHERE.reset(where)
 
     from pydantic import Field
 
@@ -811,6 +833,7 @@ def _routed(name: str, fn: Callable[..., str], kind: str) -> Callable[..., Reply
         picked = [hive] if hive else may if len(may) == 1 or (name in SPAN and may) else _holding(args, may)
         if isinstance(picked, Reply):
             return picked
+        _WHERE.set(",".join(picked))
         if not picked:
             return Reply(f"error: which hive? hive= one of: {', '.join(may)}" if may else "error: no hive you may change",
                          failed="which-hive" if may else "read-only")
@@ -931,8 +954,11 @@ class Personal:
             return said
         if ctx.method == "tools/call" and who is not None and self.extra is not None and isinstance(ctx.params, dict) \
                 and str(ctx.params.get("name", "")) not in self.kinds:
-            done = await self.extra.run(who, str(ctx.params.get("name", "")), ctx.params.get("arguments"))
+            name, started = str(ctx.params.get("name", "")), time.monotonic()
+            done = await self.extra.run(who, name, ctx.params.get("arguments"))
             if done is not None:
+                by = _by(getattr(getattr(ctx, "session", None), "client_params", None), who)
+                _said(name, "", by, started, "error" if getattr(done, "is_error", False) else "ok")
                 return done
         said = await call_next(ctx)
         if ctx.method != "tools/list" or who is None or who.hives is None or said is None:

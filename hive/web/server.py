@@ -19,7 +19,6 @@ It can read everything in the hive, so it is guarded:
 import asyncio
 import contextlib
 import json
-import logging
 import os
 import secrets
 import socket
@@ -28,8 +27,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
+from hive import __version__
 from hive.access import toolbox
-from hive.core import code, git, github, hives
+from hive.core import code, git, github, hives, log
 from hive.core.store import HiveError, require_hive
 from hive.model.verbs import ForceError, RepeatError
 from hive.web import page as web
@@ -407,8 +407,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
             return JSONResponse({"error": str(error), "diff": error.diff}, 409)
         except git.GitError as error:  # said to the page, not a bare 500 it cannot read; from outside, no paths
             said = "It could not be saved. Ask an admin to check the server's log." if hives.restricted() else str(error)
-            if hives.restricted():
-                logging.getLogger("hive").warning("%s", error)
+            log.error("server", "not saved", action=request.path_params["action"], why=str(error))
             return JSONResponse({"error": said}, 500)
         except RepeatError as error:  # the page can send it again, marked new
             return JSONResponse({"error": str(error)[:1].upper() + str(error)[1:] + ".", "same": error.ref,
@@ -614,7 +613,12 @@ def run(servers: list[tuple[Any, socket.socket]]) -> None:
             one.should_exit = True
         await asyncio.gather(*running)
 
-    asyncio.run(together())
+    log.setup()
+    log.info("server", "started", version=__version__, on=",".join("{}:{}".format(*sock.getsockname()[:2]) for _, sock in servers))
+    try:
+        asyncio.run(together())
+    finally:
+        log.info("server", "stopped")
 
 
 def serve(root: Path, port: int = 0, topic: str = "", on_ready: Callable[[str], None] | None = None,
