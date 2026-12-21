@@ -569,16 +569,46 @@ function toggleButton(on, name, title, change, extra = '') {
   return el('button', {class: 'tg' + (on ? ' on' : '') + extra, type: 'button', title, 'aria-label': title,
     on: {click: ev => { ev.stopPropagation(); change(); }}}, ic(name));
 }
+// The topics above a path, nearest last: a/b/c is under a and a/b
+const above = path => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
+const depthOf = path => path.split('/').length;
+// How many levels of topics, from the top, hold no more than `most` of them: one at least
+function levelsWithin(most) {
+  let levels = 1;
+  while (topicNodes.some(p => depthOf(p.path) > levels) && topicNodes.filter(p => depthOf(p.path) <= levels + 1).length <= most) levels++;
+  return levels;
+}
+// Topics folded on the left: those you folded; at first, as many levels open as fit in about 30 rows
+const parentTopics = () => new Set(topicNodes.map(p => p.topic).filter(Boolean));
+function foldedTopics() {
+  const saved = store.get('hive-folded-topics', null);
+  if (saved) return new Set(saved);
+  const open = levelsWithin(30);
+  return new Set([...parentTopics()].filter(path => depthOf(path) >= open));
+}
+function foldTopic(path, shut) {
+  const folded = foldedTopics();
+  if (shut === folded.has(path)) return;
+  if (shut) folded.add(path); else folded.delete(path);
+  store.set('hive-folded-topics', [...folded]);
+  renderTree();
+}
 function renderTree() {
-  const deep = p => items().filter(n => within(n.topic, p)).length;
-  $('topics').replaceChildren(...topicNodes.map(p => {
-    const hidden = hiddenTopics.has(p.path);
+  const deep = new Map(), tagged = new Map(), parents = parentTopics(), folded = foldedTopics();
+  for (const n of items()) for (const t of [...above(n.topic || ''), n.topic]) if (t) deep.set(t, (deep.get(t) || 0) + 1);
+  for (const n of DATA.nodes) for (const t of n.tags) tagged.set(t, (tagged.get(t) || 0) + 1);
+  $('topics').replaceChildren(...topicNodes.filter(p => !above(p.path).some(t => folded.has(t))).map(p => {
+    const hidden = hiddenTopics.has(p.path), parent = parents.has(p.path), shut = folded.has(p.path);
     const row = el('div', {class: 'row' + (hidden || topicHidden(p.topic || '\u0000') ? ' off' : ''), role: 'button', tabindex: '0', 'data-id': p.id,
-      style: `padding-left:${8 + 14 * (p.path.split('/').length - 1)}px`,
-      on: {click: () => openAt(p.id), keydown: ev => { if (ev.key === 'Enter') openAt(p.id); },
+      style: `padding-left:${4 + 14 * (p.path.split('/').length - 1)}px`, 'aria-expanded': parent ? String(!shut) : null,
+      on: {click: () => openAt(p.id),
+           keydown: ev => { if (ev.key === 'Enter') openAt(p.id); else if (parent && /^Arrow(Left|Right)$/.test(ev.key)) foldTopic(p.path, ev.key === 'ArrowLeft'); },
            mouseenter: () => popArea(p.path), mouseleave: () => popArea(null)}},
+      parent ? el('button', {class: 'fold' + (shut ? ' shut' : ''), type: 'button', tabindex: '-1', title: shut ? 'Show the topics in it' : 'Hide the topics in it',
+        'aria-label': shut ? 'Show the topics in it' : 'Hide the topics in it', on: {click: ev => { ev.stopPropagation(); foldTopic(p.path, !shut); }}}, ic('down'))
+        : el('span', {class: 'fold'}),
       el('span', {class: 'dot', style: 'background:' + colourOf(p.path)}), el('span', {class: 't', text: p.path.split('/').pop() + '/', title: p.path + '/'}),
-      el('span', {class: 'n', text: String(deep(p.path))}),
+      el('span', {class: 'n', text: String(deep.get(p.path) || 0)}),
       toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show it on the Map' : 'Hide it on the Map',
         () => { if (hidden) hiddenTopics.delete(p.path); else hiddenTopics.add(p.path); applyTags(); }));
     return row;
@@ -590,7 +620,7 @@ function renderTree() {
       on: {click: () => showList('@' + t), keydown: ev => { if (ev.key === 'Enter') showList('@' + t); },
            mouseenter: () => pointTag(t), mouseleave: () => pointTag(null)}},
       el('span', {class: 'dot', style: 'background:' + tagColour(t)}), el('span', {class: 't', text: '@' + t}),
-      el('span', {class: 'n', text: String(DATA.nodes.filter(n => n.tags.includes(t)).length)}),
+      el('span', {class: 'n', text: String(tagged.get(t) || 0)}),
       toggleButton(outlined, 'outline', outlined ? 'Stop outlining it' : 'Outline its notes on the Map',
         () => { if (outlined) outlinedTags.delete(t); else outlinedTags.add(t); applyTags(); }, ' outl'),
       toggleButton(hidden, hidden ? 'eyeOff' : 'eye', hidden ? 'Show its notes' : 'Hide its notes',
@@ -615,6 +645,8 @@ function markSide() {
   const key = shown.kind === 'list' ? shown.key : shown.kind === 'review' ? 'review' : shown.kind === 'node' && shown.id === '' ? 'home' : '';
   const id = shown.kind === 'node' ? shown.id : null;
   document.querySelectorAll('#nav button, #tags .row, #files .row, #managebtn').forEach(b => b.classList.toggle('on', b.dataset.key === key));
+  const topic = id && byId.get(id), folded = foldedTopics(), shut = topic && isTopic(topic) ? above(topic.path).filter(t => folded.has(t)) : [];
+  if (shut.length) { store.set('hive-folded-topics', [...folded].filter(t => !shut.includes(t))); renderTree(); return; }  // the topic you are in is shown
   document.querySelectorAll('#topics .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
   const at = shown.kind === 'review' ? shown.key : id;
   document.querySelectorAll('#listview [data-id]').forEach(r => r.classList.toggle('on', r.dataset.id === at));

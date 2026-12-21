@@ -180,6 +180,9 @@ textarea.field{resize:vertical;min-height:60px;line-height:1.5}
 .shead button:hover{color:var(--ink)}
 .tree .row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tree .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.tree .fold{flex:none;display:inline-grid;place-items:center;width:14px;height:14px;margin-right:-4px;padding:0;border:0;border-radius:3px;background:none;color:var(--muted)}
+.tree button.fold{cursor:pointer}.tree button.fold:hover{color:var(--ink);background:var(--wash-2)}
+.tree .fold .ic,.tree .fold .ic svg{width:12px;height:12px}.tree .fold.shut .ic{transform:rotate(-90deg)}
 .tree .row .tg{display:none;border:0;background:none;padding:0;color:var(--muted);cursor:pointer;width:18px;height:18px;place-items:center;border-radius:4px}
 .tree .row .tg:hover{color:var(--ink);background:var(--wash-2)}
 .tree .row:hover .tg,.tree .row .tg.on{display:inline-grid}
