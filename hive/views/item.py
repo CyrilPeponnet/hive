@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from hive.core import hives, index, okf
-from hive.core.store import CONTRADICTS, HiveError, Node, iter_nodes, replacements, search
+from hive.core.store import HiveError, Node, iter_nodes, replacements, search
 from hive.model import items, links, topics
 from hive.model.keywords import extract_keywords
 from hive.model.verbs import version
@@ -58,10 +58,11 @@ def related(root: Path, node: Node, nodes: list[Node], limit: int = RELATED) -> 
     return [n for n, _ in search(root, query, limit, keep=lambda n: n.address not in linked and n.kind != "topic")]
 
 
-def against(node: Node, nodes: list[Node]) -> list[Node]:
-    """The notes that cannot hold with this one, whichever of the two says so."""
-    mine = {link.to for link in node.links if link.rel == CONTRADICTS}
-    return [n for n in nodes if n.address in mine or any(x.to == node.address and x.rel == CONTRADICTS for x in n.links)]
+def against(node: Node, nodes: list[Node], known: dict[str, set[str]] | None = None) -> list[Node]:
+    """The notes that cannot hold with this one, whichever of the two says so. `known`: `items.contradicting(nodes)`,
+    when it is asked of many notes."""
+    them = (items.contradicting(nodes) if known is None else known).get(node.address, set())
+    return [n for n in nodes if n.address in them]
 
 
 NO_DIFF = "No diff: nothing Hive follows for it differs from the last check."
@@ -95,8 +96,8 @@ def signals(node: Node, nodes: list[Node], names: Names, state: Review, diff: bo
         changed |= bool(rows)
         out += block(label, rows)
     files = _files(state, node.address, diff)
-    out += files + block("Contradicts", [names.named(n.address) for n in against(node, nodes)])
-    replaced = replacements(nodes).get(node.address)
+    out += files + block("Contradicts", [names.named(n.address) for n in against(node, nodes, names.contradicting)])
+    replaced = names.replaced.get(node.address)
     out += block("Replaced by", [names.named(replaced)] if replaced else [])
     return out + ([NO_DIFF] if diff and not (changed or files) else [])
 

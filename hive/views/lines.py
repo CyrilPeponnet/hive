@@ -3,9 +3,10 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cached_property
 
 from hive.core.commands import AGENT
-from hive.core.store import Node, handles, now
+from hive.core.store import Node, handles, now, replacements
 from hive.model import items
 from hive.tracking import remote
 from hive.tracking.review import AFTER, CHANGED, MERGED, OLD, Review
@@ -47,6 +48,14 @@ class Names:
     def __post_init__(self) -> None:
         self.ids = handles(self.nodes)
         self.by_address = {node.address: node for node in self.nodes}
+
+    @cached_property
+    def contradicting(self) -> dict[str, set[str]]:
+        return items.contradicting(self.nodes)
+
+    @cached_property
+    def replaced(self) -> dict[str, str]:
+        return replacements(self.nodes)
 
     def ref(self, address: str) -> str:
         return f"[{self.ids.get(address, address)}]"

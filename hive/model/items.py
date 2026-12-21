@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from hive.core import index, okf
-from hive.core.store import BASED_ON, SOURCE, Node, now, replacements
+from hive.core.store import BASED_ON, CONTRADICTS, SOURCE, Node, now, replacements
 from hive.model.keywords import SIDES, likeness, opposed, terms
 
 OPEN, DONE = "open", "done"
@@ -148,6 +148,17 @@ def current(nodes: list[Node]) -> list[Node]:
 def to_read(node: Node) -> bool:
     """A to-do with an address, still open: a page to read."""
     return is_open(node) and bool(node.metadata.get("resource"))
+
+
+def contradicting(nodes: list[Node]) -> dict[str, set[str]]:
+    """Each note and the notes that cannot hold with it, whichever of the two says so."""
+    found: dict[str, set[str]] = {}
+    for node in nodes:
+        for link in node.links:
+            if link.rel == CONTRADICTS:
+                found.setdefault(node.address, set()).add(link.to)
+                found.setdefault(link.to, set()).add(node.address)
+    return found
 
 
 def _said(text: str, todo: bool) -> str:
