@@ -101,6 +101,7 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.33 | Agent feedback 7 (P2, later): batch `key=`/`revision=` once the logs show retries, an agent benchmark, shorter instructions only measured | M | ☐ |
 | 5.34 | Speed on large hives and with several agents: work that grew faster than the hive, measured before and after | L | ☑ |
 | 5.35 | Topics fold on the left; the page and the Map on a large hive | M | ☑ (words to approve) |
+| 5.36 | Review one topic: from Home, from a topic's page, or picked in the list | M | ☑ |
 
 ## Not now
 
@@ -498,6 +499,26 @@ while the tab is open and the window seen, for the lines after the last one it h
 nothing. *What is logged* sets each part's level as `hive log` does, the change itself a line in Access; *Reset*
 is on only when something is set. Checked in a browser, light and dark, on a server with real calls. 8/10: the lines
 are this process's only, and there is no search in them.
+
+### 5.36 Review one topic — rating 8/10
+
+To review was the whole hive: 196 entries on the review hive, with no way to go through mobile-app/ alone. Now one
+scope drives the list, its count and the review: Home's "31 notes to review" on a topic opens that topic's review, a
+topic's page has *Review N*, and the list has the whole hive and each project to pick. The review's bar says
+*Review · mobile-app/*; done, it says *mobile-app/ is reviewed* and offers *Review the rest (N)*. A change some notes of
+another topic also rest on is kept for this topic's notes only; the count on the left stays the whole hive's.
+`hive review TOPIC` matches `hive_review(topic=)`. Driven in a browser on the review hive: scope picked from Home, the
+list, the topic page and back to All, counts agreeing at each step. Found on the way: a note to review that others
+rest on too was one key for two steps, so the count lost one and J could not go past it; now two. 8/10: the scope is
+not kept across a reload, and the list picks only first-level topics (a deeper one is reached from its page).
+
+| Where | Words | Keep / Update |
+|---|---|---|
+| Topic row chip on Home | 31 notes to review · *Review only mobile-app/* | Keep (approved) |
+| Scope in To review | All · mobile-app/ 31 | Keep (approved) |
+| Button on a topic's page | Review 31 | Keep (approved) |
+| Review bar while scoped | Review · mobile-app/ · 3 of 31 | Keep (approved) |
+| A topic done | mobile-app/ is reviewed · *Review the rest (165)* | Keep (approved) |
 
 ### 5.35 Topics fold; the page on a large hive — rating 7/10
 

@@ -14,6 +14,15 @@
   areas, which kept the browser busy for minutes, take seconds.
 - **Topics fold on the left:** ▸ shows the topics in a topic, ▾ hides them; ← and → do it on the row. A long list
   starts with the levels that fit in about 30 rows, and the topic you open is shown.
+- **Review one topic at a time:** on Home, a topic's "notes to review" opens what is to review in it alone; a topic's
+  page has *Review N*; the To review list picks the whole hive or one project. The review says which topic it is in,
+  and when it is done, offers the rest. A change that notes of several topics rest on is kept for the notes of that
+  topic only (`within=` on the page's keep); the others stay to review in their own. `hive review TOPIC` does the
+  same in a terminal.
+
+### Fixed
+- **A note to review that other notes also rest on is two steps of the review,** not one counted twice: the count
+  is right, and J goes past it.
 
 ## 0.18.4 — 2026-12-20
 
