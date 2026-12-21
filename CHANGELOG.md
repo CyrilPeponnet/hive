@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Much faster on large hives.** On 19,291 notes, `hive_context` took 267 s and `hive_review` 419 s; now 1.5 s and
+  0.9 s. A read of one note 5.5 s → 0.8 s, `hive_list(words=)` 128 s → 1 s, `hive_add` 9.4 s → 2.8 s; on 644 notes,
+  most reads are 3–8 times faster. What a note saw of its sources is read from git once, what follows what is worked
+  out once for each note, a read reads the hive once, and a new note is compared with the notes that share its words,
+  from the index, not with every one.
+- **Several agents at once:** on 19,291 notes, six agents finish in half the time and no add is refused as busy.
+  Agents that start together on a hive with no index wait for one to build it, instead of each building it.
+- **The page on a large hive:** the server builds it in 0.5 s on 5,145 notes (was 9.2 s), and the Map's topic
+  areas, which kept the browser busy for minutes, take seconds.
+- **Topics fold on the left:** ▸ shows the topics in a topic, ▾ hides them; ← and → do it on the row. A long list
+  starts with the levels that fit in about 30 rows, and the topic you open is shown.
+
 ## 0.18.4 — 2026-12-20
 
 ### Changed

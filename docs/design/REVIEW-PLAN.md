@@ -99,6 +99,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.31 | Agent feedback 7 (0.18.3, P1): `hive_read` within a budget, excerpts around what says it, pages that go on | M | ☑ |
 | 5.32 | Agent feedback 7 (P2): ids deduplicated before the hive is found; a retrieval check without a model, reads against whole notes and searches | S | ☑ |
 | 5.33 | Agent feedback 7 (P2, later): batch `key=`/`revision=` once the logs show retries, an agent benchmark, shorter instructions only measured | M | ☐ |
+| 5.34 | Speed on large hives and with several agents: work that grew faster than the hive, measured before and after | L | ☑ |
+| 5.35 | Topics fold on the left; the page and the Map on a large hive | M | ☑ (words to approve) |
 
 ## Not now
 
@@ -113,6 +115,8 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | `@todo` as a kind, three topic views, `remind=` against `hive_defer` | The descriptions say it: enough until an agent trips again |
 | Sign-in through an outside provider (OIDC) | A future axis, generic OIDC once: [SSO.md](SSO.md) |
 | Hive hosted for others | A future axis, one Hive per customer: [HOSTING.md](HOSTING.md) |
+| One public address for every customer | A future axis, a front door that routes each call to its Hive: [GATEWAY.md](GATEWAY.md) |
+| The Map of a large hive by topic first, texts sent when a note opens, seen versions kept in the index | Next for size: [SCALING.md](SCALING.md) |
 
 ## Done
 
@@ -494,6 +498,32 @@ while the tab is open and the window seen, for the lines after the last one it h
 nothing. *What is logged* sets each part's level as `hive log` does, the change itself a line in Access; *Reset*
 is on only when something is set. Checked in a browser, light and dark, on a server with real calls. 8/10: the lines
 are this process's only, and there is no search in them.
+
+### 5.35 Topics fold; the page on a large hive — rating 7/10
+
+A topic that holds others has ▸ before its dot: it shows them, ▾ hides them, and ← → do the same on the row. What
+you fold is kept; at first, as many levels are open as fit in about 30 rows, and a topic you open is shown. On 5,145
+notes the page was still busy after ten minutes: each of the Map's 432 topic areas was kept off every other note.
+Now an area is kept off the notes near it, on a grid of bounded size, and a hive of many topics shows the areas of
+its first levels: the page is ready in about 9 s, a return visit's areas in 2.7 s; the server builds the page in
+0.5 s (was 9.2 s). 7/10: the Map still lays out every note on a first visit (31 s on 19,291) and the page carries
+every text (59 MB); the words of the ▸ ▾ tooltips are to approve.
+
+| Where | Words | Keep / Update |
+|---|---|---|
+| ▸ tooltip | Show the topics in it | |
+| ▾ tooltip | Hide the topics in it | |
+
+### 5.34 Speed on large hives and several agents — rating 8/10
+
+Measured on copies of the research hive at 644, 5,145 and 19,291 notes, before and after
+([SCALING.md](SCALING.md)). On 19,291 notes `hive_context` went from 267 s to 1.5 s, `hive_review` from 419 s to
+0.9 s, a read of one note from 5.5 s to 0.8 s, an add from 9.4 s to 2.8 s; six agents at once finish in half the
+time, and no add is refused. The causes were work repeated for each dependency, each pair of notes, each check of
+the files and each note compared with a new one; each is now done once or on the few notes that matter, and the
+answers are the same (the review, the page's data and the repeats compared old against new). `tests/test_scale.py`
+counts that work so it cannot grow back. 8/10: a new agent process still reads what notes saw from git once (2.3 s
+on 19,291), and agents in one process share one Python.
 
 ### 5.32 Agent feedback 7 (P2): ids once, retrieval checked — rating 7/10
 

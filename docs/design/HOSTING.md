@@ -28,6 +28,7 @@ that rewrite.
 
 - The shared service: sign-up, billing, making a customer's Hive, routing, wildcard TLS.
 - Sign-in per customer: passkeys, or the customer's own provider ([SSO.md](SSO.md)).
+- One public address for every customer's assistants, a front door routing each call to its Hive ([GATEWAY.md](GATEWAY.md)).
 - The first admin invited by the shared service, not from the server's shell.
 - Backups off the host: disk snapshots and a git push to a remote.
 - Upgrades rolled out customer by customer, a few first.

@@ -153,3 +153,57 @@ database — not a frontmatter parse — so it keeps improving in relative terms
 one-time build is slower than a single scan because it parses *and* writes the database; it is paid
 once per hive, not per read. The git-substrate and dense-graph limits above still stand, and scoping
 the write path to `git add <changed paths>` is the next step for the largest hives.
+
+## Work that grew faster than the hive (December 2026)
+
+The index made reading the files cheap; what each command then did with the notes was not. Measured on copies of
+the research hive put side by side (644, 5,145 and 19,291 notes, each note's sources pinned as in real use), one
+process as the MCP server is, the median of three calls, in seconds:
+
+| call | 644 before → after | 5,145 before → after | 19,291 before → after |
+|---|---|---|---|
+| `hive_context` | 0.25 → 0.08 | 4.65 → 0.35 | 267 → 1.5 |
+| `hive_context(about=)` | 0.14 → 0.14 | 0.62 → 0.54 | 1.98 → 1.94 |
+| `hive_read` one note | 0.18 → 0.02 | 1.41 → 0.21 | 5.5 → 0.77 |
+| `hive_read` a topic, `about=` | 0.23 → 0.05 | 1.67 → 0.24 | 7.3 → 0.80 |
+| `hive_list(words=)` | 0.22 → 0.03 | 3.13 → 0.26 | 128 → 0.96 |
+| `hive_review` | 0.20 → 0.03 | 4.91 → 0.23 | 419 → 0.88 |
+| `hive_add` | 0.45 → 0.27 | 2.49 → 0.92 | 9.4 → 2.8 |
+| the first call, the index built | 0.94 → 0.77 | 8.1 → 4.4 | 282 → 20 |
+
+What grew, and what each does now:
+- **Review.** Each read checked every dependency again, reading from git, one by one, what the note saw of its
+  source, and loading the source from disk; what follows what was worked out for each pair of notes (52,800 times on
+  600). Now a seen version is read from git once per process, the sources come from the notes already read, and what
+  follows what is worked out once for each note.
+- **One read, one pass.** A read tool reconciled the index and decoded every note up to eight times; now once
+  (`index.reading`, `index.reads` for the page). Which notes contradict or replace which is worked out once a page.
+- **Add.** A new note was compared with every note, twice (repeat, then opposite); now with the 64 that share the
+  most words with it, from the full-text index. Over 1,332 texts the same notes were found as with the full scan.
+- **Search.** A word was folded and matched against every word of every note; now only where it can be.
+
+Several agents at once, each a call to `hive_context(about=)`, a read and an add (median, seconds; the index
+built first unless said):
+
+| agents | wall before → after | read | add | adds refused (busy) |
+|---|---|---|---|---|
+| 8 threads, 5,145 notes | 43 → 23 | 17.2 → 9.2 | 10.3 → 4.5 | 0 → 0 |
+| 8 processes, 5,145 notes | 30 → 10 | 7.5 → 2.0 | 12.3 → 4.2 | 0 → 0 |
+| 6 processes, 19,291 notes | 65 → 32 | 22.6 → 9.2 | 29.7 → 12.2 | 2 → 0 |
+| 6 processes, 19,291 notes, no index yet | 78 → 47 | 18.6 → 8.9 | 24.2 → 12.4 | 2 → 0 |
+
+Agents that started on a hive with no index each parsed every note and waited on the database to write them; the
+loser waited 10 s, then read every file itself. Now one brings the index up to date and the others wait for it
+(a lock beside the index). git reads wait only for their own repository.
+
+**The page.** The server built it in 9.2 s on 5,145 notes; now 0.5 s (1.9 s on 19,291). In the browser, the Map's
+topic areas were each kept off every other note: 432 areas of 150–500 ms on 5,145 notes, so the page was still busy
+after ten minutes. Now an area is kept off the notes near it only, on a grid of at most about 40,000 cells, and a
+hive of many topics shows the areas of its first levels (about 60 at most): the page is ready in 9 s on a first
+visit, then the areas take 2.7 s (the notes' places are kept in the browser). Topics fold on the left.
+
+**Left, by size.** The Map lays out every note on a first visit: 3 s on 5,145 notes, 31 s on 19,291. The page
+carries every note's text: 16 MB, and 59 MB. A new agent process reads what each note saw of its sources from git
+once: 2.3 s on 19,291. Agents in one process share one Python: eight reads at once take 9 s. Next, in that order:
+the Map of a large hive by topic first, the texts sent when a note is opened, the seen versions kept in the index.
+`tests/test_scale.py` counts the work that must not grow with the hive; `HIVE_SCALE=N` times it on N notes.
