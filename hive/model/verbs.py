@@ -365,10 +365,11 @@ def attach_sources(root: Path, node: Node, raws: list[str], trigger: str, result
     said: list[str] = []
     tracked: list[str] = []
     for raw in links.several(raws):
-        value = links.read(_without(iter_nodes(root), skip), raw, node.address, prefer=_page)
+        nodes = iter_nodes(root)  # again for each: reading one marks it read
+        value = links.read(_without(nodes, skip), raw, node.address, prefer=_page)
         if value.kind == links.GROUP:
             raise HiveError("a tag groups notes; it is not where something came from")
-        saved = _saved(iter_nodes(root), value.target) if value.kind == links.PAGE else None
+        saved = _saved(nodes, value.target) if value.kind == links.PAGE else None
         named = load(root, value.target) if value.kind == links.ITEM else saved
         if named is not None and items.is_todo(named) and named.metadata.get("resource"):  # a page to read: now read
             said.append(str(named.metadata["resource"]))
@@ -425,7 +426,9 @@ def attach_based_on(root: Path, node: Node, raws: list[str], trigger: str, resul
 def _write(
     root: Path, topic: str, text: str, *, todo: bool = False, tags: set[str] | None = None,
     pinned: bool = False, title: str = "", name: str = "", trigger: str = "", resource: str = "",
+    nodes: list[Node] | None = None,
 ) -> Node:
+    """`nodes`: the hive's, when just read: what ids are taken."""
     head = title or _first_line(text)
     if name:
         address = f"{topic}/{topics.slug(name)}"
@@ -433,7 +436,7 @@ def _write(
             raise HiveError(f"{address} already exists: give it another {option('name')}")
     else:
         address = topics.free_address(root, topic, head)
-    metadata = {"handle": new_handle(root, address), "created": now(), "by": who(trigger)}
+    metadata = {"handle": new_handle(root, address, nodes), "created": now(), "by": who(trigger)}
     if todo:
         metadata["status"] = items.OPEN
     if resource:
@@ -447,12 +450,13 @@ def _write(
     return node
 
 
-def _refuse_repeat(nodes: list[Node], text: str, todo: bool, skip: set[str]) -> Node | None:
+def _refuse_repeat(root: Path, nodes: list[Node], text: str, todo: bool, skip: set[str]) -> Node | None:
     """Refused when a note says it already; else the note in the same words that seems to say otherwise, if any."""
-    same = items.similar(nodes, text, todo=todo, skip=skip)
+    among = items.alike(root, text, todo)
+    same = items.similar(nodes, text, todo=todo, skip=skip, among=among)
     if same is not None:
         raise RepeatError(same, _ref(nodes, same.address))
-    return None if todo else items.opposite(nodes, text, skip=skip)
+    return None if todo else items.opposite(nodes, text, skip=skip, among=among)
 
 
 def _named(nodes: list[Node], raws: list[str]) -> set[str]:
@@ -470,9 +474,10 @@ def _named(nodes: list[Node], raws: list[str]) -> set[str]:
 @_locked
 def corroborate(root: Path, text: str, sources: list[str], todo: bool, trigger: str) -> Result:
     nodes = iter_nodes(root)
-    same = items.similar(nodes, text, todo=todo)
+    among = items.alike(root, text, todo)
+    same = items.similar(nodes, text, todo=todo, among=among)
     if same is None:
-        other = items.opposite(nodes, text, todo=todo)
+        other = items.opposite(nodes, text, todo=todo, among=among)
         raise HiveError(f"nothing says this yet: write it without {option('corroborate')}" + (
             f' ({_ref(nodes, other.address)} "{other.title}" seems to say otherwise)' if other else ""))
     if not sources:
@@ -512,7 +517,7 @@ def add(
         result.node = saved
         return result
     if text.strip() and not new:
-        result.against = _refuse_repeat(nodes, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
+        result.against = _refuse_repeat(root, nodes, f"{title}\n{text}", todo, _named(nodes, sources + based_on + list(replaces or [])))
     old = frozenset(links.find_item(nodes, ref).address for ref in replaces or [])
     if spot.new:
         result.lines.append(f"New topic {spot.path}/")
@@ -520,7 +525,8 @@ def add(
     with batch(root, head, trigger, kind="add"):
         body = text.strip() or f"Read: {_short(title or shown_url(url), 74)}"
         node = _write(root, spot.path, body, todo=todo or to_read, tags=own, pinned=pinned,
-                      title=title if text.strip() else "", name=name, trigger=trigger, resource=url if to_read else "")
+                      title=title if text.strip() else "", name=name, trigger=trigger, resource=url if to_read else "",
+                      nodes=nodes)
         if url and not to_read:
             sources.insert(0, url)
         if sources:

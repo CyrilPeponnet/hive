@@ -298,9 +298,9 @@ WEIGHTS = (10.0, 3.0, 1.0, 6.0, 4.0)
 _CURRENT = "NOT EXISTS (SELECT 1 FROM node r WHERE r.address = n.replaced_by AND r.address != n.address)"
 
 
-def terms(query: str) -> list[str]:
+def terms(query: str, most: int = 12) -> list[str]:
     """What a free-text query searches for: its words but the common ones, and names as typed (`llama.cpp`,
-    `Q4_K_M`, `api-ingress`), each matched as a phrase so its parts stay together."""
+    `Q4_K_M`, `api-ingress`), each matched as a phrase so its parts stay together; its first `most`."""
     found: list[str] = []
     for raw in _TERM.findall(query.lower()):
         term = raw.strip(".:-/@#+")
@@ -308,7 +308,7 @@ def terms(query: str) -> list[str]:
             continue
         if term not in found:
             found.append(term)
-    return found[:12]
+    return found[:most]
 
 
 def _phrase(text: str) -> str:
@@ -386,6 +386,29 @@ def search(con: sqlite3.Connection, query: str, limit: int, least: float = 0.0) 
             scored.append((address, rank / top + share + 0.5 * (node_id in whole) + named))
     scored.sort(key=lambda pair: (-pair[1], pair[0]))
     return scored[:limit]
+
+
+def containing(root: Path, text: str) -> list[str] | None:
+    """The items whose stored data has `text` in it, to look at closely (a quick filter, never a whole answer);
+    None when the index cannot be read."""
+    try:
+        with cursor(root) as con:
+            return [row[0] for row in con.execute("SELECT address FROM node WHERE instr(data, ?) ORDER BY address", (text,))]
+    except sqlite3.Error:
+        return None
+
+
+def alike(root: Path, text: str, most: int = 64) -> set[str] | None:
+    """The current items that share the most telling words with `text`: the only ones worth comparing it with whole
+    when it is added, however large the hive. None when the index cannot be read: then every item is."""
+    words = terms(text, 48)
+    try:
+        with cursor(root) as con:
+            return {row[0] for row in con.execute(
+                f"SELECT n.address FROM fts JOIN node n ON n.id = fts.rowid WHERE fts MATCH ? AND {_CURRENT} "
+                "ORDER BY bm25(fts) LIMIT ?", (" OR ".join(map(_phrase, words)), most))} if words else set()
+    except sqlite3.Error:
+        return None
 
 
 def fts_addresses(root: Path, query: str, limit: int) -> list[str] | None:

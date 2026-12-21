@@ -422,7 +422,7 @@ def preview(root: Path, line: str, default: str = "") -> dict[str, Any]:
     out.update(text=text, url=typed.url, topic=spot.path, new_topic=spot.new, typed_topic=bool(typed.topic),
                tags=sorted(own), kind=kind, todo=todo, pinned=pinned)
     if text:
-        same = items.similar(nodes, text, todo=todo)
+        same = items.similar(nodes, text, todo=todo, among=items.alike(root, text, todo))
         if same is not None:
             out["same"] = {"id": same.address, "title": same.title, "ref": handles(nodes).get(same.address, ""),
                            "done": items.is_done(same)}

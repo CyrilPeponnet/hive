@@ -2,8 +2,9 @@
 
 import re
 from datetime import UTC, datetime
+from pathlib import Path
 
-from hive.core import okf
+from hive.core import index, okf
 from hive.core.store import BASED_ON, SOURCE, Node, now, replacements
 from hive.model.keywords import SIDES, likeness, opposed, terms
 
@@ -149,16 +150,28 @@ def to_read(node: Node) -> bool:
     return is_open(node) and bool(node.metadata.get("resource"))
 
 
-def _closest(nodes: list[Node], text: str, todo: bool, skip: set[str] | None, against: bool) -> Node | None:
-    first = text.strip().splitlines()[0] if text.strip() else ""
-    said = first if todo else text
+def _said(text: str, todo: bool) -> str:
+    """What is compared of a text: a to-do by its first line, as by its title."""
+    return (text.strip().splitlines() or [""])[0] if todo else text
+
+
+def alike(root: Path, text: str, todo: bool = False) -> set[str] | None:
+    """The notes worth comparing a text with (`similar`, `opposite`): those that share its words, from the hive's
+    index, not every note; None when the index cannot say."""
+    return index.alike(root, _said(text, todo))
+
+
+def _closest(nodes: list[Node], text: str, todo: bool, skip: set[str] | None, against: bool,
+             among: set[str] | None) -> Node | None:
+    said = _said(text, todo)
     apart = SIDES if against else frozenset()  # what two opposite claims differ by: not held against their likeness
     mine = terms(said) - apart
     if not mine:
         return None
     best, score = None, SAME if len(mine) >= 3 else 1.0  # a short one: only the same words
     for node in current(nodes):
-        if node.address in (skip or set()) or node.kind == "topic" or is_todo(node) != todo:
+        if (among is not None and node.address not in among) or node.address in (skip or set()) \
+                or node.kind == "topic" or is_todo(node) != todo:
             continue
         head = node.title.rstrip("…")  # cut from the text, most often: not counted twice
         has = node.title if todo else node.content if node.content.lstrip("# ").startswith(head) else f"{head}\n{node.content}"
@@ -172,11 +185,14 @@ def _closest(nodes: list[Node], text: str, todo: bool, skip: set[str] | None, ag
     return best
 
 
-def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
-    """The note that says this already; one that says the opposite in the same words is not it (`opposite`)."""
-    return _closest(nodes, text, todo, skip, against=False)
+def similar(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None,
+            among: set[str] | None = None) -> Node | None:
+    """The note that says this already; one that says the opposite in the same words is not it (`opposite`).
+    `among`: only these notes (`alike`), every one otherwise."""
+    return _closest(nodes, text, todo, skip, against=False, among=among)
 
 
-def opposite(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None) -> Node | None:
+def opposite(nodes: list[Node], text: str, todo: bool = False, skip: set[str] | None = None,
+             among: set[str] | None = None) -> Node | None:
     """The note that has the same words and seems to say otherwise."""
-    return _closest(nodes, text, todo, skip, against=True)
+    return _closest(nodes, text, todo, skip, against=True, among=among)

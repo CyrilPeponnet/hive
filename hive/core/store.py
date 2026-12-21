@@ -547,9 +547,10 @@ def handles(nodes: list[Node]) -> dict[str, str]:
     return found
 
 
-def new_handle(root: Path, address: str) -> str:
-    """The handle to store in a node Hive is creating at `address`: the derived one, unless taken."""
-    taken = set(handles(iter_nodes(root)).values())
+def new_handle(root: Path, address: str, nodes: list[Node] | None = None) -> str:
+    """The handle to store in a node Hive is creating at `address`: the derived one, unless taken. `nodes`: the
+    hive's, when just read."""
+    taken = set(handles(iter_nodes(root) if nodes is None else nodes).values())
     digest = hashlib.sha1(address.encode()).hexdigest()  # noqa: S324
     return next(digest[:size] for size in (4, 6, 8, 40) if digest[:size] not in taken or size == 40)
 
@@ -803,7 +804,11 @@ def batch(
 
 def _pin_to_batch(root: Path, made: str, summary: str, trigger: str) -> int:
     """Pin the dependencies a batch recorded to the batch's commit, in one more commit; how many."""
-    waiting = [n.address for n in iter_nodes(root) if any(link.seen == PENDING for link in n.links)]
+    from hive.core import index
+
+    waiting = index.containing(root, f'"seen": "{PENDING}"')  # the few that may wait, not every note
+    if waiting is None:
+        waiting = [n.address for n in iter_nodes(root) if any(link.seen == PENDING for link in n.links)]
     pairs: list[str] = []
     for address in waiting:
         node = load(root, address)
