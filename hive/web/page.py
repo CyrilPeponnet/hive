@@ -505,7 +505,7 @@ def act(root: Path, action: str, data: dict[str, Any], person: str = PERSON) -> 
         elif action == "tag":
             made = verbs.tag(root, ref, many("add"), many("remove"), trigger=person)
         elif action == "keep":
-            made = verbs.keep(root, ref, text("note"), trigger=person, snapshot=bool(data.get("snapshot")))
+            made = verbs.keep(root, ref, text("note"), trigger=person, snapshot=bool(data.get("snapshot")), within=text("within"))
         elif action == "defer":
             made = verbs.defer(root, ref, text("why"), text("until") or verbs.DEFER, trigger=person)
         else:

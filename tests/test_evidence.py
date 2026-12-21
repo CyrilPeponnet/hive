@@ -469,6 +469,18 @@ def test_an_item_that_changed_checks_what_rests_on_it(root: Path, shop: Path) ->
     assert not {*plans} & review.review(root).changed
 
 
+def test_a_change_kept_in_one_topic_leaves_what_others_rest_on_it_to_review(root: Path, shop: Path) -> None:
+    fact = _note(root)
+    ads = verbs.add(root, "Advertise free shipping", topic="ads/", based_on=[fact], new=True).node.address
+    bundle = verbs.add(root, "Bundle two items", topic="shop/", based_on=[fact], new=True).node.address
+    verbs.edit(root, fact, "Free shipping starts at $75.")
+    [kept] = verbs.keep(root, fact, "the ads still hold", within="ads/").lines
+    assert kept.startswith("Kept 1 note based on ") and " in ads/ (" in kept
+    assert {ads, bundle} & review.review(root).changed == {bundle}
+    with pytest.raises(HiveError, match="nothing in ads/ is to review"):
+        verbs.keep(root, fact, within="ads/")
+
+
 def test_a_snapshot_keeps_what_it_is_based_on_and_stops_flagging(root: Path, shop: Path) -> None:
     address = _note(root, "Run of 2026-11-30: free shipping at $50 converted 4% better.")
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))

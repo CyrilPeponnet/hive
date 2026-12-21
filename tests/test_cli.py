@@ -6,6 +6,7 @@ import pytest
 
 from hive.cli.main import batch_commands, main
 from hive.core.store import HiveError, about, iter_nodes, load
+from hive.model import verbs
 from hive.model.words import read_words
 from hive.tracking import deps
 
@@ -298,3 +299,14 @@ def test_sync_every_sets_how_often_hive_serve_syncs_this_clone(hive: Path, capsy
     assert subprocess.run(["git", "config", "hive.syncEvery"], cwd=hive, capture_output=True).returncode == 1
     code, out = run(capsys, "sync", "--every", "7m")
     assert code != 0 and "one of off, 1m, 5m" in out
+
+
+def test_review_takes_a_topic(hive: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    fact = verbs.add(hive, "The ferry leaves at 9:00", topic="trip/", new=True).node.address
+    verbs.add(hive, "Take the 9:00 ferry", topic="trip/", based_on=[fact], new=True)
+    verbs.add(hive, "Book the hotel by the pier", topic="stay/", based_on=[fact], new=True)
+    verbs.edit(hive, fact, "The ferry leaves at 9:30")
+    code, out = run(capsys, "review", "stay/")
+    assert code == 1 and "Book the hotel" in out and "Take the 9:00 ferry" not in out
+    _, out = run(capsys, "review")
+    assert "Book the hotel" in out and "Take the 9:00 ferry" in out

@@ -86,7 +86,7 @@ EXAMPLES = {
     "done": ['hive done "rail pass" "Single tickets" --based-on @rail', 'hive done nara "No free day" --ruled-out'],
     "edit": ['hive edit trip/ "Two weeks in Japan, Apr 3-17"', 'hive edit 4c1e "We land at 22:50" --source "airline email"'],
     "link": ["hive link d4e5 based-on 8a1b", "hive link 7305 source https://example.com/fares"],
-    "review": ["hive review", "hive review --diff"],
+    "review": ["hive review", "hive review mobile-app/", "hive review --diff"],
     "log": ["hive log", "hive log sync=debug", "hive log calls=off", "hive log --reset"],
     "keep": ['hive keep d4e5 "still 25k cheaper"', 'hive keep pricing.py "VAT unchanged"',
              'hive keep 13af --snapshot "the results of that run"'],
@@ -308,7 +308,8 @@ def cmd_defer(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_review(args: argparse.Namespace, root: Path) -> int:
-    found = review.listing(root, _used(root), args.diff, context.budget_of(root), elsewhere=args.elsewhere)
+    where = topics.resolve(iter_nodes(root), args.topic).path if args.topic else _used(root)
+    found = review.listing(root, where, args.diff, context.budget_of(root), elsewhere=args.elsewhere, only=bool(args.topic))
     show(found.text)
     return 1 if found.count else 0
 
@@ -1009,6 +1010,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--about", default="", metavar="WORDS")
     p.add_argument("--budget", type=int, default=0, metavar="CHARS", help=f"default {context.BUDGET}")
     p = command("review")
+    completed(p.add_argument("topic", nargs="?", default="", help="this topic only"))
     p.add_argument("--diff", action="store_true", help="show what changed")
     p.add_argument("--elsewhere", action="store_true",
                    help="what changed elsewhere in a whole file it cites, nothing it names: not to review")

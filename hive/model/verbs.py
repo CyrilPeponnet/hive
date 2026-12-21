@@ -1031,9 +1031,10 @@ UPDATED = "updated after the change"  # the note of a keep that an edit made
 
 
 @_locked
-def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool = False) -> Result:
-    """Still true: someone looked at an item to review, or at everything based on a change (keep all). As a
-    snapshot it was true then: what it is based on stays as it was, and is never checked again. One commit."""
+def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool = False, within: str = "") -> Result:
+    """Still true: someone looked at an item to review, or at everything based on a change (keep all); `within`, at
+    what is in that topic only, the rest still to review in its own. As a snapshot it was true then: what it is
+    based on stays as it was, and is never checked again. One commit."""
     note = note.strip()
     said = f": {note}" if note else ""
     nodes = iter_nodes(root)
@@ -1047,6 +1048,12 @@ def keep(root: Path, ref: str, note: str = "", trigger: str = "", snapshot: bool
         return Result(node=load(root, node.address),
                       lines=[f"A snapshot now: {_quoted(node)} was true then, and is never flagged again{said}"])
     label, based = _based_on_change(root, nodes, ref)
+    where = within.strip("/")
+    if where and based:
+        based = [(dependent, target) for dependent, target in based if topics.under(dependent, where)]
+        if not based:
+            raise HiveError(f"nothing in {where}/ is to review because of {label}")
+        label = f"{label} in {where}/"
     if based:
         with batch(root, f"what is based on {label}", trigger, evidence=note, kind="keep"):
             for dependent, target in based:
