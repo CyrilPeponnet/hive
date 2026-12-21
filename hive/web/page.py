@@ -231,6 +231,7 @@ def where_data(root: Path, nodes: list[Node], state: Review, visit: bool = False
             "inbox": found.inbox, "todo": found.todo, "read": found.read}
 
 
+@index.reads
 def graph_data(root: Path, visit: bool = False, person: str = PERSON) -> dict[str, object]:
     """Topics, items, and what is based on what with whether it changed, as plain data; `person`'s are "You"."""
     nodes = iter_nodes(root)

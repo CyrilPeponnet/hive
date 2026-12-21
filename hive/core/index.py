@@ -24,17 +24,19 @@ rebuilding it is never a commit, and a clone's cache is not the team's history.
 """
 
 import contextlib
+import functools
 import hashlib
 import json
 import math
 import os
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from hive.core.store import Node, _parsed, locked, markdown_files, node_path
 from hive.model.keywords import STOPWORDS
@@ -252,6 +254,15 @@ def reading(root: Path) -> Iterator[None]:
     finally:
         _held.reset(token)
         con.close()
+
+
+def reads[T](fn: Callable[..., T]) -> Callable[..., T]:
+    """A read-only command on the hive its first argument names: the hive reconciled and read once for all of it."""
+    @functools.wraps(fn)
+    def once(root: Path, *args: Any, **kwargs: Any) -> T:
+        with reading(root):
+            return fn(root, *args, **kwargs)
+    return once
 
 
 @contextmanager

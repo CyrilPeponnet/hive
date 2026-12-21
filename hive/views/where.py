@@ -112,8 +112,12 @@ class Status:
         return " · ".join(f"{mark} {words}" for mark, words in self.marks(width))
 
 
-def status(root: Path, topic: str, nodes: list[Node], state: Review, since: str, me: str = "") -> Status:
-    current = [n for n in items.current(nodes) if n.kind != "topic" and topics.under(n.address, topic)]
+def status(root: Path, topic: str, nodes: list[Node], state: Review, since: str, me: str = "",
+           current: list[Node] | None = None) -> Status:
+    """Where a topic stands. `current`: the hive's current items, when they are worked out once for many topics."""
+    if current is None:
+        current = [n for n in items.current(nodes) if n.kind != "topic"]
+    current = [n for n in current if topics.under(n.address, topic)]
     page = topics.page(root, topic)
     flagged = state.causes([n.address for n in current] + ([page.address] if page else []))
     newest = sorted(current, key=stamp, reverse=True)
@@ -424,10 +428,10 @@ def build(root: Path, nodes: list[Node], state: Review, me: str, visit: Visit | 
     def newest(found: Iterable[Status]) -> list[Status]:  # what needs you, then the newest
         return sorted(sorted(found, key=lambda s: (s.last, s.path), reverse=True), key=lambda s: s.rank)
 
-    statuses = newest(status(root, w, nodes, state, cutoff, me) for w in work)
+    statuses = newest(status(root, w, nodes, state, cutoff, me, current) for w in work)
     if len(work) < 3:  # few lines of work: each with its parts, which are what to see
         statuses = [s for line in statuses for s in
-                    [line, *newest(status(root, p, nodes, state, cutoff, me) for p in topics.parts_of(line.path, nodes))]]
+                    [line, *newest(status(root, p, nodes, state, cutoff, me, current) for p in topics.parts_of(line.path, nodes))]]
     return Where(
         date=today(), review=to_review(pages + current, names, state), since=label, cutoff=cutoff,
         changes=changes(root, nodes, names, state, cutoff, me, visit),
