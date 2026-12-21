@@ -14,6 +14,7 @@ services:
       # HIVE_NAME: notes         # the first hive's name
       # HIVE_GITHUB_APP_ID: "123456"                 # sync with GitHub as an App (docs/GITHUB.md)
       # HIVE_GITHUB_APP_KEY: /run/secrets/github-app
+      # HIVE_LOG: error,calls=info   # what it logs, by part; while it runs: docker/hive log sync=debug
     # secrets: [github-app]
     volumes:
       - hive-data:/data

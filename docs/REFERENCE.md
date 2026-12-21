@@ -217,8 +217,9 @@ and `#tab=cleanup` what to clean up.
 The token is made once and kept in `~/.config/hive/token` (next to `hives.yaml`, readable by you
 only), so an address you bookmarked still opens after a restart.
 
-`--install` keeps it running: a launchd agent on macOS (`~/Library/LaunchAgents`, logs in
-`~/Library/Logs/hive.log`), a systemd user unit on Linux (`journalctl --user -u hive`), started at
+`--install` keeps it running: a launchd agent on macOS (`~/Library/LaunchAgents`, its log in
+`~/Library/Logs/hive.log`), a systemd user unit on Linux (`journalctl --user -u hive`; what it logs:
+[`hive log`](#hive-log-partlevel---reset)), started at
 login and again whenever it stops, on port 8800 (or `--port`) and 127.0.0.1 only. It serves the
 hive given at install (`--hive`, `$HIVE_HOME`, else `~/.hive`) and every listed hive under
 `/h/NAME/`. Once Hive's code changed under it, the page offers *Restart*; a tab opened before the page's own
@@ -419,6 +420,32 @@ their own with `HIVE_PERSON` set (all of one person's assistants share theirs). 
 things): *Read only* leaves the tools that read. Each person's tools are switched on by name; a new tool is used by no one until then. See
 [OUTSIDE.md](OUTSIDE.md#toolboxes).
 
+#### `hive log [PART=LEVEL…] [--reset]`
+
+What `hive serve` and `hive mcp` log: a line per event on stderr, never in a file of Hive's own. The service
+manager or Docker keeps it (`~/Library/Logs/hive.log`, `journalctl --user -u hive`, `docker compose logs hive`).
+Each part has its own level: `debug`, `info`, `warning`, `error` or `off`.
+
+| Part | What it logs |
+|---|---|
+| `calls` | each tool an assistant calls: the tool, the hive, the client and its person, how it ended, how long it took. Never what it was given or what it answered |
+| `access` | sign-ins, passkeys saved, assistants allowed or denied, each change made on Manage |
+| `sync` | each sync round: what came in, what went out, what was refused |
+| `toolbox` | toolbox servers started, stopped or failing; at `debug`, each line they write on stderr |
+| `github` | what went wrong with the GitHub App |
+| `server` | started, stopped, and what went wrong |
+
+At the start, `$HIVE_LOG` sets them: `error,calls=info` when it is not set (`hive mcp` over stdio: `error`). A level
+alone sets every part, `PART=LEVEL` one part, and the later one wins: `HIVE_LOG=warning,access=info`. While a server
+runs, `hive log sync=debug` changes one part: it takes it within seconds, with no restart. What `hive log` sets is
+kept in `log.yaml`, beside `hives.yaml`, on top of `$HIVE_LOG`. Alone, it shows each part's level; `--reset` goes back
+to `$HIVE_LOG`. `$HIVE_LOG_FORMAT=json` writes a JSON object per line.
+
+```text
+2026-12-20T21:04:05Z INFO calls tool=hive_add hive=trip by=claude-ai/1.0@alex result=ok ms=12
+2026-12-20T21:04:09Z INFO access assistant allowed person=alex hive=* client="Claude"
+```
+
 #### `hive reindex` · `hive completion [bash|zsh|fish]`
 
 Rebuild the cache index from the files · print the shell completion setup: add
@@ -595,6 +622,8 @@ then again, with a new invite, on the real one.
 | `HIVE_CACHE` | the cache (default `~/.cache/hive`): the index, other hives fetched, repositories found |
 | `HIVE_MCP_TOKEN` | the token `hive mcp --http` asks for (else a new one each start) |
 | `HIVE_ACCESS_KEY` | the key `--public` signs with (the service does not get it), 32 characters or more (else `access/key`, beside `hives.yaml`) |
+| `HIVE_LOG` | what a server logs, by part: `error,calls=info` unless set ([`hive log`](#hive-log-partlevel---reset)) |
+| `HIVE_LOG_FORMAT` | `json`: a JSON object per line, else text |
 | `HIVE_DEBUG` | show the traceback of an unexpected error |
 
 ## Files
@@ -709,13 +738,22 @@ current: research
 
 Beside `hives.yaml`, written by `hive tools add`: each toolbox, the command that starts
 it, how it runs (`run: shared` or `isolated`), and what each of its tools does (`reads` or `changes`). Who may use which tool
-is in the access database. Their folders and `calls.log` are in `access/toolboxes/NAME/`.
+is in the access database. Their folders are in `access/toolboxes/NAME/`; each call is logged (`calls`).
 
 ```yaml
 files:
   command: [npx, -y, '@modelcontextprotocol/server-filesystem', .]
   run: isolated
   tools: {list_directory: reads, read_text_file: reads, write_file: changes}
+```
+
+### `log.yaml`
+
+Beside `hives.yaml`, written by `hive log`: the levels set while servers run, on top of `$HIVE_LOG`. `hive log --reset`
+removes it.
+
+```yaml
+levels: sync=debug,calls=off
 ```
 
 ### `access/`

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- **Logs, a level per part.** `hive serve` and `hive mcp` write a line per event on stderr, never in a file of
+  their own: each tool an assistant calls (the tool, the hive, who, how it ended, how long; never what it said),
+  sign-ins and assistants allowed, sync rounds, toolboxes, GitHub, the server. Errors and calls unless told:
+  `$HIVE_LOG` at the start, `hive log PART=LEVEL` while it runs, taken within seconds with no restart.
+  `$HIVE_LOG_FORMAT=json` for JSON lines.
+
 ### Fixed
 - **`hive_read(about=)` at the one address** answered an error: what it found is now read. A reply's data may be given
   as it is, so it cannot happen again.
@@ -26,6 +33,8 @@
   Measured: a search was up to 16,000 characters.
 - **Keeping what changed names the notes it kept**, so a whole set kept at once is seen, and can be undone.
 - **A hint no longer names a parameter an agent does not have:** the review's `elsewhere=` is for a terminal.
+- **A toolbox's `calls.log` and `errors.log` are gone:** its calls are logged with the others, and what its server
+  writes on stderr is logged at `toolbox=debug`. A server that does not start still says its last line.
 
 ## 0.18.1 — 2026-12-20
 

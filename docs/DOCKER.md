@@ -81,6 +81,10 @@ Everything that lasts is in the volume, `/data`:
 docker run --rm -v hive-data:/data -v "$PWD":/out alpine tar czf /out/hive-backup.tgz -C /data .
 ```
 
+**Its log** goes to stderr only, never to a file: `docker compose logs hive` shows it. Each tool an assistant calls,
+and errors. Set `HIVE_LOG` to log more, or change it while it runs: `hive log access=info`
+([`hive log`](REFERENCE.md#hive-log-partlevel---reset)).
+
 **Update** to the latest image; the volume stays:
 
 ```bash

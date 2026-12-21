@@ -92,8 +92,9 @@ Status: ☐ to do · ◐ in progress · ☑ done · ⏸ waits for a decision · 
 | 5.24 | Agent feedback 4: your work in `hive_context`, notice once, test guard, `refines`, pi guidance (FB-21, 11, 25, 20, 17) | S | ☑ |
 | 5.25 | The agent's tools described: each tool what it is for, each parameter what it takes; measured | M | ☑ |
 | 5.26 | Simplified Technical English, fewer parameters (no `format=`), the plain `[id]` in the research hive made links | M | ☑ |
-| 5.27 | Logs: stderr only, never a file; core at `error` by default, MCP calls at `info` (one line each, no arguments); a level per part | M | ☐ |
+| 5.27 | Logs: stderr only, never a file; core at `error` by default, MCP calls at `info` (one line each, no arguments); a level per part | M | ☑ |
 | 5.28 | Agent feedback 5 (0.18.1 from ChatGPT): `about=` at the one address, one answer for several hives, an id finds its hive, an older tool list told | M | ☑ |
+| 5.29 | Manage shows the last log lines, by part and level, and sets each part's level | S | ☐ |
 
 ## Not now
 
@@ -466,12 +467,17 @@ keeps them. In the research hive, 218 of the 241 plain `[id]` mentions became li
 to review or marked reviewed; the 23 left sit in notes to review or that others rest on, where an edit would change
 what review shows. 8/10: the tools are about 21,000 characters, and no quiz measured the brief itself.
 
-### 5.27 Logs — decided, not built
+### 5.27 Logs — rating 8/10
 
-Decided by the person on 2026-12-20: everything to stderr, no log file of Hive's own (the toolbox's `calls.log` and
-`errors.log` go too); Docker, systemd or launchd keeps it, and the compose file sets Docker's rotation. The core
-logs at `error` by default; MCP tool calls at `info`, one line each: tool, hive or toolbox, assistant@person,
-result, milliseconds, never the arguments or a note's text. Each part of the product has its own level.
+Decided by the person on 2026-12-20: everything to stderr, no log file of Hive's own; Docker, systemd or launchd keeps
+it. Built: six parts (calls, access, sync, toolbox, github, server), each with its own level, `error,calls=info` unless
+`$HIVE_LOG` says otherwise (stdio `hive mcp`: `error`). `hive log PART=LEVEL` writes `log.yaml` beside `hives.yaml`,
+and a running server reads it again within two seconds; tested by turning `calls=off` and back on against a running
+`hive mcp --http`. A call is one line: tool, hive (at the one address, the hive it went to), client@person, result,
+milliseconds, never the arguments or the answer. A toolbox's `calls.log` and `errors.log` are gone: its stderr goes
+through a pipe to `toolbox=debug`, and the last line still says why it did not start. In Docker, stderr only: the
+compose file sets no log options, as the person asked. 8/10: on macOS the service's `~/Library/Logs/hive.log` is launchd's and is never rotated (about 100
+bytes a call), and the access lines do not give the address a request came from.
 
 ### 5.28 Agent feedback 5: what a ChatGPT agent found in 0.18.1 — rating 8/10
 

@@ -116,9 +116,9 @@ that command. A server that acts as your own account (your mail, your calendar) 
 give it to no one.
 
 Where it runs: in `access/toolboxes/NAME/`, beside the list of hives, in `shared/` or in each person's folder;
-never in the folder Hive was started from. Each call is recorded in `access/toolboxes/NAME/calls.log`: when, who,
-which tool, and whether it worked. It starts at the first call and again if it stopped; a call that takes more
-than two minutes is given up.
+never in the folder Hive was started from. Each call is logged: when, who, which tool, and whether it worked
+([`hive log`](REFERENCE.md#hive-log-partlevel---reset)). It starts at the first call and again if it stopped; a call
+that takes more than two minutes is given up.
 
 ## Assistants
 
