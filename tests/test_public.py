@@ -34,8 +34,9 @@ from hive.access.public import Public  # noqa: E402
 from hive.access.store import Access  # noqa: E402
 from hive.cli.main import main  # noqa: E402
 from hive.core import hives, log  # noqa: E402
-from hive.core.store import about  # noqa: E402
+from hive.core.store import about, iter_nodes  # noqa: E402
 from hive.views import context  # noqa: E402
+from hive.views.lines import Names  # noqa: E402
 
 
 def b64(data: bytes) -> str:
@@ -1010,6 +1011,46 @@ def test_one_address_reaches_every_hive_its_person_does_and_a_note_is_written_wh
     assert call(served, "*", held, "hive_add", text="No", topic="x/")[1] == "error: no hive you may change"
     assert sorted(a.said for a in access.agents() if a.hive == "*" and a.only) == ["trip: none; research: read only", "trip: read only"]
     assert call(served, "trip", token, "hive_list")[0] == 401  # a token for the one address is not a hive's own
+
+
+def test_at_the_one_address_answers_keep_their_budget_their_warnings_and_their_hive(served: dict[str, Any]) -> None:
+    from hive.core import git
+    from hive.model import verbs
+
+    access: Access = served["access"]
+    access.grant("research", "alex", False, "write")
+    research, trip = served["root"] / "research", served["root"] / "trip"
+    for hive in (research, trip):
+        for n in range(25):
+            verbs.add(hive, f"Ferry {n}: the harbour ferry leaves at {n % 12 + 6}:00 " + "and it crosses the bay in calm water " * 40,
+                      topic="ferries/", sources=["timetable"], new=True)
+    base = verbs.add(research, "The harbour ferry fare is 300 yen.", topic="fares/", sources=["the port"], new=True).node
+    built = verbs.add(research, "Pay the harbour ferry in cash.\n\nThe harbour ferry takes cash only.", topic="fares/",
+                      based_on=[base.address], new=True).node
+    verbs.edit(research, base.address, "The harbour ferry fare is 400 yen.")
+    alex, _ = save_passkey(served["url"], served["invites"]["alex"])
+    token = connect(served, alex, "*")["access_token"]
+    one = lambda tool, **args: call(served, "*", token, tool, **args)[1]  # noqa: E731
+
+    for scope in ({"hive": "research"}, {}):  # one hive, and every hive it reads within one budget
+        brief, whole = one("hive_context", about="harbour ferry", **scope), one("hive_context", about="harbour ferry", full=True, **scope)
+        assert len(brief) <= context.BRIEF < len(whole) <= context.BUDGET and brief.endswith(")") and whole.endswith(")")
+        assert 'full=true, hive="research"): more of each' in brief and "full=true" not in whole
+        found = re.search(r'hive_read\(item="(\w+)", about="([^"]+)", hive="(research|trip)"\)', brief)
+        assert found and "1 of 1 note say it" in one("hive_read", item=found[1], about=found[2], hive=found[3])
+    named = Names(iter_nodes(research)).ids[built.address]
+    said = one("hive_read", item=named, about="cash")  # its id names its hive; what a full read warns of, first
+    assert said.startswith("In research:\nAbout cash in [") and said.index("Based on") < said.index("takes cash only")
+    asked = one("hive_read", item=named, about="What do we know about cash fares?")
+    assert "0 of 1 note say it" in asked and f'hive_read(item="{named}", about="cash", hive="research") finds cash' in asked
+    assert one("hive_read", item=[named, "fff9"]).startswith("In research:\nRead 1 of 2. Missing: fff9.\n\n")
+
+    head = git.head(research)
+    refused = one("hive_batch", operations=[{"op": "add", "args": {"text": "Go", "topic": "x/"}}], revision="0123abcd", hive="research")
+    assert refused.startswith("error: hive_batch has no revision=. Nothing was done.") and git.head(research) == head
+    assert one("hive_add", text="Go", topic="x/", key="k", hive="research").startswith("error: hive_add has no key=. Nothing")
+    assert git.head(research) == head
+    assert one("hive_list", hive="research", colour="red").startswith("(hive_list has no colour=: left out.")  # a read goes on
 
 
 def test_assistants_at_the_one_address_are_told_when_their_tools_change(served: dict[str, Any]) -> None:

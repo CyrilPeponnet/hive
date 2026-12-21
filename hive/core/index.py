@@ -322,6 +322,15 @@ def _rarity(con: sqlite3.Connection, words: list[str]) -> dict[str, float]:
     return {w: math.log(1 + (count - n + 0.5) / (n + 0.5)) for w, n in found.items()}
 
 
+def rarity(root: Path, words: list[str]) -> dict[str, float]:
+    """How much each word tells this hive's notes apart; nothing when the index cannot be read."""
+    try:
+        with cursor(root) as con:
+            return _rarity(con, words) if words else {}
+    except sqlite3.Error:
+        return {}
+
+
 def _names_it(query: str, telling: list[str], handle: str, title: str) -> float:
     """What a query gains a note it names inside longer words: its id (`what did [7db0] decide`), its whole title,
     or one of its telling words where a title says what it is about: at its start, or as the label it ends with

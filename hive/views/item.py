@@ -8,7 +8,7 @@ from hive.model import items, links, topics
 from hive.model.keywords import extract_keywords
 from hive.model.verbs import version
 from hive.tracking import deps, evidence, remote
-from hive.tracking.review import OLD, day, kept_by, review
+from hive.tracking.review import OLD, Review, day, kept_by, review
 from hive.views.lines import Names, age, block, line
 from hive.views.page import topic_text, why_text
 
@@ -64,6 +64,43 @@ def against(node: Node, nodes: list[Node]) -> list[Node]:
     return [n for n in nodes if n.address in mine or any(x.to == node.address and x.rel == CONTRADICTS for x in n.links)]
 
 
+NO_DIFF = "No diff: nothing Hive follows for it differs from the last check."
+
+
+def _flagged(names: Names, state: Review, address: str) -> list[str]:
+    """Why it is to review, and what it waits for."""
+    flag = state.flagged(address)
+    out = [f"{'⏱' if flag == OLD else '!'} {why_text(names, state, address)}"] if flag else []
+    if waiting := state.waiting(address):
+        out.append(f"! {waiting[0].upper()}{waiting[1:]}")
+    return out
+
+
+def _files(state: Review, address: str, diff: bool) -> list[str]:
+    """The files it cites that changed, each with how on `diff`."""
+    changed = [dep for dep in state.for_item(address) if evidence.is_target(dep.target) and dep.state != deps.SAME]
+    return block("Files", [row for dep in changed for row in [f"{dep.target[len(evidence.PREFIX):]} · {dep.label()}",
+                                                               *(f"  {t}" for t in dep.diff.splitlines() if diff)]])
+
+
+def signals(node: Node, nodes: list[Node], names: Names, state: Review, diff: bool = False) -> list[str]:
+    """What a reader must know before any part of it is shown: why it is to review, what it rests on that changed
+    (and how, on `diff`), what contradicts it, what replaced it. A read of some parts of it (about=) starts with it."""
+    tracked = {dep.target: dep for dep in state.for_item(node.address) if not evidence.is_target(dep.target)}
+    out = _flagged(names, state, node.address)
+    changed = False
+    for label, targets in (("Based on", items.based_on(node)), ("Source", items.source_links(node))):
+        rows = [row for t in targets if t in tracked and (now := state.state(tracked[t])) != deps.SAME
+                for row in _rest_row(tracked[t], names, now, diff)]
+        changed |= bool(rows)
+        out += block(label, rows)
+    files = _files(state, node.address, diff)
+    out += files + block("Contradicts", [names.named(n.address) for n in against(node, nodes)])
+    replaced = replacements(nodes).get(node.address)
+    out += block("Replaced by", [names.named(replaced)] if replaced else [])
+    return out + ([NO_DIFF] if diff and not (changed or files) else [])
+
+
 def item_text(root: Path, ref: str, diff: bool = False, related_too: bool = False, versioned: bool = False) -> str:
     """`versioned`: with the version an edit can name, to be refused if the note changed meanwhile."""
     with index.reading(root):
@@ -107,12 +144,8 @@ def _item_text(root: Path, ref: str, diff: bool, related_too: bool, versioned: b
     node = links.find_item(nodes, ref, replaced=True)
     names = Names(nodes)
     state = review(root, nodes)
-    flag = state.flagged(node.address)
-    out = [line(node, names, state, with_rests=False, whole=True), _header(node) + (f" · version {version(node)}" if versioned else "")]
-    if flag:
-        out.append(f"{'⏱' if flag == OLD else '!'} {why_text(names, state, node.address)}")
-    if waiting := state.waiting(node.address):
-        out.append(f"! {waiting[0].upper()}{waiting[1:]}")
+    out = [line(node, names, state, with_rests=False, whole=True), _header(node) + (f" · version {version(node)}" if versioned else ""),
+           *_flagged(names, state, node.address)]
     snapshot = node.metadata.get(items.SNAPSHOT) if items.is_snapshot(node) else None
     as_it_was = f" · as it was, {day(str(snapshot.get('at', '')))}" if isinstance(snapshot, dict) else ""
     if isinstance(snapshot, dict):
@@ -135,11 +168,10 @@ def _item_text(root: Path, ref: str, diff: bool, related_too: bool, versioned: b
         rows = [row for t in targets for row in (_rest_row(tracked[t], names, state.state(tracked[t]), diff)
                                                   if t in tracked else [names.named(t)])]
         out += block(label, [row + as_it_was if not row.startswith(" ") else row for row in rows + extra])
-    files = [dep for dep in state.for_item(node.address) if evidence.is_target(dep.target)]
-    out += block("Files", [row for dep in files for row in [f"{dep.target[len(evidence.PREFIX):]} · "
-                                                              f"{dep.label()}",
-                                                              *(f"  {t}" for t in dep.diff.splitlines() if diff)]
-                           if dep.state != deps.SAME])
+    files = _files(state, node.address, diff)
+    out += files
+    if diff and not files and all(state.state(dep) == deps.SAME for dep in tracked.values()):
+        out.append(NO_DIFF)
     out += block("Contradicts", [f"{names.named(n.address)}" for n in against(node, nodes)])
     out += block("Refines", [names.named(link.to) for link in node.links if link.rel == "refines"])
     out += block("Refined by", [names.named(n.address) for n in items.current(nodes)

@@ -284,7 +284,7 @@ def _json_list(root: Path, topic: str, tags: list[str], words: list[str], since:
 def cmd_read(args: argparse.Namespace, root: Path) -> int:
     args.item = " ".join(args.item)
     if args.about:
-        return show(inside.answer(root, args.item, args.about)[0])
+        return show(inside.answer(root, args.item, args.about, args.diff)[0])
     if args.json:
         node = links.find_item(iter_nodes(root), args.item)
         print(json.dumps({"address": node.address, **node.frontmatter(), "content": node.content}, indent=2,

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from hive.core import git, hives, index, okf
-from hive.core.commands import AGENT, HUB, ROOM, command
+from hive.core.commands import AGENT, FULL, HUB, ROOM, command
 from hive.core.frontmatter import load_node
 from hive.core.store import Node, iter_nodes
 from hive.model import items, topics
@@ -155,7 +155,7 @@ def _fit(parts: list[Part], room: int) -> str:
 def _rows_within(parts: list[Part], room: int) -> str:
     if not AGENT.get():
         more = "a larger --budget shows"
-    elif room < BUDGET:
+    elif room < BUDGET and not FULL.get():
         more = f"{command('context', full=True)} shows"
     else:
         more = f"{command('list', 'TOPIC/')} and {command('review')} show"
@@ -203,12 +203,15 @@ def context(root: Path, topic: str = "", about: str = "", budget: int = 0, me: s
     return answer(root, topic, about, budget, me)[0]
 
 
-def answer(root: Path, topic: str = "", about: str = "", budget: int = 0, me: str = "") -> tuple[str, dict[str, object]]:
-    """`context`, with the same for a program: for an agent, so its hints are calls of the tools, even from a terminal."""
-    told = AGENT.set(True)
+def answer(root: Path, topic: str = "", about: str = "", budget: int = 0, me: str = "",
+           full: bool = False) -> tuple[str, dict[str, object]]:
+    """`context`, with the same for a program: for an agent, so its hints are calls of the tools, even from a terminal;
+    `full`: it asked for all of it, which is not offered again."""
+    told, whole = AGENT.set(True), FULL.set(full)
     try:
         return _answer(root, topic, about, budget, me)
     finally:
+        FULL.reset(whole)
         AGENT.reset(told)
 
 

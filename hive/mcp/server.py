@@ -207,7 +207,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
 
         def run() -> Reply:
             budget = 0 if full else min(context.BRIEF, context.budget_of(root))
-            text, data = context.answer(root, topic or ("" if about.strip() else used()), about, budget, me=caller())
+            text, data = context.answer(root, topic or ("" if about.strip() else used()), about, budget, me=caller(), full=bool(full))
             return Reply(text, lambda: data)
 
         return guarded(run, always=True)
@@ -269,7 +269,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
         def read(ref: str) -> Reply:
             where = named(hive)
             if about.strip():
-                return tried(lambda: Reply(*inside.answer(where, ref, about)))
+                return tried(lambda: Reply(*inside.answer(where, ref, about, bool(diff))))
             return tried(lambda: Reply(one.item_text(where, ref, bool(diff), bool(related), versioned=where == root),
                                          lambda: one.item_data(where, ref)))
 
@@ -280,7 +280,12 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
             if len(refs) == 1:
                 return read(refs[0])
             got = [read(ref) for ref in refs]
-            return Reply("\n\n---\n\n".join(got), lambda: {"notes": [r.json() for r in got]},
+            missing = [ref for ref, r in zip(refs, got, strict=True) if r.failed == "not-found"]
+            other = [ref for ref, r in zip(refs, got, strict=True) if r.failed and r.failed != "not-found"]
+            head = (f"Read {len(refs) - len(missing) - len(other)} of {len(refs)}." + (f" Missing: {', '.join(missing)}." if missing else "")
+                    + (f" Not read: {', '.join(other)}, the reason below." if other else "") if missing or other else "")
+            return Reply(head + "\n\n" * bool(head) + "\n\n---\n\n".join(got),
+                         lambda: {"notes": [r.json() for r in got], **({"missing": missing, "not_read": other} if head else {})},
                          "not-found" if all(r.failed for r in got) else "")
 
         return guarded(run)
@@ -581,22 +586,26 @@ def build(root: Path) -> Any:
     require_hive(root)
     found, label = tools(root), hives.name_of(root) or root.name
     server = MCPServer("hive", version=__version__, instructions=INSTRUCTIONS,
-                       middleware=[Stale({n: set(inspect.signature(fn).parameters) for n, (fn, _) in found.items()})])
+                       middleware=[Stale({n: set(inspect.signature(fn).parameters) for n, (fn, _) in found.items()},
+                                         {n: kind for n, (_, kind) in found.items()})])
     for name, (fn, kind) in found.items():
         server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(fn, kind, label))
     return _untitled(server)
 
 
 RENAMED = {"hive_keep": {"note": "checked"}}  # a parameter's older name: taken, and said
+HARMLESS = {"format"}  # a parameter a tool no longer takes that changed only how its answer looked
+OLDER = "Your list of tools is older than this server: list them again (in ChatGPT, refresh the connector)"
 
 
 class Stale:
     """A call with parameters a tool does not take, from a client that kept an older list of tools (measured: one did,
-    for days): a renamed one is taken by its new name, the others are left out, and the answer says both, with what
-    to do. Left out unsaid, an agent believes they counted."""
+    for days). A renamed one is taken by its new name; given by both names with two values, the call is refused. A
+    tool that changes things is refused with any other (it may have been a guard: revision=, key=), before it runs;
+    a read runs without it. The answer says which, and what to do: left out unsaid, an agent believes they counted."""
 
-    def __init__(self, known: dict[str, set[str]]) -> None:
-        self.known = known
+    def __init__(self, known: dict[str, set[str]], kinds: dict[str, str]) -> None:
+        self.known, self.kinds = known, kinds
 
     async def __call__(self, ctx: Any, call_next: Any) -> Any:
         from dataclasses import replace
@@ -605,17 +614,35 @@ class Stale:
         name, given = str(params.get("name", "")), params.get("arguments")
         if name not in self.known or not isinstance(given, dict) or set(given) <= self.known[name]:
             return await call_next(ctx)
-        renamed = {old: new for old, new in RENAMED.get(name, {}).items() if old in given and new not in given}
+        renamed = {old: new for old, new in RENAMED.get(name, {}).items() if old in given}
+        clash = [f"{old}= and {new}=" for old, new in renamed.items() if new in given and given[new] != given[old]]
         left = sorted(k for k in given if k not in self.known[name] and k not in renamed)
+        refused = [k for k in left if self.kinds.get(name) != READS and k not in HARMLESS]
+        if clash or refused:
+            why = (f"{name} was given {', '.join(clash)}, which are one parameter, with two values: give {', '.join(renamed.values())}= only"
+                   if clash else f"{name} has no {', '.join(k + '=' for k in refused)}")
+            _said(name, "", self._by(ctx), time.monotonic(), "stale")
+            return _refused(f"error: {why}. Nothing was done. {OLDER}, then call it again.")
         kept = {renamed.get(k, k): v for k, v in given.items() if k not in left}
         said = "; ".join([*(f"{old}= is now {new}=: taken as {new}=" for old, new in renamed.items()),
                           *([f"{name} has no {', '.join(k + '=' for k in left)}: left out"] if left else [])])
-        said += ". Your list of tools is older than this server: list them again (in ChatGPT, refresh the connector)"
         done = await call_next(replace(ctx, params={**params, "arguments": kept}))
         content = done.get("content") if isinstance(done, dict) else None
         if content and isinstance(content[0], dict) and content[0].get("type") == "text":
-            content[0]["text"] = f"({said})\n{content[0]['text']}"
+            content[0]["text"] = f"({said}. {OLDER})\n{content[0]['text']}"
         return done
+
+    @staticmethod
+    def _by(ctx: Any) -> str:
+        request = getattr(ctx, "request", None)
+        who = request.scope.get("hive.who") if request is not None else None
+        return _by(getattr(getattr(ctx, "session", None), "client_params", None), who)
+
+
+def _refused(text: str) -> Any:
+    from mcp_types import CallToolResult, TextContent
+
+    return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
 
 
 def _untitled(server: Any) -> Any:
@@ -866,8 +893,9 @@ _ID = re.compile(r"^\[*([0-9a-f]{4,8})\]*$")  # a note's id, as written in an an
 
 
 def _holding(args: dict[str, Any], among: list[str]) -> list[str] | Reply:
-    """The one hive of `among` that holds every note the call names by its id, so an id from an answer needs no hive;
-    [] when they are not all ids. An id in several hives is said, with how to name one."""
+    """The one hive of `among` that holds every note the call names by its id, so an id from an answer needs no hive,
+    or the only one with some of them; [] when they are not all ids. An id in several hives is said, with how to name
+    one."""
     given = args.get("item")
     refs = given if isinstance(given, list) else [given] if given else []
     ids = {m.group(1) for ref in refs if isinstance(ref, str) and (m := _ID.match(ref.strip()))}
@@ -879,19 +907,19 @@ def _holding(args: dict[str, Any], among: list[str]) -> list[str] | Reply:
         first = sorted(ids)[0]
         return Reply(f"error: [{first}] is in {' and '.join(held)}: name the hive with it, as \"{held[0]}:{first}\"",
                      failed="which-hive")
-    if not held and set().union(*found.values()) == ids:
+    some = held or [h for h, there in found.items() if there]
+    if len(some) == 1:  # the one hive with any of them (only a read takes several): there, the others said missing
+        return some
+    if some:
         return Reply("error: these notes are in different hives: one call for each hive", failed="which-hive")
-    if not held:
-        return Reply(f"error: no note [{'], ['.join(sorted(ids - set().union(*found.values())))}] in {', '.join(among)}",
-                     failed="not-found")
-    return held
+    return Reply(f"error: no note [{'], ['.join(sorted(ids))}] in {', '.join(among)}", failed="not-found")
 
 
 def _each(name: str, picked: list[str], args: dict[str, Any], room: int) -> list[tuple[str, Reply]]:
     """Each hive's answer, as one of several; with `room`, all of them within it: an equal share each, and what a
     hive leaves of its share goes to those cut short."""
     def one(hive: str, share: int = 0) -> Reply:
-        told, held = commands.HUB.set(True), commands.ROOM.set(share)
+        told, held = commands.HUB.set(hive), commands.ROOM.set(share)
         try:
             return tools(require_hive(hives.path_of(hive) or Path(hive)))[name][0](**args)
         finally:
@@ -902,8 +930,8 @@ def _each(name: str, picked: list[str], args: dict[str, Any], room: int) -> list
         return [(h, one(h)) for h in picked]
     share = room // len(picked) - len("In :\n\n") - max(map(len, picked))
     got = [(h, one(h, share)) for h in picked]
-    spare = sum(max(share - len(reply), 0) for _, reply in got)
     cut = [i for i, (_, reply) in enumerate(got) if len(reply) > share * 0.9]
+    spare = sum(max(share - len(reply), 0) for i, (_, reply) in enumerate(got) if i not in cut)  # never a part's own
     for i in cut if spare > 100 else []:
         got[i] = (got[i][0], one(got[i][0], share + spare // len(cut)))
     return got
@@ -992,7 +1020,8 @@ def hub(extra: Extra | None = None, changes: Changes | None = None) -> Any:
     found = tools(Path())
     server = MCPServer("hive", version=__version__, instructions=HUB_INSTRUCTIONS, subscriptions=changes.bus if changes else None,
                        middleware=[Personal({n: k for n, (_, k) in found.items()}, extra, changes),
-                                   Stale({n: {*inspect.signature(fn).parameters, "hive"} for n, (fn, _) in found.items()})])
+                                   Stale({n: {*inspect.signature(fn).parameters, "hive"} for n, (fn, _) in found.items()},
+                                         {n: kind for n, (_, kind) in found.items()})])
     for name, (fn, kind) in found.items():
         server.tool(name=name, title=TITLES[name], annotations=_hints(kind), structured_output=False)(_named(_routed(name, fn, kind), kind))
     return _untitled(server)

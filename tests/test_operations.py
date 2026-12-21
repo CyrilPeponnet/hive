@@ -4,6 +4,7 @@ import asyncio
 import fcntl
 import hashlib
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -272,6 +273,31 @@ def test_a_parameter_from_an_older_list_of_tools_is_said_and_a_renamed_one_is_ta
     assert not through(root, "hive_list").content[0].text.startswith("(")  # as it is: nothing said
 
 
+def test_a_change_given_a_parameter_it_does_not_take_is_refused_before_anything_is_done(root: Path) -> None:
+    head = git.head(root)
+    said = through(root, "hive_batch", operations=PLAN, revision="0123abcd")  # a guard it no longer has: never run unguarded
+    assert said.is_error and said.content[0].text.startswith("error: hive_batch has no revision=. Nothing was done. Your list")
+    said = through(root, "hive_add", text="The pass costs 80,000 yen", topic="trip/", source="smartex", key="pass-1")
+    assert said.is_error and "hive_add has no key=. Nothing was done." in said.content[0].text
+    assert git.head(root) == head and not [n for n in iter_nodes(root) if n.kind != "topic"]
+    done = through(root, "hive_add", text="The pass costs 80,000 yen", topic="trip/", source="smartex", format="json")
+    assert not done.is_error and done.content[0].text.startswith("(hive_add has no format=: left out.")  # how it looked, only
+    assert git.head(root) != head
+
+
+def test_an_old_name_and_its_new_one_with_two_values_are_refused(root: Path) -> None:
+    rail = verbs.add(root, "The pass costs 80,000 yen", topic="trip/", sources=["smartex"]).node
+    buy = verbs.add(root, "Buy the pass", topic="trip/", based_on=[rail.address]).node
+    verbs.edit(root, rail.address, "The pass costs 90,000 yen")
+    head = git.head(root)
+    said = through(root, "hive_keep", item="Buy the pass", note="the price", checked="the timetable")
+    assert said.is_error and said.content[0].text.startswith(
+        "error: hive_keep was given note= and checked=, which are one parameter, with two values: give checked= only.")
+    assert git.head(root) == head
+    kept = through(root, "hive_keep", item="Buy the pass", note="the price", checked="the price")  # the same: taken
+    assert not kept.is_error and "the price" in (root / f"{buy.address}.md").read_text()
+
+
 def test_keeping_a_note_made_in_the_same_batch_says_why_there_is_nothing_to_keep(root: Path) -> None:
     plan = [*PLAN, {"op": "edit", "args": {"item": "$rail", "find": "80,000", "text": "90,000"}},
             {"op": "keep", "args": {"item": "$buy", "checked": "the price"}}]
@@ -287,7 +313,37 @@ def test_an_agent_gets_the_most_important_part_and_all_of_it_when_it_asks(root: 
                   topic="trip/", sources=["timetable"], new=True)
     brief, whole = (str(tool("hive_context", about="harbour ferry", full=full)) for full in (False, True))
     assert len(brief) <= context.BRIEF < len(whole) <= context.BUDGET
-    assert 'hive_context(about="harbour ferry", full=true) shows more' in brief
+    assert 'hive_context(about="harbour ferry", full=true): more of each, not more notes' in brief and "full=true" not in whole
+    for said in (brief, whole):  # how many, the cap, and calls that get more: each says whole, last
+        assert "30 notes match; the best 10 are shown, an answer shows at most 10" in said and said.endswith(")")
+        assert 'hive_list(words="harbour ferry"): the notes with these words, listed' in said
+        first = re.search(r'hive_read\(item="(\w+)", about="([^"]+)"\)', said)
+        assert first and "1 of 1 note say it" in str(tool("hive_read", item=first[1], about=first[2]))  # it does find it
+    asked = "Which harbour ferry leaves, and crosses the bay in calm water? " * 8
+    said = str(tool("hive_context", about=asked))
+    words = re.search(r'hive_list\(words="([^"]+)"\)', said)  # a long question too: its words that tell notes apart
+    assert len(said) <= context.BRIEF and said.endswith(")") and words and words[1] == "harbour ferry leaves crosses bay calm"
+    assert str(tool("hive_list", words=words[1], all=True)).count("Ferry ") == 30
+
+
+def test_a_question_whose_words_no_part_of_a_note_has_together_says_which_words_do(root: Path, tool) -> None:
+    rail = verbs.add(root, "The pass costs 80,000 yen.\n\nStale prices: check the memory of the last trip.", topic="trip/",
+                     sources=["smartex"]).node
+    said = str(tool("hive_read", item=rail.address, about="What do we know about stale memory and prices?"))
+    proven = re.search(r'hive_read\(item="(\w+)", about="([^"]+)"\) finds', said)
+    assert said.startswith("About What do we know about stale memory and prices? in [") and "0 of 1 note say it" in said
+    assert proven and "1 of 1 note say it" in str(tool("hive_read", item=proven[1], about=proven[2]))
+    assert f'hive_read(item="{proven[1]}") gives all of it.' in said
+    assert "gives all of it" in str(tool("hive_read", item=rail.address, about="harbour ferry"))  # no word in it: all of it
+
+
+def test_reading_several_notes_says_first_which_were_not_found_and_keeps_the_rest(root: Path, tool) -> None:
+    rail = verbs.add(root, "The pass costs 80,000 yen", topic="trip/", sources=["smartex"]).node
+    said = str(tool("hive_read", item=[rail.address, "zznonexistenttest", "fff9"]))
+    assert said.startswith("Read 1 of 3. Missing: zznonexistenttest, fff9.\n\nThe pass costs 80,000 yen")
+    assert "error: nothing matches 'zznonexistenttest'" in said
+    data = tool("hive_read", item=[rail.address, "fff9"]).json()
+    assert data["missing"] == ["fff9"] and data["notes"][0]["title"] and data["notes"][1]["error"]["code"] == "not-found"
 
 
 def test_the_most_urgent_notes_to_review_come_first_and_all_of_them_when_asked(root: Path, tool) -> None:

@@ -106,6 +106,30 @@ def test_a_changed_file_makes_the_note_need_review_and_reading_it_shows_the_diff
     assert "To review    ! Free shipping starts at $50." in page.topic_text(root, "shop/")
 
 
+def test_reading_the_parts_about_some_words_warns_first_as_a_full_read_does(root: Path, shop: Path) -> None:
+    from hive.mcp import server
+
+    read = server.tools(root)["hive_read"][0]
+    shipping = _note(root, "Free shipping starts at $50.\n\nThe pricing code sets the minimum.", "src/pricing.py:1")
+    vat = _note(root, "VAT is 20%.\n\nThe pricing code sets the rate.", "src/pricing.py:2")
+    (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
+    for ref in (shipping, "shop/"):  # a note, and every note of a topic
+        said = str(read(item=ref, about="pricing code"))
+        assert said.index("! source changed: src/pricing.py:1") < said.index("Files") < said.index("sets the minimum")
+        assert "-FREE_SHIPPING_OVER = 50" not in said and item.NO_DIFF not in said
+    diffed = str(read(item=shipping, about="pricing code", diff=True))
+    assert diffed.index("-FREE_SHIPPING_OVER = 50") < diffed.index("+FREE_SHIPPING_OVER = 75") < diffed.index("sets the minimum")
+    same = str(read(item=vat, about="pricing code", diff=True))  # its line did not change: said so, not left out
+    assert item.NO_DIFF in same and "!" not in same and "FREE_SHIPPING" not in same
+    assert item.NO_DIFF in str(read(item=vat, diff=True))
+    newer = verbs.add(root, "Free shipping starts at $75.", topic="shop/", sources=["src/pricing.py:1"], replaces=[shipping]).node
+    other = verbs.add(root, "VAT is 10% in the pricing code.", topic="shop/", sources=["a person"]).node
+    verbs.link(root, other.address, "contradicts", [vat])
+    assert f"Replaced by  {page.Names(iter_nodes(root)).named(newer.address)}" in str(read(item=shipping, about="pricing code"))
+    said = str(read(item=vat, about="pricing code"))
+    assert said.index("Contradicts") < said.index("sets the rate") and "VAT is 10%" in said
+
+
 def test_confirming_pins_the_file_again(root: Path, shop: Path) -> None:
     address = _note(root)
     (shop / "src" / "pricing.py").write_text(PRICING.replace("= 50", "= 75"))
