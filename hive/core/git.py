@@ -11,6 +11,7 @@ whole repository, `.` is everything, as before.
 
 import atexit
 import contextlib
+import functools
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -125,10 +126,16 @@ _READERS_MOST = 16  # repositories kept open: a server of many hives does not ho
 _READING = threading.RLock()  # the readers opened and closed one at a time; each answers one question at a time
 
 
+@functools.lru_cache(maxsize=256)
+def _where(cwd: str) -> str:
+    """A folder as one name, its links followed: once for each, not for each of the thousands of reads of a review."""
+    return str(Path(cwd).resolve())
+
+
 def _reader(cwd: str | Path) -> tuple[subprocess.Popen[bytes], str, threading.Lock]:
     """One `git cat-file --batch` per repository for the whole process, the hive's folder in it, and its lock: the
     server answers several requests at once, each hive's reads beside the others'."""
-    key = str(Path(cwd).resolve())
+    key = _where(str(cwd))
     with _READING:
         if key not in _READERS or _READERS[key][0].poll() is not None or _READERS[key][0].stdin.closed:  # type: ignore[union-attr]  # gone, or going
             prefix = _run("rev-parse", "--show-prefix", cwd=cwd, check=False).stdout.strip()
