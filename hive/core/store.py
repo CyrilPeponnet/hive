@@ -29,7 +29,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 try:
     import fcntl
@@ -559,6 +559,22 @@ _writer_lock = threading.RLock()
 _writer_depth = 0
 
 
+def locked(handle: IO[str], timeout: float) -> bool:
+    """Whether this open file was locked for this process within `timeout` seconds; the lock goes when it is closed
+    or the process ends. Always, where files cannot be locked."""
+    if fcntl is None:
+        return True
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+
+
 @contextmanager
 def writer(root: Path, timeout: float = 30.0) -> Iterator[None]:
     """Serialize a write across threads and processes.
@@ -580,17 +596,10 @@ def writer(root: Path, timeout: float = 30.0) -> Iterator[None]:
             digest = hashlib.sha1(str(root.resolve()).encode()).hexdigest()[:16]  # noqa: S324
             # Held open deliberately: the lock lives until the `finally` below
             handle = (Path(tempfile.gettempdir()) / f"hive-{digest}.lock").open("w")  # noqa: SIM115
-            deadline = time.monotonic() + timeout
-            while True:
-                try:
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except OSError:
-                    if time.monotonic() >= deadline:
-                        handle.close()
-                        raise BusyError(f"another process has been writing to this hive for {timeout:.0f} seconds: "
-                                        "nothing was changed; try again") from None
-                    time.sleep(0.05)
+            if not locked(handle, timeout):
+                handle.close()
+                raise BusyError(f"another process has been writing to this hive for {timeout:.0f} seconds: "
+                                "nothing was changed; try again")
         _writer_depth += 1
         try:
             if _writer_depth == 1:

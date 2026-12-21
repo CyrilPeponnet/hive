@@ -7,6 +7,7 @@ works out. HIVE_SCALE=N times every tool on a hive of about N notes instead, and
 
 import json
 import os
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -121,6 +122,17 @@ def test_a_repeat_is_still_refused_and_found_among_the_closest(hive: Path, tool)
     said = tool("hive_add", text="The queue holds 1 entries when the ledger is full. Measured on run 1, with 1 retries.",
                 topic="t0/", source="https://example.com/run")
     assert said.startswith("error:") and "[0001]" in said
+
+
+def test_several_reading_a_hive_with_no_index_yet_parse_its_notes_once(hive: Path, monkeypatch) -> None:
+    monkeypatch.setenv("HIVE_CACHE", str(hive.parent / "cold"))
+    with counted((Node, "from_file")) as calls:
+        readers = [threading.Thread(target=index.sync, args=(hive,)) for _ in range(3)]
+        for reader in readers:
+            reader.start()
+        for reader in readers:
+            reader.join()
+    assert calls["from_file"] == len(iter_nodes(hive))  # was each of them parsing every note, and waiting to write it
 
 
 @pytest.mark.skipif(not os.environ.get("HIVE_SCALE"), reason="HIVE_SCALE=N: times every tool on N notes")

@@ -36,7 +36,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from hive.core.store import Node, _parsed, markdown_files, node_path
+from hive.core.store import Node, _parsed, locked, markdown_files, node_path
 from hive.model.keywords import STOPWORDS
 
 SCHEMA_VERSION = 3
@@ -166,21 +166,31 @@ def _reconcile(con: sqlite3.Connection, root: Path) -> None:
     for file, address in markdown_files(root):
         st = os.stat(file)  # noqa: PTH116 - a Path per file is most of the cost of a large hive
         on_disk[address] = (st.st_mtime_ns, st.st_size, file)
-    stored = {row[0]: (row[1], row[2]) for row in con.execute("SELECT address, mtime, size FROM node")}
-    to_check = [a for a, (mtime, size, _file) in on_disk.items() if stored.get(a) != (mtime, size)]
-    gone = [a for a in stored if a not in on_disk]
-    with con:  # one transaction: a crash mid-way leaves the index as it was
-        for address in gone:
-            _delete(con, address)
-        for address in to_check:
-            mtime, size, name = on_disk[address]
-            file = Path(name)
-            metadata, _content = _parsed(file)
-            if not str(metadata.get("type") or "").strip():
-                if address in stored:  # a node that lost its `type` is no longer one
-                    _delete(con, address)
-                continue
-            _upsert(con, Node.from_file(root, file), mtime, size)
+
+    def changes() -> tuple[set[str], list[str], list[str]]:
+        stored = {row[0]: (row[1], row[2]) for row in con.execute("SELECT address, mtime, size FROM node")}
+        return (set(stored), [a for a, (mtime, size, _file) in on_disk.items() if stored.get(a) != (mtime, size)],
+                [a for a in stored if a not in on_disk])
+
+    if not any(changes()[1:]):
+        return
+    # One process at a time brings it up to date: the others wait for it, then find little or nothing left to do,
+    # instead of each parsing the same files and waiting on the database to write them
+    with path(root).with_suffix(".lock").open("w") as handle:
+        locked(handle, timeout=300)
+        stored, to_check, gone = changes()
+        with con:  # one transaction: a crash mid-way leaves the index as it was
+            for address in gone:
+                _delete(con, address)
+            for address in to_check:
+                mtime, size, name = on_disk[address]
+                file = Path(name)
+                metadata, _content = _parsed(file)
+                if not str(metadata.get("type") or "").strip():
+                    if address in stored:  # a node that lost its `type` is no longer one
+                        _delete(con, address)
+                    continue
+                _upsert(con, Node.from_file(root, file), mtime, size)
 
 
 def sync(root: Path) -> None:
