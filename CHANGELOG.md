@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.3 — 2026-12-20
 
 ### Fixed
 - **`hive_read(about=)` warns as a full read does.** Each note it shows says first that it is to review, that a
