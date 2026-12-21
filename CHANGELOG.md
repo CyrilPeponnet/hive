@@ -19,6 +19,11 @@
 - **Several notes read at once** come whole, in pages: a long one goes on on the next page, said again which it is
   and what to know of it.
 
+### Fixed
+- **A note named twice is read once:** `[3f2a]`, `[[3f2a]]`, `3F2A` and `3f2a` are one note, and so are
+  `research:[3f2a]` and `research:3f2a`. At the one address, ids without a hive beside ids of one hive are read in
+  that hive; the same id in two hives is still asked about.
+
 ## 0.18.3 — 2026-12-20
 
 ### Fixed

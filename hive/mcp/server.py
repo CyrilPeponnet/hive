@@ -295,7 +295,7 @@ def tools(root: Path) -> dict[str, tuple[Callable[..., str], str]]:
                          "not-found" if all(r.failed for r in got) else "")
 
         def run() -> str:
-            refs = ops.many(item)
+            refs = distinct(ops.many(item))
             if not 1 <= len(refs) <= 20:
                 raise HiveError("read which note? Give 1 to 20")
             where = named(hive)
@@ -839,13 +839,14 @@ HIVE_DOC = "The hive to use. hive_context gives the list. The name of a note can
 
 
 def _prefixed(args: dict[str, Any], names: dict[str, str]) -> str:
-    """The hive a note's or a topic's name starts with (infra:[x7], infra:trip/), taken off it; '' when none."""
+    """The hive a note's or a topic's name starts with (infra:[x7], infra:trip/), taken off it; '' when none. Of
+    several, those named without a hive are in the one the others name, and a note named both ways is one."""
     for key in ("item", "topic"):
         given = args.get(key)
         refs = given if isinstance(given, list) else [given]
         heads = {str(ref).partition(":")[0] for ref in refs if isinstance(ref, str) and ":" in ref}
-        if len(heads) == 1 and (head := heads.pop()) in names and all(isinstance(r, str) and r.startswith(head + ":") for r in refs):
-            stripped = [r[len(head) + 1:] for r in refs]
+        if len(heads) == 1 and (head := heads.pop()) in names and all(isinstance(r, str) for r in refs):
+            stripped = distinct([r.removeprefix(head + ":") for r in refs])
             args[key] = stripped if isinstance(given, list) else stripped[0]
             return head
     return ""
@@ -868,6 +869,8 @@ def _routed(name: str, fn: Callable[..., str], kind: str) -> Callable[..., Reply
         if who is None or who.hives is None:
             return Reply("error: sign in to reach your hives", failed="denied")
         may = [h for h, level in who.hives.items() if kind == READS or level == "write"]
+        if isinstance(args.get("item"), list):
+            args["item"] = distinct([str(ref) for ref in args["item"]])
         hive = str(args.pop("hive", "") or "").strip() or _prefixed(args, who.hives)
         if hive and hive not in who.hives:
             return Reply(f"error: no hive named {hive} for you: {', '.join(who.hives) or 'none yet'}", failed="not-found")
@@ -906,6 +909,13 @@ def _routed(name: str, fn: Callable[..., str], kind: str) -> Callable[..., Reply
 
 
 _ID = re.compile(r"^\[*([0-9a-f]{4,8})\]*$")  # a note's id, as written in an answer: 3f2a, [3f2a] or [[3f2a]]
+_NAMED_ID = re.compile(r"^([\w.-]+:)?\[*([0-9a-fA-F]{4,8})\]*$")  # and with its hive: research:[3f2a]
+
+
+def distinct(refs: list[str]) -> list[str]:
+    """Each note once, in the order given: [3f2a], [[3f2a]], 3F2A and 3f2a are one, research:[3f2a] is research:3f2a.
+    Before the hive is found, so a note named twice is neither asked about nor shown twice."""
+    return list(dict.fromkeys(f"{m[1] or ''}{m[2].lower()}" if (m := _NAMED_ID.match(ref.strip())) else ref.strip() for ref in refs))
 
 
 def _holding(args: dict[str, Any], among: list[str]) -> list[str] | Reply:

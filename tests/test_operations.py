@@ -337,6 +337,14 @@ def test_a_question_whose_words_no_part_of_a_note_has_together_says_which_words_
     assert "gives all of it" in str(tool("hive_read", item=rail.address, about="harbour ferry"))  # no word in it: all of it
 
 
+def test_a_note_named_twice_is_read_once(root: Path, tool) -> None:
+    rail = verbs.add(root, "The pass costs 80,000 yen", topic="trip/", sources=["smartex"]).node
+    handle = store.handles(iter_nodes(root))[rail.address]
+    said = str(tool("hive_read", item=[handle, f"[{handle}]", f"[[{handle.upper()}]]", f" {handle} "]))
+    assert said == str(tool("hive_read", item=handle)) and said.count("The pass costs 80,000 yen") == 1  # one note: whole
+    assert server.distinct(["research:[3F2A]", "research:3f2a", "trip/", "trip/", "Rail pass"]) == ["research:3f2a", "trip/", "Rail pass"]
+
+
 def test_reading_several_notes_says_first_which_were_not_found_and_keeps_the_rest(root: Path, tool) -> None:
     rail = verbs.add(root, "The pass costs 80,000 yen", topic="trip/", sources=["smartex"]).node
     said = str(tool("hive_read", item=[rail.address, "zznonexistenttest", "fff9"]))

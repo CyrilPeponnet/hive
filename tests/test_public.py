@@ -1044,6 +1044,12 @@ def test_at_the_one_address_answers_keep_their_budget_their_warnings_and_their_h
     asked = one("hive_read", item=named, about="What do we know about cash fares?")
     assert "0 of 1 note say it" in asked and f'hive_read(item="{named}", about="cash", hive="research") finds cash' in asked
     assert one("hive_read", item=[named, "fff9"]).startswith("In research:\nRead 1 of 2. Missing: fff9.\n\n")
+    twice = one("hive_read", item=[named, f"[{named}]", f"research:{named}"])  # one note, named three ways: read once
+    assert twice.startswith("In research:\n! Pay the harbour ferry in cash") and twice.count("takes cash only") == 1
+    for hive in (trip, research):  # the same note in two hives: the same id, and which one is still asked
+        verbs.add(hive, "The ferry leaves at seven", topic="both/", sources=["the port"])
+    both = Names(iter_nodes(trip)).ids["both/the-ferry-leaves-at-seven"]
+    assert one("hive_read", item=[both, both]).startswith(f"error: [{both}] is in trip and research: name the hive with it")
 
     head = git.head(research)
     refused = one("hive_batch", operations=[{"op": "add", "args": {"text": "Go", "topic": "x/"}}], revision="0123abcd", hive="research")
