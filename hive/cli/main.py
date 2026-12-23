@@ -685,7 +685,7 @@ def cmd_serve(args: argparse.Namespace, root: Path) -> int:
 def hives_folder(args: argparse.Namespace) -> Path | None:
     """Where hives an admin makes from the page go: --hives-folder, or ~/hives when served from outside. One folder
     chosen here, never a path from a browser."""
-    if not args.public:
+    if not (args.public or getattr(args, "gateway", "")):
         return None
     return Path(args.hives_folder or "~/hives").expanduser().absolute()
 
@@ -723,24 +723,29 @@ def cmd_mcp(args: argparse.Namespace, root: Path) -> int:
             given[name] = value if held is None else [*([held] if isinstance(held, str) else held), value]
         print(server.call(root, args.call, given))
         return 0
-    if args.hives_folder and not args.public:
+    if args.public and args.gateway:
+        raise HiveError("--public or --gateway, not both")
+    if args.hives_folder and not (args.public or args.gateway):
         raise HiveError("--hives-folder goes with --public URL")
-    if args.public:
+    if args.public or args.gateway:
         from hive.web import service
 
         try:
             from hive.access import public
+            from hive.access.gateway import Gateway
         except ModuleNotFoundError as error:
             raise HiveError(f"hive mcp --public needs the extra: pip install 'hive[public]' ({error.name} is missing)") from None
+        gateway = Gateway(Path(args.gateway)) if args.gateway else None
+        address = gateway.url if gateway else args.public.rstrip("/")
 
         def listening(port: int) -> None:
-            ok(f"Serving every listed hive at {args.public.rstrip('/')}/mcp, from 127.0.0.1:{port} behind your proxy")
+            ok(f"Serving every listed hive at {address}/mcp, from 127.0.0.1:{port}{'' if gateway else ' behind your proxy'}")
             ok(f"Hives an admin makes from the page go in {_tilde(hives_folder(args))}")
-            toolboxes_said(args.public.rstrip('/'))
+            toolboxes_said(address)
             hint("hive access shows who may reach which hive")
 
         with contextlib.suppress(KeyboardInterrupt):
-            public.serve(args.public, args.port or service.PUBLIC_PORT, args.host, listening, hives_folder(args))
+            public.serve(address, args.port or service.PUBLIC_PORT, args.host, listening, hives_folder(args), gateway=gateway)
         return 0
     if args.http:
         def ready(url: str, token: str) -> None:
@@ -1086,6 +1091,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--http", action="store_true", help="serve over HTTP instead of stdio")
     p.add_argument("--public", metavar="URL", default="",
                    help="every listed hive at URL/mcp, signed in by passkey (hive access), behind a proxy for TLS")
+    p.add_argument("--gateway", metavar="DIR", default="", help=argparse.SUPPRESS)
     p.add_argument("--port", type=int, default=0, help="with --http (default: any free port) or --public (default: 8801)")
     p.add_argument("--hives-folder", metavar="DIR", default="", help="with --public: where hives made from the page go (default ~/hives)")
     p.add_argument("--host", default="127.0.0.1", help="with --http or --public")

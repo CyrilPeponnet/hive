@@ -49,7 +49,8 @@ def host_of(uri: object) -> str:
 class Provider:
     def __init__(self, access: Access, url: str) -> None:
         self.access, self.url = access, url.rstrip("/")
-        self.codes: dict[str, Code] = {}
+        self.codes: Any = {}
+        self.vetted = False
 
     def resource(self, hive: str) -> str:
         """The one address for agents (URL/mcp), or a hive's alone (URL/h/NAME/mcp)."""
@@ -67,7 +68,7 @@ class Provider:
         local = host in ("localhost", "127.0.0.1")
         if scheme != "https" and not (scheme == "http" and local):
             return False
-        return any(host == h or (h.startswith("*.") and host.endswith(h[1:])) for h in self.access.redirects())
+        return self.vetted or any(host == h or (h.startswith("*.") and host.endswith(h[1:])) for h in self.access.redirects())
 
     def _named(self, client_id: str) -> str:
         """A client by the name it gave, for the log."""

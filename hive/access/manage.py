@@ -8,6 +8,8 @@ minutes (else the page asks for it again); on this machine, a plain yes in the p
 in the one folder given at start-up (--hives-folder), by name only, and served at once.
 """
 
+import asyncio
+import contextlib
 import functools
 import inspect
 import json
@@ -61,10 +63,15 @@ def _name(body: dict[str, Any]) -> str:
     return str(body.get("name") or "").strip()
 
 
+AT_GATEWAY = {"forget", "rename", "admin"}
+ADDS = {"new-hive", "clone"}
+
+
 class Manage:
     def __init__(self, public: "Public") -> None:
         self.public, self.access = public, public.access
         self.making = threading.Lock()  # one new hive at a time: the list of hives is one file
+        self.adding = asyncio.Lock()
         self.actions: dict[str, Callable[[str, bool, dict[str, Any]], dict[str, Any]]] = {
             "invite": self.invite, "remove": self.remove, "admin": self.admin, "group": self.group, "grant": self.grant,
             "revoke": self.revoke, "disconnect": self.disconnect, "new-key": self.new_key, "new-hive": self.new_hive, "about": self.about,
@@ -106,7 +113,7 @@ class Manage:
         people = [{"name": p.name, "admin": p.admin, "passkeys": len(p.passkeys), "keys": keys(p.name),
                    "grants": given(p.name, False), "tools": uses(p.name, False), "agents": sum(a.person == p.name for a in agents)} for p in self.access.people()]
         return {
-            "me": me, "providers": icons, "newHive": self.public.hives_folder is not None, "github": github.ready(),
+            "me": me, "external": self.public.gateway is not None, "providers": icons, "newHive": self.public.hives_folder is not None, "github": github.ready(),
             "hivesAt": _home(self.public.hives_folder) if self.public.hives_folder is not None and not me else "",
             "hives": [{"name": name, "about": about(path), "agents": sum(name in self.reaches(a) for a in agents),
                        "grants": [{"who": w, "group": g, "level": level} for w, g, level in grants.get(name, [])]}
@@ -133,6 +140,9 @@ class Manage:
         action = request.path_params["action"]
         if action not in self.actions:
             return NOT_FOUND
+        if self.public.gateway and action in AT_GATEWAY:
+            return JSONResponse({"error": "Not available here"}, 400)
+        most = request.scope.get("hive.gateway", {}).get("hives")
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             return JSONResponse({"error": "Send the change as JSON."}, 415)
         try:
@@ -140,8 +150,11 @@ class Manage:
             if not isinstance(body, dict):
                 raise HiveError("send the change as an object")
             run = functools.partial(self.actions[action], me, fresh if me else body.get("sure") is True, body)
-            said = await run_in_threadpool(run) if action in SLOW else run()  # git, GitHub: off the event loop
-            said = await said if inspect.isawaitable(said) else said
+            async with self.adding if action in ADDS else contextlib.nullcontext():
+                if most and action in ADDS and len(self.public.served) >= most:
+                    return JSONResponse({"error": f"Limit reached: {most} hives"}, 400)
+                said = await run_in_threadpool(run) if action in SLOW else run()  # git, GitHub: off the event loop
+                said = await said if inspect.isawaitable(said) else said
             if action not in LOOKS:
                 log.info("access", action, by=me or "this machine", **{k: str(body[k]) for k in LOGGED if isinstance(body.get(k), str | bool)})
             return JSONResponse(said)
@@ -153,6 +166,10 @@ class Manage:
     def invite(self, me: str, sure: bool, body: dict[str, Any]) -> dict[str, Any]:
         """The link, told once: the server keeps no invite."""
         name, admin = hives.check_name(_name(body)), body.get("admin") is True
+        if self.public.gateway:
+            if self.access.person(name) is None:
+                self.access.mirror(name, False)
+            return {"done": name}
         device = check_device(str(body.get("device") or ""), required=False)
         there = self.access.person(name)
         if there is not None and not sure:  # whoever opens the link signs in as them

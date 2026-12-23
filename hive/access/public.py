@@ -25,6 +25,7 @@ from urllib.parse import quote, urlsplit
 
 from mcp.server.auth.routes import build_resource_metadata_url, create_auth_routes
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
+from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -33,6 +34,7 @@ from starlette.routing import Mount, Route
 
 from hive.access import tokens, toolbox
 from hive.access.demo import CALLS, HIVES, ROOM, BusyError, Demo
+from hive.access.gateway import ROOT, Codes, Gateway, rooted
 from hive.access.manage import FRESH, NOT_FOUND, Manage
 from hive.access.oauth import Provider
 from hive.access.passkeys import Passkeys
@@ -56,6 +58,7 @@ STATIC = Path(__file__).with_name("static")
 HEADERS = [(b"content-security-policy", b"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"),
            (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"), (b"cache-control", b"no-store")]
 AFTER_SIGN_IN = re.compile(r"^/(?:allow\?p=[\w.-]+|h/[A-Za-z][\w-]+/)?$")
+GATEWAYS = re.compile(r"^/(?:register|invite|signin|passkey|signout|demo)(?:/|$)")
 PAGE = re.compile(r"^/h/([^/]+)(/.*)?$")  # a hive's page and its routes; /h/NAME/mcp is the agents'
 KEY = ('<svg class="key" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" '
        'stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M17 6l3 3M14.5 8.5l2 2"/></svg>')
@@ -70,7 +73,11 @@ BACK = '<p class="back"><a href="/">Back to your hives</a></p>'
 
 
 class Public:
-    def __init__(self, url: str, access: Access | None = None, hives_folder: Path | None = None, demo: bool = False) -> None:
+    def __init__(self, url: str, access: Access | None = None, hives_folder: Path | None = None, demo: bool = False,
+                 gateway: Gateway | None = None) -> None:
+        if demo and gateway:
+            raise HiveError("--demo does not go with --gateway")
+        self.gateway = gateway
         self.url = url.rstrip("/")
         parts = urlsplit(self.url)
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.path:
@@ -82,10 +89,12 @@ class Public:
         self.last = self.cookie + "-last"  # the hive the person last opened, for Open Hive
         self.access = access or Access()
         self.access.setting("url", self.url)
-        if not demo and not self.access.has_admin():
+        if not demo and not gateway and not self.access.has_admin():
             raise HiveError("no admin yet: hive access invite NAME --admin --url URL, then open the link once it runs")
         self.provider = Provider(self.access, self.url)
         self.passkeys = Passkeys(self.access, self.url)
+        if gateway:
+            self.provider.codes, self.provider.vetted = Codes(self.access), True
         for path in hives.listed().values():
             require_hive(path)
         self.hives_folder = None  # where hives made from the page go (--hives-folder); none: no hive is made there
@@ -125,8 +134,24 @@ class Public:
 
     def signed(self, request: Request) -> tuple[dict[str, Any], Person] | None:
         """The session's claims and its person, signed in and still the one it was signed for."""
+        if self.gateway:
+            said = request.scope.get("hive.gateway", {}).get("person")
+            if not said:
+                return None
+            person = self.access.mirror(str(said["name"]), bool(said.get("admin")))
+            return {"s": str(said.get("sid", "")), "t": int(said.get("at", 0))}, person
         found = self.access.signed(request.cookies.get(self.cookie, ""), "session")
         return None if found is None or self.access.signed_out(str(found[0].get("s", ""))) else found
+
+    def session_id(self, request: Request) -> str:
+        """What ties an Allow page to the session that was shown it."""
+        if self.gateway:
+            return str(request.scope.get("hive.gateway", {}).get("person", {}).get("sid", ""))
+        return request.cookies.get(self.cookie, "")
+
+    def where(self, request: Request) -> tuple[tuple[str, str], ...]:
+        label = request.scope.get("hive.gateway", {}).get("label")
+        return (("Workspace", str(label)),) if label else ()
 
     def signed_in(self, request: Request) -> Person | None:
         found = self.signed(request)
@@ -278,6 +303,15 @@ class Public:
                              "bearer_methods_supported": ["header"], "resource_name": named},
                             headers={"access-control-allow-origin": "*"})
 
+    def register(self, client: dict[str, Any]) -> None:
+        client_id = str(client["id"])
+        if self.access.client(client_id) is None:
+            info = OAuthClientInformationFull(
+                client_id=client_id, client_name=str(client.get("name", "")), redirect_uris=client["redirect_uris"],
+                token_endpoint_auth_method="none", grant_types=["authorization_code", "refresh_token"],
+                response_types=["code"])
+            self.access.add_client(client_id, info.model_dump_json())
+
     # ── the person's side ─────────────────────────────────────────────────────
 
     async def home(self, request: Request) -> Response:
@@ -313,6 +347,9 @@ class Public:
             return NOT_FOUND
         claims, me = found
         if request.method == "GET":
+            said = request.scope.get("hive.gateway", {}).get("people")
+            if said:
+                self.access.match({str(p["name"]): bool(p.get("admin")) for p in said})
             return JSONResponse(self.manage.state(me.name))
         if not self.same_origin(request):
             return JSONResponse({"error": "Requests from other sites are refused."}, 403)
@@ -429,7 +466,7 @@ class Public:
             return await self.allow_hub(request, form, asked, person, pending)
         level = self.access.level(person.name, asked["h"]) if asked["h"] in self.reachable() else None
         if request.method == "POST":
-            if not self.same_origin(request) or form.get("check") != _check(request.cookies.get(self.cookie, "")):
+            if not self.same_origin(request) or form.get("check") != _check(self.session_id(request)):
                 return page("Refused", "<p>This answer did not come from this page.</p>" + BACK, 403, person)
             if form.get("answer") != "allow" or level is None:
                 return RedirectResponse(self.provider.deny(asked, person.name), 303)
@@ -441,7 +478,7 @@ class Public:
                         f'{form_html}<p class="actions"><button class="btn" name="answer" value="deny">Go back</button></p></form>'
                         + BACK, person=person)
         pick = _pick("", [("checkbox", "level", "read", "Read only", False)]) if level == "write" else ""
-        facts = (("Assistant", name), ("Hive", asked["h"]), *((("It can", "read"),) if level != "write" else ()), ("Returns to", back))
+        facts = (("Assistant", name), *self.where(request), ("Hive", asked["h"]), *((("It can", "read"),) if level != "write" else ()), ("Returns to", back))
         return _allow_page(facts, form_html, pick, "", back, person)
 
     async def _asking(self, request: Request, asked: dict[str, Any], pending: str) -> tuple[str, str, str]:
@@ -450,7 +487,7 @@ class Public:
         name = _short((client.client_name if client else "") or "An assistant")
         back = _ascii_host(urlsplit(asked["r"]).hostname or "")
         return name, back, (f'<form method="post" action="/allow"><input type="hidden" name="p" value="{_e(pending)}">'
-                            f'<input type="hidden" name="check" value="{_e(_check(request.cookies.get(self.cookie, "")))}">')
+                            f'<input type="hidden" name="check" value="{_e(_check(self.session_id(request)))}">')
 
     async def allow_hub(self, request: Request, form: Any, asked: dict[str, Any], person: Person, pending: str) -> Response:
         """Allow at the one address: each hive its person reaches, None, Read or (where they may) Read & write; each
@@ -461,7 +498,7 @@ class Public:
         boxes = [(b, offered) for b, offered in boxes if offered]
         said = ""
         if request.method == "POST":
-            if not self.same_origin(request) or form.get("check") != _check(request.cookies.get(self.cookie, "")):
+            if not self.same_origin(request) or form.get("check") != _check(self.session_id(request)):
                 return page("Refused", "<p>This answer did not come from this page.</p>" + BACK, 403, person)
             if form.get("answer") != "allow" or not (reach or boxes):
                 return RedirectResponse(self.provider.deny(asked, person.name), 303)
@@ -507,7 +544,7 @@ class Public:
                      + "".join(f'<label><input type="checkbox" name="tool" value="{_e(box.name)}/{_e(t)}"{" checked" if on("tool", f"{box.name}/{t}") else ""}> '
                                f'<code>{_e(t)}</code><span class="kind {k}">{"reads" if k == "reads" else "changes things"}</span></label>'
                                for t, k in kinds.items()) + "</fieldset>")
-        facts = (("Assistant", name), ("It reaches", "what you give it below, never more than you"), ("Returns to", back))
+        facts = (("Assistant", name), *self.where(request), ("It reaches", "what you give it below, never more than you"), ("Returns to", back))
         return _allow_page(facts, form_html, pick, said, back, person)
 
     async def sign_out(self, request: Request) -> Response:
@@ -542,7 +579,7 @@ class Public:
             answer = JSONResponse({"error": f"{person.name} may read this hive, not change it"}, 403)
         else:
             def still() -> bool:
-                again = self.signed_in(request)
+                again = self.access.person(person.name) if self.gateway else self.signed_in(request)
                 return again is not None and self.access.level(again.name, hive) is not None
 
             headers = web.HEADERS
@@ -552,9 +589,11 @@ class Public:
             if self.demo is not None:
                 self.demo.saw(person.name)
             reach, room = frozenset(self.access.visible(person.name, list(served))), ROOM if self.demo else None
+            said = scope.get("hive.gateway", {})
+            up = {"text": str(said.get("label", "")), "href": str(said["home"])} if said.get("home") else None
             with hives.reaching(reach), within(room):
                 await pages({**scope, "hive.person": f"human:{person.name}", "hive.signed": person.name, "hive.admin": person.admin,
-                             "hive.write": level == "write", "hive.still": still, "hive.tools": self.usable(person.name),
+                             "hive.write": level == "write", "hive.still": still, "hive.tools": self.usable(person.name), "hive.up": up,
                              "hive.demo": self.demo_said(person.name, hive)}, receive, with_headers(send, headers))
             return
         await answer(scope, receive, with_headers(send, HEADERS))
@@ -570,7 +609,8 @@ class Public:
 
     def app(self, hubs: web.Hubs | None = None) -> Any:
         """Everything served at URL; `hubs`, the hives' feeds when `hive serve` serves the page on this machine too."""
-        pages = web.site(None, 3.0 if self.demo else web.INTERVAL, hubs=hubs, outside=self.url)
+        pages = web.site(None, 3.0 if self.demo else web.INTERVAL, hubs=hubs, outside=self.url,
+                         prefix=self.gateway.root if self.gateway else "", syncs=self.gateway is not None)
 
         @contextlib.asynccontextmanager
         async def lifespan(_: Starlette) -> AsyncIterator[None]:
@@ -627,6 +667,18 @@ class Public:
                 if self.demo is not None and self.demo.many(_caller(scope), CALLS):
                     await Response("Too many requests: wait a minute.\n", 429, {"retry-after": "60"})(scope, receive, send)
                     return
+                if self.gateway:
+                    claims = self.gateway.claims(scope)
+                    if claims is None:
+                        await Response("Refused.\n", 403)(scope, receive, send)
+                        return
+                    if GATEWAYS.match(scope["path"]):
+                        await Response("Not found.\n", 404)(scope, receive, send)
+                        return
+                    if client := claims.get("client"):
+                        self.register(client)
+                    scope, send = {**scope, "hive.gateway": claims}, _under(send, self.gateway.root)
+                    ROOT.set(self.gateway.root)
                 found = PAGE.match(scope["path"])
                 if found and not re.match(r"/mcp(/|$)", found[2] or ""):
                     await self.hive_page(pages, scope, receive, send, found[1], found[2] or "")
@@ -691,19 +743,31 @@ def capped(app: Any, most: int = BODY_MOST) -> Any:
     return guarded
 
 
+def _under(send: Any, root: str) -> Any:
+    """A redirect within Hive, under its path; one back to an agent is left as it is."""
+    async def sending(message: Any) -> None:
+        if message["type"] == "http.response.start":
+            message = {**message, "headers": [
+                (name, root.encode() + value if name.lower() == b"location" and value.startswith(b"/") else value)
+                for name, value in message.get("headers", [])]}
+        await send(message)
+
+    return sending
+
+
 def page(title: str, body: str, status: int = 200, person: Person | None = None, hero: bool = False) -> HTMLResponse:
     """A page of its own: sign in, save a passkey, Allow; `hero`, centred, as signing in is."""
     if person is not None and not person.passkeys:  # a demo's guest: signed out, there is no way back in
         person = None
     who = (f'<div class="who"><span>{_e(person.name)}</span><span aria-hidden="true">·</span>'
            '<form method="post" action="/signout"><button class="link">Sign out</button></form></div>' if person else "")
-    return HTMLResponse(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{_e(title)}</title>'
+    return HTMLResponse(rooted(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{_e(title)}</title>'
                         '<meta name="viewport" content="width=device-width, initial-scale=1">'
                         '<link rel="icon" type="image/png" sizes="32x32" href="/static/logo-32.png">'
                         '<link rel="stylesheet" href="/access.css"><script src="/static/passkey.js" defer></script><script src="/access.js" defer></script></head>'
                         f'<body>{who}<main><section class="card{" hero" if hero else ""}">'
                         f'<a class="emblem" href="/" aria-label="Hive">{LOGO}</a><h1>{_e(title)}</h1>{body}'
-                        f'<footer class="mark">{LOGO}<span>Hive</span></footer></section></main></body></html>', status)
+                        f'<footer class="mark">{LOGO}<span>Hive</span></footer></section></main></body></html>'), status)
 
 
 def _e(text: object) -> str:
@@ -769,9 +833,9 @@ def server(public: Public, hubs: web.Hubs | None = None) -> Any:
 
 
 def serve(url: str, port: int, host: str = "127.0.0.1", on_ready: Any = None, hives_folder: Path | None = None,
-          demo: bool = False) -> None:
+          demo: bool = False, gateway: Gateway | None = None) -> None:
     """hive mcp --public, and hive serve --demo: only this, on its own; `hive serve --public` runs it beside the page."""
-    running = server(Public(url, hives_folder=hives_folder, demo=demo))
+    running = server(Public(url, hives_folder=hives_folder, demo=demo, gateway=gateway))
     sock = web.listen(port, host)
     if on_ready is not None:
         on_ready(sock.getsockname()[1])

@@ -59,6 +59,9 @@ MIGRATIONS = [
     """
     ALTER TABLE agent ADD COLUMN only TEXT NOT NULL DEFAULT '';
     """,
+    """
+    CREATE TABLE code (id TEXT PRIMARY KEY, expires REAL NOT NULL, held TEXT NOT NULL);
+    """,
 ]
 DEVICE_MOST = 40
 AGENT = "id, person, hive, client, name, created, used, only"
@@ -194,6 +197,24 @@ class Access:
         assert person is not None
         named = {"d": device} if device else {}
         return tokens.sign(self.secret, "invite", INVITE_TTL, p=name, g=person.gen, id=secrets.token_hex(8), **named)
+
+    def mirror(self, name: str, admin: bool) -> Person:
+        person = self.person(name)
+        if person is None or person.admin != admin:
+            hives.check_name(name)
+            self.con.execute("INSERT INTO person (name, admin, gen, created) VALUES (?, ?, ?, ?) "
+                             "ON CONFLICT (name) DO UPDATE SET admin = excluded.admin",
+                             (name, int(admin), secrets.token_hex(8), now()))
+            person = self.person(name)
+        assert person is not None
+        return person
+
+    def match(self, people: dict[str, bool]) -> None:
+        for name, admin in people.items():
+            self.mirror(name, admin)
+        for person in self.people():
+            if person.name not in people:
+                self.remove(person.name)
 
     def signed(self, token: str, kind: str) -> tuple[dict[str, Any], Person] | None:
         """What a token of this kind says, and the person it is for, if they are still the one it was signed for."""

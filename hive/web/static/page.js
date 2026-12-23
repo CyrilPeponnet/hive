@@ -132,8 +132,9 @@ const tagRow = n => {
   return n.tags.length || add ? el('div', {class: 'tagrow'}, ...n.tags.map(t => tagChip(t, true)), add) : null;
 };
 const BASE = DATA.base || '';
+const ROOT = /^\/w\/[A-Za-z0-9]+$/.test(DATA.root) ? DATA.root : '';  // the path served from: before every shared address
 // What the server says about the page itself, kept when the hive's data comes again
-const SAID = Object.fromEntries(['base', 'outside', 'public', 'readonly', 'signed', 'manage', 'demo'].filter(k => k in DATA).map(k => [k, DATA[k]]));
+const SAID = Object.fromEntries(['base', 'root', 'up', 'outside', 'public', 'readonly', 'signed', 'manage', 'demo'].filter(k => k in DATA).map(k => [k, DATA[k]]));
 const WRITES = DATA.live && !DATA.readonly;  // a read grant (hive mcp --public) sees the hive, changes nothing
 const sync = {state: null, bar: null};  // the last hive sync, as hive serve tells it (── Sync)
 async function getJSON(url) {
@@ -411,7 +412,8 @@ function diffBlock(diff, {seen = '', when = '', title = 'What changed since it w
 }
 
 // ── the top bar and the sidebar ──────────────────────────────────────────────
-const hiveHref = (name, address) => '/h/' + encodeURIComponent(name) + '/' + (address ? '#node=' + encodeURIComponent(address) : '');
+if (DATA.up) $('path').parentElement.before(el('a', {class: 'upto', href: DATA.up.href, text: DATA.up.text}), el('span', {class: 'uptosep', 'aria-hidden': 'true', text: '/'}));
+const hiveHref = (name, address) => ROOT + '/h/' + encodeURIComponent(name) + '/' + (address ? '#node=' + encodeURIComponent(address) : '');
 function hiveMenu() {
   const at = $('path'), listed = DATA.hives || [];
   at.replaceChildren(DATA.name || DATA.hive);
@@ -450,12 +452,12 @@ function assistantsPanel() {
     mine.replaceChildren(el('div', {class: 'mcphead', text: 'Your assistants'}), ...agents.map(a => el('div', {class: 'mcpagent'},
       el('span', {class: 'mcpav'}, ic('bot')), el('span', {class: 'nm', text: a.name}), el('span', {class: 'sub', text: whereOf(a) + ' · Connected ' + dayOf(a.created)}),
       el('button', {class: 'btn sm', type: 'button', text: 'Disconnect', on: {click: async () => {
-        const {ok, said} = await postTo('/api/agents', {agent: a.id});
+        const {ok, said} = await postTo(ROOT + '/api/agents', {agent: a.id});
         if (!ok) return toast(said.error || 'It did not work', 'err');
         draw(said);
       }}}))));
   };
-  if (DATA.signed) getJSON('/api/agents').then(draw, () => null);
+  if (DATA.signed) getJSON(ROOT + '/api/agents').then(draw, () => null);
   dialogOf('Connect an assistant', agentsCard('Connect an assistant'), reach, mine, DATA.live ? firstRead() : null);
 }
 function dialogOf(label, ...parts) {
@@ -501,8 +503,8 @@ if (DATA.signed && !DATA.demo) {
   $('dock').prepend(el('div', {class: 'dockwho'},
     el('span', {class: 'whoname', text: DATA.signed}), el('span', {'aria-hidden': 'true', text: '·'}),
     el('button', {class: 'linkish', type: 'button', text: 'Sign out', on: {click: async () => {
-      await fetch('/signout', {method: 'POST', credentials: 'same-origin'}).catch(() => null);
-      location.href = '/';
+      await fetch(ROOT + '/signout', {method: 'POST', credentials: 'same-origin'}).catch(() => null);
+      location.href = ROOT + '/';
     }}})));
 }
 // A folder as people tell it apart: its last two parts, under ~ when it is in the home folder
@@ -529,7 +531,7 @@ function addHiveForm(back) {
     el('div', {class: 'nm', text: 'Add a hive'}), name, path, about, said, go);
 }
 async function changeHives(action, body) {
-  const res = await postTo('/api/hives/' + action, body);
+  const res = await postTo(ROOT + '/api/hives/' + action, body);
   if (!res.ok) { if (res.said.again !== 'create') toast(res.said.error || 'It did not work', 'err'); return res; }
   toast(res.said.done);
   await fetchGraph();
@@ -1243,20 +1245,31 @@ function drawList() {
 // (Confirm it is you), here with a plain yes.
 const mg = {state: null, open: new Set(), tab: 'hives'};
 async function loadAccess() {
-  try { mg.state = await getJSON('/api/access'); } catch (e) { mg.state = {error: e.message}; }
+  try { mg.state = await getJSON(ROOT + '/api/access'); } catch (e) { mg.state = {error: e.message}; }
   if (listing === 'manage') drawList();
 }
 // One change; `say` tells what went wrong (a toast, or the dialog it came from). The answer, or null.
-async function access(action, body, say = text => toast(text, 'err')) {
-  let res = await postTo('/api/access/' + action, body);
+async function askFor(path, body, say) {
+  let res = await postTo(ROOT + path, body);
   if (res.status === 403 && res.said.confirm) {
     if (!await confirmed(res.said)) { say('Cancelled: nothing was changed.'); return null; }
-    res = await postTo('/api/access/' + action, {...body, sure: true});
+    res = await postTo(ROOT + path, {...body, sure: true});
   }
   if (!res.ok) { say(res.said.error || 'It did not work'); return null; }
+  return res;
+}
+async function access(action, body, say = text => toast(text, 'err')) {
+  let made = {};
+  if (mg.state && mg.state.external && (action === 'invite' || action === 'remove')) {
+    const there = await askFor('/people/' + action, {name: body.name}, say);
+    if (!there) return null;
+    made = there.said;
+  }
+  const res = await askFor('/api/access/' + action, body, say);
+  if (!res) return null;
   await loadAccess();
   if (action === 'new-hive' || action === 'clone') { await fetchGraph(); hiveMenu(); }  // a hive more, in the list at the top left
-  return res.said;
+  return {...res.said, ...made};
 }
 // A dialog of the page: a title, fields, the button that runs it (true: done, it closes) and Cancel; Esc cancels
 function dialog(title, body, go, run, danger = false) {
@@ -1421,16 +1434,17 @@ function managePeople(s) {
     const also = hive => through.filter(g => g.hive === hive).map(g => `${LEVEL[g.level].toLowerCase()} through ${g.via}`).join(', ');
     const about = p.admin ? 'Every hive' : [...reach.map(g => g.hive), ...new Set(p.tools.map(x => x.box))].join(', ') || 'Nothing shared yet';
     return mgCard('person:' + p.name, face(p.name), [el('b', {text: p.name}), p.admin ? chip('mgadmin', 'Admin') : null, p.name === s.me ? chip('kind', 'You') : null,
-      p.passkeys ? null : chip('warn', kept ? `Invited, link expires in ${kept.left} min` : 'No passkey yet')], about,
-      [fact('key', p.passkeys, 'passkey'), fact('bot', agents.length, 'assistant')],
-      mgSub('Passkeys', el('span', {class: 'mgpair'}, kept ? copyLink(kept.link) : null, mgAdd('Add a passkey', () => addPasskey(p.name))),
+      p.passkeys || s.external ? null : chip('warn', kept ? `Invited, link expires in ${kept.left} min` : 'No passkey yet')], about,
+      [s.external ? null : fact('key', p.passkeys, 'passkey'), fact('bot', agents.length, 'assistant')],
+      s.external ? null : mgSub('Passkeys', el('span', {class: 'mgpair'}, kept ? copyLink(kept.link) : null, mgAdd('Add a passkey', () => addPasskey(p.name))),
         ...(p.keys || []).map(k => passkeyRow(s, p, k)), p.passkeys ? null : mgNone('They sign in once they open their link on their device.')),
       mgSub('Assistants', null, ...agents.map(a => assistantRow(a, whereOf(a))), agents.length ? null : mgNone('None connected.')),
       mgSub('Hives', null, ...(p.admin ? [mgNone('An admin reaches every hive, and manages them.')] : reach.map(g => mgRow(badge('hive'), el('b', {text: g.hive}), g.via ? 'through ' + g.via : also(g.hive) && 'Also ' + also(g.hive),
         g.via ? el('span', {class: 'mgfixed', text: LEVEL[g.level]}) : levelOf(g.hive, 'person:' + p.name, g.level)))), p.admin || reach.length ? null : mgNone('Share one with them in Hives.')),
       s.tools.length ? mgSub('Toolboxes', null, ...(p.admin ? [mgNone('An admin can use every toolbox.')] : toolRows([...p.tools, ...s.groups.filter(g => g.members.includes(p.name))
         .flatMap(g => g.tools.map(x => ({...x, via: g.name})))], 'person:' + p.name, 'Let them use one in Toolboxes.'))) : null,
-      el('footer', {class: 'mgfoot'}, tick('Admin: can manage everything', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
+      s.external ? (p.name === s.me ? null : el('footer', {class: 'mgfoot'}, mgCut('Remove ' + p.name + ' from this workspace', () => access('remove', {name: p.name}))))
+        : el('footer', {class: 'mgfoot'}, tick('Admin: can manage everything', p.admin, async ev => { if (!await access('admin', {name: p.name, admin: ev.target.checked})) drawList(); }),
         p.name === s.me ? null : mgCut('Remove ' + p.name, () => access('remove', {name: p.name}))));
   });
 }
@@ -1596,7 +1610,7 @@ const logLine = l => {
 // The lines after those shown, of the part and level picked; `fresh`: all of them again. The latest ask wins.
 async function logMore(fresh = false) {
   const L = mg.log, asked = ++L.asked, first = !L.levels;
-  const {ok, said} = await postTo('/api/access/log', {part: L.part, level: L.level, after: fresh || !L.lines.length ? 0 : L.lines[0].n});
+  const {ok, said} = await postTo(ROOT + '/api/access/log', {part: L.part, level: L.level, after: fresh || !L.lines.length ? 0 : L.lines[0].n});
   if (!ok || asked !== L.asked) return;
   const got = said.lines.reverse();
   L.levels = said.levels; L.set = said.set;
@@ -1608,7 +1622,7 @@ async function logMore(fresh = false) {
   while (L.box.childElementCount > LOG_KEPT) L.box.lastChild.remove();
 }
 async function logLevel(body) {
-  const {ok, said} = await postTo('/api/access/log-level', body);
+  const {ok, said} = await postTo(ROOT + '/api/access/log-level', body);
   if (!ok) return toast(said.error || 'It did not work', 'err');
   mg.log.levels = said.levels;
   await logMore();
@@ -1701,7 +1715,7 @@ function showLink(box, made, title, said) {
 // The link as a code a phone's camera reads: dark on light whatever the theme, as scanners expect
 let qrLoaded;
 async function drawQR(box, text) {
-  qrLoaded ||= new Promise((ok, no) => document.head.append(el('script', {src: '/static/qrcode.js', on: {load: ok, error: no}})));
+  qrLoaded ||= new Promise((ok, no) => document.head.append(el('script', {src: ROOT + '/static/qrcode.js', on: {load: ok, error: no}})));
   try { await qrLoaded; } catch { box.remove(); return; }
   const qr = qrcode(0, 'L'); qr.addData(text); qr.make();  // a screen is not smudged: the least correction, the fewest dots
   const n = qr.getModuleCount(), dots = [];
@@ -1711,6 +1725,13 @@ async function drawQR(box, text) {
 function invite() {
   const [label, name] = dfield('Their name'), [deviceLabel, device] = dfield('Name of their device (optional)', {required: null, maxlength: '40'});
   const admin = tick('Admin: can manage everything', false);
+  if (mg.state.external) return dialog('Invite', [label], 'Create invite', async (say, box) => {
+    const made = await access('invite', {name: name.value.trim()}, say);
+    if (!made) return false;
+    if (made.link) return showLink(box, made, 'Invite', 'Send this link, or let them scan the code. It works once, for 7 days.');
+    toast(made.name + ' has an account already: they sign in as usual.');
+    return true;
+  });
   dialog('Invite', [label, deviceLabel, admin], 'Create invite', async (say, box) => {
     const made = await access('invite', {name: name.value.trim(), device: device.value.trim(), admin: admin.firstChild.checked}, say);
     return made ? showLink(box, made, 'Invite', 'Send this link, or let them scan the code. It works once, for 15 minutes.') : false;
@@ -2738,7 +2759,7 @@ const DEMO_ASKS = 5 * 60 * 1000;
 function demoBar(gone = false) {
   const bar = $('notice'), button = (text, click, cls = 'btn sm') => el('button', {class: cls, type: 'button', text, on: {click}});
   bar.replaceChildren(ic('alert'), ...(gone
-    ? [el('span', {text: 'This demo was erased. Remove the old Hive connector from your assistant.'}), button('Start a new one', () => { location.href = '/'; })]
+    ? [el('span', {text: 'This demo was erased. Remove the old Hive connector from your assistant.'}), button('Start a new one', () => { location.href = ROOT + '/'; })]
     : [el('span', {text: 'Demo: only you see it, and it can be erased at any time.'}), button('Connect an assistant', demoConnect), button('Erase it', demoErase, 'btn ghost sm')]));
   bar.classList.remove('hide');
   document.documentElement.style.setProperty('--notice-h', bar.offsetHeight + 'px');
@@ -2750,7 +2771,7 @@ async function demoAlive() {
 const demoConnect = assistantsPanel;
 const demoErase = () => dialog('Erase this demo?', [el('p', {class: 'dsub', text: 'Your hives go, and your assistants are disconnected. This cannot be undone.'})], 'Erase', async say => {
   const {ok, said} = await postTo('/demo/erase', {});
-  if (ok) location.href = '/'; else say(said.error);
+  if (ok) location.href = ROOT + '/'; else say(said.error);
   return ok;
 }, true);
 function demoHive() {
@@ -2829,7 +2850,7 @@ let tourLib = null;
 async function tourStart() {
   if (tour.on || !guided() || !TOUR[DATA.demo.example]) return;
   tour.on = true; store.set(toured(), true);
-  try { await (tourLib ||= Promise.all([loaded('/static/driver.css'), loaded('/static/driver.js')])); } catch (e) { tour.on = false; return; }
+  try { await (tourLib ||= Promise.all([loaded(ROOT + '/static/driver.css'), loaded(ROOT + '/static/driver.js')])); } catch (e) { tour.on = false; return; }
   tour.timer = setInterval(tourFollow, 400);
   tourFollow();
 }
@@ -2966,7 +2987,7 @@ async function practiceRemove() {
 let pointer = null;
 async function practicePoint(find, title, text) {
   if (!find()) return;
-  try { await (tourLib ||= Promise.all([loaded('/static/driver.css'), loaded('/static/driver.js')])); } catch (e) { return; }
+  try { await (tourLib ||= Promise.all([loaded(ROOT + '/static/driver.css'), loaded(ROOT + '/static/driver.js')])); } catch (e) { return; }
   unpoint();
   const run = window.driver.js.driver({popoverClass: 'hive-tour', stagePadding: 6, stageRadius: 10, overlayOpacity: .25, allowPageInteraction: true, smoothScroll: true, animate: false,
     onDestroyed: (e, step, o) => { if (o.reason !== 'api' && o.reason !== 'replaced' && pointer && pointer.run === run) unpoint(); }});  // closed: not shown again
@@ -4764,18 +4785,18 @@ function newPage(page) {
 async function checkCode() {
   if (!DATA.live || DATA.public || codeNotice === 'server') return;
   let said;
-  try { said = await getJSON('/api/server'); } catch { return; }
+  try { said = await getJSON(ROOT + '/api/server'); } catch { return; }
   if (!said.outdated) { newPage(said.page); return; }
   notice('server', said.service ? 'This hive serve runs older code than the Hive now installed.'
     : 'This hive serve runs older code than the Hive now installed: restart hive serve to use it.', said.service ? ['Restart', restartServer] : null);
 }
 async function restartServer() {
-  const res = await fetch('/api/server/restart', {method: 'POST', credentials: 'same-origin'}).catch(() => null);
+  const res = await fetch(ROOT + '/api/server/restart', {method: 'POST', credentials: 'same-origin'}).catch(() => null);
   if (!res || !res.ok) { toast('It could not be restarted from here: restart hive serve where it runs.', 'err'); return; }
   $('livestate').textContent = 'Restarting';
   for (let tries = 0; tries < 40; tries++) {
     await new Promise(done => setTimeout(done, 1000));
-    try { if (!(await getJSON('/api/server')).outdated) { location.reload(); return; } } catch { /* not back yet */ }
+    try { if (!(await getJSON(ROOT + '/api/server')).outdated) { location.reload(); return; } } catch { /* not back yet */ }
   }
   toast('It has not come back: see ~/Library/Logs/hive.log, or journalctl --user -u hive', 'err', null, true);
 }

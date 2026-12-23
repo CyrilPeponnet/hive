@@ -1,10 +1,12 @@
 'use strict';
 // Passkeys in the browser, for the pages from outside: the server gives the options, the device answers
 const passkey = (() => {
+  // where this script was served from
+  const root = new URL(document.currentScript.src).pathname.replace(/\/static\/passkey\.js$/, '');
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   async function post(path, body) {
-    const r = await fetch(path, {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+    const r = await fetch(root + path, {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || 'it did not work: HTTP ' + r.status);
     return data;
@@ -27,7 +29,8 @@ const passkey = (() => {
     },
     // Signing in ('sign-in'), or the person signed in using their passkey again ('confirm')
     async use(step) {
-      const {options, ticket} = await post(`/passkey/${step}-options`, {});
+      const {options, ticket, url} = await post(`/passkey/${step}-options`, {});
+      if (url) { location.assign(url); return new Promise(() => {}); }
       options.challenge = bytes(options.challenge);
       options.allowCredentials = (options.allowCredentials || []).map(c => ({...c, id: bytes(c.id)}));
       const cred = await navigator.credentials.get({publicKey: options});

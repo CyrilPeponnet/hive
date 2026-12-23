@@ -258,19 +258,20 @@ def application(root: Path, token: str, port: int, interval: float = INTERVAL, o
 
 
 def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], None] | None = None, outside: str = "",
-         hubs: Hubs | None = None, manage: Any = None) -> App:
+         hubs: Hubs | None = None, manage: Any = None, prefix: str = "", syncs: bool = False) -> App:
     """The page's routes, unguarded. With no `root`, the listed hives under /h/NAME/ only, as `hive mcp --public`
     serves them to a signed-in person: written as them (scope "hive.person"), read-only unless "hive.write", the
     stream ends once "hive.still" says no, Manage for an admin ("hive.admin"); no server-wide route. `hubs`, shared
     by the two listeners of one `hive serve --public`: one feed per hive, which syncs as `hive serve` does; alone,
-    the public side never syncs."""
+    the public side syncs only with `syncs`."""
     from starlette.applications import Starlette
     from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
     from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
     from starlette.routing import Route
 
-    syncs = root is not None or hubs is not None
+    alone = syncs and root is None and hubs is None
+    syncs = syncs or root is not None or hubs is not None
     hubs = {} if hubs is None else hubs
     watching: list[asyncio.Task[None]] = []
 
@@ -303,6 +304,7 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
     async def lifespan(_: Any) -> AsyncIterator[None]:
         if root is not None:
             hub_of(root)
+        if root is not None or alone:
             watching.append(asyncio.create_task(adopt()))
         try:
             yield
@@ -335,10 +337,15 @@ def site(root: Path | None, interval: float = INTERVAL, restart: Callable[[], No
                      "manage": bool(request.scope.get("hive.admin"))}
             if request.scope.get("hive.demo"):
                 said["demo"] = request.scope["hive.demo"]
+            if request.scope.get("hive.up"):
+                said["up"] = request.scope["hive.up"]
         elif manage is not None:
             said["manage"] = True
-        return HTMLResponse(web.render(at, {"live": True, "head": git.head(at), "page": code.page_stamp(), "base": f"/h/{name}" if name else "", **said},
-                                       visit=True, person=person(request)))
+        if prefix:
+            said["root"] = prefix
+        shown = web.render(at, {"live": True, "head": git.head(at), "page": code.page_stamp(), "base": f"{prefix}/h/{name}" if name else "", **said},
+                           visit=True, person=person(request))
+        return HTMLResponse(shown.replace('="/static/', f'="{prefix}/static/') if prefix else shown)
 
     def view(request: Request) -> Response:
         return answer(lambda: web.view(pick(request), request.query_params.get("at", "")))
