@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0 — 2026-12-23
+
+### Changed
+- Prepare SaaS product integration.
+
 ## 0.19.0 — 2026-12-21
 
 ### Added

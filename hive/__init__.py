@@ -1,3 +1,3 @@
 """Hive — shared knowledge in git for humans and agents, with change propagation."""
 
-__version__ = "0.19.0"
+__version__ = "0.20.0"
