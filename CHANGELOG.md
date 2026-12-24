@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.1 — 2026-12-24
+
+### Fixed
+- An agent can revoke its own access: `/revoke` refused a client that has no secret. Needs `mcp` 2.4 or later.
+
 ## 0.20.0 — 2026-12-23
 
 ### Changed

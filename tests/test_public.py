@@ -316,6 +316,14 @@ def test_a_refresh_token_works_once_and_a_reused_one_disconnects_the_agent(serve
     assert call(served, "trip", renewed["access_token"], "hive_list")[0] == 401  # its agent is disconnected
 
 
+def test_an_agent_with_no_secret_revokes_its_access(served: dict[str, Any]) -> None:
+    browser, _ = save_passkey(served["url"], served["invites"]["alex"])
+    agent = connect(served, browser)
+    status, _, text = agent["agent"]("/revoke", form={"token": agent["refresh_token"], "client_id": agent["client"]}, origin=None)
+    assert status == 200, text
+    assert call(served, "trip", agent["access_token"], "hive_list")[0] == 401
+
+
 def test_removing_a_person_or_disconnecting_an_agent_ends_its_calls(served: dict[str, Any]) -> None:
     access: Access = served["access"]
     browser, _ = save_passkey(served["url"], served["invites"]["alex"])
